@@ -87,7 +87,7 @@ CLASS cl_abap_behavior_handler IMPLEMENTATION.
 ENDCLASS.`,
   'cl_abap_behavior_saver.clas.abap': `CLASS cl_abap_behavior_saver DEFINITION PUBLIC ABSTRACT CREATE PUBLIC.
   PROTECTED SECTION.
-    METHODS save_modified.
+    METHODS save_modified IMPORTING create TYPE data OPTIONAL update TYPE data OPTIONAL delete TYPE data OPTIONAL CHANGING reported TYPE data OPTIONAL.
 ENDCLASS.
 CLASS cl_abap_behavior_saver IMPLEMENTATION.
   METHOD save_modified.

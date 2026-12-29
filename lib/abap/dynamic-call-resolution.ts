@@ -84,6 +84,18 @@ export function dynamicPerformsLeaveUnreached(
   });
 }
 
+/**
+ * The name a data object holds at statement `at`, where the source closes it — the same reading as the two functions
+ * above (a literal or constant assigned on the straight line right before, or a declaration only); null where it does
+ * not. For the RAP scaffold, which names an access method after the target (scaffold version 26).
+ */
+export function closedNameAt(statements: ReadonlyArray<{ text: string }>, at: number, name: string): string | null {
+  const texts = statements.map((s) => s.text.trim());
+  const masked = texts.map((t) => maskLiterals(t));
+  const valueOfName = (n: string) => declaredValue(texts, masked, n);
+  return assignedRightBefore(texts, masked, at, name.toUpperCase(), valueOfName) ?? valueOfName(name.toUpperCase());
+}
+
 const NAME = String.raw`[A-Za-z_][\w/]*`;
 
 /** A statement that cannot lead around the next one: an assignment, a declaration, `CLEAR` or `MOVE`. */

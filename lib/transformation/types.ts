@@ -267,8 +267,17 @@ export const PLAN_VERSION = 2;
  * Also in 25: CAP — API_BUSINESS_PARTNER, an OData V2 service without the `_SRV` suffix, is required as `odata-v2`
  * beside its V2 path, as SAP's CAP sample connects it (`odataKindOf`, cap-shell.ts; capire/xtravels).
  * Nothing signed changes (§12.3).
+ * 26 (29.12.2026, two acceptance programs: a routine posting through batch input stayed a stub because the access
+ * interface had no method for it, and the record table held a key and a timestamp only): RAP — the access layer has a
+ * method for every effect the original has outside its own memory (batch input and other transactions, remote,
+ * customer and computed function modules, SUBMIT, a FORM of another program, native SQL, a macro's writes, HTTP, mail,
+ * PC files; `external-effects.ts`), none for lines no run reaches, and none is cut off by a cap; a method without a
+ * known released API carries `@cc-decision` (rap-decisions.ts); a refused call names the method to use instead. The
+ * record table holds what the original persists and reports, the status of the run and the administrative fields, the
+ * action takes the date ranges as from and to and writes the records, and `save_modified` calls the access layer's
+ * writing methods (rap-persistence.ts). CAP and Node are unchanged. Nothing signed changes (§12.3).
  */
-export const SCAFFOLD_VERSION = 25;
+export const SCAFFOLD_VERSION = 26;
 
 /* -------------------------------------------------------------- budgets */
 
@@ -711,6 +720,8 @@ export interface AbapRegionNames {
    * is refused, naming the row type (scaffold version 11, the first SAP activation, 15.10.2026).
    */
   sapTypes?: Record<string, string | null>;
+  /** What a body may not call itself → the access method that does (`VA02` → `post_va02`, `Z_PRICE_CHECK` → `call_z_price_check`; scaffold version 26). */
+  effectMethods?: Record<string, string>;
   /** SAP tables the access layer reads → the access method that reads them (`vbak` → `read_vbak`). */
   sapReads?: Record<string, string>;
   /**
@@ -991,6 +1002,8 @@ export interface Trace {
   rapSave?: string;
   /** 3.0.18 (QM-03, FI-F09): the logic's input tables no caller in the package hands in (`rapNoInputIn`). Absent when none. */
   noInput?: string[];
+  /** Scaffold version 26, RAP: the effects of the original no released API is known for (`rap-decisions.ts`); absent when none. */
+  openDecisions?: string[];
   /**
    * Since scaffold version 22 (owner decision 22.10.2026): the custom entity's fields whose type the engine did not
    * resolve from the original, each carried as text with its declaration and line (`rapUnresolvedTypesIn`). Absent when none.

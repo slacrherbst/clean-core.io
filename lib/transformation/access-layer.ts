@@ -19,11 +19,17 @@
  * original writes gets `write_<table>` (acceptance run 4, 14.10.2026), and a
  * body's INSERT, MODIFY, UPDATE or DELETE on it is refused the same way.
  *
+ * Since scaffold version 26 the RAP route hands in every external effect (`external-effects.ts`): batch input, remote
+ * and customer function modules, SUBMIT, a FORM of another program, native SQL, a macro's writes. Then no object is
+ * left out — each has a method, or the body could only refuse — and none is listed for code no run reaches. The CAP
+ * shell reads the layer as before.
+ *
  * Pure, no network, no model.
  */
 
 import type { CallGraphReport } from '../abap/call-graph';
 import type { AbapStatement } from '../abap/statement-reader';
+import type { EffectKind, EffectPair, EffectView } from './external-effects';
 
 export interface AccessPoint {
   /** The method name in the access interface, ≤ 30 characters. */
@@ -34,7 +40,7 @@ export interface AccessPoint {
    * examples check, 18.10.2026, E7): the body hands the lines to the layer, and the default implementation is where
    * an interface takes the file over. `object` is the file operand as the original names it (`P_FILE`).
    */
-  kind: 'read' | 'write' | 'call' | 'file';
+  kind: 'read' | 'write' | 'file' | EffectKind;
   /** For a `file` point: what the original does with the file. */
   file?: 'write' | 'read' | 'delete';
   /** The SAP object as the original names it, upper case. */
@@ -43,6 +49,10 @@ export interface AccessPoint {
   lines: number[];
   /** A customer table (`Z*`, `Y*`) of the original's system: not in the package, read or written through the layer all the same. */
   customer?: boolean;
+  /** Since version 26: the operands of each call site, for the method's parameters (`call`, `post`, `remote`, …). */
+  sites?: Array<{ line: number; pairs: EffectPair[] }>;
+  /** The target's name is computed at run time and the source does not close it: what it is stays a decision. */
+  open?: boolean;
 }
 
 /** At most this many methods: an original touching more is listed in the interface's ABAP Doc. */
@@ -85,7 +95,7 @@ function tablesRead(text: string): string[] {
  */
 export function accessPointsOf(
   facts: { statements: readonly AbapStatement[]; graph: CallGraphReport },
-  options: { customerWrites?: boolean; files?: boolean } = {},
+  options: { customerWrites?: boolean; files?: boolean; effects?: EffectView } = {},
 ): { points: AccessPoint[]; more: string[] } {
   const byKey = new Map<string, AccessPoint>();
   const add = (kind: AccessPoint['kind'], object: string, line: number) => {
@@ -105,15 +115,33 @@ export function accessPointsOf(
     }
     byKey.set(key, { method: methodName(verb, object), kind, object, lines: [line], ...(customer ? { customer: true } : {}) });
   };
-  for (const s of facts.statements) for (const t of tablesRead(s.text)) add('read', t, s.lineStart);
-  for (const w of facts.graph.databaseWrites) add('write', w.table, w.lineStart);
-  for (const f of facts.graph.functionModules) if (f.name && !NOT_ACCESS.test(f.name)) add('call', f.name, f.lineStart);
+  const view = options.effects;
+  if (view) {
+    for (const r of view.tableReads) add('read', r.table, r.line);
+    for (const w of view.databaseWrites) add('write', w.table, w.lineStart);
+    for (const e of view.effects) {
+      if ((e.kind === 'call' || e.kind === 'remote') && NOT_ACCESS.test(e.name)) continue;
+      const key = `${e.kind}:${e.verb}:${e.name.toUpperCase()}`;
+      const site = { line: e.line, pairs: e.pairs };
+      const hit = byKey.get(key);
+      if (hit) {
+        if (!hit.lines.includes(e.line)) hit.lines.push(e.line);
+        hit.sites!.push(site);
+        continue;
+      }
+      byKey.set(key, { method: methodName(e.verb, e.name), kind: e.kind, object: e.object, lines: [e.line], sites: [site], ...(e.open ? { open: true } : {}) });
+    }
+  } else {
+    for (const s of facts.statements) for (const t of tablesRead(s.text)) add('read', t, s.lineStart);
+    for (const w of facts.graph.databaseWrites) add('write', w.table, w.lineStart);
+    for (const f of facts.graph.functionModules) if (f.name && !NOT_ACCESS.test(f.name)) add('call', f.name, f.lineStart);
+  }
   // A file on the application server (scaffold version 17, the RAP route): one method per file and what is done with
   // it, every statement on that file (CLOSE DATASET included) at its lines. `OPEN … FOR INPUT` reads, any other OPEN
   // writes; the statements without a direction take the one their file's OPEN gave it.
   if (options.files) {
     const direction = new Map<string, 'write' | 'read'>();
-    for (const s of facts.statements) {
+    for (const s of view?.live ?? facts.statements) {
       const st = datasetStatementOf(s.text);
       if (!st) continue;
       if (st.op === 'OPEN') direction.set(st.file, st.input ? 'read' : 'write');
@@ -133,8 +161,10 @@ export function accessPointsOf(
   const byLine = (a: AccessPoint, b: AccessPoint) => a.lines[0] - b.lines[0] || a.method.localeCompare(b.method);
   const sap = [...byKey.values()].filter((p) => !p.customer).sort(byLine);
   const customer = [...byKey.values()].filter((p) => p.customer).sort(byLine);
-  const listed = [...sap.slice(0, MAX_ACCESS_POINTS), ...customer.slice(0, MAX_CUSTOMER_READS)].sort(byLine);
-  const more = [...sap.slice(MAX_ACCESS_POINTS), ...customer.slice(MAX_CUSTOMER_READS)].sort(byLine);
+  // With every effect handed in nothing gives way: an effect without a method is a unit the model can only refuse.
+  const [maxSap, maxCustomer] = view ? [sap.length, customer.length] : [MAX_ACCESS_POINTS, MAX_CUSTOMER_READS];
+  const listed = [...sap.slice(0, maxSap), ...customer.slice(0, maxCustomer)].sort(byLine);
+  const more = [...sap.slice(maxSap), ...customer.slice(maxCustomer)].sort(byLine);
   // Two objects that cut to the same method name keep the first; the second is numbered.
   const seen = new Set<string>();
   for (const p of [...listed, ...more]) {
