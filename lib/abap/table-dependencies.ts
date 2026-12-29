@@ -1058,7 +1058,7 @@ function sqlCteNames(bare: string): Set<string> {
 }
 
 /** The SQL text an ADBC call executes, read for the tables it names (R13b a). */
-function readSqlText(sql: string, at: Anchor, sink: Sink, possibleTargetOf?: string): void {
+function readSqlText(sql: string, at: Anchor, sink: Sink, possibleTargetOf?: string, route: DependencyRoute = 'adbc'): void {
   const s = sql.replace(/\s+/g, ' ').trim();
   const bare = maskSqlLiterals(s);
   const cte = sqlCteNames(bare);
@@ -1074,6 +1074,12 @@ function readSqlText(sql: string, at: Anchor, sink: Sink, possibleTargetOf?: str
     ? bare.slice(write.index + write[0].length)
     : /^(?:SELECT|WITH)\b/i.test(bare) ? bare : '';
   for (const m of sources.matchAll(/\b(?:FROM|JOIN)\s+([^\s,()]+)/gi)) found.push({ raw: m[1], access: 'read' });
+  // `FROM MSEG M, MKPF K`: the join written as a list (from 3.9.0).
+  if (sink.readsSchemas) {
+    for (const list of sources.matchAll(/\bFROM\s+[^\s,()]+(?:\s+(?:AS\s+)?\w+)?((?:\s*,\s*[^\s,()]+(?:\s+(?:AS\s+)?\w+)?)+)/gi)) {
+      for (const m of list[1].matchAll(/,\s*([^\s,()]+)/g)) found.push({ raw: m[1], access: 'read' });
+    }
+  }
   for (const { raw, access } of found) {
     if (cte.has(raw.replace(/["';]/g, '').toUpperCase())) continue;
     const name = raw.replace(/["';]/g, '').split('.').pop() ?? '';
@@ -1090,8 +1096,29 @@ function readSqlText(sql: string, at: Anchor, sink: Sink, possibleTargetOf?: str
       continue;
     }
     const schema = sink.readsSchemas ? foreignSchema(raw) : null;
-    sink.table(at, name, access, 'adbc', { ...(possibleTargetOf ? { possibleTargetOf } : {}), ...(schema ? { schema } : {}) });
+    sink.table(at, name, access, route, { ...(possibleTargetOf ? { possibleTargetOf } : {}), ...(schema ? { schema } : {}) });
   }
+}
+
+/**
+ * From 3.9.0: the SQL between `EXEC SQL` and `ENDEXEC` as one text. The statement reader cuts at every period, so
+ * `SELECT MAX( K.BUDAT ) … FROM MSEG M` was in pieces, and the piece with the FROM clause began with no SELECT.
+ */
+function readNativeBlock(ctx: Context, head: number, native: Set<number>, sink: Sink): void {
+  const parts: string[] = [];
+  for (let i = head + 1; i < ctx.statements.length; i++) {
+    // SQL ends without a period, so ENDEXEC mostly stands at the end of the last piece.
+    const text = ctx.statements[i].text.trim();
+    const closes = /(?:^|\s)ENDEXEC$/i.exec(text);
+    native.add(i);
+    parts.push(closes ? text.slice(0, closes.index) : text);
+    if (closes) break;
+  }
+  if (!parts.length) return;
+  const first = ctx.statements[head + 1];
+  // A cursor: `OPEN c FOR SELECT …`, `DECLARE c CURSOR FOR SELECT …`.
+  const sql = parts.join('.').replace(/^\s*(?:OPEN|DECLARE)\s+\w+\s+(?:CURSOR\s+)?FOR\s+/i, '');
+  readSqlText(sql, { statement: head + 1, line: first.line, snippet: parts.join('.') }, sink, undefined, 'open-sql');
 }
 
 function readAdbc(text: string, code: string, at: Anchor, sink: Sink, ctx: Context): void {
@@ -1220,6 +1247,16 @@ function readStatement(text: string, at: Anchor, sink: Sink, ctx: Context, depth
       const name = /^\*?([\w/]+)/.exec(part.trim())?.[1];
       if (name) sink.table(at, name, 'reference', route);
     }
+  }
+
+  if (ctx.closedNames) {
+    // An AMDP method lists every table and view its database code uses (`METHOD m BY DATABASE PROCEDURE … USING vbak vbap`).
+    const amdp = /^METHOD\s+\S+\s+BY\s+DATABASE\s+[\s\S]*?\bUSING\s+([\s\S]*)$/i.exec(bare)?.[1];
+    for (const name of amdp?.split(/\s+/) ?? []) if (/^[\w/]+$/.test(name)) sink.table(at, name, 'read', 'open-sql', {}, true);
+    // `INFOTYPES 0001.` with `GET pernr`: the logical database fills P0001 from PA0001. Infotypes 1000–1999 are
+    // personnel planning's and stand in other tables.
+    const infotypes = /^INFOTYPES\b/i.test(bare) && ctx.code.some((c) => /^\s*GET\s+PERNR\b/i.test(c)) ? bare.match(/\b\d{4}\b/g) ?? [] : [];
+    for (const n of infotypes) if (!n.startsWith('1')) sink.table(at, `PA${n}`, 'read', 'logical-database');
   }
 
   const get = /^GET\s+([\w/]+)(?:\s+LATE)?(?:\s+FIELDS\b.*)?$/i.exec(bare);
@@ -1396,11 +1433,17 @@ function isRepositoryStructureName(name: string, ctx: Context): boolean {
 export function readTableDependencies(source: string, options: TableDependencyOptions = {}): TableDependencyReport {
   const ctx = buildContext(source, options);
   const sink = new Sink(ctx);
+  /** From 3.9.0: the pieces of an `EXEC SQL` block, read as one SQL text at its head. */
+  const native = new Set<number>();
 
   ctx.statements.forEach((statement, i) => {
     if (ctx.inMacroBody[i]) return;
     const text = statement.text;
-    if (!text.trim()) return;
+    if (!text.trim() || native.has(i)) return;
+    if (ctx.closedNames && /^\s*EXEC\s+SQL\b/i.test(text)) {
+      readNativeBlock(ctx, i, native, sink);
+      return;
+    }
     readStatement(text, { statement: i, line: statement.line, snippet: text.trim() }, sink, ctx, 0);
   });
   readTypedDataObjects(ctx, sink);
