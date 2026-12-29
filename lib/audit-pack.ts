@@ -933,6 +933,12 @@ export interface UserAttestations {
    * it stands here, outside the signature, and in no signed file.
    */
   testingClosure?: string;
+  /**
+   * 3.9.0 — who wrote which part of the project, as its records say (`projectAuthorship`). The signed files speak
+   * about the signed analysis alone ("Model Provider: None"); the design, the code and the tests a model wrote later
+   * are named here, outside the signature. Absent: the file is the one it was.
+   */
+  authorship?: ReadonlyArray<{ part: string; writtenBy: string }>;
 }
 
 export function generateUserAttestations(
@@ -979,6 +985,16 @@ of the engine. The signed files (00–06) hold the evidence; this one holds the 
 | Sign-off timestamp | ${mdCell(signOffAt)} |
 | Override justification | ${mdCell(a.architectJustifiedOverride)} |
 ${a.testingClosure ? `| Testing closed without a passing run (not verified) | ${mdCell(a.testingClosure)} |
+` : ''}${a.authorship?.length ? `
+## Who wrote which part of the project
+
+Read by Clean-Core.io from the project's records when this pack was sealed, not entered by the account holder. The
+model named in the signed files (\`00-executive-summary.md\`, \`04-model-card.md\`) is the model of the signed analysis
+run and of nothing else. The documentation, the design, the code and the tests are not in this pack.
+
+| Part | Written by |
+|---|---|
+${a.authorship.map((r) => `| ${mdCell(r.part)} | ${mdCell(r.writtenBy)} |`).join('\n')}
 ` : ''}
 To rely on any of this, obtain it from the person named above through your own
 governance process. To check the evidence, verify the pack: the files the signature
