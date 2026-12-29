@@ -77,13 +77,13 @@ export const ENGINE4_CONTRACTS: Readonly<Engine4Contracts> = {
  * `labels`, when given, is today's map of the same facts: its labels are taken over (`relabel`). `contracts` overrides
  * `ENGINE4_CONTRACTS` (measurement only; the product never passes it).
  */
-export function engine4ProcessSkeleton(source: string, today: readonly AbapStatement[], labels?: ProcessSkeleton, contracts?: Partial<Engine4Contracts>): ProcessSkeleton {
+export function engine4ProcessSkeleton(source: string, today: readonly AbapStatement[], labels?: ProcessSkeleton, contracts?: Partial<Engine4Contracts>, reads390 = false): ProcessSkeleton {
   const c: Engine4Contracts = { ...ENGINE4_CONTRACTS, ...(contracts ?? {}) };
   const objects = drawnObjects(readObjects([{ name: 'SOURCE', source }]).objects);
   if (!objects.length) return emptySkeleton();
   // B7 and B8 ask L6 to draw also what only today's map shows (a change to an internal table; a decision whose arms only
   // set fields); `todaysShape` keeps each where today draws it and takes the rest out (`L6Options`).
-  const asToday = { todaysSteps: c.readable, flagDecisions: c.readable && c.flagDecisions, todaysEntries: c.entries };
+  const asToday = { todaysSteps: c.readable, flagDecisions: c.readable && c.flagDecisions, todaysEntries: c.entries, chains: reads390 };
   const drawn = objects.length === 1
     ? [{ o: objects[0], sk: processSkeleton(objects[0].statements, objects[0].tree, asToday) }]
     : processUpload(objects, asToday).skeletons.map(({ object, skeleton }) => ({ o: objects.find((x) => x.object === object)!, sk: skeleton }));

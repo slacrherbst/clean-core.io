@@ -511,7 +511,7 @@ function methodFromOutside(m: ClassModel, d: CallGraph['declarations'], key: str
 export function reach(list: readonly Statement[], tree: BlockTree, options: ReachOptions = {}): Reach {
   const nothing: Reach = { dead: new Array(list.length).fill(null), unreached: [], openPerform: false };
   if (tree.diagnostics.some((d) => d.code === 'unclosed-block' || d.code === 'unexpected-closer' || d.code === 'unexpected-middle')) return nothing;
-  const graph = callGraph(list, tree);
+  const graph = callGraph(list, tree, { chains: true });
   const conditions = new Conditions(list, graph.symbols);
   const blockOf = new Map(graph.routines.map((r) => [r.key, r.block]));
   const performed = new Map<number, number>();

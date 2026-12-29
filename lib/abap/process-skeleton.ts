@@ -559,7 +559,7 @@ function reachedSkeleton(text: string, facts: ProcessFacts, contracts: SkeletonB
     const control = reached.statements.size ? readControlFlowFrom(statements, structure) : facts.control;
     const calls = reached.statements.size ? readCallGraphFrom(statements, structure) : facts.calls;
     const labels = new SkeletonBuilder(statements, structure, control, calls, true, true, true, true).build();
-    return engine4ProcessSkeleton(reached.reached, statements, labels, contracts);
+    return engine4ProcessSkeleton(reached.reached, statements, labels, contracts, true);
   });
   // A FORM something the source leaves open may perform is not said to be unreached; a screen module keeps its own rule.
   const unreached = drawn.notDrawn.unreached.filter((u) => u.kind === 'module');

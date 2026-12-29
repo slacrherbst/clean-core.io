@@ -29,6 +29,7 @@ import { references } from './references';
 import { unitsOf } from './statement-kinds';
 import type { Statement } from './statements';
 import { symbols, type SymbolTable } from './symbols';
+import { chainedCalls } from './chains';
 import { valueAt, valueContext } from './values';
 
 export type RoutineKind = 'form' | 'method' | 'function' | 'module' | 'event' | 'program';
@@ -75,8 +76,8 @@ function classOf(b: Block | null): Block | null {
   return null;
 }
 
-/** The call graph of a read source. */
-export function callGraph(list: readonly Statement[], tree: BlockTree): CallGraph {
+/** The call graph of a read source. `chains` (engine 3.9.0) also resolves the later links of a method chain (`chains.ts`). */
+export function callGraph(list: readonly Statement[], tree: BlockTree, options: { chains?: boolean } = {}): CallGraph {
   const d = declarations(list, tree);
   const m = classModel(d);
   const table = symbols(list, tree, d);
@@ -154,7 +155,8 @@ export function callGraph(list: readonly Statement[], tree: BlockTree): CallGrap
       }
       continue;
     }
-    for (const call of methodCalls(s, { interfaceQualified: true })) {
+    const written = methodCalls(s, { interfaceQualified: true });
+    for (const call of options.chains ? [...written, ...chainedCalls(m, table, s, ownClass(s.index), written)] : written) {
       const r = resolveMethodCall(m, table, call, s.index, ownClass(s.index));
       if (r.how === 'none') continue;
       // A bare excerpt (methods written without their class, a controller's methods pasted alone): a call on a receiver

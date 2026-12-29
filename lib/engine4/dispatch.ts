@@ -102,7 +102,7 @@ export function implementers(m: ClassModel, intf: string, name: string): string[
 }
 
 export interface MethodCallAt {
-  /** `ME`, `SUPER`, `=>CLS`, `NEW CLS` (an object created in the statement), a variable, or '' for a bare call. */
+  /** `ME`, `SUPER`, `=>CLS`, `NEW CLS` (an object created in the statement), `TYPE CLS` (`chains.ts`), a variable, or '' for a bare call. */
   receiver: string;
   name: string;
   /** Token index of the method name in the statement. */
@@ -210,6 +210,7 @@ export function resolveMethodCall(m: ClassModel, table: SymbolTable, call: Metho
   else if (recv.startsWith('=>')) { cls = recv.slice(2); fixed = true; }
   // The object is created in the statement: exactly this class runs the method (its own or an inherited one).
   else if (recv.startsWith('NEW ')) { cls = recv.slice(4); fixed = true; }
+  else if (recv.startsWith('TYPE ')) cls = recv.slice(5);
   else {
     const t = typeOfPath(table, recv, at);
     cls = t?.kind === 'ref' && t.name ? t.name : undefined;

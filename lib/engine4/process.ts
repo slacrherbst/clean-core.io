@@ -215,7 +215,7 @@ class ProcessBuilder {
     this.todaysSteps = options.todaysSteps ?? false;
     this.flagDecisions = options.flagDecisions ?? false;
     this.todaysEntries = options.todaysEntries ?? false;
-    this.graph = options.graph ?? callGraph(list, tree);
+    this.graph = options.graph ?? callGraph(list, tree, { chains: options.chains });
     this.elsewhere = options.elsewhere ?? new Set<string>();
     const table = references(list, tree);
     this.effects = effectSummary(list, tree, { graph: this.graph, references: table });
@@ -1427,7 +1427,7 @@ class ProcessBuilder {
  * (CR-07), `todaysEntries` (B1) a function module the source also calls as an entry of its own, `flagDecisions` (B8) a
  * decision whose arms only set fields (owner 25.11.2026: not drawn in L6's reading).
  */
-export interface L6Options { prefix?: string; graph?: CallGraph; elsewhere?: ReadonlySet<string>; todaysSteps?: boolean; flagDecisions?: boolean; todaysEntries?: boolean }
+export interface L6Options { prefix?: string; graph?: CallGraph; elsewhere?: ReadonlySet<string>; todaysSteps?: boolean; flagDecisions?: boolean; todaysEntries?: boolean; chains?: boolean }
 
 /** The process skeleton of a read source or object. */
 export function processSkeleton(
@@ -1444,8 +1444,8 @@ export function processSkeleton(
  * report calling a function module of an uploaded group) linked as a flat reading does inside one object: the call
  * flows into the callee's start, and every end the callee returns from flows on where the call does.
  */
-export function processUpload(objects: ReadonlyArray<{ object: string; statements: Statement[]; tree: BlockTree }>, options: Pick<L6Options, 'todaysSteps' | 'flagDecisions' | 'todaysEntries'> = {}): { skeletons: Array<{ object: string; skeleton: L6Skeleton }>; edges: L6Edge[] } {
-  const graphs = objects.map((o) => callGraph(o.statements, o.tree));
+export function processUpload(objects: ReadonlyArray<{ object: string; statements: Statement[]; tree: BlockTree }>, options: Pick<L6Options, 'todaysSteps' | 'flagDecisions' | 'todaysEntries' | 'chains'> = {}): { skeletons: Array<{ object: string; skeleton: L6Skeleton }>; edges: L6Edge[] } {
+  const graphs = objects.map((o) => callGraph(o.statements, o.tree, { chains: options.chains }));
   const owner = new Map<string, number>();
   graphs.forEach((g, i) => { for (const r of g.routines) if (r.kind !== 'program' && r.kind !== 'event' && !owner.has(r.key)) owner.set(r.key, i); });
   const skeletons = objects.map((o, i) => {
