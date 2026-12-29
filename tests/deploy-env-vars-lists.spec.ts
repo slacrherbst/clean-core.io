@@ -59,6 +59,7 @@ test('the list values reach the deploy step through the escape step', () => {
   expect(lines.length).toBeGreaterThan(10);
   expect(lines).toContain('S4_HOST_ALLOWLIST=${{ steps.kv-escape.outputs.s4_host_allowlist }}');
   expect(lines).toContain('GEMINI_STAGE_MODELS=${{ steps.kv-escape.outputs.gemini_stage_models }}');
+  expect(lines).toContain('AUDIT_SIGNING_PUBLIC_KEYS_RETIRED=${{ steps.kv-escape.outputs.retired_keys }}');
   // No other line carries a literal comma the action would split at.
   for (const line of lines) expect(line.replace(/\\,/g, ''), line).not.toContain(',');
 });
@@ -72,7 +73,8 @@ test('the escape step runs before the deploy, under the same condition, and esca
   expect(step).toContain("if: steps.fresh.outputs.current == 'true'");
   expect(step).toContain('S4_HOST_ALLOWLIST: ${{ secrets.S4_HOST_ALLOWLIST }}');
   expect(step).toContain('STAGE_MODELS: ${{ steps.env-ctx.outputs.gemini_stage_models }}');
-  expect(step.split("sed 's/,/\\\\,/g'").length - 1).toBe(2);
+  expect(step.split("sed 's/,/\\\\,/g'").length - 1).toBe(3);
+  expect(step).toContain('RETIRED_KEYS: ${{ secrets.AUDIT_SIGNING_PUBLIC_KEYS_RETIRED }}');
   // The escaped allowlist is masked as the secret it comes from would be.
   expect(step).toContain('echo "::add-mask::$s4"');
 });
