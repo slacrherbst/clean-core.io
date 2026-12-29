@@ -552,6 +552,13 @@ const STATEMENT_OF_KIND: Readonly<Partial<Record<string, string>>> = {
   'commit-work': 'COMMIT WORK',
   'native-sql': 'native SQL (EXEC SQL or ADBC)',
   dynpro: 'CALL SCREEN or a screen MODULE',
+  'classic-statement': 'quoted in the finding',
+};
+
+/** The statements the two words above name; from engine 3.9.0 these kinds stand for others too (`ROLLBACK WORK`, `LEAVE TO TRANSACTION`). */
+const NAMED_STATEMENT: Readonly<Partial<Record<string, RegExp>>> = {
+  'commit-work': /\bCOMMIT\s+WORK\b/i,
+  dynpro: /\bCALL\s+SCREEN\b|\bMODULE\b/i,
 };
 
 export function noLevelReason(finding: Pick<EvidenceFinding, 'kind' | 'objectName' | 'snippet'>): NoLevelReason | null {
@@ -561,6 +568,7 @@ export function noLevelReason(finding: Pick<EvidenceFinding, 'kind' | 'objectNam
   // anchored at a write, not at an AUTHORITY-CHECK: no statement to name.
   const statement =
     finding.kind === 'authority-check' && !/^\s*AUTHORITY-CHECK\b/i.test(snippet) ? undefined : STATEMENT_OF_KIND[finding.kind];
+  const named = !snippet || NAMED_STATEMENT[finding.kind]?.test(snippet) !== false;
   if (statement) {
     const authObject = finding.kind === 'authority-check' ? /\bOBJECT\s+'([^']+)'/i.exec(snippet)?.[1]?.toUpperCase() : undefined;
     return {
@@ -568,7 +576,7 @@ export function noLevelReason(finding: Pick<EvidenceFinding, 'kind' | 'objectNam
       label: 'Statement',
       title: 'No level: a statement, not an SAP object',
       detail:
-        `This finding is about the ABAP statement ${statement} itself. A clean core level belongs to an SAP object that SAP's release or classification file lists, and a statement is not one — so there is no level here, rather than an unknown one.` +
+        `This finding is about the ABAP statement ${named ? statement : 'quoted in the finding'} itself. A clean core level belongs to an SAP object that SAP's release or classification file lists, and a statement is not one — so there is no level here, rather than an unknown one.` +
         (finding.kind === 'authority-check'
           ? ` ${authObject ? `The authorization object it checks, ${authObject}, is` : 'Authorization objects are'} in neither of SAP's files, so it carries no level either.`
           : ''),

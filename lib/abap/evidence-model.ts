@@ -98,7 +98,7 @@ export type EvidenceKind =
   // object keeps its classification (SAP's level concept FAQ, QG3).
   | 'deprecated-api'
   // From engine 3.9.0 (`ENGINE_READS_390_FROM`, `construct-findings.ts`): a statement ABAP for Cloud Development
-  // does not have, one finding per subject and routine; and a risk at run time, which costs no points.
+  // does not have, one finding per subject and routine, and a risk at run time, which costs no points.
   | 'classic-statement'
   | 'runtime-risk';
 

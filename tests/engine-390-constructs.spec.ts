@@ -2,7 +2,7 @@ import { test, expect } from '@playwright/test';
 import { buildAbapEvidence, type AbapEvidenceReport } from '@/lib/abap/evidence-model';
 import { routeExtensibility } from '@/lib/abap/extensibility-router';
 import { readConstructs } from '@/lib/abap/construct-findings';
-import { findingRows } from '@/lib/findings-view';
+import { findingRows, noLevelReason } from '@/lib/findings-view';
 import { scoreBreakdown } from '@/lib/clean-core-score';
 import { scoreRuleFor } from '@/lib/score-rule';
 import { getSapObjectStates } from '@/lib/abap/catalog-service';
@@ -219,6 +219,17 @@ test.describe('what stays not assessed', () => {
     expect(r.notes?.find((n) => n.kind === 'atc-check')?.text).toContain('database hint (%_HINTS)');
     expect(titles(r, 'classic-statement', 'runtime-risk')).toEqual([]);
   });
+});
+
+test('a finding about a statement has no level and never names another statement', () => {
+  const r = read(report("WRITE 'x'.\nROLLBACK WORK.\nLEAVE TO TRANSACTION 'FB03'."));
+  const reasons = r.findings.filter((f) => !f.objectName && f.kind !== 'runtime-risk').map((f) => [f.kind, noLevelReason(f)] as const);
+  expect(reasons.length).toBeGreaterThanOrEqual(2);
+  for (const [, reason] of reasons) {
+    expect(reason?.kind).toBe('statement');
+    expect(reason?.detail).not.toMatch(/COMMIT WORK|CALL SCREEN/);
+  }
+  expect(noLevelReason({ kind: 'commit-work', snippet: 'COMMIT WORK AND WAIT.' })?.detail).toContain('statement COMMIT WORK itself');
 });
 
 test('a run of 3.8.0 reads as before', () => {
