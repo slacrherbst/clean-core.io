@@ -22,6 +22,7 @@ import { APP_VERSION } from './version';
 import { formatTextDate } from './format';
 import { sha256Hex } from './artefact-digest';
 import { countSourceLines } from './source-lines';
+import { mainObjectTypeOf, sourceFilesOf } from './source-files';
 import {
   decisionIsCurrent,
   signedOffTarget,
@@ -34,7 +35,7 @@ import type { DecisionWeighingSource } from './decision-weighing';
 import { decisionWeighing } from './decision-weighing';
 import { circularReason } from './design-option-comparison';
 import { decisionCardView } from './decision-card';
-import { decisionHeadline } from './decision-manager';
+import { decisionHeadline, needOpenOf } from './decision-manager';
 import { costBasisOf, costRevisionWords, sameCostRevision, type DecisionCostBasis, type NoCheapestCode } from './decision-cost';
 import { optionOfArchitecture } from './decision-options';
 import { sapNamesForDisplay } from './sap-naming';
@@ -245,7 +246,11 @@ export function decisionFactsOf(project: HandoverProject, keyUser?: DecisionWeig
       recommendation,
       cost: recordedCostSentence(confirmed, stored.costBasis),
       costRevision: confirmed ? costRevisionFactsOf(project, stored.costBasis, view.identity) : null,
-      conditions: view.conditions.map((c) => ({ text: sapNamesForDisplay(c.text), status: c.status === 'not-determined' ? 'not determined' : c.status })),
+      conditions: view.conditions
+        .map((c) => ({ text: sapNamesForDisplay(c.text), status: c.status === 'not-determined' ? 'not determined' : c.status }))
+        // The same sentence with the same status says nothing twice.
+        .filter((c, i, all) => all.findIndex((x) => x.text === c.text && x.status === c.status) === i),
+      openDecisionPoints: openDecisionPointsOf(stored.conditions.find((c) => c.source === 'need-open')?.evidence),
       bindings: [...view.bindings, view.run].map((b) => ({
         label: b.label,
         value: b.shown ?? `not determined — ${b.reason ?? 'no reason recorded'}`,
@@ -547,6 +552,21 @@ export function scoreFactsOf(project: HandoverProject, evidence: ScoreEvidence |
 
 /* -------------------------------------------------------------- the facts */
 
+/** The type of the main object, the joined files and the authorization checks, all read from the text itself. */
+function uploadFactsOf(text: string | null): Pick<DeliveryFacts['source'], 'objectType' | 'files' | 'authorityLines'> {
+  if (text === null) return { objectType: null, files: null, authorityLines: [] };
+  return {
+    objectType: mainObjectTypeOf(text),
+    files: sourceFilesOf(text),
+    authorityLines: text.split(/\r?\n/).flatMap((line, i) => (/^\s*AUTHORITY-CHECK\b/i.test(line) ? [i + 1] : [])),
+  };
+}
+
+function openDecisionPointsOf(evidence: string | null | undefined): number | null {
+  const open = needOpenOf(evidence);
+  return open && open !== 'legacy' ? open.decisions : null;
+}
+
 export function deliveryFactsOf(
   project: HandoverProject,
   opts: {
@@ -579,6 +599,8 @@ export function deliveryFactsOf(
       sha256: fp?.sha256 ?? (source ? sha256Hex(source) : null),
       lines: typeof fp?.lineCount === 'number' ? fp.lineCount : source ? countSourceLines(source) : null,
       matchesSignedRun: signed !== null,
+      // 3.9.0: read from the text the lines of this package count in — the signed one, or the only one there is.
+      ...uploadFactsOf(signed?.source ?? (fp?.sha256 ? null : source || null)),
     },
     run: {
       id: runId,

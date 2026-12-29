@@ -1,5 +1,7 @@
 import { readStoredAnalysis, withoutUnapprovedMoney } from './money-honesty';
 import { sapApiHubUrl } from './export-safety';
+import { sha256Hex } from './artefact-digest';
+import { sourceFilesOf } from './source-files';
 import {
   LEGACY_BLUEPRINT_NOTICE,
   processDocumentationToMarkdown,
@@ -307,10 +309,14 @@ export function formatDesignToMarkdown(rawJson: string, options?: ModelTextExpor
  * delivery bundle's documentation file (`process-documentation.md`) and the
  * dashboard export read.
  */
-export function formatDocumentationToMarkdown(raw: string | undefined | null): string {
+export function formatDocumentationToMarkdown(raw: string | undefined | null, opts: { code?: string | null } = {}): string {
   const stored = readStoredDocumentation(raw);
   if (stored.kind === 'none') return '';
-  if (stored.kind === 'engine') return processDocumentationToMarkdown(stored.doc);
+  if (stored.kind === 'engine') {
+    // 3.9.0: the uploaded files are named only from the text this document was read from.
+    const files = opts.code && sha256Hex(opts.code) === stored.doc.sourceSha256 ? sourceFilesOf(opts.code) : null;
+    return processDocumentationToMarkdown(stored.doc, { files });
+  }
   if (stored.kind === 'engine-invalid') {
     return `# Process documentation\n\nA process documentation is stored for this project, but it is not in a shape this build can read. `
       + `Read it again from the code in the documentation stage.\n`;
