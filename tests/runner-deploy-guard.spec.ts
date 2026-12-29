@@ -105,9 +105,12 @@ test.describe('the runner job', () => {
 test.describe('the runner image', () => {
   test('Node 22, pinned to a release and its digest, not root, built from the runner and the shared core only', () => {
     const df = read('runner/Dockerfile');
-    // A pinned, patched release (Node security release of 21.10.2026: 22.23.4) and its digest — the floating
+    // A pinned, patched release (Node security release of 07.12.2026: 22.24.0) and its digest — the floating
     // node:22-slim tag rebuilt to whatever the registry held (code audit L-14).
     expect(df.match(/^FROM node:22\.\d+\.\d+-slim@sha256:[0-9a-f]{64}/gm)?.length).toBe(2);
+    // Never older than the security release the guard was last read against; Dependabot watches the image (docker).
+    for (const [, minor] of df.matchAll(/^FROM node:22\.(\d+)\./gm)) expect(Number(minor)).toBeGreaterThanOrEqual(24);
+    expect(read('.github/dependabot.yml')).toMatch(/package-ecosystem: docker\s+directory: \/runner\s+target-branch: dev/);
     expect(df).toContain('USER node');
     const copies = [...df.matchAll(/^COPY (?!--from)(.+)$/gm)].map((m) => m[1]);
     const sources = copies.flatMap((c) => c.trim().split(/\s+/).slice(0, -1));

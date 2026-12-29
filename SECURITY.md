@@ -271,7 +271,7 @@ App credential proxy (GET|HEAD /api/s4-proxy/{capability}/sap/…)
 - **A recorded pass is what the owner's suite reported.** The project owner writes the test suite, so a suite can print a passing line as easily as it can contain an empty test that passes. The receipt binds the suite's digest, so either is visible in the suite it names; it records "this server ran this suite and saw these verdicts", never that the code is correct, and a real failure is not hidden by a forged pass (duplicate ids resolve to the worse verdict). Only the owner can start a run (Codex code-runner-01, reviewed 02.10.2026).
 
 ### Requirements
-- Node.js >= 22.8 in the runner image (`node:22-slim`); the runner refuses to execute without the Permission Model.
+- Node.js >= 22.8 in the runner image (`node:22.24.0-slim`, pinned by digest, watched by Dependabot); the runner refuses to execute without the Permission Model.
 - `esbuild` in the runner image (`runner/package.json`, pinned to the app's version).
 
 ### 7.1 Locked path: live test execution (`G0:R0`)
