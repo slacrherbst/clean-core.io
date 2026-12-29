@@ -1329,6 +1329,20 @@ function readConstants(statements: AbapStatement[]): Map<string, string> {
   return out;
 }
 
+/**
+ * Is `set` still what this engine reads from this source? No when the text changed, and no when only the engine did:
+ * one source gives another set under another engine's gates.
+ */
+export function nfrSetIsCurrent(
+  set: Pick<NfrSet, 'sourceSha256'>,
+  readWith: string | null | undefined,
+  source: string,
+  engineVersion: string | null | undefined,
+): boolean {
+  return (readWith ?? null) === (engineVersion ?? null)
+    && sha256Hex(source.replace(/^\uFEFF/, '').replace(/\r\n?/g, '\n')) === set.sourceSha256;
+}
+
 export function buildNfrSet(input: { source: string; /** The engine of the signed run; left out, no gated reading applies. */ engineVersion?: string | null }): NfrSet {
   const source = input.source.replace(/^﻿/, '').replace(/\r\n?/g, '\n');
   const lines = sourceLines(source);

@@ -23,3 +23,6 @@ c1f86075617b9757a45cad10c0ab2d900fa83f7f:scripts/qa/lib/redact.mjs:generic-api-k
 42c5c9321ac212f32bbe004c00a90988722fc31e:.antigravity/e57d33e3-9092-46bd-9c18-ac19c9a8b67e.pbtxt:gcp-api-key:45827
 42c5c9321ac212f32bbe004c00a90988722fc31e:.antigravity/e57d33e3-9092-46bd-9c18-ac19c9a8b67e.pbtxt:gcp-api-key:46627
 42c5c9321ac212f32bbe004c00a90988722fc31e:.antigravity/e57d33e3-9092-46bd-9c18-ac19c9a8b67e.pbtxt:gcp-api-key:47148
+
+# An SAP exception class name in a list of object names (CX_OA2C_…TOKEN), no key.
+e44a33611388f7bfe03beca4a5d57edb1a1c9f8a:tests/fixtures/sap-classifications-added-2026-11.json:generic-api-key:203

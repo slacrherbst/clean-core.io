@@ -28,6 +28,7 @@ import { APP_VERSION } from '../lib/version';
  * source guards at the end hold the seam the page must not step around.
  */
 
+/** Side-by-side by the target it states: since 3.8.0 neither its RFC nor any other construct chooses that route. */
 const SOURCE_OFF_STACK = `REPORT z_mm_po_f01.
 DATA: lt_bseg TYPE TABLE OF bseg.
 SELECT * FROM bseg INTO TABLE lt_bseg.
@@ -36,6 +37,7 @@ CALL TRANSACTION 'VA01' USING lt_bdc MODE 'N'.
 EXEC SQL.
   SELECT * FROM kna1
 ENDEXEC.
+* Requirement: the approval must run side-by-side on SAP BTP.
 `;
 
 /** With `null`, the deployment entry is absent — the contract is then blocked. */
@@ -105,11 +107,10 @@ test('an unexplained deviation never becomes a contract at all', () => {
 
 /* ---------- qualified generates, blocked does not ---------- */
 
-test('every contract of this build is qualified, and qualified generates', () => {
+test('a contract with a limit is qualified, and qualified generates', () => {
   const c = contractFor('public');
-  // The catalog knows no edition, so `catalog-not-edition-specific` qualifies
-  // every contract. If qualified stopped the generation, nothing would ever
-  // generate.
+  // No release list is named here, so `catalog-not-edition-specific` qualifies
+  // the contract. If qualified stopped the generation, one limit would end it.
   expect(contractCoverage(c).state).toBe('qualified');
   const d = generationDirection(c);
   expect(d.ok).toBe(true);

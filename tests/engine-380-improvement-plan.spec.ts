@@ -9,6 +9,7 @@ import { withoutNativeSchemas } from '../lib/abap/input-hygiene';
 import { ENGINE_READS_380_FROM, engineReads380Apply } from '../lib/abap/engine-reads-380-gate';
 import { REACHED_CODE_ONLY_FROM, scoreRuleFor } from '../lib/score-rule';
 import { scoreBreakdown } from '../lib/clean-core-score';
+import { buildNfrSet, nfrSetIsCurrent } from '../lib/non-functional-requirements';
 import { scoreHeroModel } from '../lib/score-hero';
 
 /** The four readings of engine 3.8.0 (`lib/abap/engine-reads-380-gate.ts`), each against 3.7.2, which keeps its own. */
@@ -98,6 +99,18 @@ ENDFORM.
     }
     expect(contradictions).toEqual([]);
   });
+});
+
+test('the non-functional list is read again for another source and for another engine', () => {
+  const source = 'REPORT z.\r\nSTART-OF-SELECTION.\r\n  UPDATE vbak SET lifsk = space.\r\n';
+  const set = buildNfrSet({ source, engineVersion: NEW });
+  expect(nfrSetIsCurrent(set, NEW, source, NEW)).toBe(true);
+  expect(nfrSetIsCurrent(set, NEW, source.replace(/\r\n/g, '\n'), NEW), 'line ends are transport').toBe(true);
+  expect(nfrSetIsCurrent(set, OLD, source, NEW), 'the engine changed, the source did not').toBe(false);
+  expect(nfrSetIsCurrent(set, null, source, NEW)).toBe(false);
+  expect(nfrSetIsCurrent(set, NEW, `${source}* changed`, NEW)).toBe(false);
+  // The component asks this function and nothing else.
+  expect(readFileSync('components/design/NonFunctionalRequirements.tsx', 'utf8')).toContain('lib.nfrSetIsCurrent(set, setEngine, source, engineVersion)');
 });
 
 test.describe('a schema in native SQL is no table', () => {

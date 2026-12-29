@@ -157,8 +157,8 @@ export default function NonFunctionalRequirements({ projectName, fileName, sourc
     if (state !== 'ready' || !source || !set) return;
     let cancelled = false;
     (async () => {
-      const [lib, digest] = await Promise.all([import('@/lib/non-functional-requirements'), import('@/lib/artefact-digest')]);
-      if (cancelled || (setEngine === (engineVersion ?? null) && digest.sha256Hex(source.replace(/^﻿/, '').replace(/\r\n?/g, '\n')) === set.sourceSha256)) return;
+      const lib = await import('@/lib/non-functional-requirements');
+      if (cancelled || lib.nfrSetIsCurrent(set, setEngine, source, engineVersion)) return;
       setSet(lib.buildNfrSet({ source, engineVersion }));
       setSetEngine(engineVersion ?? null);
     })().catch(() => undefined);
