@@ -4,6 +4,7 @@ import { mfaRefusal, verifyRequestAuth, getAdminDb, assertMfaSatisfied } from '@
 import { mayReadProject } from '@/lib/project-readers';
 import { refuseInactiveAccount } from '@/lib/account-read-gate';
 import { assertRateLimit } from '@/lib/rate-limit';
+import { inCheckSlot, PACKAGE_CHECKS_PER_HOUR } from '@/lib/package-check-slot';
 import { contractOfProject, MAX_CONTRACT_SOURCE_BYTES } from '@/lib/contract-build';
 import { generationDirection, generationBinding, offTrackRefusal } from '@/lib/generation-direction';
 import type { InputManifest } from '@/lib/input-manifest';
@@ -390,12 +391,29 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ pro
     }
     // Roadmap 3.0.12 (DSAG ABAP guide B5): abaplint on an ABAP Cloud package, run here under ABAP Cloud syntax and
     // recorded as passed, failed or not run — the page cannot report this check for itself.
+    // Both checks run in this process: a budget of their own, and one at a time per account (`package-check-slot.ts`).
+    try {
+      await assertRateLimit(`package-check:${auth.uid}`, PACKAGE_CHECKS_PER_HOUR, 60 * 60 * 1000);
+    } catch (rateErr: unknown) {
+      const q = rateErr as { message?: string; status?: number };
+      return NextResponse.json({ error: q?.message || 'Too many requests.' }, { status: q?.status || 429 });
+    }
+    const packageFiles = JSON.parse(code) as Array<{ path: string; content: string }>;
     const lint = decision.isAbapCloud ? await import('@/lib/transformation/abaplint-check') : null;
-    const abaplint = lint ? lint.abaplintPackageCheck(JSON.parse(code) as Array<{ path: string; content: string }>) : null;
     // Roadmap 3.0.13 (A1): an engine-led Node package is type-checked here with its own tsconfig.json — the page
     // cannot report this check for itself. Type errors make the record `not-runnable`, whatever the page said.
     const nodeEngine = !decision.isAbapCloud && record?.path === 'engine-led' && record.engine;
-    const typed = nodeEngine ? (await import('@/lib/test-sandbox/type-check')).typeCheckCandidate(JSON.parse(code) as Array<{ path: string; content: string }>) : null;
+    const slot = await inCheckSlot(auth.uid, async () => ({
+      abaplint: lint ? lint.abaplintPackageCheck(packageFiles) : null,
+      typed: nodeEngine ? (await import('@/lib/test-sandbox/type-check')).typeCheckCandidate(packageFiles) : null,
+    }));
+    if (!slot.ok) {
+      return NextResponse.json(
+        { error: 'Other packages of this account are being checked right now. Try again in a minute.' },
+        { status: 429, headers: { 'Retry-After': '60' } },
+      );
+    }
+    const { abaplint, typed } = slot.value;
     const words = nodeEngine ? await import('@/lib/transformation/check-words') : null;
     const typeCheck = typed && words ? words.typeCheckRecordOf(typed) : null;
     // Roadmap 3.0.13 (CAP shell): `cds compile` of the package's model and service, where SAP's compiler is installed —
