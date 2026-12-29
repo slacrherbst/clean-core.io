@@ -179,7 +179,8 @@ function includeTasks(statements: readonly AbapStatement[]): Draft[] {
   const out: Draft[] = [];
   for (const statement of statements) {
     if (statement.keyword !== 'INCLUDE') continue;
-    if (/^INCLUDE\s+STRUCTURE\b/i.test(statement.text)) continue;
+    // `INCLUDE STRUCTURE` and `INCLUDE TYPE` take the fields of a structure into a type; they name no source.
+    if (/^INCLUDE\s+(?:STRUCTURE|TYPE)\b/i.test(statement.text)) continue;
 
     const name = /^INCLUDE\s+([\w/]+)/i.exec(statement.text)?.[1]?.toUpperCase() ?? null;
     const named = name ? `the include ${name}` : 'an include';
@@ -310,6 +311,8 @@ function shapeOfStatement(construct: UnassessedConstruct): DynamicShape | null {
   if (/^PERFORM\b/.test(upper)) return SHAPES.perform;
   if (/^CALL\s+TRANSACTION\b/.test(upper)) return SHAPES.transaction;
   if (/^SUBMIT\b/.test(upper)) return SHAPES.submit;
+  // `CALL METHOD (lv_class)=>run`: the method is written, the class is not.
+  if (/^CALL\s+METHOD\s*\(\s*[^)\s]+\s*\)\s*=>\s*[\w/~]/.test(upper)) return SHAPES.class;
   if (/^CALL\s+METHOD\b/.test(upper)) return SHAPES.method;
   if (/^CREATE\s+OBJECT\b/.test(upper)) return SHAPES.class;
   // `ASSIGN (lv_name)` and anything else this gap collects: not a call.
