@@ -1,0 +1,617 @@
+import type { Block } from '../engine4/blocks';
+import type { ParsedSource } from '../engine4/parsed-source';
+import type { Statement } from '../engine4/statements';
+import { baseName, lookup, symbols, typeOfPath, type SymbolEntry, type SymbolTable } from '../engine4/symbols';
+import type { Token } from '../engine4/tokens';
+
+/**
+ * The deciding conditions without a fixed number — engine 5 (3.9.0, ADR-151).
+ *
+ * `business-rules.ts` finds a rule by its literal: `lv_dev_pct > 5`. A rule needs none: "received above ordered"
+ * (`ls_gr-menge > ls_po-menge`), "after the delivery date" (`ls_ekes-eindt < sy-datum`) and "not for a blocked
+ * vendor" (`ls_lfa1-sperr IS NOT INITIAL`) decide a case as well, and so does the `WHERE` that says which records
+ * are processed at all. This reader names them, one entry per condition, over the statements and symbols of engine 4.
+ *
+ * **What is technical and stays out**, each for a reason the language gives:
+ *
+ *   - a test of `sy-subrc` alone, or of a return code: it asks whether the statement before it worked — the rule, if
+ *     there is one, stands in that statement;
+ *   - every other system field that describes the run of the program (`sy-tabix`, `sy-dbcnt`). The date, the time, the
+ *     user, the system and "runs in the background" are facts of the case and count;
+ *   - the function code of a button and the attributes of `LOOP AT SCREEN`: how the program is operated;
+ *   - whether an internal table, a range, a reference, a field symbol or an optional parameter is there at all;
+ *   - counters, lengths and `MOD` — how the program loops, not what it decides;
+ *   - an on/off variable of the program itself: it repeats what an earlier condition decided. A selection-screen field
+ *     or a parameter of a function module (the user's or the caller's choice) and a field of a record (the data's own
+ *     state) are not such a variable;
+ *   - a test for zero in front of a division by the same field;
+ *   - in a `WHERE`, everything that only finds the matching record (`vbeln = ls_vbak-vbeln`), repeats the user's
+ *     selection (`werks IN s_werks`), finds the record valid on a day (`datab <= d AND datbi >= d`), skips a blank mark
+ *     (`loekz = space`) or asks for the type of a message: a filter decides where it names a fixed value, the date of
+ *     the run or a limit.
+ */
+
+export type ConditionOrigin = 'if' | 'elseif' | 'check' | 'where' | 'expression';
+
+/** One test that decides. */
+export interface DecidingTest {
+  /** What it is about, as written; null for a calculation or a call. */
+  subject: string | null;
+  /**
+   * The comparison, upper-cased: `>`, `IS INITIAL`; empty for a predicate call. A `NOT` before it is resolved into it
+   * (`NOT a < b` is `>=`), a list is the equality with each of its values (`IN ( … )` is `=`, `NOT IN` is `<>`), and
+   * a `LIKE` pattern is `CP`.
+   */
+  operator: string;
+  /** The fixed values it names, as written — literals, and constants with the row of their declaration; empty where it compares with data. */
+  values: Array<{ text: string; declaredAt: number | null }>;
+  /** Offset of the first of them in `text`, else of the test itself. */
+  at: number;
+}
+
+export interface DecidingCondition {
+  /** Index in `ParsedSource.statements`. */
+  statement: number;
+  origin: ConditionOrigin;
+  /** The condition as written, white space collapsed. */
+  text: string;
+  /** For a condition its first deciding test, for a `WHERE` every one of them. Never empty. */
+  tests: DecidingTest[];
+  /** For one arm of a `COND`, `SWITCH`, `xsdbool` or `boolc`: where the arm stands and what it gives. */
+  arm?: {
+    row: number;
+    endRow: number;
+    /** The field the expression is written into, as written, or null. */
+    target: string | null;
+    /** The value of the arm as written; null for a truth value. */
+    value: string | null;
+    /** The same for every arm of one expression. */
+    expression: string;
+  };
+}
+
+interface Unit {
+  text: string;
+  up: string;
+  kind: 'name' | 'literal' | 'number' | 'other';
+  token: Token;
+  /** Offset just behind the unit. */
+  end: number;
+  /** `lt_x[]`: the body of an internal table. */
+  body?: boolean;
+}
+
+const JOINERS = new Set(['-', '~', '->', '=>']);
+const LITERALS = new Set(['textLiteral', 'stringLiteral', 'template']);
+
+function unitsOf(tokens: readonly Token[]): Unit[] {
+  const out: Unit[] = [];
+  for (let i = 0; i < tokens.length; i += 1) {
+    const t = tokens[i];
+    // The host mark of ABAP SQL says where a value comes from, not what it is.
+    if (t.text === '@' || t.text === '!') continue;
+    if (t.kind === 'word' || t.kind === 'fieldSymbol') {
+      let text = t.text;
+      while (JOINERS.has(tokens[i + 1]?.text) && !tokens[i + 1].spaceBefore && tokens[i + 2] && !tokens[i + 2].spaceBefore && /^(?:word|fieldSymbol|number)$/.test(tokens[i + 2].kind)) {
+        text += tokens[i + 1].text + tokens[i + 2].text;
+        i += 2;
+      }
+      const last = tokens[i];
+      const body = tokens[i + 1]?.text === '[' && !tokens[i + 1].spaceBefore && tokens[i + 2]?.text === ']';
+      out.push({ text, up: text.toUpperCase(), kind: 'name', token: t, end: last.offset + last.text.length, ...(body ? { body } : {}) });
+      if (body) i += 2;
+    } else {
+      const kind = LITERALS.has(t.kind) ? 'literal' : t.kind === 'number' ? 'number' : 'other';
+      out.push({ text: t.text, up: t.text.toUpperCase(), kind, token: t, end: t.offset + t.text.length });
+    }
+  }
+  return out;
+}
+
+/** One test of a condition: `a > b`, `x IS INITIAL`, `is_valid( )`. */
+interface Test { units: Unit[]; negated: boolean }
+
+const isWord = (u: Unit | undefined, re: RegExp): boolean => !!u && u.kind === 'name' && re.test(u.up);
+
+/** The tests of a condition: cut at `AND`, `OR` and `EQUIV` outside a call's brackets, the grouping brackets and `NOT` taken off. */
+function testsOf(units: readonly Unit[]): Test[] {
+  const out: Test[] = [];
+  let part: Unit[] = [];
+  let call = 0;
+  let between = false;
+  const flush = () => {
+    let negated = false;
+    const depth = () => part.reduce((d, u) => d + (u.text === '(' ? 1 : u.text === ')' ? -1 : 0), 0);
+    for (;;) {
+      if (isWord(part[0], /^NOT$/)) { negated = !negated; part = part.slice(1); } 
+      else if (part[0]?.text === '(' && depth() > 0) part = part.slice(1);
+      else if (part[part.length - 1]?.text === ')' && depth() < 0) part = part.slice(0, -1);
+      else break;
+    }
+    // `( a > b )`: the brackets close around the whole test.
+    while (part[0]?.text === '(' && part[part.length - 1]?.text === ')' && closes(part, 0) === part.length - 1) part = part.slice(1, -1);
+    if (part.length) out.push({ units: part, negated });
+    part = [];
+  };
+  for (const u of units) {
+    if (u.text === '(' && (call > 0 || (part.length > 0 && !u.token.spaceBefore))) call += 1;
+    else if (u.text === ')' && call > 0) call -= 1;
+    if (call === 0 && isWord(u, /^BETWEEN$/)) between = true;
+    if (call === 0 && isWord(u, /^(?:AND|OR|EQUIV)$/)) {
+      if (between && u.up === 'AND') between = false;
+      else { flush(); continue; }
+    }
+    part.push(u);
+  }
+  flush();
+  return out;
+}
+
+function closes(units: readonly Unit[], from: number): number {
+  let depth = 0;
+  for (let i = from; i < units.length; i += 1) {
+    if (units[i].text === '(') depth += 1;
+    else if (units[i].text === ')' && (depth -= 1) === 0) return i;
+  }
+  return -1;
+}
+
+const COMPARISON = /^(?:=|<>|><|<|>|<=|>=|EQ|NE|LT|GT|LE|GE|CP|NP|CS|NS|CA|NA|CO|CN|LIKE|IN|BETWEEN|IS)$/;
+const ORDERING = /^(?:<|>|<=|>=|LT|GT|LE|GE|BETWEEN)$/;
+
+interface Parts { left: Unit[]; op: string; right: Unit[]; negated: boolean }
+
+/** A test cut at its comparison; without one it is a predicate call (`op` empty). */
+function partsOf(test: Test): Parts {
+  let depth = 0;
+  for (let i = 0; i < test.units.length; i += 1) {
+    const u = test.units[i];
+    if (u.text === '(') depth += 1;
+    else if (u.text === ')') depth -= 1;
+    if (depth > 0 || i === 0) continue;
+    const op = u.up;
+    if (!COMPARISON.test(op)) continue;
+    let left = test.units.slice(0, i);
+    let negated = test.negated;
+    if (isWord(left[left.length - 1], /^NOT$/)) { left = left.slice(0, -1); negated = !negated; }
+    let right = test.units.slice(i + 1);
+    if (op === 'IS' && isWord(right[0], /^NOT$/)) { right = right.slice(1); negated = !negated; }
+    if (op === 'IS') return { left, op: `IS ${negated ? 'NOT ' : ''}${right[0]?.up ?? ''}`, right: [], negated };
+    return { left, op, right, negated };
+  }
+  return { left: test.units, op: '', right: [], negated: test.negated };
+}
+
+/* ------------------------------------------------------------- what a name is */
+
+/** Facts of the case, not of the program run: the date, the time, the user, the transaction, the system and client, in the background or not. */
+const CASE_FACT = /^(?:SY|SYST)-(?:DATUM|DATLO|UZEIT|TIMLO|UNAME|BATCH|SYSID|MANDT|TCODE)$/;
+const RUN_DATE = /^(?:SY|SYST)-(?:DATUM|DATLO|UZEIT|TIMLO)$/;
+const SYSTEM = /^(?:SY|SYST)-/;
+/** Counters, positions, lengths and return codes, by the words of the name's last segment. */
+const COUNTING = /(?:^|_)(?:SUBRC|RC|RETCODE|TABIX|INDEX|IDX|COUNTER|COUNT|CNT|LINES|NLINES|LEN|LENGTH|OFFSET|POS|LOOP|ITER)(?:_|$)/;
+const COUNTING_CALL = /^(?:LINES|STRLEN|XSTRLEN|NUMOFCHAR|LINE_EXISTS|LINE_INDEX)$/;
+const TRUTH = /^(?:ABAP_TRUE|ABAP_FALSE|ABAP_ON|ABAP_OFF|SPACE)$/;
+const NOTHING = /^['`](?:X|x|-|\s*)['`]$/;
+const ZERO = /^['`]?0+(?:[.,]0+)?['`]?$/;
+
+const lastPart = (name: string): string => name.split(/->|=>|-|~/).pop() ?? name;
+
+interface Known {
+  table: SymbolTable;
+  /** Base names the source uses as an internal table (`LOOP AT x`, `READ TABLE x`, `INTO TABLE x`, `x[]`), whatever their type. */
+  itabs: Set<string>;
+}
+
+function usedAsTable(list: readonly Statement[]): Set<string> {
+  const out = new Set<string>();
+  for (const s of list) {
+    const u = unitsOf(s.tokens);
+    u.forEach((unit, i) => {
+      if (unit.kind !== 'name') return;
+      const before = u[i - 1]?.up;
+      const named = unit.body
+        || (before === 'AT' && u[i - 2]?.up === 'LOOP')
+        || (before === 'TABLE' && /^(?:READ|INTO|SORT|MODIFY|INSERT|DELETE|APPENDING)$/.test(u[i - 2]?.up ?? ''))
+        || (before === 'IN' && u[i - 2]?.up === 'ENTRIES')
+        || (i === 1 && s.kind === 'Sort')
+        || (before === 'TO' && u[0].up === 'APPEND');
+      if (named && !/^(?:TABLE|GROUP|SCREEN)$/.test(unit.up)) out.add(unit.up);
+    });
+  }
+  return out;
+}
+
+/** An internal table, a range or a reference: whether it is filled says nothing about the case. */
+function isContainer(known: Known, name: string, at: number): boolean {
+  if (known.itabs.has(name.toUpperCase())) return true;
+  const entry = lookup(known.table, baseName(name), at);
+  if (entry?.kind === 'selectOption' || entry?.kind === 'ranges') return !name.includes('-');
+  const type = typeOfPath(known.table, name, at);
+  if (!type) return false;
+  if (type.table || type.kind === 'ref') return true;
+  for (const scope of known.table.types.values()) if (type.name && scope.get(type.name)?.type.table) return true;
+  return false;
+}
+
+/** A plain variable of the program: no record field, no selection-screen field, no constant, no parameter of the screen. */
+function isOwnVariable(known: Known, name: string, at: number): boolean {
+  if (/[-~]/.test(name.replace(/^ME->/i, ''))) return false;
+  const kind = lookup(known.table, name.toUpperCase().replace(/^ME->/, ''), at)?.kind;
+  // What the caller of a function module chooses is a choice as much as a field of the selection screen.
+  return kind !== 'parameter' && kind !== 'selectOption' && kind !== 'constant' && kind !== 'functionParameter';
+}
+
+/** A fixed value a test names: a literal that is neither blank nor zero, or a constant. */
+function valued(known: Known, u: Unit, at: number): boolean {
+  if (u.kind === 'literal' || u.kind === 'number') return !NOTHING.test(u.text) && !ZERO.test(u.text);
+  return u.kind === 'name' && constantOf(known, u.up, at) !== null;
+}
+
+const COMMAND_TYPE = /^(?:(?:SY|SYST|SSCRFIELDS)-UCOMM|SYUCOMM|SY_UCOMM|SALV_DE_FUNCTION|UI_FUNC)$/;
+
+/**
+ * The screen the user works on: the function code of a button or key (a field typed like `sy-ucomm`), and the
+ * attributes of `LOOP AT SCREEN`. Which button does what is how the program is operated, not a rule about a case.
+ */
+function isScreenField(known: Known, name: string, at: number): boolean {
+  const up = name.toUpperCase();
+  if (/^SCREEN-/.test(up) || COMMAND_TYPE.test(up)) return true;
+  const type = typeOfPath(known.table, up, at);
+  return !!type?.name && COMMAND_TYPE.test(type.name);
+}
+
+const only = (units: readonly Unit[]): Unit | null => (units.length === 1 ? units[0] : null);
+
+/** Is this test one a business could want to know, or one about how the program runs? */
+function decides(known: Known, test: Test, at: number, divided: ReadonlySet<string>): boolean {
+  const { left, op, right } = partsOf(test);
+  const names = test.units.filter((u) => u.kind === 'name');
+  if (!names.length || names.some((u) => (SYSTEM.test(u.up) && !CASE_FACT.test(u.up)) || isScreenField(known, u.up, at))) return false;
+  if (names.some((u) => COUNTING_CALL.test(u.up) && test.units[test.units.indexOf(u) + 1]?.text === '(')) return false;
+  if (/^IS (?:NOT )?(?:BOUND|ASSIGNED|SUPPLIED|REQUESTED|INSTANCE)$/.test(op)) return false;
+  if (test.units.some((u) => u.up === 'MOD')) return false;
+  if (!op) return true;
+  const l = only(left);
+  const r = only(right);
+  if ([l, r].some((u) => u?.kind === 'name' && COUNTING.test(lastPart(u.up)))) return false;
+  const zero = (u: Unit | null): boolean => !!u && ZERO.test(u.text);
+  const blank = (u: Unit | null): boolean => !!u && (TRUTH.test(u.up) || NOTHING.test(u.text));
+  // `'X' = lv_flag` asks what `lv_flag = 'X'` asks.
+  const [subject, value] = l && r && (blank(l) || zero(l)) ? [r, l] : [l, r];
+  if (subject?.kind !== 'name') return true;
+  if (!/INITIAL$/.test(op) && !blank(value) && !zero(value)) return true;
+  if (subject.body || isContainer(known, subject.up, at)) return false;
+  // A zero tested before a division by the same field keeps the program from failing, no more.
+  if (divided.has(subject.up)) return false;
+  // Above or below zero is a statement about an amount; empty or not, on or off, about the program's own mark.
+  return !(isOwnVariable(known, subject.up, at) && !(zero(value) && ORDERING.test(op)));
+}
+
+/** The names the statements the test guards divide by: the arm of an `IF`, the rest of the block after a `CHECK`. */
+function divisorsAfter(parsed: ParsedSource, s: Statement): Set<string> {
+  const out = new Set<string>();
+  const list = parsed.statements;
+  const own = parsed.tree.owner[s.index];
+  for (let i = s.index + 1; i < list.length; i += 1) {
+    if (/^(?:EndIf|ElseIf|Else)$/.test(list[i].kind) && parsed.tree.owner[i] === own) break;
+    if (s.kind === 'Check' && /^(?:EndForm|EndMethod|EndFunction|EndModule|EndLoop|EndSelect|Form)$/.test(list[i].kind)) break;
+    if (s.kind === 'Check' && i > s.index + 12) break;
+    const units = unitsOf(list[i].tokens);
+    units.forEach((u, k) => {
+      if ((u.text === '/' || u.up === 'DIV' || u.up === '/=') && units[k + 1]) out.add(units[units[k + 1].text === '(' ? k + 2 : k + 1].up);
+    });
+  }
+  return out;
+}
+
+/** The end of a `WHERE`: the next clause of the statement. */
+const CLAUSE = /^(?:ORDER|GROUP|INTO|APPENDING|HAVING|UNION|INTERSECT|EXCEPT|BYPASSING|UP|OFFSET|CLIENT|ASSIGNING|REFERENCE|FROM|SET)$/;
+
+function whereUnits(units: readonly Unit[]): Unit[] | null {
+  const from = units.findIndex((u) => u.kind === 'name' && u.up === 'WHERE');
+  if (from < 0) return null;
+  let depth = 0;
+  for (let i = from + 1; i < units.length; i += 1) {
+    if (units[i].text === '(') depth += 1;
+    else if (units[i].text === ')') { depth -= 1; if (depth < 0) return units.slice(from + 1, i); }
+    else if (depth === 0 && units[i].kind === 'name' && CLAUSE.test(units[i].up)) return units.slice(from + 1, i);
+  }
+  return units.slice(from + 1);
+}
+
+/**
+ * The tests of a `WHERE` that decide which records are processed, rather than find the matching one: a column against
+ * a fixed value or a limit. A blank mark (`loekz = space`) reads what is not deleted or closed and names no value;
+ * `datab <= d AND datbi >= d` finds the record valid on a day; a message type says whether a call worked.
+ */
+function filtersOf(known: Known, tests: readonly Test[], at: number): Test[] {
+  const parts = tests.map(partsOf);
+  const fixed = (u: Unit): boolean => u.kind === 'literal' || u.kind === 'number' || RUN_DATE.test(u.up)
+    || (u.kind === 'name' && constantOf(known, u.up, at) !== null);
+  const written = (units: readonly Unit[]): string => units.map((u) => u.up).join(' ');
+  const upTo = new Set(parts.filter((p) => /^(?:<|<=|LT|LE)$/.test(p.op)).map((p) => written(p.right)));
+  const from = new Set(parts.filter((p) => /^(?:>|>=|GT|GE)$/.test(p.op)).map((p) => written(p.right)));
+  return tests.filter((_, i) => {
+    const { left, op, right } = parts[i];
+    if (only(left)?.kind !== 'name') return false;
+    if (/^(?:TYPE|MSGTY|MSGTYP)$/.test(lastPart(left[0].up)) && right.every((u) => /^['`][AEISWX]+['`]$/i.test(u.text))) return false;
+    if (op === 'BETWEEN') return true;
+    if (ORDERING.test(op)) return !(upTo.has(written(right)) && from.has(written(right)));
+    if (op === 'IN') return right[0]?.text === '(' && right.some(fixed) && !right.some((u) => u.up === 'SELECT');
+    const value = only(right);
+    return !!value && fixed(value) && !NOTHING.test(value.text);
+  });
+}
+
+const textOf = (units: readonly Unit[], source: string): string =>
+  source.slice(units[0].token.offset, units[units.length - 1].end).replace(/\s+/g, ' ');
+
+const OPPOSITE: Readonly<Record<string, string>> = {
+  '=': '<>', '<>': '=', '<': '>=', '>=': '<', '>': '<=', '<=': '>', CP: 'NP', NP: 'CP', CS: 'NS', NS: 'CS', CA: 'NA', NA: 'CA', CO: 'CN', CN: 'CO',
+};
+const SPELLED: Readonly<Record<string, string>> = { EQ: '=', NE: '<>', '><': '<>', LT: '<', LE: '<=', GT: '>', GE: '>=', IN: '=', LIKE: 'CP' };
+
+function comparisonOf(op: string, negated: boolean): string {
+  const plain = SPELLED[op] ?? op;
+  return negated ? OPPOSITE[plain] ?? `NOT ${plain}`.trim() : plain;
+}
+
+/* ------------------------------------------------ values that reach a condition */
+
+/**
+ * A fixed value and the conditions it belongs to: `lv_limit = gc_limit_ch`, then `IF ls_item-netwr > lv_limit` — the
+ * limit is the constant's value, the condition only names the field. Or the condition it is used under:
+ * `IF kna1-land1 = 'CH'. lv_form = gc_form_ch.` — there the value is the consequence.
+ */
+export interface ValueFlow {
+  /** The field the value is put into, as written; null where a statement only uses the constant (a call, a condition). */
+  target: string | null;
+  /** The constant or the literal, as written. */
+  value: string;
+  /** For a constant the row of its declaration; null for a literal. */
+  declaredAt: number | null;
+  /** The statement that uses the value. */
+  row: number;
+  endRow: number;
+  /** The rows of the conditions that read the value, in source order. */
+  readers: number[];
+  /** The rows of the branch headers the statement stands under, innermost first; an `ELSE` gives the header before it, a `COND` its arms. */
+  under: number[];
+}
+
+/** The declaration of the constant a name stands for: `gc_limit`, or `gc_level-team` of a constant structure; else null. */
+function constantOf(known: Known, name: string, at: number): SymbolEntry | null {
+  const entry = lookup(known.table, baseName(name), at);
+  if (entry?.kind !== 'constant') return null;
+  if (!name.includes('-') || name.startsWith('ME->')) return entry;
+  const component = lookup(known.table, lastPart(name), at);
+  return component?.kind === 'constant' ? component : null;
+}
+
+/** What an assignment writes to and the units of its right side; null for any other statement. */
+function assignmentOf(s: Statement): { target: Unit; right: Unit[] } | null {
+  const u = unitsOf(s.tokens);
+  if (s.kind === 'Move') {
+    const to = u.findIndex((x) => x.up === 'TO');
+    return to > 1 && u[to + 1]?.kind === 'name' ? { target: u[to + 1], right: u.slice(1, to) } : null;
+  }
+  if (s.kind !== 'Assignment') return null;
+  const inline = /^(?:DATA|FINAL)$/.test(u[0].up) && u[1]?.text === '(' && u[3]?.text === ')';
+  const target = inline ? u[2] : u[0];
+  const op = u.findIndex((x) => /^(?:=|\+=|-=|\*=|\/=)$/.test(x.text));
+  return target?.kind === 'name' && op > 0 ? { target, right: u.slice(op + 1) } : null;
+}
+
+/** Section and position of every actual parameter of a `PERFORM`. */
+function actualsOf(units: readonly Unit[]): Map<string, Unit[]> {
+  const out = new Map<string, Unit[]>();
+  let section = '';
+  for (const u of units.slice(2)) {
+    if (u.kind === 'name' && /^(?:TABLES|USING|CHANGING)$/.test(u.up)) { section = u.up; continue; }
+    if (section && u.kind !== 'other') out.set(section, [...(out.get(section) ?? []), u]);
+  }
+  return out;
+}
+
+function valueFlows(parsed: ParsedSource, known: Known): ValueFlow[] {
+  const list = parsed.statements;
+  // One key per data object: a local field of one routine is not the field of the same name in another.
+  const keyOf = (name: string, at: number): string => `${lookup(known.table, baseName(name), at)?.scope ?? 'global'}|${name.toUpperCase().replace(/^ME->/, '')}`;
+  const readers = new Map<string, number[]>();
+  /** Per field, the fields worked out from it: `lv_limit = lv_expected * lv_tol / 100` carries the tolerance on. */
+  const carried = new Map<string, Array<{ name: string; at: number }>>();
+  const performs = new Map<string, Statement[]>();
+  for (const s of list) {
+    if (s.context !== 'abap') continue;
+    const units = unitsOf(s.tokens);
+    if (s.kind === 'Perform' && units[1]) performs.set(units[1].up, [...(performs.get(units[1].up) ?? []), s]);
+    const assigned = assignmentOf(s);
+    for (const u of assigned?.right ?? []) {
+      if (u.kind !== 'name') continue;
+      const key = keyOf(u.up, s.index);
+      carried.set(key, [...(carried.get(key) ?? []), { name: assigned!.target.up, at: s.index }]);
+    }
+    const condition = /^(?:If|ElseIf|Check|While)$/.test(s.kind) ? units.slice(1) : whereUnits(units);
+    for (const u of condition ?? []) {
+      if (u.kind !== 'name') continue;
+      const key = keyOf(u.up, s.index);
+      const rows = readers.get(key) ?? readers.set(key, []).get(key)!;
+      if (rows[rows.length - 1] !== s.start.row) rows.push(s.start.row);
+    }
+  }
+  /**
+   * The conditions that read the field — or, where none does, those that read what is worked out from it or the field
+   * the callers of the routine receive it in (`PERFORM … CHANGING`).
+   */
+  const readersOf = (name: string, at: number, hops = 3): number[] => {
+    const key = keyOf(name, at);
+    const own = readers.get(key) ?? [];
+    if (own.length || hops === 0) return own;
+    const further = (carried.get(key) ?? []).flatMap((next) => readersOf(next.name, next.at, hops - 1));
+    if (further.length) return further;
+    const entry = lookup(known.table, name.toUpperCase(), at);
+    if (entry?.kind !== 'formParameter') return own;
+    const form = known.table.scopes.get(entry.scope)?.name ?? '';
+    return (performs.get(form) ?? []).flatMap((site) => {
+      const actual = actualsOf(unitsOf(site.tokens)).get(entry.section ?? '')?.[entry.position ?? -1];
+      return actual?.kind === 'name' ? readersOf(actual.up, site.index, hops - 1) : [];
+    });
+  };
+  const out: ValueFlow[] = [];
+  for (const s of list) {
+    if (s.context !== 'abap' || s.kind === 'Constants') continue;
+    const units = unitsOf(s.tokens);
+    const assignment = assignmentOf(s);
+    const right = assignment?.right ?? units;
+    const constants = right.flatMap((u) => {
+      const entry = u.kind === 'name' ? constantOf(known, u.up, s.index) : null;
+      return entry && entry.statement !== s.index ? [{ value: u.text, declaredAt: entry.row }] : [];
+    });
+    const literal = assignment && !constants.length ? only(right) : null;
+    const values: Array<{ value: string; declaredAt: number | null }> = literal && literal.kind !== 'name' && valued(known, literal, s.index)
+      ? [{ value: literal.text, declaredAt: null }]
+      : constants;
+    if (!values.length) continue;
+    const isCondition = /^(?:If|ElseIf|Check|While|When)$/.test(s.kind) || whereUnits(units) !== null;
+    const armRows = expressionsOf(units).flat().flatMap((arm) => arm.condition[0]?.token.row ?? []);
+    const reading = assignment ? readersOf(assignment.target.up, s.index) : isCondition ? [s.start.row] : [];
+    out.push(...values.map((v) => ({
+      target: assignment?.target.text ?? null,
+      ...v,
+      row: s.start.row,
+      endRow: s.end.row,
+      readers: [...new Set(reading)].sort((a, b) => a - b),
+      under: [...armRows, ...headersAround(parsed, s.index)],
+    })));
+  }
+  return out;
+}
+
+/** The rows of the `IF`, `ELSEIF` and `WHEN` a statement stands under, innermost first. */
+function headersAround(parsed: ParsedSource, at: number): number[] {
+  const out: number[] = [];
+  for (let b: Block | null = parsed.tree.blocks[parsed.tree.owner[at]] ?? null; b; b = b.parent) {
+    if (b.kind !== 'if' && b.kind !== 'case') continue;
+    const headers = b.branches.map((x) => x.head).filter((h): h is number => h !== null && h < at);
+    // An `ELSE` states no condition: the test before it is the one that sent the case there.
+    const stated = headers.filter((h) => /^(?:If|ElseIf|When)$/.test(parsed.statements[h].kind));
+    if (stated.length) out.push(parsed.statements[Math.max(...stated)].start.row);
+  }
+  return out;
+}
+
+/** `operand` for a `SWITCH`: the field every arm compares with its values. */
+interface Arm { condition: Unit[]; value: Unit[] | null; operand?: Unit[] }
+
+/** The arms of every `COND`, `SWITCH`, `xsdbool` and `boolc` in a statement: the condition of each and the value it gives. */
+function expressionsOf(units: readonly Unit[]): Arm[][] {
+  const out: Arm[][] = [];
+  units.forEach((u, i) => {
+    if (u.kind !== 'name') return;
+    if (/^(?:XSDBOOL|BOOLC)$/.test(u.up) && units[i + 1]?.text === '(') {
+      const end = closes(units, i + 1);
+      if (end > i + 2) out.push([{ condition: units.slice(i + 2, end), value: null }]);
+      return;
+    }
+    if (!/^(?:COND|SWITCH)$/.test(u.up)) return;
+    const open = i + 2;
+    if (units[open]?.text !== '(') return;
+    const end = closes(units, open);
+    const arms: Arm[] = [];
+    let depth = 0;
+    let when = -1;
+    let then = -1;
+    const first = units.findIndex((x, k) => k > open && x.up === 'WHEN');
+    const operand = u.up === 'SWITCH' && first > open ? units.slice(open + 1, first) : [];
+    const flush = (to: number) => {
+      if (when > 0 && then > when) arms.push({ condition: units.slice(when + 1, then), value: units.slice(then + 1, to) });
+      when = -1;
+      then = -1;
+    };
+    for (let k = open + 1; k < end; k += 1) {
+      if (units[k].text === '(') depth += 1;
+      else if (units[k].text === ')') depth -= 1;
+      if (depth > 0 || units[k].kind !== 'name') continue;
+      if (units[k].up === 'WHEN') { flush(k); when = k; }
+      else if (units[k].up === 'THEN') then = k;
+      else if (units[k].up === 'ELSE') flush(k);
+    }
+    flush(end);
+    out.push(operand.length ? arms.map((arm) => ({ ...arm, operand })) : arms);
+  });
+  return out.filter((arms) => arms.length > 0);
+}
+
+export interface DecidingReading {
+  conditions: DecidingCondition[];
+  flows: ValueFlow[];
+  /** The rows of the conditions that only say what a button or a screen field does (`isScreenField`). */
+  screenRows: Set<number>;
+}
+
+/** The deciding conditions of a source and the fixed values that reach a condition through a field, in source order. Pure. */
+export function decidingReading(parsed: ParsedSource): DecidingReading {
+  const list = parsed.statements;
+  const known: Known = { table: symbols(list, parsed.tree), itabs: usedAsTable(list) };
+  const out: DecidingCondition[] = [];
+  const screenRows = new Set<number>();
+  const namedValue = (u: Unit, at: number) => ({ text: u.text, declaredAt: u.kind === 'name' ? constantOf(known, u.up, at)?.row ?? null : null });
+  const testOf = (test: Test, units: readonly Unit[], at: number): DecidingTest => {
+    const { left, op, right, negated } = partsOf(test);
+    const subject = only(left);
+    // A value in a calculation (`> 3 * limit`) is not what the field is compared with.
+    const calculated = right.some((u) => /^(?:[-+*/]|DIV|MOD|&&?)$/.test(u.up));
+    // In a list every value counts, a zero too: `pstyp IN ('0', '3')`.
+    const values = calculated ? [] : right.filter((u) => valued(known, u, at) || (op === 'IN' && ZERO.test(u.text)));
+    const before = { ...(values[0] ?? test.units[0]) };
+    return {
+      subject: subject?.kind === 'name' ? subject.text : null,
+      operator: op.startsWith('IS') ? op : comparisonOf(op, negated),
+      values: values.map((u) => namedValue(u, at)),
+      at: textOf([{ ...units[0], end: units[0].token.offset }, { ...before, end: before.token.offset }], parsed.source).length,
+    };
+  };
+  const add = (s: Statement, origin: ConditionOrigin, units: Unit[], deciding: readonly Test[]) => {
+    if (!deciding.length) return;
+    out.push({ statement: s.index, origin, text: textOf(units, parsed.source), tests: deciding.map((test) => testOf(test, units, s.index)) });
+  };
+  const addArm = (s: Statement, arm: Arm, expression: string, target: string | null) => {
+    const divided = new Set((arm.value ?? []).filter((_, i, all) => /^(?:\/|DIV)$/.test(all[i - 1]?.up ?? '')).map((u) => u.up));
+    const row = arm.condition[0]?.token.row;
+    const last = arm.value?.length ? arm.value[arm.value.length - 1] : arm.condition[arm.condition.length - 1];
+    if (!row) return;
+    const place = { row, endRow: last.token.row, target, value: arm.value?.length ? textOf(arm.value, parsed.source) : null, expression };
+    if (arm.operand) {
+      const subject = only(arm.operand);
+      const values = arm.condition.filter((u) => valued(known, u, s.index)).map((u) => namedValue(u, s.index));
+      if (!subject || subject.kind !== 'name' || !values.length || isScreenField(known, subject.up, s.index)) return;
+      const text = `${subject.text} = ${values.map((v) => v.text).join(` OR ${subject.text} = `)}`;
+      out.push({ statement: s.index, origin: 'expression', text, tests: [{ subject: subject.text, operator: '=', values, at: subject.text.length + 3 }], arm: place });
+      return;
+    }
+    const first = testsOf(arm.condition).find((t) => decides(known, t, s.index, divided));
+    if (first) out.push({ statement: s.index, origin: 'expression', text: textOf(arm.condition, parsed.source), tests: [testOf(first, arm.condition, s.index)], arm: place });
+  };
+  for (const s of list) {
+    if (s.context !== 'abap') continue;
+    const units = unitsOf(s.tokens);
+    if (/^(?:If|ElseIf|Check|Case|When)$/.test(s.kind)) {
+      // A `WHEN` is about its `CASE`.
+      const head = s.kind === 'When' ? parsed.tree.blocks[parsed.tree.owner[s.index]]?.opener : null;
+      const read = head !== null && head !== undefined ? unitsOf(list[head].tokens) : units;
+      if (read.some((u) => u.kind === 'name' && isScreenField(known, u.up, s.index))) screenRows.add(s.start.row);
+    }
+    if (s.kind === 'If' || s.kind === 'ElseIf' || s.kind === 'Check') {
+      const divided = divisorsAfter(parsed, s);
+      const first = testsOf(units.slice(1)).find((t) => decides(known, t, s.index, divided));
+      add(s, s.kind === 'If' ? 'if' : s.kind === 'ElseIf' ? 'elseif' : 'check', units.slice(1), first ? [first] : []);
+      continue;
+    }
+    const where = whereUnits(units);
+    if (where?.length) add(s, 'where', where, filtersOf(known, testsOf(where), s.index));
+    const target = assignmentOf(s)?.target.text ?? null;
+    expressionsOf(units).forEach((arms, k) => arms.forEach((arm) => addArm(s, arm, `${s.index}.${k}`, target)));
+  }
+  return { conditions: out, flows: valueFlows(parsed, known), screenRows };
+}
