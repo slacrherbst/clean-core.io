@@ -65,7 +65,8 @@
  * Pure and deterministic. No network, no model.
  */
 
-import { deriveEngineCases, type EngineCaseDerivation } from '../testing-engine-cases';
+import { engineCasesOfFacts } from '../engine-case-provenance';
+import type { EngineCaseDerivation } from '../testing-engine-cases';
 import { defuseMarkers, findRegions, regionText, scaffoldDigest } from './markers';
 import { goldenMasterForScaffold, type GoldenMasterExpected } from './golden-master';
 import { abapEngineCaseMethods } from './abap-engine-cases';
@@ -532,7 +533,7 @@ function startValuesOf(statements: readonly AbapStatement[], parent: UnitPlan['u
 /** The RAP scaffold of a plan — see the file comment. */
 export function buildRapScaffold(plan: UnitPlan, facts: EngineFacts, options: RapScaffoldOptions = {}): Scaffold {
   const s = rapShortName(plan.program);
-  const cases = options.cases ?? deriveEngineCases(facts.source, facts.ruleSet.rules);
+  const cases = options.cases ?? engineCasesOfFacts(facts);
   const program = plan.program ?? 'the program';
   const table = rapTableName(s);
   const root = `z${s}_r`;

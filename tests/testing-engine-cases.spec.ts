@@ -423,7 +423,7 @@ test.describe('the generated suite carries the engine cases', () => {
 
   test('the generation hook derives the engine cases from the signed source and adds them to the stored list', () => {
     const hook = readFileSync(join(__dirname, '..', 'hooks', 'useTestGeneration.ts'), 'utf8');
-    expect(hook).toContain('deriveEngineCases(signed.source, set.rules)');
+    expect(hook).toContain('deriveEngineCasesFor(signed.source, set.rules, engineVersionOfProject(project))');
     expect(hook.match(/\$\{engineAsk\}/g)).toHaveLength(2); // both routes: Node.js and ABAP Unit
     expect(hook).toMatch(/withEngineCases\(\s*modelCases,/);
   });

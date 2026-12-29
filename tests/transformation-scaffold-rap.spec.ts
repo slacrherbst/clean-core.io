@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test';
-import { deriveEngineCases } from '../lib/testing-engine-cases';
+import { engineCasesOfFacts } from '../lib/engine-case-provenance';
 import { buildRapScaffold } from '../lib/transformation';
 import { rapShortName } from '../lib/transformation/scaffold-rap';
 import { fixture, planOf, poDemo } from './helpers/transformation-scaffold';
@@ -119,7 +119,7 @@ test('the logic class: one method per unit with its FORM signature, bodies betwe
 
 test('ABAP Unit: one test method per engine case; exact arithmetic written by the engine', () => {
   const { scaffold, facts } = rap(fixture('sd-shape'));
-  const cases = deriveEngineCases(facts.source, facts.ruleSet.rules).cases;
+  const cases = engineCasesOfFacts(facts).cases;
   const tests = file(scaffold, '.testclasses.abap');
   expect(tests.match(/ FOR TESTING\./g) ?? []).toHaveLength(cases.length);
   for (const c of cases) expect(tests).toContain(`METHODS ${c.id.toLowerCase()} FOR TESTING.`);

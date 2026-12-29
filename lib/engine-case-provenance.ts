@@ -1,5 +1,12 @@
-import { deriveBusinessRules } from './abap/business-rule-set';
+import { readBlocks } from './abap/block-structure';
+import { deriveBusinessRules, type BusinessRule } from './abap/business-rule-set';
+import { readCallGraphFrom } from './abap/call-graph';
+import { engineReads390Apply } from './abap/engine-reads-390-gate';
+import { readOriginalContract } from './abap/original-contract';
+import { readStatements } from './abap/statement-reader';
 import { deriveEngineCases, engineCaseOf, type EngineCaseDerivation, type EngineTestCase } from './testing-engine-cases';
+import { materialRules } from './testing-rule-trace';
+import { routinesNotCarried, type RoutineFacts } from './transformation/routine-scope';
 import { APP_VERSION } from './version';
 
 /**
@@ -49,6 +56,42 @@ export interface EngineCaseProvenance {
   notCoveredReason: string | null;
 }
 
+/** Why no engine case asks a check of this routine, in words: the lines and what the reading found. */
+const LEFT_OUT: Readonly<Record<'unreachable' | 'fixture', string>> = {
+  unreachable: 'is reached by no call of the original, so the rebuild does not carry it',
+  fixture: 'builds demo data of the original, so the rebuild does not carry it',
+};
+
+/**
+ * The engine cases of a source for one engine version — the one derivation the testing stage, the package and the
+ * check of stored cases share. From 3.9.0 on it reads which routines the rebuild carries (`routinesNotCarried`, the
+ * plan's own reading) and adds the cases of rules and failing calls; an older engine's cases stay as they were.
+ */
+export function deriveEngineCasesFor(source: string, rules: readonly BusinessRule[], engineVersion: string | null): EngineCaseDerivation {
+  return engineReads390Apply(engineVersion) ? casesOfCarriedCode(source, rules, readRoutineFacts(source, engineVersion)) : deriveEngineCases(source, rules);
+}
+
+/** The same derivation from facts already read (`readEngineFacts`), for the engine they were read for. */
+export function engineCasesOfFacts(facts: RoutineFacts & { ruleSet: { rules: readonly BusinessRule[] }; engineVersion?: string | null }): EngineCaseDerivation {
+  return engineReads390Apply(facts.engineVersion) ? casesOfCarriedCode(facts.source, facts.ruleSet.rules, facts) : deriveEngineCases(facts.source, facts.ruleSet.rules);
+}
+
+function casesOfCarriedCode(source: string, rules: readonly BusinessRule[], facts: RoutineFacts): EngineCaseDerivation {
+  const notCarried = routinesNotCarried(facts).map((r) => ({
+    lineStart: r.lineStart,
+    lineEnd: r.lineEnd,
+    why: `FORM ${r.routine} (L${r.lineStart}–L${r.lineEnd}) ${LEFT_OUT[r.reason]}`,
+  }));
+  return deriveEngineCases(source, rules, { notCarried });
+}
+
+function readRoutineFacts(source: string, engineVersion: string | null): RoutineFacts {
+  const text = source.replace(/\r\n?/g, '\n');
+  const statements = readStatements(text);
+  const blocks = readBlocks(statements);
+  return { source: text, statements, blocks, graph: readCallGraphFrom(statements, blocks), contract: readOriginalContract(text), material: materialRules(deriveBusinessRules(text, engineVersion)) };
+}
+
 /** JSON with the keys of every object sorted — Firestore does not keep map key order. */
 function canonical(value: unknown): string {
   if (Array.isArray(value)) return `[${value.map(canonical).join(',')}]`;
@@ -69,7 +112,7 @@ function canonical(value: unknown): string {
 export function deriveEngineCasesOf(signedSource: string | null, engineVersion: string | null = APP_VERSION): EngineCaseDerivation | null {
   if (!signedSource) return null;
   try {
-    return deriveEngineCases(signedSource, deriveBusinessRules(signedSource, engineVersion).rules);
+    return deriveEngineCasesFor(signedSource, deriveBusinessRules(signedSource, engineVersion).rules, engineVersion);
   } catch {
     return null;
   }

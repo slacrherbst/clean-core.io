@@ -5,7 +5,7 @@ import { buildRapScaffold } from '../lib/transformation';
 import { abaplintPackageCheck } from '../lib/transformation/abaplint-check';
 import { goldenMasterForScaffold } from '../lib/transformation/golden-master';
 import { SCAFFOLD_VERSION, type Scaffold } from '../lib/transformation/types';
-import { deriveEngineCases } from '../lib/testing-engine-cases';
+import { engineCasesOfFacts } from '../lib/engine-case-provenance';
 import { abapEngineCaseMethods } from '../lib/transformation/abap-engine-cases';
 import { abapTestEvidence, countAbapUnitTests } from '../lib/testing-abap-unit';
 import { fixture, planOf, poDemo } from './helpers/transformation-scaffold';
@@ -28,7 +28,7 @@ const GM_FIXTURE = path.join(__dirname, 'fixtures', 'golden-master', 'three-case
 
 function rap(source: string, options: Parameters<typeof buildRapScaffold>[2] = {}) {
   const { facts, plan } = planOf(source);
-  return { scaffold: buildRapScaffold(plan, facts, options), cases: deriveEngineCases(facts.source, facts.ruleSet.rules).cases };
+  return { scaffold: buildRapScaffold(plan, facts, options), cases: engineCasesOfFacts(facts).cases };
 }
 const include = (s: Scaffold) => s.files.find((f) => f.path.endsWith('.clas.testclasses.abap'))!.content;
 /** The body of one test method of the include. */
