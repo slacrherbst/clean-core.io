@@ -16,8 +16,11 @@ export async function recordRuleChoices(input: {
   outcome: StatesReadOutcome | null;
   choices: StateChoiceInput[];
 }): Promise<{ ok: true; view: ProcessStateView } | { ok: false; text: string; moved: boolean }> {
-  const { projectId, outcome, choices } = input;
+  const { projectId, choices } = input;
   let revision = input.view?.revision ?? null;
+  // An answer given before the page has read the states: read them now, instead of calling the service unreachable.
+  const outcome = input.outcome ?? (revision === null ? await readProcessStatesOutcome(projectId) : null);
+  if (revision === null && outcome?.ok) revision = outcome.view.revision;
   if (revision === null) {
     if (!outcome || outcome.ok || outcome.code !== 'no-baseline') {
       return { ok: false, text: rulesReadRefusal(outcome && !outcome.ok ? outcome.code : 'unreachable') || wt('rules.noBaseline'), moved: false };

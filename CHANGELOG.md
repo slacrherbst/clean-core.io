@@ -5,6 +5,17 @@ All notable changes to the Clean-Core.io platform are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased] — v3.9.0
+
+### Fixed — a decision recorded right after its answers was lost
+
+- On the Decide page, the first answered question makes revision 1 of the process exist. The page took its own revision for somebody else's, showed "written somewhere else" and dropped the decision without a word. A revision written in this tab is now recognised as its own, whichever part of the page writes it; a real change from elsewhere still holds the write back, and the reason now stands beside the button.
+- An answer given in the first moment, before the page had read the recorded answers, was refused as "unreachable". It now waits for that read and is kept.
+
+### Security — the test runner's Node.js
+
+- The runner image moves from Node 22.23.4 to 22.24.0 (security releases of 11.11. and 07.12.2026), and Dependabot watches it from now on.
+
 ## [v3.8.0] — 2026-12-30
 
 The first package of the improvement plan of 29.12.2026: constants and schema-qualified native SQL are read correctly, code no run reaches costs no points, and a remote call alone no longer sends a program to CAP. New runs only — a signed run of an earlier engine keeps its findings, score, route and contract.

@@ -239,6 +239,24 @@ export function revisionOutcomeSentence(outcome: SaveRevisionOutcome): string {
   }
 }
 
+/* ------------------------------------------------ this screen's own writes */
+
+type OwnRevisionListener = (projectId: string, revision: number) => void;
+const ownRevisionListeners = new Set<OwnRevisionListener>();
+
+/**
+ * Told about every revision this browser tab wrote itself, whichever component wrote it: an answered business question
+ * makes revision 1 exist, a saved map adds the next. The Stand (`hooks/useWorkspaceRevision.ts`) listens, so the
+ * reader's own write is never reported as "written somewhere else". On the Decide page it was, and the decision that
+ * followed the first answer was silently not recorded (found 29.12.2026).
+ */
+export function onOwnRevision(listener: OwnRevisionListener): () => void {
+  ownRevisionListeners.add(listener);
+  return () => {
+    ownRevisionListeners.delete(listener);
+  };
+}
+
 async function post(projectId: string, payload: Record<string, unknown>): Promise<SaveRevisionOutcome> {
   try {
     const res = await fetch(processRevisionsPath(projectId), {
@@ -254,7 +272,10 @@ async function post(projectId: string, payload: Record<string, unknown>): Promis
       latest?: unknown;
     };
     if (res.ok && isProcessRevisionRecord(body.record)) {
-      return { ok: true, record: body.record, created: body.created === true };
+      const record = body.record;
+      const created = body.created === true;
+      if (created) ownRevisionListeners.forEach((tell) => tell(projectId, record.revision));
+      return { ok: true, record, created };
     }
     return {
       ok: false,

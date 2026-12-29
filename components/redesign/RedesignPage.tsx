@@ -60,6 +60,12 @@ import { oneNextStep } from '@/lib/next-step-rule';
 import { modelAbsenceReason } from '@/lib/model-stages';
 import type { Project } from '@/lib/types';
 
+/** Said beside the button: the notice with its two exits is at the top of a long page, and a click must never end in silence. */
+const STAND_MOVED = (headline: string) => ({
+  headline,
+  sentence: 'The process got a newer revision while this page was open. Refresh the page, then try again.',
+});
+
 /**
  * Decide — `/project/[id]/redesign` (owner decisions 25.11.2026, ADR-145; mock-up `decision-flow/index.html`). Was
  * Re-design, an overview that sent the reader to Economics, Design and back (ADR-143). Now the decision is taken here in
@@ -201,7 +207,10 @@ export default function RedesignPage({ projectId }: { projectId: string }) {
   const withdraw = async () => {
     setAsking(null);
     setRefusal(null);
-    if (!(await stand.checkBeforeWrite())) return;
+    if (!(await stand.checkBeforeWrite())) {
+      setRefusal(STAND_MOVED('Nothing was withdrawn.'));
+      return;
+    }
     setBusy(true);
     try {
       await runProjectCommand(projectId, { command: 'withdraw-decision' });
@@ -447,7 +456,10 @@ export default function RedesignPage({ projectId }: { projectId: string }) {
     if (!read || !choice) return;
     const code = codeOfChoice(choice, effectiveRoute);
     if (!code) return;
-    if (!(await stand.checkBeforeWrite())) return;
+    if (!(await stand.checkBeforeWrite())) {
+      setRefusal(STAND_MOVED('Nothing was recorded.'));
+      return;
+    }
     setBusy(true);
     try {
       await runProjectCommand(projectId, {
