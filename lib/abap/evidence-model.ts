@@ -23,6 +23,8 @@ import { engineReads355Apply } from './engine-reads-355-gate';
 import { engineReads358Apply } from './engine-reads-358-gate';
 import { engineReads359Apply } from './engine-reads-359-gate';
 import { engineReads380Apply } from './engine-reads-380-gate';
+import { engineReads390Apply } from './engine-reads-390-gate';
+import { readReachability } from './reachability';
 import { dynamicPerformsLeaveUnreached } from './dynamic-call-resolution';
 import { calledFromOutside } from './outside-callers';
 import { engineReads320Apply } from './engine-reads-320-gate';
@@ -126,6 +128,8 @@ export interface EvidenceFinding {
    * From engine 3.0.13: the finding stands in code no run reaches — behind a
    * constant gate (`constant-gates.ts`). It still counts; this says why no run
    * makes it. Absent everywhere else, and in every run of an earlier engine.
+   * From engine 3.9.0 also behind a statement that always leaves; `gateLine` is
+   * then that statement's line and `constant` is empty.
    */
   unreachable?: { gateLine: number; constant: string };
   /**
@@ -2472,7 +2476,17 @@ function buildAbapEvidenceRead(
   // From 3.0.13 (`PRECISION_FIXES_FROM`, SD review CR-A6): a finding behind a
   // constant gate is marked, never dropped — it keeps its points, and the table
   // says why no run reaches it. A run of an earlier engine keeps the findings it signed.
-  if (precisionFixesApply(engineVersion === undefined ? APP_VERSION : engineVersion)) {
+  // From 3.9.0 (`ENGINE_READS_390_FROM`) one reading answers for both marks, and for every other part of the product
+  // (`reachability.ts`): code behind a gate and after a statement that always leaves, and a routine or method nothing
+  // reached calls. The two readings below are those of earlier runs.
+  const reachability = engineReads390Apply(engine) ? readReachability(code) : null;
+  if (reachability) {
+    for (const finding of findings) {
+      const why = reachability.at(finding.lineStart);
+      if (why?.kind === 'routine') finding.uncalled = { routine: why.routine };
+      else if (why) finding.unreachable = { gateLine: why.line, constant: why.kind === 'gate' ? why.constants.join(' and ') : '' };
+    }
+  } else if (precisionFixesApply(engineVersion === undefined ? APP_VERSION : engineVersion)) {
     const gates = readConstantGates(code, { engineReads: reads });
     if (gates.unreachable.length) {
       for (const finding of findings) {
@@ -2493,7 +2507,7 @@ function buildAbapEvidenceRead(
   // points (SD review CR-A6). Only where reachability is certain (no
   // `PERFORM (name)`) and the source is a program with an entry of its own; a
   // subroutine pool or an include is called from outside.
-  if (reads) {
+  if (reads && !reachability) {
     const hasEntry = statements.some((s) => /^\s*(?:REPORT|PROGRAM)\b/i.test(s.text));
     const graph = hasEntry ? readCallGraph(code) : null;
     // From 3.8.0 (`ENGINE_READS_380_FROM`): a dynamic PERFORM whose target the source closes leaves the reading certain.

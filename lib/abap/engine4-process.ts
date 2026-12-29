@@ -959,7 +959,8 @@ function emptySkeleton(): ProcessSkeleton {
 function anchorMaps(o: ObjectReading, today: readonly AbapStatement[]): { row: (r: number) => number; index: (i: number) => number } {
   const row = (r: number): number => o.origins[r - 1]?.row ?? r;
   const startingAt = new Map<number, AbapStatement[]>();
-  for (const s of today) (startingAt.get(s.lineStart) ?? startingAt.set(s.lineStart, []).get(s.lineStart)!).push(s);
+  // A statement without text stands for code no run reaches (`reachedSkeleton`): engine 4 did not read it.
+  for (const s of today) if (s.text) (startingAt.get(s.lineStart) ?? startingAt.set(s.lineStart, []).get(s.lineStart)!).push(s);
   // The place of each engine 4 statement among the engine 4 statements that start on its source row.
   const ordinal = new Map<number, number>();
   const seen = new Map<number, number>();
