@@ -552,7 +552,8 @@ export function buildProcessSkeletonFrom(facts: ProcessFacts, options: SkeletonB
 function reachedSkeleton(text: string, facts: ProcessFacts, contracts: SkeletonBuildOptions['engine4Contracts']): ProcessSkeleton {
   const reached = readReachability(text);
   const statements = reached.statements.size
-    ? facts.statements.map((s) => (reached.statements.has(s.index) ? { ...s, keyword: '', text: '' } : s))
+    // The frame of a FORM stays: it ends the event block before it.
+    ? facts.statements.map((s) => (reached.statements.has(s.index) && !/^(?:END)?FORM\b/i.test(s.text) ? { ...s, keyword: '', text: '' } : s))
     : facts.statements;
   const drawn = withParsedSource(() => {
     const structure = reached.statements.size ? readBlocks(statements) : facts.structure;

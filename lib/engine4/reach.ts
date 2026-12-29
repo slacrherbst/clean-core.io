@@ -491,8 +491,19 @@ function openMethodNames(list: readonly Statement[], m: ClassModel, table: Symbo
   return out;
 }
 
+/**
+ * Does the source run anything by itself — an event block, a function module, a dialog module, a global class, a
+ * program head or a statement at program level? An include with local classes only does not: the program around it calls them.
+ */
+function runsItself(graph: CallGraph, list: readonly Statement[], tree: BlockTree, m: ClassModel): boolean {
+  if (graph.routines.some((r) => r.kind === 'event' || r.kind === 'function' || r.kind === 'module')) return true;
+  if ([...m.classes.values()].some((t) => t.isGlobal)) return true;
+  return list.some((s) => s.context === 'abap' && (['Report', 'Program', 'FunctionPool'].includes(s.kind)
+    || (tree.owner[s.index] === tree.root.id && !['declaration', 'structure', 'ui'].includes(kindInfo(s.kind).effect) && s.kind !== 'Unknown')));
+}
+
 /** May a method be called by something the source does not hold? */
-function methodFromOutside(m: ClassModel, d: CallGraph['declarations'], key: string): boolean {
+function methodFromOutside(list: readonly Statement[], m: ClassModel, d: CallGraph['declarations'], key: string): boolean {
   const hit = /^METHOD (.*?)=>(.+)$/.exec(key);
   const t = hit ? m.classes.get(hit[1]) : undefined;
   if (!hit || !t) return true;
@@ -503,6 +514,9 @@ function methodFromOutside(m: ClassModel, d: CallGraph['declarations'], key: str
   // A redefinition whose declaration the source does not hold: a class outside runs it.
   if (!own || !decl) return true;
   if (decl.handles || decl.isForTesting || decl.isConstructor || decl.isClassConstructor) return true;
+  // `METHODS m FOR VALIDATE ON SAVE …`, `FOR MODIFY …`: the RAP runtime calls it.
+  const u = unitsOf(list[own.statement]?.tokens ?? []);
+  if (u[u.indexOf(name) + 1] === 'FOR') return true;
   if (!t.isGlobal) return false;
   return own.visibility !== 'private' || t.friends.length > 0 || t.globalFriends || d.localFriends.some((f) => f.name === t.name);
 }
@@ -581,13 +595,36 @@ function routinesUnreached(
       return outside === 'any' || !!options.entryForms?.has(key.slice(5)) || (outside === 'uncalled' && !called.has(key));
     }
     const name = key.slice(key.indexOf('=>') + 2);
-    return anyMethod || openNames.has(name.replace(/^.*~/, '')) || methodFromOutside(m, graph.declarations, key);
+    return anyMethod || openNames.has(name.replace(/^.*~/, '')) || methodFromOutside(list, m, graph.declarations, key);
   };
   const next = new Map<string, string[]>();
   for (const c of calls) if (!dead[c.statement]) (next.get(c.from) ?? next.set(c.from, []).get(c.from)!).push(c.to);
   const seen = new Set(graph.routines.map((r) => r.key).filter(isEntry));
   const queue = [...seen];
-  while (queue.length) for (const n of next.get(queue.shift()!) ?? []) if (!seen.has(n)) { seen.add(n); queue.push(n); }
+  const follow = () => { while (queue.length) for (const n of next.get(queue.shift()!) ?? []) if (!seen.has(n)) { seen.add(n); queue.push(n); } };
+  follow();
+  // What the rest of the program enters: a routine nothing here calls, or that only routines call which it calls itself.
+  // One whose call stands in unreached code is not entered that way: the source says where it is called.
+  const formsOffered = options.outsideForms === 'uncalled';
+  const methodsOffered = options.outsideForms === 'any' || !runsItself(graph, list, tree, m);
+  const hidden = (key: string) => {
+    const [, cls, name] = /^METHOD (.*?)=>(.+)$/.exec(key) ?? [];
+    return m.classes.get(cls)?.methods.find((x) => x.name === name)?.visibility === 'private';
+  };
+  const waiting = judged.map((r) => r.key).filter((k) => !seen.has(k) && (k.startsWith('FORM ') ? formsOffered : methodsOffered && !hidden(k)));
+  const reaches = (from: string): Set<string> => {
+    const out = new Set<string>();
+    const todo = [from];
+    while (todo.length) for (const n of next.get(todo.pop()!) ?? []) if (!out.has(n)) { out.add(n); todo.push(n); }
+    return out;
+  };
+  for (const key of waiting) {
+    if (seen.has(key)) continue;
+    const callers = calls.filter((c) => c.to === key && c.from !== key);
+    if (callers.some((c) => dead[c.statement])) continue;
+    const below = reaches(key);
+    if (callers.every((c) => below.has(c.from))) { seen.add(key); queue.push(key); follow(); }
+  }
 
   const unreached: UnreachedRoutine[] = [];
   for (const r of judged) {

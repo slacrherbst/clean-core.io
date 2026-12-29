@@ -45,7 +45,7 @@ export interface Reachability {
   at(line: number): Unreached | null;
   /** The source with the unreached code blanked: same lines, same offsets. */
   reached: string;
-  /** Statement numbers of `readStatements(source)` no run reaches. */
+  /** Statement numbers of `readStatements(source)` no run reaches, with the frame of a decision that decides nothing. */
   statements: ReadonlySet<number>;
 }
 
@@ -98,10 +98,22 @@ function read(source: string): Reachability {
     if (range && JSON.stringify(range.why) === JSON.stringify(w)) range.lineEnd = Math.max(range.lineEnd, s.end.row);
     else ranges.push({ lineStart: s.start.row, lineEnd: s.end.row, why: w });
   }
+  // A decision nothing in which is reached decides nothing (`IF 1 = 2. … ENDIF.`, the where-used idiom): what speaks
+  // about the run leaves its frame out too.
+  const frames = new Set<number>();
+  for (const b of parsed.tree.blocks) {
+    if (b.kind !== 'if' || b.opener === null || b.closer === null || b.closer <= b.opener + 1 || why(b.opener)) continue;
+    const heads = new Set(b.branches.map((x) => x.head));
+    const inside = list.slice(b.opener + 1, b.closer).filter((s) => !heads.has(s.index));
+    if (!inside.length || !inside.every((s) => why(s.index) !== null)) continue;
+    for (const i of [...heads, b.closer]) if (i !== null) frames.add(i);
+    const end = list[b.closer].terminator ?? list[b.closer].tokens[0];
+    blank(list[b.opener].tokens[0].offset, end.offset + end.text.length);
+  }
   const statements = new Set<number>();
   parsed.compatToStatement.forEach((e4, i) => {
     // A piece of native SQL has no statement of its own: it stands where the block around it stands.
-    if (e4 >= 0 ? why(e4) !== null : dead.has(compat[i].lineStart) && !alive.has(compat[i].lineStart)) statements.add(i);
+    if (e4 >= 0 ? why(e4) !== null || frames.has(e4) : dead.has(compat[i].lineStart) && !alive.has(compat[i].lineStart)) statements.add(i);
   });
   return {
     routines: r.unreached.map((u) => ({ name: u.name, kind: u.kind, lineStart: u.rowStart, lineEnd: u.rowEnd, ...(u.lockedBy ? { lockedLine: u.lockedBy.row } : {}) })),
