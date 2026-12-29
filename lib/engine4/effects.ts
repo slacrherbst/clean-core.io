@@ -18,6 +18,11 @@
  *   - **Program effects** are the reached effects of the entries (`reached` from every entry routine); a source
  *     without an entry of its own (an include of FORMs) takes every routine as an entry.
  *
+ * **Work.** The build is linear in the source: it answers what the process reading asks (`hasEffect`, `effected`,
+ * `entryKinds`, `program`) from the effects of each statement and macro body, read once, and the routines the entries
+ * reach. The lists per routine (`direct`, `reached` and what is read from them) repeat an effect at every macro call
+ * and in every caller; they are built when first read, by the specs and the shadow scripts.
+ *
  * No routine is folded here. The process skeleton's helper rule ("a routine without an effect of its own is a
  * technical helper") decides on its own list (`lib/abap/skeleton/effects.ts`, `directEffects`); the shadow names
  * where that list and this summary differ.
@@ -56,7 +61,7 @@ export interface Effect {
   /** The table, authorisation object, function module, transaction, program or entity; null when it stays open. */
   object: string | null;
   /** For an open dynamic name: every value the source can put in. */
-  candidates?: string[];
+  candidates?: readonly string[];
   statement: number;
   row: number;
   /** The routine the effect stands in. */
@@ -70,8 +75,10 @@ export interface ReachedEffect extends Effect {
 
 export interface RoutineSummary {
   key: string;
+  /** Whether the routine has an effect of its own (`direct` is not empty). */
+  readonly hasEffect: boolean;
   direct: Effect[];
-  /** Direct and through callees, one per (kind, object or open candidates, statement). */
+  /** Built when first read, like everything below. Direct and through callees, one per (kind, object or open candidates, statement). */
   reached: ReachedEffect[];
   reads: string[];
   writes: string[];
@@ -84,6 +91,10 @@ export interface EffectSummary {
   routines: Map<string, RoutineSummary>;
   /** The routines a run starts in: the call graph's entries, or every routine when the source has no entry of its own. */
   entries: string[];
+  /** The statements an effect stands on (a macro body's: its call sites). */
+  effected: ReadonlySet<number>;
+  /** The kinds of effect a run can reach from the entries. */
+  entryKinds: ReadonlySet<EffectKind>;
   /** Everything a run can reach from the entries. */
   program: { reads: string[]; writes: string[]; authorityChecks: string[]; commits: number; rollbacks: number; open: boolean };
   graph: CallGraph;
@@ -92,7 +103,7 @@ export interface EffectSummary {
 /** A BAPI that reads or steers the transaction is no posting (the reading `reachable-writes.ts` uses today). */
 const READING_BAPI = /^BAPI_TRANSACTION_|_(?:GET\w*|GETDETAIL\w*|GETLIST|LIST\w*|READ\w*|EXISTENCECHECK|DISPLAY\w*|CHECK\w*)$/;
 
-function fromFunction(r: Reference, push: (kind: EffectKind, object: string | null, candidates?: string[]) => void): void {
+function fromFunction(r: Reference, push: (kind: EffectKind, object: string | null, candidates?: readonly string[]) => void): void {
   const names = r.name ? [r.name] : r.candidates ?? [];
   if (r.use === 'callUpdateTask') push('updateTask', r.name, r.name ? undefined : names);
   if (r.use === 'callRemote') push('remoteCall', r.name, r.name ? undefined : names);
@@ -110,7 +121,7 @@ function fromFunction(r: Reference, push: (kind: EffectKind, object: string | nu
 /** The direct effects of one statement. */
 function statementEffects(s: Statement, refs: readonly Reference[], routine: string): Effect[] {
   const out: Effect[] = [];
-  const push = (kind: EffectKind, object: string | null, candidates?: string[]) =>
+  const push = (kind: EffectKind, object: string | null, candidates?: readonly string[]) =>
     out.push({ kind, object, ...(candidates && !object ? { candidates } : {}), statement: s.index, row: s.start.row, routine });
   for (const r of refs) {
     if (r.kind === 'table' && (r.use === 'read' || r.use === 'write')) push(r.use === 'read' ? 'dbRead' : 'dbWrite', r.name, r.candidates);
@@ -151,6 +162,28 @@ const OWN_ENTRY_KINDS = new Set(['Report', 'Program', 'FunctionPool']);
 
 const uniq = (xs: Iterable<string | null>) => [...new Set([...xs].filter((x): x is string => !!x))].sort();
 
+/** What an effect does and to what; an open dynamic name is told apart by its candidates. */
+const what = (e: Effect) => `${e.kind}|${e.object ?? `?${listOf(e.candidates)}`}`;
+const lists = new WeakMap<readonly string[], string>();
+function listOf(names: readonly string[] | undefined): string {
+  if (!names) return '';
+  let out = lists.get(names);
+  if (out === undefined) lists.set(names, (out = names.join(',')));
+  return out;
+}
+/**
+ * One effect per (kind, object, statement): two open names on one statement (a macro's body, expanded at its call
+ * site) both reach the callers.
+ */
+const id = (e: Effect) => `${what(e)}|${e.statement}`;
+const ENDS_LUW = new Set<EffectKind>(['commit', 'entityCommit', 'rollback', 'entityRollback']);
+
+/** A value computed when first asked for. */
+function lazy<T>(make: () => T): () => T {
+  let made: { value: T } | null = null;
+  return () => (made ??= { value: make() }).value;
+}
+
 /** The effect summary of a read source; the call graph and reference table may be handed in when already built. */
 export function effectSummary(
   list: readonly Statement[],
@@ -170,62 +203,93 @@ export function effectSummary(
     }
     return 'PROGRAM';
   };
-  const routines = new Map<string, RoutineSummary>();
-  for (const r of graph.routines) routines.set(r.key, { key: r.key, direct: [], reached: [], reads: [], writes: [], authorityChecks: [], open: false });
   // A macro body runs where the macro is called: its effects stand on the call site (nested calls to depth 4).
   const bodies = new Map<string, Statement[]>();
   for (const b of tree.blocks) {
     if (b.kind !== 'define' || !b.name || b.opener === null) continue;
     bodies.set(b.name, list.slice(b.opener + 1, b.closer ?? b.last + 1).filter((x) => x.context === 'macro'));
   }
-  const expand = (call: Statement, key: string, depth: number): Effect[] => {
-    const body = bodies.get(call.tokens[0]?.text.toUpperCase() ?? '');
-    if (!body || depth > 4) return [];
-    const out: Effect[] = [];
-    for (const x of body) {
-      const inner = x.kind === 'MacroCall' ? expand(x, key, depth + 1) : statementEffects(x, refsAt.get(x.index) ?? [], key);
-      for (const e of inner) out.push({ ...e, statement: call.index, row: call.start.row });
+  const macroOf = (call: Statement): string => call.tokens[0]?.text.toUpperCase() ?? '';
+  // The effects of one macro body at one depth, one per kind and object, read once however often it is called.
+  const templates = new Map<string, Effect[]>();
+  const template = (macro: string, depth: number): Effect[] => {
+    const memo = `${depth}|${macro}`;
+    const have = templates.get(memo);
+    if (have) return have;
+    const out = new Map<string, Effect>();
+    const body = depth > 4 ? undefined : bodies.get(macro);
+    for (const x of body ?? []) {
+      for (const e of x.kind === 'MacroCall' ? template(macroOf(x), depth + 1) : statementEffects(x, refsAt.get(x.index) ?? [], '')) {
+        const k = what(e);
+        if (!out.has(k)) out.set(k, e);
+      }
     }
-    return out;
+    const list = [...out.values()];
+    templates.set(memo, list);
+    return list;
   };
+  // The statements of each routine that have an effect, and the effects themselves without their place.
+  const own = new Map<string, Array<{ s: Statement; effects: Effect[] }>>();
+  for (const r of graph.routines) own.set(r.key, []);
+  const effected = new Set<number>();
   for (const s of list) {
     if (s.context !== 'abap') continue;
     const key = routineAt(s.index);
-    const r = routines.get(key);
-    if (!r) continue;
-    r.direct.push(...(s.kind === 'MacroCall' ? expand(s, key, 0) : statementEffects(s, refsAt.get(s.index) ?? [], key)));
-  }
-  // One effect per (kind, object, statement); an open dynamic name is told apart by its candidates, so two of them on
-  // one statement (a macro's body, expanded at its call site) both reach the callers.
-  const id = (e: Effect) => `${e.kind}|${e.object ?? `?${(e.candidates ?? []).join(',')}`}|${e.statement}`;
-  const seen = new Map<string, Set<string>>();
-  for (const r of routines.values()) {
-    r.reached = r.direct.map((e) => ({ ...e }));
-    seen.set(r.key, new Set(r.reached.map(id)));
+    const at = own.get(key);
+    if (!at) continue;
+    const effects = s.kind === 'MacroCall' ? template(macroOf(s), 0) : statementEffects(s, refsAt.get(s.index) ?? [], key);
+    if (!effects.length) continue;
+    at.push({ s, effects });
+    effected.add(s.index);
   }
   const callees = new Map<string, string[]>();
   for (const e of graph.edges) if (e.to && e.to !== e.from) (callees.get(e.from) ?? callees.set(e.from, []).get(e.from)!).push(e.to);
-  let changed = true;
-  while (changed) {
-    changed = false;
-    for (const r of routines.values()) {
-      const have = seen.get(r.key)!;
-      for (const c of callees.get(r.key) ?? []) {
-        for (const e of routines.get(c)?.reached ?? []) {
-          const k = id(e);
-          if (have.has(k)) continue;
-          have.add(k);
-          r.reached.push({ ...e, via: c });
-          changed = true;
+
+  // The lists per routine: every effect at its place, and through the callees until nothing changes. Built on demand.
+  const directOf = (key: string): Effect[] => {
+    const out: Effect[] = [];
+    for (const { s, effects } of own.get(key) ?? []) for (const e of effects) out.push(s.kind === 'MacroCall' ? { ...e, statement: s.index, row: s.start.row, routine: key } : e);
+    return out;
+  };
+  const listed = lazy(() => {
+    const direct = new Map([...own.keys()].map((k) => [k, directOf(k)]));
+    const reached = new Map<string, ReachedEffect[]>();
+    const seen = new Map<string, Set<string>>();
+    for (const [k, d] of direct) {
+      reached.set(k, d.map((e) => ({ ...e })));
+      seen.set(k, new Set(d.map(id)));
+    }
+    let changed = true;
+    while (changed) {
+      changed = false;
+      for (const [key, mine] of reached) {
+        const have = seen.get(key)!;
+        for (const c of callees.get(key) ?? []) {
+          for (const e of reached.get(c) ?? []) {
+            const k = id(e);
+            if (have.has(k)) continue;
+            have.add(k);
+            mine.push({ ...e, via: c });
+            changed = true;
+          }
         }
       }
     }
-  }
-  for (const r of routines.values()) {
-    r.reads = uniq(r.reached.filter((e) => e.kind === 'dbRead').flatMap((e) => (e.object ? [e.object] : e.candidates ?? [])));
-    r.writes = uniq(r.reached.filter((e) => e.kind === 'dbWrite').flatMap((e) => (e.object ? [e.object] : e.candidates ?? [])));
-    r.authorityChecks = uniq(r.reached.filter((e) => e.kind === 'authorityCheck').map((e) => e.object));
-    r.open = r.reached.some((e) => (e.kind === 'dbRead' || e.kind === 'dbWrite') && !e.object);
+    return { direct, reached };
+  });
+  const routines = new Map<string, RoutineSummary>();
+  for (const [key, at] of own) {
+    const named = (kind: EffectKind) => uniq(listed().reached.get(key)!.filter((e) => e.kind === kind).flatMap((e) => (e.object ? [e.object] : e.candidates ?? [])));
+    routines.set(key, {
+      key,
+      hasEffect: at.length > 0,
+      get direct() { return listed().direct.get(key)!; },
+      get reached() { return listed().reached.get(key)!; },
+      get reads() { return named('dbRead'); },
+      get writes() { return named('dbWrite'); },
+      get authorityChecks() { return uniq(listed().reached.get(key)!.filter((e) => e.kind === 'authorityCheck').map((e) => e.object)); },
+      get open() { return listed().reached.get(key)!.some((e) => (e.kind === 'dbRead' || e.kind === 'dbWrite') && !e.object); },
+    });
   }
   // A source without an entry of its own (an include of FORMs, a pasted routine) is called from elsewhere: every
   // routine is a possible entry, as today's reading of reached writes assumes (`reachable-writes.ts`, `hasEntry`).
@@ -233,20 +297,39 @@ export function effectSummary(
     || graph.routines.some((x) => x.kind === 'event' || x.kind === 'module' || x.kind === 'function')
     || graph.declarations.types.some((t) => t.isGlobal);
   const entries = ownEntry ? graph.entries : graph.routines.map((x) => x.key);
-  const fromEntries = new Map<string, ReachedEffect>();
-  for (const k of entries) for (const e of routines.get(k)?.reached ?? []) fromEntries.set(id(e), e);
-  const all = [...fromEntries.values()];
+  // Everything the entries reach: the effects of every routine a call edge leads to from one of them.
+  const run = new Set(entries);
+  for (const k of run) for (const c of callees.get(k) ?? []) run.add(c);
+  const reads = new Set<string>();
+  const writes = new Set<string>();
+  const checks = new Set<string>();
+  const commits = new Set<number>();
+  const rollbacks = new Set<number>();
+  const entryKinds = new Set<EffectKind>();
+  let open = false;
+  // Each list of effects read so far, and whether it ends a unit of work.
+  const read = new Map<Effect[], boolean>();
+  for (const k of run) for (const { s, effects } of own.get(k) ?? []) {
+    // A macro's effects are read once; where they stand matters only for counting commits and rollbacks.
+    const endsUnit = read.get(effects);
+    if (endsUnit === false) continue;
+    if (endsUnit === undefined) read.set(effects, effects.some((e) => ENDS_LUW.has(e.kind)));
+    for (const e of effects) {
+      entryKinds.add(e.kind);
+      if (e.kind === 'dbRead' || e.kind === 'dbWrite') {
+        for (const n of e.object ? [e.object] : e.candidates ?? []) if (n) (e.kind === 'dbRead' ? reads : writes).add(n);
+        if (!e.object) open = true;
+      } else if (e.kind === 'authorityCheck' && e.object) checks.add(e.object);
+      else if (e.kind === 'commit' || e.kind === 'entityCommit') commits.add(s.index);
+      else if (e.kind === 'rollback' || e.kind === 'entityRollback') rollbacks.add(s.index);
+    }
+  }
   return {
     routines,
     entries,
-    program: {
-      reads: uniq(all.filter((e) => e.kind === 'dbRead').flatMap((e) => (e.object ? [e.object] : e.candidates ?? []))),
-      writes: uniq(all.filter((e) => e.kind === 'dbWrite').flatMap((e) => (e.object ? [e.object] : e.candidates ?? []))),
-      authorityChecks: uniq(all.filter((e) => e.kind === 'authorityCheck').map((e) => e.object)),
-      commits: new Set(all.filter((e) => e.kind === 'commit' || e.kind === 'entityCommit').map((e) => e.statement)).size,
-      rollbacks: new Set(all.filter((e) => e.kind === 'rollback' || e.kind === 'entityRollback').map((e) => e.statement)).size,
-      open: all.some((e) => (e.kind === 'dbRead' || e.kind === 'dbWrite') && !e.object),
-    },
+    effected,
+    entryKinds,
+    program: { reads: uniq(reads), writes: uniq(writes), authorityChecks: uniq(checks), commits: commits.size, rollbacks: rollbacks.size, open },
     graph,
   };
 }

@@ -10,7 +10,9 @@ import { engineReads310Apply } from './engine-reads-310-gate';
 import { engineReads320Apply } from './engine-reads-320-gate';
 import { engineReads350Apply } from './engine-reads-350-gate';
 import { engineReads360Apply } from './engine-reads-360-gate';
-import { engine4ProcessSkeleton, type Engine4Contracts } from './engine4-process';
+import { CANDIDATES_READ, engine4ProcessSkeleton, type Engine4Contracts } from './engine4-process';
+import { engineReads390Apply } from './engine-reads-390-gate';
+import { macroExpansionEnds } from './skeleton/macro-budget';
 import { engineReads352FixesApply } from './engine-reads-352-fixes-gate';
 import { APP_VERSION } from '../version';
 import { SkeletonGraph, type SkeletonReadings } from './skeleton/graph';
@@ -417,7 +419,9 @@ export type SkeletonNoteReason =
   | 'entry-not-applicable'
   | 'entry-trigger-not-determined'
   | 'fork-without-join'
-  | 'expansion-depth-reached';
+  | 'expansion-depth-reached'
+  /** Engine 3.9.0: from here on macro calls are not expanded, or an open name lists no candidates (`macro-budget.ts`). */
+  | 'reading-limit-reached';
 
 export interface SkeletonNote extends SourceRange {
   reason: SkeletonNoteReason;
@@ -512,8 +516,9 @@ export function buildProcessSkeletonFrom(facts: ProcessFacts, options: SkeletonB
     const text = sourceOfFacts(facts);
     if (text === undefined) throw new Error('buildProcessSkeletonFrom: engine 3.6.0 needs facts built by buildProcessFacts (they carry their source).');
     // Today's map of the same facts lends engine 4 its labels (`relabel`): the words every consumer reads stay.
-    const labels = withParsedSource(() => new SkeletonBuilder(facts.statements, facts.structure, facts.control, facts.calls, reads.reads310, reads.reads320, reads.reads350, reads.reads352Fixes).build());
-    const drawn = engine4ProcessSkeleton(text, facts.statements, labels, options.engine4Contracts);
+    const labels = withParsedSource(() => new SkeletonBuilder(facts.statements, facts.structure, facts.control, facts.calls, reads.reads310, reads.reads320, reads.reads350, reads.reads352Fixes, reads.reads390).build());
+    const limits = reads.reads390 ? { macrosEndAt: macroExpansionEnds(facts.statements, facts.structure), candidates: CANDIDATES_READ } : undefined;
+    const drawn = engine4ProcessSkeleton(text, facts.statements, labels, options.engine4Contracts, limits);
     readFor.set(drawn, reads);
     return drawn;
   }
@@ -531,6 +536,7 @@ export function buildProcessSkeletonFrom(facts: ProcessFacts, options: SkeletonB
     reads.reads320,
     reads.reads350,
     reads.reads352Fixes,
+    reads.reads390,
   ).build());
   readFor.set(skeleton, reads);
   return skeleton;
@@ -545,11 +551,12 @@ function readsOf(engineVersion: string | null | undefined): SkeletonReadings {
     reads350: engineReads350Apply(version),
     reads360: engineReads360Apply(version),
     reads352Fixes: engineReads352FixesApply(version),
+    reads390: engineReads390Apply(version),
   };
 }
 
 function sameReadings(a: SkeletonReadings, b: SkeletonReadings): boolean {
-  return a.reads310 === b.reads310 && a.reads320 === b.reads320 && a.reads350 === b.reads350 && a.reads352Fixes === b.reads352Fixes && a.reads360 === b.reads360;
+  return a.reads310 === b.reads310 && a.reads320 === b.reads320 && a.reads350 === b.reads350 && a.reads352Fixes === b.reads352Fixes && a.reads360 === b.reads360 && a.reads390 === b.reads390;
 }
 
 /** The readings each skeleton built here was drawn with — kept beside it, so the skeleton's own shape is unchanged. */
@@ -679,12 +686,14 @@ class SkeletonBuilder {
      * run of an older engine, whose map stays as it was.
      */
     private reads352Fixes = false,
+    /** Engine 3.9.0 (`ENGINE_READS_390_FROM`): macro calls are expanded up to a limit (`macro-budget.ts`). False for a run of an older engine. */
+    private reads390 = false,
   ) {}
 
   /** The gated readings of this build, as the passes take them. */
   private readings(): SkeletonReadings {
     // This builder draws engines before 3.6.0 only; from 3.6.0 engine 4 draws the map (`buildProcessSkeletonFrom`).
-    return { reads310: this.reads310, reads320: this.reads320, reads350: this.reads350, reads352Fixes: this.reads352Fixes, reads360: false };
+    return { reads310: this.reads310, reads320: this.reads320, reads350: this.reads350, reads352Fixes: this.reads352Fixes, reads360: false, reads390: this.reads390 };
   }
 
   build(): ProcessSkeleton {
@@ -780,6 +789,7 @@ class SkeletonBuilder {
       readers: this.readers,
       entryReader: this.entryReader,
       runEntries: this.runEntries,
+      macrosEndAt: this.reads390 ? macroExpansionEnds(this.statements, this.structure) : null,
     }, this.walk, this.readings());
     walkEntries(walker, entries);
     // ADR-054, once every region is walked: an early end is only early where

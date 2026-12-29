@@ -38,7 +38,7 @@ import { classModel, lookupImpl, type ClassModel } from './dispatch';
 import { unitsOf } from './statement-kinds';
 import type { Statement } from './statements';
 import { lookup, typeOfPath } from './symbols';
-import { valueAt, valueContext, type ValueContext } from './values';
+import { valueAt, valueContext, type CandidateLimit, type ValueContext } from './values';
 
 export type ScreenCallKind = 'callScreen' | 'callSelectionScreen' | 'setScreen' | 'leaveToScreen' | 'leaveScreen';
 
@@ -46,7 +46,7 @@ export interface ScreenCall {
   kind: ScreenCallKind;
   /** Four digits (`0100`); null when it stays open or for `LEAVE SCREEN`. */
   screen: string | null;
-  candidates?: string[];
+  candidates?: readonly string[];
   /** `CALL SCREEN n STARTING AT …`: a dialog box. */
   modal?: boolean;
   statement: number;
@@ -148,8 +148,8 @@ const USER_EXIT_INCLUDE = /^(?:MV|RV|FV|LV|MM|SAPMV|RM)\w*(?:FZ|ZZ)\w*$/;
 const SAP_EXCEPTION_ROOTS = new Set(['CX_ROOT', 'CX_STATIC_CHECK', 'CX_DYNAMIC_CHECK', 'CX_NO_CHECK']);
 
 /** The dialog and control flow of a read source. */
-export function dialogFlow(list: readonly Statement[], tree: BlockTree, given: { graph?: CallGraph } = {}): DialogFlow {
-  const graph = given.graph ?? callGraph(list, tree);
+export function dialogFlow(list: readonly Statement[], tree: BlockTree, given: { graph?: CallGraph; limit?: CandidateLimit | null } = {}): DialogFlow {
+  const graph = given.graph ?? callGraph(list, tree, given.limit);
   const m = classModel(graph.declarations);
   const sym = graph.symbols;
   let ctx: ValueContext | null = null;
@@ -165,8 +165,8 @@ export function dialogFlow(list: readonly Statement[], tree: BlockTree, given: {
     for (let b: Block | null = tree.blocks[tree.owner[i]] ?? null; b; b = b.parent) if (b.kind === 'class') return b.name ?? '';
     return '';
   };
-  const valueOf = (name: string, at: number): { value: string | null; candidates?: string[] } => {
-    ctx ??= valueContext(list, tree, new Set(), sym);
+  const valueOf = (name: string, at: number): { value: string | null; candidates?: readonly string[] } => {
+    ctx ??= valueContext(list, tree, new Set(), sym, given.limit);
     const a = valueAt(ctx, name.toUpperCase(), at);
     return a.name ? { value: a.name } : { value: null, candidates: a.candidates };
   };
@@ -187,7 +187,7 @@ export function dialogFlow(list: readonly Statement[], tree: BlockTree, given: {
     if (s.context !== 'abap') continue;
     const u = unitsOf(s.tokens);
     const at = { statement: s.index, row: s.start.row, routine: routineAt(s.index) };
-    const numberAt = (k: number): { screen: string | null; candidates?: string[] } => {
+    const numberAt = (k: number): { screen: string | null; candidates?: readonly string[] } => {
       const t = s.tokens[k];
       if (!t) return { screen: null };
       if (t.kind === 'number') return { screen: pad(t.text) };

@@ -76,9 +76,9 @@ export interface ValueAnswer {
   /** The row the answer rests on (the write, the constant), or null when open or when it rests on several. */
   row: number | null;
   /** Every value the source can put in, upper-cased, in source order (only for `dynamic`, may be empty). */
-  candidates?: string[];
+  candidates?: readonly string[];
   /** The writes and call sites the answer read. */
-  provenance: Provenance[];
+  readonly provenance: Provenance[];
   /** The scope the name was read in: `global`, `class:<name>` or `routine:<kind> <name>`. */
   scope: string;
 }
@@ -190,6 +190,16 @@ function mentionIn(s: Statement, name: string): Mention | null {
 /** A routine and its parameters, by section (`TABLES`, `USING`, `CHANGING`) for a FORM. */
 interface Routine { block: Block; kind: string; name: string; formSections?: Map<string, string[]> }
 
+/**
+ * How many candidates of open names one context hands out (engine 3.9.0, `ENGINE_READS_390_FROM`). An open name lists
+ * every value the source can put in, at every use, so the lists grow with the uses times the values. Past the limit an
+ * open name stays open and lists none.
+ */
+export const CANDIDATES_READ = 200_000;
+
+/** The limit a reading is given, and the uses whose candidates it left out. */
+export interface CandidateLimit { candidates: number; cut: Set<number> }
+
 export interface ValueContext {
   list: readonly Statement[];
   tree: BlockTree;
@@ -210,16 +220,47 @@ export interface ValueContext {
   performs: Map<string, Statement[]>;
   /** FORMs called where the reading cannot see the arguments (`IN PROGRAM`, `f(prog)`); `*` after a dynamic `PERFORM (lv)`. */
   openPerforms: Set<string>;
-  /** Statement indices that may call other code. */
-  calls: Uint8Array;
-  /** Mentions per name, in source order (built on first use). */
-  mentions: Map<string, Mention[]>;
+  /** Statement indices that may call other code, as a running count: `calls[k]` of them stand before statement `k`. */
+  calls: Uint32Array;
+  /** Name → the statements that can mention it, in source order (built on first use, one pass over the source). */
+  mentionIndex: Map<string, number[]> | null;
+  /** Mentions per name and scope, in source order (built on first use). */
+  mentions: Map<string, Map<string, Mentions>>;
+  /** What the call sites of one parameter pass, read once per parameter and depth. */
+  passed: Map<string, PassedValues>;
+  /** The one value of a name at a call site (null when open), read once per name, statement and depth. */
+  names: Map<string, string | null>;
   /** Statements that only read the names asked about (the uses themselves, e.g. `CALL FUNCTION lv_fm`): no mention. */
   reads: ReadonlySet<number>;
+  limit: CandidateLimit | null;
+  /** Candidates handed out so far. */
+  listed: number;
 }
 
+/** The mentions of one name in one scope, in source order (at most one per statement), and what `valueAt` asks of them. */
+interface Mentions {
+  all: Mention[];
+  /** The constants with a value. */
+  constants: Mention[];
+  /** The mentions that can put a value in: all but a declaration without one. */
+  writes: Mention[];
+  /** The mentions a straight path can end at: `writes`, and a constant whose value the reading cannot see. */
+  ends: Mention[];
+  /** The distinct literals the writes put in, upper-cased, in source order. */
+  distinct: string[];
+  /** How many writes put in a value the reading cannot see. */
+  open: number;
+  /** Is one of the writes a declaration with a value? */
+  start: boolean;
+  /** The literals of the writes and of one parameter's call sites together. */
+  joined: Map<PassedValues, string[]>;
+}
+
+/** The values and provenance of one parameter over its call sites, and the values' distinct upper-cased spellings. */
+interface PassedValues { values: Array<string | null>; provenance: Provenance[]; distinct: string[]; closed: boolean }
+
 /** Build the scopes of a read source once; `valueAt` answers from it. */
-export function valueContext(list: readonly Statement[], tree: BlockTree, reads: ReadonlySet<number> = new Set(), table?: SymbolTable): ValueContext {
+export function valueContext(list: readonly Statement[], tree: BlockTree, reads: ReadonlySet<number> = new Set(), table?: SymbolTable, limit: CandidateLimit | null = null): ValueContext {
   const routineOf: Array<Block | null> = new Array(list.length).fill(null);
   const unitOf: Block[] = new Array(list.length).fill(tree.root);
   const classOf: Array<Block | null> = new Array(list.length).fill(null);
@@ -249,9 +290,9 @@ export function valueContext(list: readonly Statement[], tree: BlockTree, reads:
   }
   const performs = new Map<string, Statement[]>();
   const openPerforms = new Set<string>();
-  const calls = new Uint8Array(list.length);
+  const calls = new Uint32Array(list.length + 1);
+  list.forEach((s, i) => { calls[i + 1] = calls[i] + (mayCall(s) ? 1 : 0); });
   for (const s of list) {
-    if (mayCall(s)) calls[s.index] = 1;
     if (s.kind !== 'Perform') continue;
     const u = unitsOf(s.tokens);
     // `PERFORM (lv) …`: any FORM may be called, with arguments the reading cannot see.
@@ -263,7 +304,7 @@ export function valueContext(list: readonly Statement[], tree: BlockTree, reads:
     if (u.some((x) => x.up === 'PROGRAM') || (u[2]?.up === '(' && !u[2].token.spaceBefore)) { openPerforms.add(name); continue; }
     (performs.get(name) ?? performs.set(name, []).get(name)!).push(s);
   }
-  return { list, tree, routineOf, unitOf, classOf, routines, symbols: sym, model: classModel(sym.declarations), sites: null, performs, openPerforms, calls, mentions: new Map(), reads };
+  return { list, tree, routineOf, unitOf, classOf, routines, symbols: sym, model: classModel(sym.declarations), sites: null, performs, openPerforms, calls, mentionIndex: null, mentions: new Map(), passed: new Map(), names: new Map(), reads, limit, listed: 0 };
 }
 
 /** The scope `name` has at statement `i`: the scope of the declaration it refers to (`symbols.ts`). */
@@ -271,18 +312,77 @@ function scopeAt(c: ValueContext, name: string, i: number): string {
   return scopeKey(c.symbols, name, i);
 }
 
-function mentionsOf(c: ValueContext, name: string): Mention[] {
-  let m = c.mentions.get(name);
-  if (!m) {
-    m = [];
-    for (const s of c.list) {
-      if (s.context === 'native' || c.reads.has(s.index)) continue;
-      const x = mentionIn(s, name);
-      if (x) m.push(x);
-    }
-    c.mentions.set(name, m);
+/** Every name a statement can mention, as `mentionIn` looks for it: its own units, and an inline `DATA(name)`. */
+function indexMentions(c: ValueContext): Map<string, number[]> {
+  const out = new Map<string, number[]>();
+  for (const s of c.list) {
+    if (s.context === 'native' || c.reads.has(s.index)) continue;
+    const names = new Set<string>();
+    for (const x of ownUnits(s)) if (x.kind === 'name') names.add(x.up);
+    const all = unitsOf(s.tokens);
+    for (let i = 0; i + 2 < all.length; i++) if ((all[i].up === 'DATA' || all[i].up === 'FINAL') && all[i + 1].up === '(') names.add(all[i + 2].up);
+    for (const n of names) (out.get(n) ?? out.set(n, []).get(n)!).push(s.index);
   }
-  return m;
+  return out;
+}
+
+function mentionsRead(all: Mention[]): Mentions {
+  const writes = all.filter((m) => !(m.declared && m.value === null));
+  return {
+    all,
+    constants: all.filter((m) => m.constant && m.value !== null),
+    writes,
+    ends: all.filter((m) => !(m.declared && m.value === null && !m.constant)),
+    distinct: uniq(writes.map((w) => w.value)),
+    open: writes.filter((w) => w.value === null).length,
+    start: writes.some((w) => w.declared && w.value !== null),
+    joined: new Map(),
+  };
+}
+
+/** The mentions of `name` in `scope`, in source order. */
+function mentionsOf(c: ValueContext, name: string, scope: string): Mentions {
+  let byScope = c.mentions.get(name);
+  if (!byScope) {
+    const found = new Map<string, Mention[]>();
+    c.mentionIndex ??= indexMentions(c);
+    for (const i of c.mentionIndex.get(name) ?? []) {
+      const x = mentionIn(c.list[i], name);
+      if (!x) continue;
+      const k = scopeAt(c, name, x.statement);
+      (found.get(k) ?? found.set(k, []).get(k)!).push(x);
+    }
+    byScope = new Map([...found].map(([k, all]) => [k, mentionsRead(all)]));
+    c.mentions.set(name, byScope);
+  }
+  return byScope.get(scope) ?? mentionsRead([]);
+}
+
+/** How many of `list` (in source order) stand before statement `at`. */
+function countBefore(list: readonly Mention[], at: number): number {
+  let from = 0;
+  let to = list.length;
+  while (from < to) {
+    const mid = (from + to) >> 1;
+    if (list[mid].statement < at) from = mid + 1;
+    else to = mid;
+  }
+  return from;
+}
+
+/** Does a statement of `first`…`last` other than `at` mention the name? */
+function mentionedWithin(list: readonly Mention[], first: number, last: number, at: number): boolean {
+  let n = countBefore(list, last + 1) - countBefore(list, first);
+  if (first <= at && at <= last && list[countBefore(list, at)]?.statement === at) n -= 1;
+  return n > 0;
+}
+
+/** Does a statement of `first`…`last` other than `at` call other code? */
+function callsWithin(c: ValueContext, first: number, last: number, at: number): boolean {
+  if (last < first) return false;
+  let n = c.calls[last + 1] - c.calls[first];
+  if (first <= at && at <= last) n -= c.calls[at + 1] - c.calls[at];
+  return n > 0;
 }
 
 /** For each block around statement `i`, the branch it stands in. */
@@ -306,21 +406,20 @@ const prov = (m: Mention): Provenance => ({ row: m.row, value: m.value, how: m.h
 const uniq = (xs: Array<string | null>) => [...new Set(xs.filter((x): x is string => x !== null).map((x) => x.toUpperCase()))];
 
 /** The straight-path write of `name` before statement `at`, or null. */
-function straight(c: ValueContext, inScope: Mention[], at: number, local: boolean): Mention | null {
-  const before = inScope.filter((m) => m.statement < at && !(m.declared && m.value === null && !m.constant));
-  const last = before[before.length - 1];
+function straight(c: ValueContext, inScope: Mentions, at: number, local: boolean): Mention | null {
+  const last = inScope.ends[countBefore(inScope.ends, at) - 1];
   if (!last || last.value === null) return null;
   if (c.unitOf[last.statement] !== c.unitOf[at]) return null;
   const pw = branchPath(c.tree, last.statement);
   const pu = branchPath(c.tree, at);
   if (!pw.every((p, k) => pu[k] === p)) return null;
   // A call between write and use may run a routine that writes a name that is not routine-local.
-  if (!local) for (let k = last.statement + 1; k < at; k++) if (c.calls[k]) return null;
+  if (!local && callsWithin(c, last.statement + 1, at - 1, at)) return null;
   // A loop around the use but not the write runs again: a later mention in it, or a call in it, reaches the use.
   for (const loop of loopsAround(c.tree, at)) {
     if (loop.first <= last.statement && last.statement <= loop.last) break;
-    if (inScope.some((m) => m.statement !== at && m.statement >= loop.first && m.statement <= loop.last)) return null;
-    if (!local) for (let k = loop.first; k <= loop.last; k++) if (k !== at && c.calls[k]) return null;
+    if (mentionedWithin(inScope.all, loop.first, loop.last, at)) return null;
+    if (!local && callsWithin(c, loop.first, loop.last, at)) return null;
   }
   return last;
 }
@@ -333,74 +432,132 @@ function straight(c: ValueContext, inScope: Mention[], at: number, local: boolea
 export function valueAt(c: ValueContext, name: string, at: number, depth = 0): ValueAnswer {
   const scope = scopeAt(c, name, at);
   const local = scope.startsWith('routine:');
-  const all = mentionsOf(c, name);
-  const inScope = all.filter((m) => m.statement !== at && scopeAt(c, name, m.statement) === scope);
-  const constant = inScope.find((m) => m.constant && m.value !== null);
+  let inScope = mentionsOf(c, name, scope);
+  // The use itself is no write. One without a literal only counts among the open writes; one with a literal is read anew.
+  let own: Mention | null = inScope.all[countBefore(inScope.all, at)] ?? null;
+  if (own?.statement !== at) own = null;
+  if (own && own.value !== null) { inScope = mentionsRead(inScope.all.filter((m) => m !== own)); own = null; }
+  const constant = inScope.constants[0];
   if (constant) return { name: constant.value!.toUpperCase(), resolution: 'constant', row: constant.row, provenance: [prov(constant)], scope };
-  const writes = inScope.filter((m) => !(m.declared && m.value === null));
-  const provenance = writes.map(prov);
   const s = straight(c, inScope, at, local);
   if (s) return { name: s.value!.toUpperCase(), resolution: s.declared ? 'value' : 'assigned', row: s.row, provenance: [prov(s)], scope };
 
   // A FORM parameter: closed over every call site.
   const routine = c.routineOf[at];
   const r = routine ? c.routines.get(routine.id) : undefined;
-  let siteValues: Array<string | null> = [];
-  let parameter = false;
   const declared = local ? lookup(c.symbols, name, at) : null;
+  let passed: PassedValues | null = null;
   if (declared?.kind === 'formParameter' && r?.kind === 'form' && r.formSections) {
-    parameter = true;
-    const section = declared.section ?? '';
-    const pos = declared.position ?? -1;
-    const sites = c.performs.get(r.name) ?? [];
-    // Closed world of the upload: no call site, a site the reading cannot see into, or too deep a chain stays open.
-    if (sites.length === 0 || depth >= 4 || c.openPerforms.has(r.name) || c.openPerforms.has('*')) siteValues = [null];
-    for (const site of sites) {
-      if (depth >= 4) break;
-      const actual = actualAt(site, section, pos);
-      let v: string | null = null;
-      if (actual?.kind === 'literal') v = actual.value ?? null;
-      else if (actual?.kind === 'name') v = valueAt(c, actual.up, site.index, depth + 1).name;
-      siteValues.push(v);
-      provenance.push({ row: site.start.row, value: v, how: 'callSite' });
-    }
+    passed = passedToForm(c, r, declared.section ?? '', declared.position ?? -1, depth);
   } else if (declared?.kind === 'methodParameter' && (declared.section === 'IMPORTING' || declared.section === 'CHANGING') && r?.kind === 'method') {
-    parameter = true;
-    const scope = c.symbols.scopes.get(declared.scope);
-    const key = `METHOD ${scope?.className ?? ''}=>${scope?.name ?? ''}`;
-    c.sites ??= methodSites(c.list, c.model, c.symbols);
-    const sites = c.sites.byTarget.get(key) ?? [];
-    const decl = methodDeclarationOf(c.model, key);
-    const full = scope?.name ?? '';
-    const short = full.replace(/^.*~/, '');
-    if (sites.length === 0 || depth >= 4 || !decl || callableFromOutside(c.model, key) || c.sites.anyOpen || c.sites.openNames.has(short) || c.sites.openNames.has(full)) siteValues = [null];
-    const importing = decl?.parameters.filter((p) => p.direction === 'importing') ?? [];
-    const positionalTo = importing.length === 1 ? importing[0].name : importing.find((p) => p.preferred)?.name;
-    for (const site of sites) {
-      if (depth >= 4) break;
-      let v: string | null = null;
-      const actual = site.opaque ? undefined : site.actuals.get(name) ?? (positionalTo === name ? site.positional : undefined);
-      if (!site.opaque && actual === undefined) {
-        // Omitted: an optional parameter takes its DEFAULT; a literal is read, anything else stays open.
-        v = literalDefault(declared.default);
-      } else if (actual?.kind === 'literal') v = actual.value;
-      else if (actual?.kind === 'name') v = valueAt(c, actual.name, site.statement, depth + 1).name;
-      siteValues.push(v);
-      provenance.push({ row: site.row, value: v, how: 'callSite' });
-    }
+    passed = passedToMethod(c, declared, name, depth);
   }
+  const parameter = passed !== null;
+  const ownWrite = own && !own.declared ? 1 : 0;
+  const count = inScope.writes.length - ownWrite;
+  const read = inScope;
+  // Read when asked for: the list is as long as the writes and call sites of the name.
+  const answer = (a: Omit<ValueAnswer, 'provenance' | 'scope'>): ValueAnswer => ({
+    ...a,
+    get provenance() { return [...read.writes.filter((m) => m.statement !== at).map(prov), ...(passed?.provenance ?? [])]; },
+    scope,
+  });
   // Off the straight path, the start value can reach the use too: the declaration's `VALUE`, or the type's
   // initial value (blank, no object name) when it has none. A parameter starts with what its caller passed.
-  const startValue = parameter || writes.some((w) => w.declared && w.value !== null);
-  const values = [...writes.map((w) => w.value), ...siteValues, ...(startValue ? [] : [null])];
-  const candidates = uniq(values);
-  const closed = values.length > 0 && values.every((v) => v !== null) && candidates.length === 1;
-  if (closed && parameter && writes.length === 0) return { name: candidates[0], resolution: 'parameter', row: null, provenance, scope };
+  const startValue = parameter || inScope.start;
+  const candidates = candidatesOf(inScope, passed);
+  const closed = startValue && inScope.open - ownWrite === 0 && (passed?.closed ?? true) && candidates.length === 1;
+  if (closed && parameter && count === 0) return answer({ name: candidates[0], resolution: 'parameter', row: null });
   if (closed) {
-    const resolution: ValueResolution = writes.length === 1 && writes[0].declared && !parameter ? 'value' : 'onlyValue';
-    return { name: candidates[0], resolution, row: writes.length === 1 ? writes[0].row : null, provenance, scope };
+    const only = count === 1 ? inScope.writes.find((m) => m.statement !== at)! : null;
+    const resolution: ValueResolution = only?.declared && !parameter ? 'value' : 'onlyValue';
+    return answer({ name: candidates[0], resolution, row: only ? only.row : null });
   }
-  return { name: null, resolution: 'dynamic', row: null, candidates, provenance, scope };
+  if (depth === 0 && c.limit) {
+    if (c.listed + candidates.length > c.limit.candidates) {
+      c.limit.cut.add(at);
+      return answer({ name: null, resolution: 'dynamic', row: null, candidates: [] });
+    }
+    c.listed += candidates.length;
+  }
+  return answer({ name: null, resolution: 'dynamic', row: null, candidates });
+}
+
+/** Every value the writes and the call sites of a parameter put in: one list per name, scope and parameter. */
+function candidatesOf(m: Mentions, passed: PassedValues | null): string[] {
+  if (!passed || passed.distinct.length === 0) return m.distinct;
+  if (m.distinct.length === 0) return passed.distinct;
+  let out = m.joined.get(passed);
+  if (!out) m.joined.set(passed, (out = uniq([...m.distinct, ...passed.distinct])));
+  return out;
+}
+
+/** The one value of `name` at a call site, or null when it stays open: `valueAt(…).name`, read once. */
+function nameAt(c: ValueContext, name: string, at: number, depth: number): string | null {
+  const key = `${name}|${at}|${depth}`;
+  let v = c.names.get(key);
+  if (v === undefined) c.names.set(key, (v = valueAt(c, name, at, depth).name));
+  return v;
+}
+
+function passedValues(values: Array<string | null>, provenance: Provenance[]): PassedValues {
+  return { values, provenance, distinct: uniq(values), closed: values.every((v) => v !== null) };
+}
+
+/** What every `PERFORM` of a FORM passes at one position of a section. */
+function passedToForm(c: ValueContext, r: Routine, section: string, pos: number, depth: number): PassedValues {
+  const key = `FORM ${r.name}|${section}|${pos}|${depth}`;
+  const have = c.passed.get(key);
+  if (have) return have;
+  const sites = c.performs.get(r.name) ?? [];
+  // Closed world of the upload: no call site, a site the reading cannot see into, or too deep a chain stays open.
+  const values: Array<string | null> = sites.length === 0 || depth >= 4 || c.openPerforms.has(r.name) || c.openPerforms.has('*') ? [null] : [];
+  const provenance: Provenance[] = [];
+  for (const site of sites) {
+    if (depth >= 4) break;
+    const actual = actualAt(site, section, pos);
+    let v: string | null = null;
+    if (actual?.kind === 'literal') v = actual.value ?? null;
+    else if (actual?.kind === 'name') v = nameAt(c, actual.up, site.index, depth + 1);
+    values.push(v);
+    provenance.push({ row: site.start.row, value: v, how: 'callSite' });
+  }
+  const out = passedValues(values, provenance);
+  c.passed.set(key, out);
+  return out;
+}
+
+/** What every call the dispatch resolves to a method passes for one importing or changing parameter. */
+function passedToMethod(c: ValueContext, declared: NonNullable<ReturnType<typeof lookup>>, name: string, depth: number): PassedValues {
+  const memo = `${declared.scope}|${name}|${depth}`;
+  const have = c.passed.get(memo);
+  if (have) return have;
+  const scope = c.symbols.scopes.get(declared.scope);
+  const key = `METHOD ${scope?.className ?? ''}=>${scope?.name ?? ''}`;
+  c.sites ??= methodSites(c.list, c.model, c.symbols);
+  const sites = c.sites.byTarget.get(key) ?? [];
+  const decl = methodDeclarationOf(c.model, key);
+  const full = scope?.name ?? '';
+  const short = full.replace(/^.*~/, '');
+  const values: Array<string | null> = sites.length === 0 || depth >= 4 || !decl || callableFromOutside(c.model, key) || c.sites.anyOpen || c.sites.openNames.has(short) || c.sites.openNames.has(full) ? [null] : [];
+  const provenance: Provenance[] = [];
+  const importing = decl?.parameters.filter((p) => p.direction === 'importing') ?? [];
+  const positionalTo = importing.length === 1 ? importing[0].name : importing.find((p) => p.preferred)?.name;
+  for (const site of sites) {
+    if (depth >= 4) break;
+    let v: string | null = null;
+    const actual = site.opaque ? undefined : site.actuals.get(name) ?? (positionalTo === name ? site.positional : undefined);
+    if (!site.opaque && actual === undefined) {
+      // Omitted: an optional parameter takes its DEFAULT; a literal is read, anything else stays open.
+      v = literalDefault(declared.default);
+    } else if (actual?.kind === 'literal') v = actual.value;
+    else if (actual?.kind === 'name') v = nameAt(c, actual.name, site.statement, depth + 1);
+    values.push(v);
+    provenance.push({ row: site.row, value: v, how: 'callSite' });
+  }
+  const out = passedValues(values, provenance);
+  c.passed.set(memo, out);
+  return out;
 }
 
 /** A `DEFAULT` as written, when it is a literal: its value; otherwise null. */

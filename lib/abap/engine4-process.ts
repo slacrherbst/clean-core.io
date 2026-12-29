@@ -72,21 +72,28 @@ export const ENGINE4_CONTRACTS: Readonly<Engine4Contracts> = {
   entries: true, technicalFold: true, catchOnStep: true, checkFlow: true, lanes: true, readable: true, flagDecisions: true,
 };
 
+export { CANDIDATES_READ } from '../engine4/values';
+
+/** Engine 3.9.0: how far the map reads. `macrosEndAt` is the source line from which macro calls are not expanded. */
+export interface Engine4Limits { macrosEndAt: number | null; candidates: number }
+
 /**
  * The process map of `source` drawn by engine 4, anchored in `source` and in today's statement numbers (`today`).
  * `labels`, when given, is today's map of the same facts: its labels are taken over (`relabel`). `contracts` overrides
  * `ENGINE4_CONTRACTS` (measurement only; the product never passes it).
  */
-export function engine4ProcessSkeleton(source: string, today: readonly AbapStatement[], labels?: ProcessSkeleton, contracts?: Partial<Engine4Contracts>): ProcessSkeleton {
+export function engine4ProcessSkeleton(source: string, today: readonly AbapStatement[], labels?: ProcessSkeleton, contracts?: Partial<Engine4Contracts>, limits?: Engine4Limits): ProcessSkeleton {
   const c: Engine4Contracts = { ...ENGINE4_CONTRACTS, ...(contracts ?? {}) };
   const objects = drawnObjects(readObjects([{ name: 'SOURCE', source }]).objects);
   if (!objects.length) return emptySkeleton();
   // B7 and B8 ask L6 to draw also what only today's map shows (a change to an internal table; a decision whose arms only
   // set fields); `todaysShape` keeps each where today draws it and takes the rest out (`L6Options`).
   const asToday = { todaysSteps: c.readable, flagDecisions: c.readable && c.flagDecisions, todaysEntries: c.entries };
+  const endsAt = limits?.macrosEndAt ?? null;
+  const expandsMacro = (o: ObjectReading, row: number) => endsAt === null || (o.origins[row - 1]?.row ?? row) < endsAt;
   const drawn = objects.length === 1
-    ? [{ o: objects[0], sk: processSkeleton(objects[0].statements, objects[0].tree, asToday) }]
-    : processUpload(objects, asToday).skeletons.map(({ object, skeleton }) => ({ o: objects.find((x) => x.object === object)!, sk: skeleton }));
+    ? [{ o: objects[0], sk: processSkeleton(objects[0].statements, objects[0].tree, { ...asToday, limit: limits ? { candidates: limits.candidates, cut: new Set() } : null, expandsMacro: (row) => expandsMacro(objects[0], row) }) }]
+    : processUpload(objects, { ...asToday, candidates: limits?.candidates, expandsMacro: (name, row) => expandsMacro(objects.find((x) => x.object === name)!, row) }).skeletons.map(({ object, skeleton }) => ({ o: objects.find((x) => x.object === object)!, sk: skeleton }));
   const parts = drawn.map(({ o, sk }) => {
     let mapped = toProcessSkeleton(o.statements, o.tree, sk, processFacets(o.statements, o.tree, sk, o.parts));
     if (c.catchOnStep) mapped = catchOnStep(mapped, o.statements, o.tree);
@@ -108,26 +115,32 @@ const NOT_A_STEP = new Set(['gateway', 'parallel-gateway', 'start', 'end', 'end-
 
 /** A node id in today's rule (`nd-<statement>-<slot>`) that the map does not use yet. */
 function freeId(sk: ProcessSkeleton, statementIndex: number): string {
+  const ids = new Set(sk.nodes.map((n) => n.id));
   let slot = 0;
-  while (sk.nodes.some((n) => n.id === `nd-${statementIndex}-${slot}`)) slot += 1;
+  while (ids.has(`nd-${statementIndex}-${slot}`)) slot += 1;
   return `nd-${statementIndex}-${slot}`;
+}
+
+/** Renames nodes everywhere the skeleton names them, all at once: a name one of them gives up is free for another. */
+function renameNodes(sk: ProcessSkeleton, names: ReadonlyMap<string, string>): void {
+  const to = (id: string): string => names.get(id) ?? id;
+  for (const n of sk.nodes) {
+    n.id = to(n.id);
+    if (!n.detail) continue;
+    for (const [k, v] of Object.entries(n.detail)) {
+      if (typeof v === 'string') { if (names.has(v)) n.detail[k] = to(v); }
+      else if (Array.isArray(v) && v.some((x) => names.has(x))) n.detail[k] = v.map(to);
+    }
+  }
+  for (const l of sk.lanes) l.nodeIds = l.nodeIds.map(to);
+  for (const r of sk.luw.registrations) if (r.nodeId) r.nodeId = to(r.nodeId);
+  for (const e of sk.edges) { e.from = to(e.from); e.to = to(e.to); }
+  for (const g of sk.regions) { if (g.entryNodeId) g.entryNodeId = to(g.entryNodeId); g.endNodeId = to(g.endNodeId); }
 }
 
 /** Renames a node everywhere the skeleton names it. */
 function renameNode(sk: ProcessSkeleton, from: string, to: string): void {
-  if (from === to) return;
-  for (const n of sk.nodes) {
-    if (n.id === from) n.id = to;
-    if (!n.detail) continue;
-    for (const [k, v] of Object.entries(n.detail)) {
-      if (v === from) n.detail[k] = to;
-      else if (Array.isArray(v) && v.includes(from)) n.detail[k] = v.map((x) => (x === from ? to : x));
-    }
-  }
-  for (const l of sk.lanes) l.nodeIds = l.nodeIds.map((x) => (x === from ? to : x));
-  for (const r of sk.luw.registrations) if (r.nodeId === from) r.nodeId = to;
-  for (const e of sk.edges) { if (e.from === from) e.from = to; if (e.to === from) e.to = to; }
-  for (const g of sk.regions) { if (g.entryNodeId === from) g.entryNodeId = to; if (g.endNodeId === from) g.endNodeId = to; }
+  if (from !== to) renameNodes(sk, new Map([[from, to]]));
 }
 
 /**
@@ -136,29 +149,103 @@ function renameNode(sk: ProcessSkeleton, from: string, to: string): void {
  * `x` has no way out or carries a boundary event (taking it out would end a path or orphan the boundary).
  */
 function bypass(sk: ProcessSkeleton, id: string): boolean {
-  const outs = sk.edges.filter((e) => e.from === id);
-  if (!outs.length || outs.some((e) => e.kind === 'boundary')) return false;
-  if (sk.regions.some((g) => g.endNodeId === id)) return false;
-  // A plane whose start was folded away begins at its first step: it then begins at the next one.
-  const entryOf = sk.regions.filter((g) => g.entryNodeId === id);
-  if (entryOf.length && outs.length !== 1) return false;
-  for (const g of entryOf) g.entryNodeId = outs[0].to;
-  const ins = sk.edges.filter((e) => e.to === id);
-  const joined: SkeletonEdge[] = [];
-  for (const i of ins) {
-    for (const o of outs) {
-      if (o.to === id || i.from === id) continue;
-      const carries = i.kind !== 'sequence' || !!i.condition;
-      const e: SkeletonEdge = carries
-        ? { ...i, to: o.to }
-        : { ...o, from: i.from };
-      if (!joined.some((x) => x.from === e.from && x.to === e.to && x.kind === e.kind && x.condition === e.condition)
-        && !sk.edges.some((x) => x.from === e.from && x.to === e.to && x.kind === e.kind && x.condition === e.condition)) joined.push(e);
+  const flow = new FlowEdit(sk);
+  const taken = flow.bypass(id);
+  if (taken) flow.write();
+  return taken;
+}
+
+/**
+ * Many `bypass`es in a row on one map: the flows by their ends and the steps by their statement are looked up, not
+ * searched for. The map itself changes with `write()`; whoever reads or changes `sk.nodes` or `sk.edges` in between
+ * writes first. The order of nodes and flows is the one single `bypass`es leave.
+ */
+class FlowEdit {
+  private index: {
+    edges: Set<SkeletonEdge>;
+    out: Map<string, Set<SkeletonEdge>>;
+    into: Map<string, Set<SkeletonEdge>>;
+    gone: Set<string>;
+    at: Map<number, Set<SkeletonNode>>;
+    nodes: Map<string, SkeletonNode>;
+    ends: Set<string>;
+    entryOf: Map<string, SkeletonRegion[]>;
+  } | null = null;
+
+  constructor(private readonly sk: ProcessSkeleton) {}
+
+  private read() {
+    if (this.index) return this.index;
+    const x = { edges: new Set(this.sk.edges), out: new Map<string, Set<SkeletonEdge>>(), into: new Map<string, Set<SkeletonEdge>>(), gone: new Set<string>(), at: new Map<number, Set<SkeletonNode>>(), nodes: new Map<string, SkeletonNode>(), ends: new Set(this.sk.regions.map((g) => g.endNodeId)), entryOf: new Map<string, SkeletonRegion[]>() };
+    this.index = x;
+    for (const e of this.sk.edges) this.join(e);
+    for (const n of this.sk.nodes) {
+      x.nodes.set(n.id, n);
+      if (n.anchor) (x.at.get(n.anchor.statementIndex) ?? x.at.set(n.anchor.statementIndex, new Set()).get(n.anchor.statementIndex)!).add(n);
     }
+    for (const g of this.sk.regions) if (g.entryNodeId) (x.entryOf.get(g.entryNodeId) ?? x.entryOf.set(g.entryNodeId, []).get(g.entryNodeId)!).push(g);
+    return x;
   }
-  sk.edges = [...sk.edges.filter((e) => e.from !== id && e.to !== id), ...joined];
-  sk.nodes = sk.nodes.filter((n) => n.id !== id);
-  return true;
+
+  private join(e: SkeletonEdge): void {
+    const x = this.index!;
+    x.edges.add(e);
+    (x.out.get(e.from) ?? x.out.set(e.from, new Set()).get(e.from)!).add(e);
+    (x.into.get(e.to) ?? x.into.set(e.to, new Set()).get(e.to)!).add(e);
+  }
+
+  /** Does a step other than `n` stand on this statement? */
+  holds(statementIndex: number, n: SkeletonNode): boolean {
+    const here = this.read().at.get(statementIndex);
+    return !!here && (here.size > 1 || (here.size === 1 && !here.has(n)));
+  }
+
+  bypass(id: string): boolean {
+    const x = this.read();
+    const outs = [...(x.out.get(id) ?? [])];
+    if (!outs.length || outs.some((e) => e.kind === 'boundary')) return false;
+    if (x.ends.has(id)) return false;
+    // A plane whose start was folded away begins at its first step: it then begins at the next one.
+    const entryOf = x.entryOf.get(id) ?? [];
+    if (entryOf.length && outs.length !== 1) return false;
+    const ins = [...(x.into.get(id) ?? [])];
+    const same = (a: SkeletonEdge, b: SkeletonEdge) => a.from === b.from && a.to === b.to && a.kind === b.kind && a.condition === b.condition;
+    const joined: SkeletonEdge[] = [];
+    for (const i of ins) {
+      for (const o of outs) {
+        if (o.to === id || i.from === id) continue;
+        const carries = i.kind !== 'sequence' || !!i.condition;
+        const e: SkeletonEdge = carries
+          ? { ...i, to: o.to }
+          : { ...o, from: i.from };
+        if (!joined.some((y) => same(y, e)) && ![...(x.out.get(e.from) ?? [])].some((y) => same(y, e))) joined.push(e);
+      }
+    }
+    for (const g of entryOf) {
+      g.entryNodeId = outs[0].to;
+      (x.entryOf.get(outs[0].to) ?? x.entryOf.set(outs[0].to, []).get(outs[0].to)!).push(g);
+    }
+    x.entryOf.delete(id);
+    for (const e of [...outs, ...ins]) {
+      x.edges.delete(e);
+      x.out.get(e.from)?.delete(e);
+      x.into.get(e.to)?.delete(e);
+    }
+    for (const e of joined) this.join(e);
+    x.gone.add(id);
+    const n = x.nodes.get(id);
+    if (n?.anchor) x.at.get(n.anchor.statementIndex)?.delete(n);
+    return true;
+  }
+
+  /** Puts the changes on the map; the next question reads it anew. */
+  write(): void {
+    const x = this.index;
+    this.index = null;
+    if (!x || !x.gone.size) return;
+    this.sk.edges = [...x.edges];
+    this.sk.nodes = this.sk.nodes.filter((n) => !x.gone.has(n.id));
+  }
 }
 
 /**
@@ -192,6 +279,7 @@ function todaysShape(sk: ProcessSkeleton, today: ProcessSkeleton, statements: re
   const todayAt = new Map<number, SkeletonNode[]>();
   for (const n of today.nodes) if (n.anchor) (todayAt.get(n.anchor.statementIndex) ?? todayAt.set(n.anchor.statementIndex, []).get(n.anchor.statementIndex)!).push(n);
   const todayRegions = new Set(today.regions.map((g) => g.key.toUpperCase()));
+  const flow = new FlowEdit(sk);
   // 2. Levels: every call (a node that opens a routine's plane, not a loop's) in today's shape.
   for (const n of [...sk.nodes]) {
     if (!n.expandsTo || n.kind === 'loop' || !n.anchor) continue;
@@ -213,8 +301,9 @@ function todaysShape(sk: ProcessSkeleton, today: ProcessSkeleton, statements: re
       if (n.detail) delete n.detail.subProcess;
       continue;
     }
-    if (!bypass(sk, n.id)) { n.kind = 'task'; delete n.expandsTo; }
+    if (!flow.bypass(n.id)) { n.kind = 'task'; delete n.expandsTo; }
   }
+  flow.write();
   const dropOrphans = () => {
     for (let moved = true; moved;) {
       moved = false;
@@ -273,6 +362,7 @@ function todaysShape(sk: ProcessSkeleton, today: ProcessSkeleton, statements: re
     // A helper call today does not draw that carries a CATCH boundary (B3 hung it on the protected part's last call):
     // the boundary goes where today hangs it, so the call can leave the map as today's does.
     if (n.detail?.helperCall === true && !(todayAt.get(at(n)) ?? []).length) {
+      flow.write();
       for (const e of sk.edges.filter((x) => x.from === n.id && x.kind === 'boundary')) {
         const b = sk.nodes.find((x) => x.id === e.to);
         const tb = b?.anchor ? (todayAt.get(b.anchor.statementIndex) ?? []).find((x) => x.kind === 'error-boundary') : undefined;
@@ -298,10 +388,11 @@ function todaysShape(sk: ProcessSkeleton, today: ProcessSkeleton, statements: re
     // A list output today anchors one statement apart: the same step, today's name.
     const beside = n.kind === 'output'
       ? today.nodes.find((t) => t.kind === 'output' && !t.expandsTo && !pairedToday.has(t.id) && t.region.toUpperCase() === n.region.toUpperCase()
-        && t.anchor && !(todayAt.get(at(n)) ?? []).length && Math.abs(t.anchor.statementIndex - at(n)) <= 2 && !sk.nodes.some((x) => x !== n && x.anchor?.statementIndex === t.anchor!.statementIndex))
+        && t.anchor && !(todayAt.get(at(n)) ?? []).length && Math.abs(t.anchor.statementIndex - at(n)) <= 2 && !flow.holds(t.anchor.statementIndex, n))
       : undefined;
     if (beside) {
       // Today's step: its name, and its statement (a plain name is read from the statement the step stands on).
+      flow.write();
       pairedToday.add(beside.id);
       n.label = beside.label;
       n.anchor = { ...beside.anchor! };
@@ -309,8 +400,9 @@ function todaysShape(sk: ProcessSkeleton, today: ProcessSkeleton, statements: re
       renameNode(sk, n.id, freeId(sk, beside.anchor!.statementIndex));
       continue;
     }
-    bypass(sk, n.id);
+    flow.bypass(n.id);
   }
+  flow.write();
   // 5 (before 7, so the check behind the call stays B2's to fold). The error boundary today's walk hangs on a `CALL FUNCTION … EXCEPTIONS` whose return code the next statement
   //    reads: hung on engine 4's step of the same statement, so B2 folds the check behind it as today's fold does
   //    (the double drawing: the boundary takes the error arm, the gateway goes).
@@ -389,8 +481,9 @@ function todaysShape(sk: ProcessSkeleton, today: ProcessSkeleton, statements: re
   // 8. What does not come back, as today (rule 3): a `SUBMIT` without `AND RETURN` or a `LEAVE TO TRANSACTION` is a call
   //    of another program that never returns — today a call activity whose one flow leads to the plane's end, marked
   //    `no-return`. Engine 4 ends the path there (an end event, or a call with no way out): today's call, today's flow.
+  const noReturn = new Set(today.edges.filter((e) => e.reason === 'no-return').map((e) => e.from));
   for (const t of today.nodes) {
-    if (!t.anchor || !today.edges.some((e) => e.from === t.id && e.reason === 'no-return')) continue;
+    if (!t.anchor || !noReturn.has(t.id)) continue;
     const n = sk.nodes.find((x) => x.anchor?.statementIndex === t.anchor!.statementIndex && (x.kind === t.kind || x.kind === 'end'));
     if (!n || sk.edges.some((e) => e.from === n.id && e.reason !== 'no-return' && e.kind !== 'boundary')) continue;
     const g = sk.regions.find((x) => x.key === n.region);
@@ -623,10 +716,20 @@ function todaysFacets(sk: ProcessSkeleton, today: ProcessSkeleton, c: Engine4Con
   }
   // A loop level's start and end take today's ids (`nd-<statement>-<slot>`, rule 7) where today draws them: engine 4
   // derives them from the loop's id (`…-s`, `…-e`).
-  for (const n of sk.nodes) {
-    if (!/-[se]$/.test(n.id) || !n.anchor) continue;
-    const t = today.nodes.find((x) => x.kind === n.kind && norm(x.region) === norm(n.region) && x.anchor?.statementIndex === n.anchor!.statementIndex);
-    if (t && !sk.nodes.some((x) => x.id === t.id)) renameNode(sk, n.id, t.id);
+  {
+    const place = (n: SkeletonNode) => `${n.kind}@${n.anchor!.statementIndex}@${norm(n.region)}`;
+    const todays = new Map<string, SkeletonNode>();
+    for (const x of today.nodes) if (x.anchor && !todays.has(place(x))) todays.set(place(x), x);
+    const ids = new Set(sk.nodes.map((x) => x.id));
+    const names = new Map<string, string>();
+    for (const n of sk.nodes) {
+      if (!/-[se]$/.test(n.id) || !n.anchor) continue;
+      const t = todays.get(place(n));
+      if (!t || ids.has(t.id)) continue;
+      names.set(n.id, t.id);
+      ids.add(t.id);
+    }
+    if (names.size) renameNodes(sk, names);
   }
   // ADR-054: a `RETURN` with nothing drawn after it is the normal end, which stands where the block ends. Engine 4 ends
   // the plane on the `RETURN` itself when nothing else ends it; the normal end goes where today's stands.
@@ -724,16 +827,22 @@ function todaysFacets(sk: ProcessSkeleton, today: ProcessSkeleton, c: Engine4Con
   // engines draw keeps its id — a stored naming, a quote or a link that names it finds it under 3.6.0 as under 3.5.x.
   {
     const target = new Map<string, string>();
+    const taken = new Set<string>();
+    const place = (n: SkeletonNode) => `${n.kind}@${n.anchor!.statementIndex}${n.kind === 'start' || n.kind === 'end' ? `@${norm(n.region)}` : ''}`;
+    // The elements of one place, in order. One that has its target is behind the first free one for good.
+    const at = new Map<string, { nodes: SkeletonNode[]; next: number }>();
+    for (const n of sk.nodes) if (n.anchor) (at.get(place(n)) ?? at.set(place(n), { nodes: [], next: 0 }).get(place(n))!).nodes.push(n);
     for (const t of today.nodes) {
       if (!t.anchor) continue;
-      const n = sk.nodes.find((x) => x.kind === t.kind && x.anchor?.statementIndex === t.anchor!.statementIndex
-        && (x.kind !== 'start' && x.kind !== 'end' ? true : norm(x.region) === norm(t.region)) && !target.has(x.id));
-      if (n && n.id !== t.id && ![...target.values()].includes(t.id)) target.set(n.id, t.id);
+      const here = at.get(place(t));
+      if (!here) continue;
+      while (here.next < here.nodes.length && target.has(here.nodes[here.next].id)) here.next += 1;
+      const n = here.nodes[here.next];
+      if (n && n.id !== t.id && !taken.has(t.id)) { target.set(n.id, t.id); taken.add(t.id); }
     }
     const kept = new Set(sk.nodes.filter((n) => !target.has(n.id)).map((n) => n.id));
     const moves = [...target].filter(([, to]) => !kept.has(to));
-    moves.forEach(([from], i) => renameNode(sk, from, `__e4slot${i}`));
-    moves.forEach(([, to], i) => renameNode(sk, `__e4slot${i}`, to));
+    renameNodes(sk, new Map(moves));
     if (moves.length) for (const k of [today, sk]) keys.set(k, keysOf(k));
   }
   const byStatement = new Map<string, string>();
@@ -896,14 +1005,12 @@ function relabel(sk: ProcessSkeleton, today: ProcessSkeleton, statements: readon
  */
 function renumber(sk: ProcessSkeleton): ProcessSkeleton {
   const rename = new Map<string, string>();
-  const used = new Set<string>();
+  const slots = new Map<number, number>();
   for (const n of sk.nodes) {
     if (!n.anchor || /-[se]$/.test(n.id)) continue;
-    let slot = 0;
-    let id = `nd-${n.anchor.statementIndex}-${slot}`;
-    while (used.has(id)) id = `nd-${n.anchor.statementIndex}-${++slot}`;
-    used.add(id);
-    rename.set(n.id, id);
+    const slot = slots.get(n.anchor.statementIndex) ?? 0;
+    slots.set(n.anchor.statementIndex, slot + 1);
+    rename.set(n.id, `nd-${n.anchor.statementIndex}-${slot}`);
   }
   for (const n of sk.nodes) {
     const m = /^(.*)-([se])$/.exec(n.id);
@@ -911,7 +1018,14 @@ function renumber(sk: ProcessSkeleton): ProcessSkeleton {
     else if (!rename.has(n.id)) { rename.set(n.id, n.id); }
   }
   // A kept id could collide with a renamed one: keep it apart.
-  for (const n of sk.nodes) if (rename.get(n.id) === n.id && [...rename].some(([k, v]) => v === n.id && k !== n.id)) rename.set(n.id, `${n.id}-e4`);
+  const givenTo = new Map<string, number>();
+  for (const v of rename.values()) givenTo.set(v, (givenTo.get(v) ?? 0) + 1);
+  for (const n of sk.nodes) {
+    if (rename.get(n.id) !== n.id || (givenTo.get(n.id) ?? 0) < 2) continue;
+    givenTo.set(n.id, givenTo.get(n.id)! - 1);
+    givenTo.set(`${n.id}-e4`, (givenTo.get(`${n.id}-e4`) ?? 0) + 1);
+    rename.set(n.id, `${n.id}-e4`);
+  }
   const to = (id: string) => rename.get(id) ?? id;
   for (const n of sk.nodes) {
     n.id = to(n.id);

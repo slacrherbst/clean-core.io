@@ -4,6 +4,7 @@ import type { FormEffect, NodeAnchor, SkeletonNode, SkeletonNodeKind } from '../
 import { anchorOf, tokenIndexOf } from '../anchors';
 import type { MethodCall } from '../dispatch';
 import { isInternalWrite } from '../effects';
+import { MACRO_STATEMENTS_READ } from '../macro-budget';
 import type { Exit } from '../graph';
 import { functionTaskKind, isErrorMessage, isFileOutput, isInfoMessage, isListOutput, selectTables } from '../recognisers';
 import { recordCallback } from './callbacks';
@@ -317,6 +318,17 @@ export function walkEnhancementCall(w: Walker, statement: AbapStatement, ctx: Wa
 export function walkMacroCall(w: Walker, statement: AbapStatement, ctx: WalkContext, incoming: Exit[]): { exits: Exit[] } {
   const macro = w.input.macros.get(statement.keyword);
   if (!macro) return { exits: incoming };
+  const endsAt = w.input.macrosEndAt;
+  if (endsAt !== null && statement.lineStart >= endsAt) {
+    if (!w.state.macroLimitNoted) {
+      w.state.macroLimitNoted = true;
+      w.graph.note('reading-limit-reached', statement,
+        `Macro calls are expanded up to line ${endsAt}. From there on this reading draws the calls' bodies no longer: the limit of ${MACRO_STATEMENTS_READ} expanded statements is reached.`);
+    }
+    w.graph.note('macro-call', statement,
+      `The body of macro ${statement.keyword} is expanded here by the compiler. It was not read at this call (reading limit), so what it does is not drawn.`);
+    return { exits: incoming };
+  }
   w.graph.note('macro-call', statement,
     `The body of macro ${statement.keyword} is expanded here by the compiler. Its effects are anchored at this call site; the definition is a secondary range.`);
 

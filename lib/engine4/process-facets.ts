@@ -170,7 +170,7 @@ function luw(list: readonly Statement[], sk: L6Skeleton): L6Luw {
     }
   }
   // Only where a run reaches it: the entries' reached effects (a FORM nobody calls sets nothing).
-  const local = sk.effects.entries.some((k) => sk.effects.routines.get(k)?.reached.some((e) => e.kind === 'updateTaskLocal'));
+  const local = sk.effects.entryKinds.has('updateTaskLocal');
   const registrations: L6Registration[] = [];
   for (const n of sk.nodes) {
     if (!n.anchor || (n.kind !== 'service-task' && n.kind !== 'send-task')) continue;
@@ -280,8 +280,10 @@ function sourceNotes(list: readonly Statement[], tree: BlockTree, sk: L6Skeleton
       add('dynamic-call', s, 'The name of the method is computed at run time. The call is drawn, its target is not claimed.');
     }
   }
+  const dynamic = new Set(out.filter((n) => n.reason === 'dynamic-call').map((n) => n.statementIndex));
   for (const e of sk.graph.edges) {
-    if (e.how !== 'dynamic' || out.some((n) => n.reason === 'dynamic-call' && n.statementIndex === e.statement)) continue;
+    if (e.how !== 'dynamic' || dynamic.has(e.statement)) continue;
+    dynamic.add(e.statement);
     add('dynamic-call', list[e.statement], 'The name of the routine is computed at run time. The call is drawn, its target is not claimed.');
   }
   // An entry that is a routine nothing here calls: what triggers it is outside the source.

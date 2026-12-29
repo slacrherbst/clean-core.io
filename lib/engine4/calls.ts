@@ -29,7 +29,7 @@ import { references } from './references';
 import { unitsOf } from './statement-kinds';
 import type { Statement } from './statements';
 import { symbols, type SymbolTable } from './symbols';
-import { valueAt, valueContext } from './values';
+import { valueAt, valueContext, type CandidateLimit } from './values';
 
 export type RoutineKind = 'form' | 'method' | 'function' | 'module' | 'event' | 'program';
 
@@ -76,7 +76,7 @@ function classOf(b: Block | null): Block | null {
 }
 
 /** The call graph of a read source. */
-export function callGraph(list: readonly Statement[], tree: BlockTree): CallGraph {
+export function callGraph(list: readonly Statement[], tree: BlockTree, limit: CandidateLimit | null = null): CallGraph {
   const d = declarations(list, tree);
   const m = classModel(d);
   const table = symbols(list, tree, d);
@@ -99,7 +99,7 @@ export function callGraph(list: readonly Statement[], tree: BlockTree): CallGrap
     return 'PROGRAM';
   };
   const ownClass = (i: number): string => classOf(tree.blocks[tree.owner[i]] ?? null)?.name ?? '';
-  const refTable = references(list, tree);
+  const refTable = references(list, tree, limit);
   const refsAt = new Map<number, typeof refTable.references>();
   for (const r of refTable.references) (refsAt.get(r.statement) ?? refsAt.set(r.statement, []).get(r.statement)!).push(r);
   const edges: CallEdge[] = [];
@@ -118,7 +118,7 @@ export function callGraph(list: readonly Statement[], tree: BlockTree): CallGrap
       if (u[1] === '(' && pi > 0 && prog !== 'SY-REPID') {
         push(s, 'perform', 'dynamic', null, `PROGRAM ${prog} FORM (${u[2] ?? ''})`);
       } else if (u[1] === '(') {
-        context ??= valueContext(list, tree, new Set(), table);
+        context ??= valueContext(list, tree, new Set(), table, limit);
         const a = valueAt(context, u[2] ?? '', s.index);
         const names = a.name ? [a.name] : a.candidates ?? [];
         if (!a.name) push(s, 'perform', 'dynamic', null, `PERFORM (${u[2] ?? ''})`);

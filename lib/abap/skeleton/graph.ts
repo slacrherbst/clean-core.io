@@ -36,6 +36,8 @@ export interface SkeletonReadings {
   reads352Fixes: boolean;
   /** Engine 3.6.0 (`ENGINE_READS_360_FROM`): engine 4 draws the map (`lib/abap/engine4-process.ts`). */
   reads360: boolean;
+  /** Engine 3.9.0 (`ENGINE_READS_390_FROM`): the map expands macros and lists open names up to a limit (`macro-budget.ts`). */
+  reads390: boolean;
 }
 
 /** A way out of what the walk drew last, not yet connected to what comes next. */
