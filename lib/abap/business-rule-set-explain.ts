@@ -11,6 +11,8 @@ import { engineReads3020Apply } from './engine-reads-3020-gate';
 import { engineReads3021Apply } from './engine-reads-3021-gate';
 import { engineReads310Apply } from './engine-reads-310-gate';
 import { customerTextProvenance, type CustomerTexts } from './customer-texts';
+import { dateValuesOf, datesInWords, declaredScalarTypes } from './date-values';
+import { engineReads390Apply } from './engine-reads-390-gate';
 
 /**
  * Business rules explained for a business reader — roadmap 3.0.20 "with it",
@@ -1646,7 +1648,7 @@ export function explainBusinessRules(
     hasDemo,
   };
   const asked: QuestionInput[] = [];
-  const rules: RuleExplanation[] = set.rules.map((rule) => {
+  const explained: RuleExplanation[] = set.rules.map((rule) => {
     const rc = contextOf(rule, facts, ctx, reads3020, reads3021);
     const technical = technicalOf(rc, demoIds.has(rule.id));
     const sides = sidesOf(rc, facts, ctx);
@@ -1675,6 +1677,10 @@ export function explainBusinessRules(
     }
     return explanation;
   });
+  // From engine 3.9.0 a date constant reads as a date, not as the number 20,201,231 (`date-values.ts`).
+  const scalarTypes = engineReads390Apply(engineVersion) ? declaredScalarTypes(facts.statements) : null;
+  const datesOf = new Map(scalarTypes ? set.rules.map((r) => [r.id, dateValuesOf(r, scalarTypes)] as const) : []);
+  const rules = explained.map((r) => datesInWords(r, datesOf.get(r.id) ?? []));
 
   const byId = new Map(rules.map((r) => [r.id, r]));
   const numberOf = (id: string) => Number(id.replace(/\D/g, '')) || 0;
@@ -1696,7 +1702,7 @@ export function explainBusinessRules(
   const order = ordered.flatMap((t) => t.ruleIds);
   const baskets: Record<RuleBasket, string[]> = { business: [], technical: [], undetermined: [] };
   for (const id of order) baskets[byId.get(id)!.basket.kind].push(id);
-  const questions = questionsOf(asked, ctx);
+  const questions = questionsOf(asked, ctx).map((q) => datesInWords(q, q.ruleIds.flatMap((id) => datesOf.get(id) ?? [])));
   if (!texts) return { rules, order, topics: ordered, baskets, questions };
   // 3.1.0 (H5b): a title or a question that says a customer text carries its provenance.
   const markedRules = rules.map((r) => {
