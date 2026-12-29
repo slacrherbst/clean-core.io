@@ -1198,10 +1198,7 @@ function setterBefore(ctx: PlainContext, line: number | undefined): Setter {
     if (/^AUTHORITY-CHECK\b/i.test(text)) return { kind: 'authority' };
     if (/^CALL\s+(?:FUNCTION|TRANSACTION|METHOD|DIALOG)\b/i.test(text)) return { kind: 'call' };
     // From 3.9.0: a subroutine or a method may run its own statements, so what stood before it no longer set the code.
-    if (ctx.reads390) {
-      if (/^PERFORM\b/i.test(text)) return { kind: 'unknown' };
-      if (/^(?:[\w/<>]+(?:->|=>))+[\w/~]+\s*\(/.test(text)) return { kind: 'call' };
-    }
+    if (ctx.reads390 && /^PERFORM\b|^(?:[\w/<>]+(?:->|=>))+[\w/~]+\s*\(/i.test(text)) return { kind: 'call' };
     if (/^OPEN\s+DATASET\b/i.test(text)) return { kind: 'open' };
     if (/^(?:INSERT|UPDATE|MODIFY|DELETE)\b/i.test(text)) return { kind: 'write' };
     if (/^(?:LOOP\s+AT|ENDLOOP)\b/i.test(text)) return { kind: 'loop' };

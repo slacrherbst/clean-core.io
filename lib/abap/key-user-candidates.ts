@@ -800,6 +800,8 @@ function statementBlockers(executable: readonly AbapStatement[], where: 'hook' |
   const out: KeyUserBlocker[] = [];
   const classCall = (cls: string, at: number) => {
     if (ownClasses.has(cls) || /^(?:IF_|CX_)/.test(cls) || RELEASED_CLASSES.has(cls) || RELEASED_INTERFACES.has(cls)) return;
+    // From 3.9.0: an exception class carries a message, no logic of the program.
+    if (classOf && /^(?:[ZY]|\/\w+\/|L)CX_/.test(cls)) return;
     if (isCustomerObject(cls) || /^LCL_/.test(cls)) out.push({ code: 'logic-not-in-source', line: at, text: `calls ${cls}, whose logic this source does not contain` });
     else if (where === 'hook') out.push({ code: 'unreleased-api', line: at, text: `calls ${cls}, which SAP's synced list does not release for ABAP Cloud` });
   };

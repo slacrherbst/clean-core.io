@@ -136,10 +136,10 @@ test.describe('the authorization check beside a write', () => {
 });
 
 test('a CHECK ends the run when its condition is false', () => {
-  const lines = (version: string) => readNoResultStates(abap('REPORT z.', 'START-OF-SELECTION.', 'CHECK sy-subrc <> 0.', 'CHECK lt IS INITIAL.', 'CHECK sy-subrc = 0.', 'CHECK lt IS NOT INITIAL.'), version)
+  const lines = (version: string) => readNoResultStates(abap('REPORT z.', 'START-OF-SELECTION.', 'CHECK sy-subrc <> 0.', 'CHECK lt IS INITIAL.', 'CHECK sy-subrc = 0.', 'CHECK lt IS NOT INITIAL.', 'CHECK NOT lt[] IS INITIAL.'), version)
     .filter((s) => s.kind === 'no-candidate').map((s) => s.lineStart);
-  expect(lines(NOW)).toEqual([5, 6]);
-  expect(lines(BEFORE)).toEqual([3, 4, 5, 6]);
+  expect(lines(NOW)).toEqual([5, 6, 7]);
+  expect(lines(BEFORE)).toEqual([3, 4, 5, 6, 7]);
 });
 
 test('an interface is an object of the source, its announcement is not', () => {
@@ -255,7 +255,7 @@ test('a call between a read and the test of sy-subrc ends the search for what se
     const code = abap('FORM x.', '  READ TABLE gt_customers INTO gs_customer INDEX 1.', `  ${call}`, '  IF sy-subrc = 0.', '  ENDIF.', 'ENDFORM.');
     return conditionToQuestion('sy-subrc = 0', plainContext(code, { engineVersion: version }), 4).question;
   };
-  expect(asked('PERFORM check_status.', NOW)).toBe('Successful?');
+  expect(asked('PERFORM check_status.', NOW)).toBe('Call successful?');
   expect(asked('PERFORM check_status.', BEFORE)).toBe('Customer found?');
   expect(asked('lo_check->run( ).', NOW)).toBe('Call successful?');
   expect(asked('CLEAR gv_text.', NOW)).toBe('Customer found?');

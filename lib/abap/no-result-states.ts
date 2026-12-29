@@ -40,7 +40,7 @@ export const NO_RESULT_KIND_WORDS: Readonly<Record<NoResultKind, string>> = Obje
 const LEAVES = /^(?:RETURN|EXIT|STOP|LEAVE)\b|^MESSAGE\b[\s\S]*\bTYPE\s+'?[EAX]'?/i;
 const SELECTION = /(?<![\w-])(?:p|s|so|pa)_\w+/i;
 const NOT_FOUND = /\bsy-subrc\s*(?:<>|NE|>)\s*0\b|\b0\s*(?:<>|NE|<)\s*sy-subrc\b|\bIS\s+INITIAL\b|\blines\s*\([^)]*\)\s*(?:=|EQ)\s*0\b|\bNOT\s+line_exists\b/i;
-const FOUND = /\bsy-subrc\s*(?:=|EQ)\s*0\b|\b0\s*(?:=|EQ)\s*sy-subrc\b|\bIS\s+NOT\s+INITIAL\b|\blines\s*\([^)]*\)\s*(?:<>|NE|>|GT)\s*0\b|(?<!\bNOT\s)\bline_exists\s*\(/i;
+const FOUND = /\bsy-subrc\s*(?:=|EQ)\s*0\b|\b0\s*(?:=|EQ)\s*sy-subrc\b|\bIS\s+NOT\s+INITIAL\b|\bNOT\s+[^\s(]+\s+IS\s+INITIAL\b|\blines\s*\([^)]*\)\s*(?:<>|NE|>|GT)\s*0\b|(?<!\bNOT\s)\bline_exists\s*\(/i;
 const short = (s: string) => (s.length > 120 ? `${s.slice(0, 117)}...` : s);
 
 export function readNoResultStates(source: string, engineVersion: string | null = APP_VERSION): NoResultState[] {
