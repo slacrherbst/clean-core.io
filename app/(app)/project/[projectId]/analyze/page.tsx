@@ -768,15 +768,6 @@ function AnalyzeScorePage() {
         const hashBuffer = await crypto.subtle.digest('SHA-256', encoder.encode(codeToAnalyze));
         const hashHex = Array.from(new Uint8Array(hashBuffer)).map(b => b.toString(16).padStart(2, '0')).join('');
 
-        const detectObjectType = (code: string): string => {
-          if (/^\s*CLASS\s+/im.test(code)) return 'Class';
-          if (/^\s*INTERFACE\s+/im.test(code)) return 'Interface';
-          if (/^\s*FUNCTION\s+/im.test(code)) return 'Function Module';
-          if (/^\s*REPORT\s+/im.test(code)) return 'Report';
-          if (/^\s*FORM\s+/im.test(code)) return 'Form Routine';
-          return 'ABAP Source';
-        };
-
         setLoadingMessage('Signing the run...');
         const idToken = await getAuth().currentUser?.getIdToken();
         const response = await fetch('/api/runs/create', {

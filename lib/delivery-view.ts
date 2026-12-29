@@ -36,6 +36,8 @@ import { CONDITION_STATUS_LABEL } from './decision-card';
 import { PAGE_ANCHOR_IDS } from './page-anchors';
 import { blockerLine, type IncompleteGeneration } from './generation-completeness';
 import { gapLine, type DesignPackageReading } from './design-package-gap';
+import { incompleteTag } from './delivery-truth';
+import { storedGenerationRecord } from './transformation/generation-record';
 
 const str = (v: unknown): string | null => (typeof v === 'string' && v.trim() ? v : null);
 const plural = (n: number, word: string, many = `${word}s`) => `${n} ${n === 1 ? word : many}`;
@@ -335,10 +337,11 @@ export function travelsOpen(project: HandoverProject, facts: DeliveryFacts, read
     });
   }
   if (facts.parts.code && code?.state === 'on-record') {
+    const incomplete = read.incomplete ? null : incompleteTag({ generation: storedGenerationRecord((project as { generationBinding?: unknown }).generationBinding) });
     out.push({
       key: 'code-draft',
-      title: 'The code is a draft, not activated',
-      detail: 'Nothing here compiles or activates it in an SAP system. STATUS.md in the package says what is implemented, a stub, proposed or missing.',
+      title: `The code is a draft, not activated${incomplete ? `: ${incomplete}` : ''}`,
+      detail: 'Nothing here compiles or activates it in an SAP system. README.md and STATUS.md in the package say which functions are missing and what the activation check read.',
     });
   }
   const closure = testingClosureReading(project as Parameters<typeof testingClosureReading>[0]);
@@ -436,7 +439,7 @@ export function proofRows(project: HandoverProject, facts: DeliveryFacts): Proof
       restsOn: mc?.model
         ? `${mc.model} wrote the narrative; the server’s receipt of the call`
         : mc?.modelParticipation === 'none'
-          ? 'No model took part — deterministic evidence only'
+          ? 'No model took part in the signed analysis. The parts of the package a model wrote are below, under “AI-written text”'
           : 'The model card of the run',
       file: '04-model-card.md',
       status: signed,
@@ -495,7 +498,7 @@ export function proofRows(project: HandoverProject, facts: DeliveryFacts): Proof
       key: 'ai-text',
       group: 'not-signed',
       statement: 'AI-written text',
-      restsOn: 'Function bodies, the narrative and business text — marked AI-generated in every file that holds them',
+      restsOn: 'Function bodies, tests, design, business text and names — marked AI-generated in every file that holds them. STATUS.md says who wrote which part',
       file: null,
       status: 'not-signed',
     },

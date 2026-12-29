@@ -63,6 +63,7 @@ import {
   type HandoverProject,
   type StillNeeded,
 } from '@/lib/handover';
+import { sourceFilesOf, uploadWords } from '@/lib/source-files';
 import {
   NEVER_IN_PACK,
   decisionWords,
@@ -368,6 +369,7 @@ export default function DeliveryPage() {
       designGap: isAbapCloud ? readDesignAgainstPackage(project.solutionDesign, source.files, project.legacyCode) : null,
     };
   }, [project, isAbapCloud]);
+  const uploadedFiles = useMemo(() => (signedSource ? sourceFilesOf(signedSource.source) : null), [signedSource]);
   const specSummary = readSpecSummary((project as { requirementsSpec?: unknown } | null)?.requirementsSpec);
   const specStale = specIsStale(specSummary, signedSource ? sha256Hex(signedSource.source) : null);
 
@@ -494,7 +496,7 @@ export default function DeliveryPage() {
       if (project.analysis) docs.file("business-analysis.md", formatAnalysisToMarkdown(project.analysis, { code: project.legacyCode }));
       // 3.0.18 item 13 (QM-07, FI-F02): the design names the objects this package delivers, read from its files.
       if (project.solutionDesign) docs.file("solution-design.md", formatDesignToMarkdown(project.solutionDesign, { code: project.legacyCode, packageFiles: source.kind === 'package' ? source.files.map((f) => f.path) : null }));
-      if (project.documentation) docs.file(DOCUMENTATION_FILE, formatDocumentationToMarkdown(project.documentation));
+      if (project.documentation) docs.file(DOCUMENTATION_FILE, formatDocumentationToMarkdown(project.documentation, { code: project.legacyCode }));
       // 3.0.21 (T08): each element the SOP model wrote is marked where it stands, with the layer's recorded model.
       if (project.businessDocumentation) {
         const sop = aiAuthorshipFactsOf(project, { documentationFromEngine: isEngineDocumentation(project.documentation) }).sop;
@@ -1257,6 +1259,9 @@ export default function DeliveryPage() {
                           <span className="cc-text-meta font-medium text-cc-ink-muted">
                             {fingerprint.lineCount} lines · {fingerprint.objectType} · {fingerprint.fileName}
                           </span>
+                          {uploadedFiles?.length ? (
+                            <span data-uploaded-files="" className="block cc-text-meta text-cc-ink-muted">{uploadWords(uploadedFiles).replace(/`/g, '')}</span>
+                          ) : null}
                         </span>
                       ) : (
                         'Not recorded — run the analysis again'
@@ -1277,7 +1282,7 @@ export default function DeliveryPage() {
                       v: modelCard?.model
                         ? `${modelCard.model} · ${modelCard.byokUsed ? 'own key' : 'platform key'}`
                         : modelCard?.modelParticipation === 'none'
-                          ? 'No model — deterministic evidence only'
+                          ? 'No model took part in the signed analysis'
                           : modelCard?.modelParticipation === 'narrative'
                             ? 'Narrative origin not established'
                             : 'Not recorded',

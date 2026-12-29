@@ -20,7 +20,10 @@
  */
 
 import { closureSentence, testingClosureReading } from './testing-closure';
-import { AI_MARKING_BASIS, aiMarkingField } from './ai-marking';
+import { AI_MARKING_BASIS, aiMarkingField, UNRECORDED_AI, type AiAuthorship } from './ai-marking';
+import { aiAuthorshipFactsOf } from './ai-authorship';
+import { providerLabelOfReceiptId } from './model-providers';
+import { readStoredDocumentation } from './process-documentation';
 import type { AuditPackAiGeneration } from './audit-pack-canonical';
 import { APP_VERSION } from './version';
 import type { Project } from './types';
@@ -212,6 +215,31 @@ export function auditPackAiGeneration(src: Pick<AuditPackSource, 'run'>): AuditP
 }
 
 /** The owner's statements, picked from the project document by name. */
+/** Who wrote each part the project holds, from its own records (3.9.0); "not recorded" where no record names the model. */
+export function projectAuthorship(projectData: Record<string, unknown>): Array<{ part: string; writtenBy: string }> {
+  const stored = readStoredDocumentation(typeof projectData.documentation === 'string' ? projectData.documentation : null);
+  const ai = aiAuthorshipFactsOf(projectData, { documentationFromEngine: stored.kind !== 'other' });
+  const by = (a: AiAuthorship) => (a.provider && a.modelId ? `${providerLabelOfReceiptId(a.provider)}, ${a.modelId}` : 'provider and model not recorded');
+  const rows = [{ part: 'Findings, business rules, score', writtenBy: 'Clean-Core.io engine, without a language model' }];
+  const model = (part: string, a: AiAuthorship | null, how = 'Language model') => {
+    if (a) rows.push({ part, writtenBy: `${how}: ${by(a)}` });
+  };
+  model('Analysis: summary text', ai.analysis);
+  if (stored.kind === 'engine') {
+    const named = stored.doc.steps.some((s) => s.businessName || s.lane);
+    if (named) model('Process documentation', { ...UNRECORDED_AI, ...stored.doc.naming.origin }, 'Clean-Core.io engine; business names and lanes by a language model');
+    else rows.push({ part: 'Process documentation', writtenBy: 'Clean-Core.io engine, without a language model' });
+  } else if (stored.kind === 'other') {
+    model('Process documentation', UNRECORDED_AI);
+  }
+  model('Business documentation (SOP)', ai.sop);
+  model('Solution design', ai.design);
+  const engineLed = (projectData.generationBinding as { path?: unknown } | undefined)?.path === 'engine-led';
+  model('Code', ai.code, engineLed ? 'Clean-Core.io engine wrote the frame, a language model the function bodies' : undefined);
+  model('Tests', ai.tests);
+  return rows;
+}
+
 export function attestationsOf(projectData: Record<string, unknown>): UserAttestations {
   const str = (v: unknown) => (typeof v === 'string' ? v : undefined);
   return {
@@ -222,6 +250,7 @@ export function attestationsOf(projectData: Record<string, unknown>): UserAttest
     approvedBy: str(projectData.approvedBy),
     architectSignOffAt: projectData.architectSignOffAt,
     architectJustifiedOverride: str(projectData.architectJustifiedOverride),
+    authorship: projectAuthorship(projectData),
     // ADR-094 — only while it is the last word on the suite the project holds.
     ...(() => {
       const closure = testingClosureReading(projectData as Parameters<typeof testingClosureReading>[0]);

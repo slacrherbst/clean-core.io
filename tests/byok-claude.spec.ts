@@ -327,7 +327,7 @@ test.describe('who answered is recorded', () => {
     expect(analysisModelLine(none)).toMatch(/^None — /);
     expect(analysisModelLine(null)).toBe('Not recorded');
     const src = read('lib/delivery-package.ts');
-    expect(src).toContain("if (facts.run.model !== undefined) row('Language model', analysisModelLine(facts.run.model));");
+    expect(src).toContain("if (facts.run.model !== undefined) row('Language model in the signed analysis', analysisModelLine(facts.run.model));");
   });
 
   test('per stage, the account sees who answered last, and the record is written only when it changes', () => {
