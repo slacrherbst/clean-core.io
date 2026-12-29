@@ -369,6 +369,20 @@ test('the server reads the answers onto the engine\'s rules and stamps both revi
   expect(open.context.text).not.toMatch(/BR-\d+ (KEEP|CHANGE|DROP)/);
 });
 
+test('storing a revision without an answer does not move what was decided; an answer does (3.9.0)', () => {
+  const ids = deriveBusinessRules(SOURCE).rules.map((r) => r.id);
+  const before = assembled({ basis: 'source', revision: null, entries: [] }).stamp;
+  // Documentation stores revision 1 of the process by itself: nobody decided anything.
+  const first = assembled({ basis: 'confirmations', revision: 1, entries: [] }).stamp;
+  expect(first.text).not.toBe(before.text);
+  expect(first.decided).toBe(before.decided);
+  const kept = assembled({ basis: 'confirmations', revision: 2, entries: [answer(ids[0], 'keep', 2)] }).stamp;
+  expect(kept.decided).not.toBe(before.decided);
+  // An edit of the map stores the next revision with the same answers.
+  expect(assembled({ basis: 'confirmations', revision: 7, entries: [answer(ids[0], 'keep', 2)] }).stamp.decided).toBe(kept.decided);
+  expect(assembled({ basis: 'confirmations', revision: 7, entries: [answer(ids[0], 'drop', 7, 'Not needed.')] }).stamp.decided).not.toBe(kept.decided);
+});
+
 test('a rule answered "Move to SAP standard" is not rebuilt: the prompt says so and the scaffold does not carry it', () => {
   const ids = deriveBusinessRules(SOURCE).rules.map((r) => r.id);
   const keep = assembled({ basis: 'confirmations', revision: 2, entries: [answer(ids[0], 'keep', 2)] });
@@ -459,7 +473,7 @@ test('both prompts carry the block, after the existing inputs, from the token\'s
   // Since 3.0.13 the block is also built for `?for=context` — and only its digest leaves the route
   // (tests/transformation-context-stale.spec.ts holds that branch).
   const contextBranch = route.slice(route.indexOf("if (purpose === 'context') {"), route.indexOf("if (!decision.ok || purpose !== 'generation') {"));
-  expect(contextBranch).toContain('return NextResponse.json({ contextDigest: sha256Hex(platform.stamp.text) });');
+  expect(contextBranch).toContain('return NextResponse.json({ contextDigest: sha256Hex(platform.stamp.decided), contextTextDigest: sha256Hex(platform.stamp.text) });');
   expect(contextBranch).not.toContain('generationInputsOf');
   const get = route.slice(route.indexOf('export async function GET'), route.indexOf('export async function POST'));
   const post = route.slice(route.indexOf('export async function POST'));

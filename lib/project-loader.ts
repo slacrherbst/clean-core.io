@@ -166,8 +166,12 @@ export function withEconomics(project: Project, read: EconomicsRead): Project {
  * `null` when it could not be read: a refused or unreadable answer, a project
  * the contract route derives nothing for. Never thrown: the phase then simply
  * cannot be shown stale, which is what it read before.
+ *
+ * `stored` is the digest the generation carries. One stored before 3.9.0 is the
+ * digest of the block with its revision numbers: when the block still reads
+ * the same, that digest is the current one.
  */
-export async function readCurrentContextDigest(projectId: string): Promise<string | null> {
+export async function readCurrentContextDigest(projectId: string, stored: string | null = null): Promise<string | null> {
   try {
     const auth = getAuth();
     await auth.authStateReady();
@@ -177,7 +181,8 @@ export async function readCurrentContextDigest(projectId: string): Promise<strin
       headers: { Authorization: `Bearer ${token}` },
     });
     if (!res.ok) return null;
-    const body = (await res.json().catch(() => null)) as { contextDigest?: unknown } | null;
+    const body = (await res.json().catch(() => null)) as { contextDigest?: unknown; contextTextDigest?: unknown } | null;
+    if (stored && body?.contextTextDigest === stored) return stored;
     return typeof body?.contextDigest === 'string' && /^[0-9a-f]{64}$/.test(body.contextDigest) ? body.contextDigest : null;
   } catch {
     return null;
@@ -227,7 +232,8 @@ export async function loadProjectAndHydrate(projectId: string): Promise<Project 
     const owner = isProjectOwner(data, viewerUid);
     // Roadmap 3.0.13, item 3: only a project with a generation that names its
     // context asks the server for the context now; alongside the run read.
-    const context = storedContextDigest(data) ? readCurrentContextDigest(projectId) : null;
+    const builtOn = storedContextDigest(data);
+    const context = builtOn ? readCurrentContextDigest(projectId, builtOn) : null;
 
     // Read only, in whatever form the document was stored (roadmap 3.0.2).
     // Nothing below writes to the project or its runs: a project without

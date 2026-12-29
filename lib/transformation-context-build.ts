@@ -29,6 +29,7 @@ import {
   type ContextRules,
   type ContextSummary,
   type TransformationContext,
+  type TransformationContextInput,
   type AcceptedRequirement,
   type AcceptedRequirements,
 } from '@/lib/transformation-context';
@@ -63,6 +64,12 @@ import { decisionKindOf } from '@/lib/rule-decision-flow';
 /** What the generation token covers of the block. */
 export interface TransformationContextStamp {
   text: string;
+  /**
+   * The block with what the owner decided and without the revision numbers it was read from. Its digest says whether a
+   * stored package still builds on the current decisions: revision 1 of the process is stored without anybody deciding
+   * anything, and the block names that number, so a digest of `text` called fresh code out of date (3.9.0).
+   */
+  decided: string;
   /** Revision of the rule answers: basis, need revision and a digest of the answers applied. */
   rules: string;
   /** Revision of the decision: the stored record and the architecture sign-off. */
@@ -328,6 +335,18 @@ function rulesStamp(rules: ContextRules): string {
   return `${rules.basis}:r${rules.revision ?? 0}:${sha256Hex(JSON.stringify(applied)).slice(0, 16)}`;
 }
 
+/** The same input without the revision numbers and dates of the records it was read from; an answer still changes it. */
+function withoutRevisions(input: TransformationContextInput): TransformationContextInput {
+  const { rules, accepted } = input;
+  const read = rules.basis === 'source' || rules.basis === 'confirmations' || rules.basis === 'source-moved';
+  const answered = rules.items.some((r) => r.answer !== null);
+  return {
+    ...input,
+    rules: read ? { ...rules, basis: answered ? 'confirmations' : 'source', revision: null } : rules,
+    accepted: accepted ? { ...accepted, revision: 0, at: '' } : accepted,
+  };
+}
+
 export interface AssembleArgs {
   source: string;
   project: Record<string, unknown>;
@@ -375,7 +394,7 @@ export function assembleTransformationContext(args: AssembleArgs): { context: Tr
       return g === 'Unknown' ? null : g;
     });
   const rules = rulesOf(set, args.answers, reason);
-  const context = buildTransformationContext({
+  const input: TransformationContextInput = {
     track: args.isAbapCloud ? 'rap' : 'node',
     rules,
     decision: decisionOf(args.project, args.contract),
@@ -388,11 +407,13 @@ export function assembleTransformationContext(args: AssembleArgs): { context: Tr
     originalFactsBelow: !args.isAbapCloud,
     // Roadmap 3.0.19: a split program's key-user parts are configured, not generated (null for every other program).
     keyUser: keyUserContextOf(args.evidence, args.project),
-  });
+  };
+  const context = buildTransformationContext(input);
   return {
     context,
     stamp: {
       text: context.text,
+      decided: buildTransformationContext(withoutRevisions(input)).text,
       rules: rulesStamp(rules),
       decision: decisionStamp(args.project),
       requirements: requirementsStamp(args.accepted ?? null),

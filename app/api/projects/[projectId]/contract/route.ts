@@ -198,7 +198,8 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ proj
     if (purpose === 'context') {
       if (!decision.ok) return NextResponse.json({ contextDigest: null });
       const platform = await platformContextOf(db, projectId, data, built, decision.isAbapCloud);
-      return NextResponse.json({ contextDigest: sha256Hex(platform.stamp.text) });
+      // `contextTextDigest` is what a binding stored before 3.9.0 carries: the digest of the block with its revision numbers.
+      return NextResponse.json({ contextDigest: sha256Hex(platform.stamp.decided), contextTextDigest: sha256Hex(platform.stamp.text) });
     }
     // Roadmap 3.0.11: only a generation that may run gets a token — and since
     // 3.0.12 only a generation asks for one: the block is built for it alone.
@@ -432,7 +433,7 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ pro
       ...(record
         ? {
             path: record.path,
-            contextDigest: sha256Hex(platform.stamp.text),
+            contextDigest: sha256Hex(platform.stamp.decided),
             fallbackReason: record.fallbackReason,
             engine:
               record.engine && lint && abaplint
