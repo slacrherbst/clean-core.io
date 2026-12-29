@@ -1,4 +1,6 @@
 import { engineVersionAtLeast } from '../score-rule';
+import { APP_VERSION } from '../version';
+import { engineReads390Apply } from './engine-reads-390-gate';
 
 /**
  * Requirements the program's owner states in the source (roadmap 3.0.17,
@@ -41,7 +43,7 @@ import { engineVersionAtLeast } from '../score-rule';
  * prohibition ("no … may") — and no hedge (could, consider, optional, future,
  * preferred, TBD) softens it. A soft item is reported but never sets a route.
  *
- * Pure: no imports beyond the version comparison, no I/O.
+ * Pure: no imports beyond the version and its comparison, no I/O.
  */
 
 /** The first engine version whose evidence carries the stated requirements and whose route reads them. */
@@ -166,6 +168,9 @@ function clausesOf(text: string): Array<{ start: number; text: string }> {
 
 const BINDING =
   /\b(?:must|shall|has\s+to|have\s+to|required|requires?|mandatory|mandated|binding|approved|authori[sz]ed|decided|agreed|signed[- ]off|governance|architecture\s+board|design\s+authority|non[- ]negotiable|is\s+the\s+target|target\s+(?:is|architecture|platform|runtime))\b|^\s*target\s*:|\bno\s+[^;]{0,60}?\b(?:may|can|shall)\b|\b(?:may|can)\s*not\b|\bcannot\b/i;
+/** From 3.9.0: a prohibition said as "no … is permitted", and the owner's own words for a decided target as the label. */
+const NOTHING_PERMITTED = /\bno\s+[^;]{0,60}?\b(?:is|are)\s+(?:permitted|allowed|admitted)\b/i;
+const DECIDED_LABEL = /^(?:approved|mandated)\s+target\b/i;
 const HEDGE =
   /\b(?:could|might|may\s+(?:later|eventually|also|be\s+considered)|possibly|perhaps|consider(?:ed)?|evaluate|optional(?:ly)?|alternatively|future|later|eventually|nice\s+to\s+have|prefer(?:ably|red)?|ideally|if\s+possible|tbd|to\s+be\s+(?:decided|clarified|confirmed)|proposal|proposed|draft)\b/i;
 
@@ -233,11 +238,11 @@ interface Mention {
   phrase: string;
 }
 
-function mentionsOf(text: string): Mention[] {
+function mentionsOf(text: string, reads390: boolean, decided: boolean): Mention[] {
   const out: Mention[] = [];
   for (const clause of clausesOf(text)) {
     const c = clause.text;
-    const binding = BINDING.test(c) && !HEDGE.test(c);
+    const binding = (BINDING.test(c) || decided || (reads390 && NOTHING_PERMITTED.test(c))) && !HEDGE.test(c);
     const named = (patterns: RegExp[], side: Side) => {
       for (const re of patterns) {
         re.lastIndex = 0;
@@ -278,8 +283,9 @@ function mentionsOf(text: string): Mention[] {
 }
 
 /** The target an item's words state, and whether they bind it. */
-export function classifyStatement(text: string): { target: StatedTarget; binding: boolean; signals: string[] } {
-  const mentions = mentionsOf(text);
+export function classifyStatement(text: string, label: string | null = null, engineVersion: string | null = APP_VERSION): { target: StatedTarget; binding: boolean; signals: string[] } {
+  const reads390 = engineReads390Apply(engineVersion);
+  const mentions = mentionsOf(text, reads390, reads390 && label !== null && DECIDED_LABEL.test(label));
   const weight = (s: Side) => mentions.filter((m) => m.side === s).reduce((n, m) => n + (m.binding ? 2 : 1), 0);
   const side = weight('side-by-side');
   const stack = weight('on-stack');
@@ -301,7 +307,7 @@ interface Draft {
 }
 
 /** Every owner-stated requirement item in the source, in source order. */
-export function readStatedRequirements(code: string): StatedRequirement[] {
+export function readStatedRequirements(code: string, engineVersion: string | null = APP_VERSION): StatedRequirement[] {
   const rawLines = code.split('\n');
   const drafts: Draft[] = [];
   let block: { heading: string; items: number } | null = null;
@@ -390,7 +396,7 @@ export function readStatedRequirements(code: string): StatedRequirement[] {
 
   return drafts.map((d) => {
     const text = d.parts.join(' ').replace(/\s+/g, ' ').trim();
-    const cls = classifyStatement(text);
+    const cls = classifyStatement(text, d.label, engineVersion);
     return {
       label: d.label,
       heading: d.heading,

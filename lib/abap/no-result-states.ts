@@ -1,5 +1,7 @@
 import { readStatements, type AbapStatement } from './statement-reader';
 import { readBlocks, type Block } from './block-structure';
+import { APP_VERSION } from '../version';
+import { engineReads390Apply } from './engine-reads-390-gate';
 
 /**
  * "Why is there no result?" — the concrete states in which a run of the program ends with nothing to show (external
@@ -38,9 +40,11 @@ export const NO_RESULT_KIND_WORDS: Readonly<Record<NoResultKind, string>> = Obje
 const LEAVES = /^(?:RETURN|EXIT|STOP|LEAVE)\b|^MESSAGE\b[\s\S]*\bTYPE\s+'?[EAX]'?/i;
 const SELECTION = /(?<![\w-])(?:p|s|so|pa)_\w+/i;
 const NOT_FOUND = /\bsy-subrc\s*(?:<>|NE|>)\s*0\b|\b0\s*(?:<>|NE|<)\s*sy-subrc\b|\bIS\s+INITIAL\b|\blines\s*\([^)]*\)\s*(?:=|EQ)\s*0\b|\bNOT\s+line_exists\b/i;
+const FOUND = /\bsy-subrc\s*(?:=|EQ)\s*0\b|\b0\s*(?:=|EQ)\s*sy-subrc\b|\bIS\s+NOT\s+INITIAL\b|\blines\s*\([^)]*\)\s*(?:<>|NE|>|GT)\s*0\b|(?<!\bNOT\s)\bline_exists\s*\(/i;
 const short = (s: string) => (s.length > 120 ? `${s.slice(0, 117)}...` : s);
 
-export function readNoResultStates(source: string): NoResultState[] {
+export function readNoResultStates(source: string, engineVersion: string | null = APP_VERSION): NoResultState[] {
+  const reads390 = engineReads390Apply(engineVersion);
   const statements = readStatements(source);
   const blocks = readBlocks(statements);
   const out: NoResultState[] = [];
@@ -74,6 +78,8 @@ export function readNoResultStates(source: string): NoResultState[] {
     if (keyword === 'CHECK') {
       if (inLoop) push('excluded', s);
       else if (SELECTION.test(s.text) && !NOT_FOUND.test(s.text)) push('input-rejected', s);
+      // A CHECK ends the run when its condition is false: only one that asks for a hit says "nothing found".
+      else if (reads390) { if (FOUND.test(s.text)) push('no-candidate', s); }
       else if (NOT_FOUND.test(s.text.replace(/\bsy-subrc\s*(?:=|EQ)\s*0\b/i, 'sy-subrc <> 0')) || /\bIS\s+NOT\s+INITIAL\b/i.test(s.text)) push('no-candidate', s);
       return;
     }

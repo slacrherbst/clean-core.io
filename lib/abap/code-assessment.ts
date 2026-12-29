@@ -15,6 +15,7 @@ import { guidelineChecksApply } from './guideline-checks-gate';
 import { precisionFixesApply } from './precision-fixes-gate';
 import { readClaimsApply } from './read-claims-gate';
 import { engineReads359Apply } from './engine-reads-359-gate';
+import { engineReads390Apply } from './engine-reads-390-gate';
 import { isCustomerObject, isNamespacedObject } from './abcd-classification';
 
 // Well-known SAP standard tables and their recommended API/CDS replacements
@@ -51,7 +52,7 @@ const STANDARD_TABLE_MAP: Record<string, string> = {
 /**
  * Extract ABAP object inventory from source code.
  */
-export function extractCodeInventory(code: string): CodeInventoryItem[] {
+export function extractCodeInventory(code: string, engineVersion: string | null = APP_VERSION): CodeInventoryItem[] {
   const items: CodeInventoryItem[] = [];
   const lines = code.split(/\r?\n/);
 
@@ -125,7 +126,11 @@ export function extractCodeInventory(code: string): CodeInventoryItem[] {
     }
 
     // INTERFACE ... DEFINITION
-    const ifaceMatch = trimmed.match(/^INTERFACE\s+([\w/]+)\s+/);
+    // From 3.9.0 the name may end its statement (`INTERFACE zif_x.`), and a declaration that only announces one
+    // (`… DEFERRED`, `… LOAD`) defines none.
+    const ifaceMatch = trimmed.match(engineReads390Apply(engineVersion)
+      ? /^INTERFACE\s+([\w/]+)(?:\s*\.|\s+(?!DEFERRED\b|LOAD\b)|\s*$)/
+      : /^INTERFACE\s+([\w/]+)\s+/);
     if (ifaceMatch && !seen.has(ifaceMatch[1])) {
       seen.add(ifaceMatch[1]);
       items.push({

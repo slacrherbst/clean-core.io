@@ -751,7 +751,7 @@ export function buildProcessDocument(input: ProcessDocumentInput): ProcessDocume
   // INITIALIZATION (`s_bedat-low = sy-datum - 365`).
   const scope: DataScopeReport = (() => {
     try {
-      return readDataScope(source);
+      return readDataScope(source, input.engineVersion);
     } catch {
       return { reads: [], derived: [], defaults: [] };
     }

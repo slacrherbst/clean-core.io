@@ -10,6 +10,7 @@ import { engineReads3021Apply } from './engine-reads-3021-gate';
 import { engineReads340Apply } from './engine-reads-340-gate';
 import { engineReads359Apply } from './engine-reads-359-gate';
 import { engineReads380Apply } from './engine-reads-380-gate';
+import { engineReads390Apply } from './engine-reads-390-gate';
 import { MATERIAL_COVERAGE_GAPS } from './coverage';
 import type { KeyUserBlockerCode, KeyUserReading, KeyUserScope, KeyUserTool } from './key-user-candidates';
 
@@ -1203,7 +1204,8 @@ export function routeExtensibility(
       : `Excellent fit. On-stack RAP execution provides high performance and direct access to standard released views.${listOutputSentence}`,
     pros: [
       'High-performance database access (local reads)',
-      'Direct integration with SAP GUI / Fiori Launchpad',
+      // A RAP application is a web application; SAP GUI does not run it.
+      engineReads390Apply(engineVersion) ? 'Runs in the SAP Fiori launchpad of the same system' : 'Direct integration with SAP GUI / Fiori Launchpad',
       'No latency or external networking overhead'
     ],
     cons: [

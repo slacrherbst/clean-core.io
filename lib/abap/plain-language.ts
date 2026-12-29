@@ -19,6 +19,7 @@ import {
   type WordSources,
 } from './german-terms';
 import { engineReads310Apply } from './engine-reads-310-gate';
+import { engineReads390Apply } from './engine-reads-390-gate';
 import { authorCommentsOf, type AuthorComment } from './author-comments';
 import { CUSTOMER_TEXT_LABEL, isCustomerTexts, type CustomerTexts } from './customer-texts';
 import {
@@ -110,6 +111,8 @@ export interface PlainContext {
    * absent) for an older engine, which keeps its picture.
    */
   readonly reads310?: boolean;
+  /** From 3.9.0: a subroutine or method call ends the search for what set `sy-subrc`. */
+  readonly reads390?: boolean;
   /**
    * Where an internal table's rows come from, by lower-case table name → lower-case database table: the table a
    * `SELECT … INTO TABLE` fills it from, or the row type of `TYPE [STANDARD] TABLE OF <dbtab>`. Read for 3.1.0.
@@ -272,6 +275,7 @@ export function plainContext(source: string, options: PlainOptions = {}): PlainC
     const tables = new Set<string>();
     const flags = new Set<string>();
     const reads310 = engineReads310Apply(options.engineVersion === undefined ? APP_VERSION : options.engineVersion);
+    const reads390 = engineReads390Apply(options.engineVersion === undefined ? APP_VERSION : options.engineVersion);
     const sources = new Map<string, string>();
     const selected = new Set<string>();
     /** Tables whose `sources` entry is only their declared row type: a `SELECT` that fills them says more. */
@@ -321,7 +325,7 @@ export function plainContext(source: string, options: PlainOptions = {}): PlainC
     let machine: StateMachine | null | undefined;
     const stateMachine = () => (machine === undefined ? (machine = readStateMachine(lines.join('\n'))) : machine);
     return reads310
-      ? { lines, statements, selections, constants, types, tables, flags, reads310, sources, selected, stateMachine, ...(customer ? { customer, customerUsed: new Map<string, string>() } : {}) }
+      ? { lines, statements, selections, constants, types, tables, flags, reads310, ...(reads390 ? { reads390 } : {}), sources, selected, stateMachine, ...(customer ? { customer, customerUsed: new Map<string, string>() } : {}) }
       : { lines, statements, selections, constants, types, tables, flags };
   } catch {
     return EMPTY_CONTEXT;
@@ -1193,6 +1197,11 @@ function setterBefore(ctx: PlainContext, line: number | undefined): Setter {
     if (/^READ\s+DATASET\b/i.test(text)) return { kind: 'dataset' };
     if (/^AUTHORITY-CHECK\b/i.test(text)) return { kind: 'authority' };
     if (/^CALL\s+(?:FUNCTION|TRANSACTION|METHOD|DIALOG)\b/i.test(text)) return { kind: 'call' };
+    // From 3.9.0: a subroutine or a method may run its own statements, so what stood before it no longer set the code.
+    if (ctx.reads390) {
+      if (/^PERFORM\b/i.test(text)) return { kind: 'unknown' };
+      if (/^(?:[\w/<>]+(?:->|=>))+[\w/~]+\s*\(/.test(text)) return { kind: 'call' };
+    }
     if (/^OPEN\s+DATASET\b/i.test(text)) return { kind: 'open' };
     if (/^(?:INSERT|UPDATE|MODIFY|DELETE)\b/i.test(text)) return { kind: 'write' };
     if (/^(?:LOOP\s+AT|ENDLOOP)\b/i.test(text)) return { kind: 'loop' };
