@@ -126,7 +126,8 @@ export function wordsOfName(name: string, mode: 'field' | 'item' | 'routine'): s
     return twoParts(p, routine) ?? [p];
   });
   if (!parts.length || parts.every((p) => /^\d+$/.test(p))) return null;
-  const known = parts.map((p) => (/^\d+$/.test(p) ? p : partWord(p, routine)));
+  // `no_more_items` says there are none; `item_no` is a number.
+  const known = parts.map((p, i) => (/^\d+$/.test(p) ? p : p === 'no' && i === 0 && parts.length > 1 ? 'no' : partWord(p, routine)));
   if (known.every((w): w is string => w !== null)) return joinWords(known, routine);
   // One part is no English word and no stem: German, read as German — or not read at all.
   const sources: WordSources = {
@@ -221,6 +222,8 @@ export function pluralPhrase(phrase: string): string {
   if (/(?:data|stock|status|equipment|information|history|staff|personnel|inventory|availability|terms|details|goods|receivables|payables|figures|settings|days|hours|statistics)$/.test(phrase)) return phrase;
   if (/(?:ss|sh|ch|x)$/.test(phrase)) return `${phrase}es`;
   if (/s$/.test(phrase)) return phrase;
+  // "discount requested": no noun at the end.
+  if (/[a-z]{3}ed$/.test(phrase) && phrase.includes(' ')) return `${phrase} entries`;
   return /[^aeiou]y$/.test(phrase) ? `${phrase.slice(0, -1)}ies` : `${phrase}s`;
 }
 

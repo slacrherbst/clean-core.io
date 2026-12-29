@@ -1,4 +1,5 @@
 import { FUNCTION_TERMS_EN, TABLE_TERMS_EN, TRANSACTION_TERMS_EN } from '@/lib/abap/plain-glossary';
+import { businessCallWord, businessTableTerm, wordingEngine } from '@/lib/abap/plain-language';
 import { isCustomerObject } from '@/lib/abap/abcd-classification';
 import type { DocAnchor } from '@/lib/process-documentation';
 import type { PdQuestion, PdQuestionTheme } from '@/lib/process-document';
@@ -28,9 +29,10 @@ export function joinAnd(items: string[]): string {
   return `${items.slice(0, -1).join(', ')} and ${items[items.length - 1]}`;
 }
 
-/** "the purchase requisition" for a table the glossary knows; null for one it does not. */
-export function tableWord(name: string): string | null {
-  const term = TABLE_TERMS_EN[name.toLowerCase()];
+/** "the purchase requisition" for a table the glossary knows; null for one it does not. `engineVersion` 3.9.0: also the business language library. */
+export function tableWord(name: string, engineVersion?: string | null): string | null {
+  const engine = wordingEngine(engineVersion);
+  const term = engine ? businessTableTerm(name, { engineVersion: engine }) : TABLE_TERMS_EN[name.toLowerCase()];
   return term ? `the ${lcFirst(term.singular)}` : null;
 }
 
@@ -39,10 +41,10 @@ export function tableWord(name: string): string | null {
  * `max`), the rest counted. "the purchase requisition, the supplier and 8 more
  * tables"; "2 custom tables".
  */
-export function tablesPhrase(names: readonly string[], max = 2): string {
+export function tablesPhrase(names: readonly string[], max = 2, engineVersion?: string | null): string {
   const unique = [...new Set(names.map((n) => n.toUpperCase()))];
-  const known = unique.filter((n) => tableWord(n)).map((n) => tableWord(n)!);
-  const unknown = unique.filter((n) => !tableWord(n));
+  const known = unique.map((n) => tableWord(n, engineVersion)).filter((w): w is string => !!w);
+  const unknown = unique.filter((n) => !tableWord(n, engineVersion));
   const shown = [...new Set(known)].slice(0, max);
   const rest = known.length - shown.length + unknown.length;
   if (!shown.length) {
@@ -61,8 +63,10 @@ export function thirdPerson(phrase: string): string {
 }
 
 /** What a called function or transaction does, in the glossary's words; null when it does not know it. */
-export function callWord(name: string): string | null {
+export function callWord(name: string, engineVersion?: string | null): string | null {
   const n = name.toUpperCase();
+  const engine = wordingEngine(engineVersion);
+  if (engine) return businessCallWord(n, 'function', { engineVersion: engine }) ?? businessCallWord(n, 'transaction', { engineVersion: engine });
   return FUNCTION_TERMS_EN[n] ?? TRANSACTION_TERMS_EN[n] ?? null;
 }
 
@@ -75,13 +79,14 @@ export function plainStepLine(
   writes: ReadonlyArray<{ name: string }>,
   calls: ReadonlyArray<{ name: string }>,
   early: number,
+  engineVersion?: string | null,
 ): string {
   const line = (max: number, nameCalls = true) => {
     const parts: string[] = [];
-    if (reads.length) parts.push(`reads ${tablesPhrase(reads.map((r) => r.name), max)}`);
-    if (writes.length) parts.push(`changes ${tablesPhrase(writes.map((w) => w.name), max)}`);
-    const known = nameCalls ? [...new Set(calls.map((c) => callWord(c.name)).filter((w): w is string => !!w).map(thirdPerson))] : [];
-    const unknown = nameCalls ? calls.filter((c) => !callWord(c.name)).length : calls.length;
+    if (reads.length) parts.push(`reads ${tablesPhrase(reads.map((r) => r.name), max, engineVersion)}`);
+    if (writes.length) parts.push(`changes ${tablesPhrase(writes.map((w) => w.name), max, engineVersion)}`);
+    const known = nameCalls ? [...new Set(calls.map((c) => callWord(c.name, engineVersion)).filter((w): w is string => !!w).map(thirdPerson))] : [];
+    const unknown = nameCalls ? calls.filter((c) => !callWord(c.name, engineVersion)).length : calls.length;
     parts.push(...known.slice(0, max));
     const more = known.length - Math.min(known.length, max) + unknown;
     if (more > 0) parts.push(`calls ${plural(more, known.length ? 'more SAP function' : 'SAP function', known.length ? 'more SAP functions' : 'SAP functions')}`);
@@ -101,7 +106,7 @@ export function plainStepLine(
  * a table the glossary knows becomes its business word, a custom one "a custom
  * table", a transaction "a transaction". Returns the plain text and the names.
  */
-export function plainOf(text: string, objects: readonly string[] = []): { text: string; names: string[] } {
+export function plainOf(text: string, objects: readonly string[] = [], engineVersion?: string | null): { text: string; names: string[] } {
   const names: string[] = [];
   let out = text.replace(/\s*\(([A-Z][A-Z0-9_/]{2,})\)/g, (_, name: string) => {
     names.push(name);
@@ -115,7 +120,7 @@ export function plainOf(text: string, objects: readonly string[] = []): { text: 
     const re = new RegExp(`\\b${o.replace(/[^\w/]/g, '')}\\b`, 'g');
     if (!re.test(out)) continue;
     names.push(o);
-    out = out.replace(re, tableWord(o) ?? (isCustomerObject(o) ? 'a custom table' : 'an SAP object'));
+    out = out.replace(re, tableWord(o, engineVersion) ?? (isCustomerObject(o) ? 'a custom table' : 'an SAP object'));
   }
   return { text: out.replace(/\s{2,}/g, ' ').trim(), names: [...new Set(names)] };
 }
@@ -168,10 +173,10 @@ function blocksOf(origin: QuestionOrigin): PdQuestion['blocks'] {
 }
 
 /** "its custom table" / "its 2 custom tables" / "the purchase requisition and its custom table". */
-function ownTablesPhrase(names: readonly string[]): string {
+function ownTablesPhrase(names: readonly string[], engineVersion?: string | null): string {
   const unique = [...new Set(names)];
   if (unique.every(isCustomerObject)) return unique.length === 1 ? 'its custom table' : `its ${unique.length} custom tables`;
-  return tablesPhrase(unique, 3);
+  return tablesPhrase(unique, 3, engineVersion);
 }
 
 interface Worded {
@@ -185,7 +190,7 @@ const TECH = /\b[A-Z][A-Z0-9]*_[A-Z0-9_/]+\b|\b[a-z][a-z0-9]*_[a-z0-9_-]+\b/;
 const stripLines = (q: string) => q.replace(/\s+at L\d+(?:[-–]\d+)?/g, '').replace(/\s+at lines? \d+(?:[-–]\d+)?/g, '');
 
 /** One plain line for a question the readers wrote — the templates are this product's own, so they are known. */
-function word(raw: RawQuestion): Worded {
+function word(raw: RawQuestion, engineVersion?: string | null): Worded {
   const q = raw.question.trim();
   let m: RegExpExecArray | null;
   const fixed = (text: string, names: string[] = []): Worded => ({ key: `fixed:${text}`, names, render: () => text });
@@ -220,13 +225,13 @@ function word(raw: RawQuestion): Worded {
     return fixed('Must the record it keeps also say who ran the program?', [m[1]]);
   }
   if ((m = /^Must the changes this program makes to (\S+) be traceable — who changed what, and when\?$/.exec(q))) {
-    return fixed(`Must its changes to ${tableWord(m[1]) ?? 'a custom table'} be traceable — who changed what, and when?`, [m[1]]);
+    return fixed(`Must its changes to ${tableWord(m[1], engineVersion) ?? 'a custom table'} be traceable — who changed what, and when?`, [m[1]]);
   }
   if ((m = /^(.+?) \(([^)]*[A-Z_]{3,}[^)]*)\)\?$/.exec(q)) && /through this program/.test(q)) {
     return fixed(`${m[1]}?`, [m[2]]);
   }
   if ((m = /^What shall happen when (\S+) reports an error\?$/.exec(q))) {
-    const w = callWord(m[1]);
+    const w = callWord(m[1], engineVersion);
     return fixed(`What shall happen when ${w ? `“${w}”` : 'the SAP function'} reports an error?`, [m[1]]);
   }
   if ((m = /^Shall a failed call of (.+?) be retried — how often, and how far apart\?$/.exec(q))) {
@@ -234,16 +239,16 @@ function word(raw: RawQuestion): Worded {
   }
   if ((m = /^Who maintains (.+) after the switch, and is the current content still correct\?$/.exec(q))) {
     const names = m[1].split(/,\s*|\s+and\s+/).filter(Boolean);
-    return fixed(`Who maintains ${names.every(isCustomerObject) ? (names.length === 1 ? 'the custom table it reads' : `the ${names.length} custom tables it reads`) : tablesPhrase(names, 3)} after the switch, and is their content still correct?`, names);
+    return fixed(`Who maintains ${names.every(isCustomerObject) ? (names.length === 1 ? 'the custom table it reads' : `the ${names.length} custom tables it reads`) : tablesPhrase(names, 3, engineVersion)} after the switch, and is their content still correct?`, names);
   }
   if ((m = /^Which existing rows of (\S+) must be taken over — all, or only from a certain date\?$/.exec(q))) {
-    return { key: 'takeover', names: [m[1]], render: (n) => `Which existing rows of ${ownTablesPhrase(n)} must be taken over — all, or only from a date?` };
+    return { key: 'takeover', names: [m[1]], render: (n) => `Which existing rows of ${ownTablesPhrase(n, engineVersion)} must be taken over — all, or only from a date?` };
   }
   if ((m = /^How long must rows of (\S+) be kept, and what happens to them after that\?$/.exec(q))) {
-    return { key: 'retention', names: [m[1]], render: (n) => `How long must rows of ${ownTablesPhrase(n)} be kept, and what happens to them then?` };
+    return { key: 'retention', names: [m[1]], render: (n) => `How long must rows of ${ownTablesPhrase(n, engineVersion)} be kept, and what happens to them then?` };
   }
   if ((m = /^How long must the entries written to (\S+) be kept, and who may read them\?$/.exec(q))) {
-    return { key: 'fr-retention', names: [m[1]], render: (n) => `How long must entries of ${ownTablesPhrase(n)} be kept, and who may read them?` };
+    return { key: 'fr-retention', names: [m[1]], render: (n) => `How long must entries of ${ownTablesPhrase(n, engineVersion)} be kept, and who may read them?` };
   }
   // The long questions of the non-functional reading, said shorter; the engine's wording stays in `original`.
   const SHORTER: Record<string, string> = {
@@ -281,11 +286,11 @@ function word(raw: RawQuestion): Worded {
  * design or the cutover first in its theme, numbered Q1, Q2 …. The source
  * ids stay in `refs` for the trace.
  */
-export function readerQuestions(raw: readonly RawQuestion[], themeOrder: readonly PdQuestionTheme[]): PdQuestion[] {
+export function readerQuestions(raw: readonly RawQuestion[], themeOrder: readonly PdQuestionTheme[], engineVersion?: string | null): PdQuestion[] {
   const merged = new Map<string, { worded: Worded; items: RawQuestion[]; names: string[] }>();
   const order: string[] = [];
   for (const r of raw) {
-    const w = word(r);
+    const w = word(r, engineVersion);
     const key = `${themeOf(r.origin)}|${w.key}`;
     const held = merged.get(key);
     if (held) {

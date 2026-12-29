@@ -13,7 +13,7 @@ import { tableTerm, termFor } from '@/lib/abap/business-glossary';
 import { decisionTableViews } from '@/lib/decision-tables';
 import { anchorNarrative, engineLineAnchors } from '@/lib/abap/narrative-anchors';
 import { TABLE_TERMS_EN, TRANSACTION_TERMS_EN } from '@/lib/abap/plain-glossary';
-import { humaniseField, plainContext, wordingEngine } from '@/lib/abap/plain-language';
+import { businessTableTerm, humaniseField, plainContext, wordingEngine } from '@/lib/abap/plain-language';
 import { callWord, plainOf, plainStepLine, readerQuestions, tablesPhrase, tableWord, thirdPerson, type RawQuestion } from '@/lib/process-document-words';
 import { isCustomerObject } from '@/lib/abap/abcd-classification';
 import { buildRequirementSet, type RequirementSet } from '@/lib/functional-requirements';
@@ -351,6 +351,10 @@ export function buildProcessDocument(input: ProcessDocumentInput): ProcessDocume
   const tables = readTableDependencies(source);
   const allSites = objectSites(tables, calls);
   const sites = sitesByElement(map, nav, allSites, calls);
+  // Engine 3.9.0 (ADR-151): the business language library beside the glossary.
+  const tableMeaning = (name: string): string | null => (wordingEngine(input.engineVersion)
+    ? businessTableTerm(name, { engineVersion: input.engineVersion })
+    : TABLE_TERMS_EN[name.toLowerCase()])?.singular ?? null;
   const skeleton: ProcessSkeleton = buildProcessSkeleton(source, { engineVersion: input.engineVersion });
   let ruleSet: BusinessRuleSet | null = null;
   try {
@@ -667,7 +671,7 @@ export function buildProcessDocument(input: ProcessDocumentInput): ProcessDocume
       const seen = new Map<string, HandbookObject>();
       for (const s of [...touched].sort((a, b) => a.line - b.line)) {
         if (!keep(s) || seen.has(s.name)) continue;
-        seen.set(s.name, { name: s.name, plain: s.kind === 'table' ? TABLE_TERMS_EN[s.name.toLowerCase()]?.singular ?? null : null, line: s.line });
+        seen.set(s.name, { name: s.name, plain: s.kind === 'table' ? tableMeaning(s.name) : null, line: s.line });
       }
       return [...seen.values()];
     };
@@ -676,7 +680,7 @@ export function buildProcessDocument(input: ProcessDocumentInput): ProcessDocume
     const writes = distinct((s) => s.kind === 'table' && s.use === 'write');
     const called = distinct((s) => s.kind !== 'table');
     const facts = summaryOf(reads, writes, called, early);
-    const line = plainStepLine(reads, writes, called, early);
+    const line = plainStepLine(reads, writes, called, early, input.engineVersion);
 
     const does: PdText[] = [];
     for (const x of ids) {
@@ -819,7 +823,7 @@ export function buildProcessDocument(input: ProcessDocumentInput): ProcessDocume
     }
     dataMap.set(s.name, {
       name: s.name,
-      meaning: TABLE_TERMS_EN[s.name.toLowerCase()]?.singular ?? null,
+      meaning: tableMeaning(s.name),
       owner: isCustomerObject(s.name) ? 'Customer' : 'SAP',
       anchors: [anchor(s.line)],
     });
@@ -853,7 +857,7 @@ export function buildProcessDocument(input: ProcessDocumentInput): ProcessDocume
     }
     writeMap.set(s.name, {
       name: s.name,
-      meaning: TABLE_TERMS_EN[s.name.toLowerCase()]?.singular ?? null,
+      meaning: tableMeaning(s.name),
       owner: isCustomerObject(s.name) ? 'Customer' : 'SAP',
       anchors: [anchor(s.line)],
     });
@@ -937,7 +941,7 @@ export function buildProcessDocument(input: ProcessDocumentInput): ProcessDocume
     const phrase = effectPhrase(r.statement);
     const engineWords = presentTense(phrase);
     const objects = r.objects.map((o) => o.name);
-    const plain = plainOf(engineWords, objects);
+    const plain = plainOf(engineWords, objects, input.engineVersion);
     return {
       kind: effectKind(phrase),
       what: plain.text,
@@ -1038,9 +1042,9 @@ export function buildProcessDocument(input: ProcessDocumentInput): ProcessDocume
     }
     const effect = effectFor(name);
     const element = elementFor(line, caller);
-    const known = callWord(name);
+    const known = callWord(name, input.engineVersion);
     const purpose = effect
-      ? plainOf(presentTense(effectPhrase(effect.statement)), effect.objects.map((o) => o.name)).text
+      ? plainOf(presentTense(effectPhrase(effect.statement)), effect.objects.map((o) => o.name), input.engineVersion).text
       : known && element
         ? `${cap(thirdPerson(known))} in the step ${q(nameOf(element))}.`
         : element
@@ -1299,7 +1303,7 @@ export function buildProcessDocument(input: ProcessDocumentInput): ProcessDocume
   }
   // Worded for the reader, near-duplicates asked once, grouped and numbered
   // (owner 04.10.2026: "far too complex, long, not visualised and boring").
-  const questions = readerQuestions(raw, QUESTION_THEMES.map((t) => t.key as PdQuestionTheme));
+  const questions = readerQuestions(raw, QUESTION_THEMES.map((t) => t.key as PdQuestionTheme), input.engineVersion);
 
   /* -------------------------------------------------- 1. purpose and scope */
 
@@ -1320,7 +1324,7 @@ export function buildProcessDocument(input: ProcessDocumentInput): ProcessDocume
   const glanceSummary: PdText[] = [];
   const plainEffects = rankedEffects.slice(0, 3).map((r) => {
     const objects = r.objects.map((o) => o.name);
-    const plain = plainOf(presentTense(effectPhrase(r.statement)), objects);
+    const plain = plainOf(presentTense(effectPhrase(r.statement)), objects, input.engineVersion);
     return { text: lc(plain.text), names: plain.names, anchor: r.anchors[0] };
   });
   if (plainEffects.length) {
@@ -1337,7 +1341,7 @@ export function buildProcessDocument(input: ProcessDocumentInput): ProcessDocume
   }
   if (data.length) {
     glanceSummary.push({
-      text: `It reads ${tablesPhrase(data.map((d) => d.name))}.`,
+      text: `It reads ${tablesPhrase(data.map((d) => d.name), 2, input.engineVersion)}.`,
       anchors: distinctAnchors(data.slice(0, 3).map((d) => d.anchors[0])),
       detail: data.map((d) => d.name).join(', '),
     });
@@ -1469,7 +1473,7 @@ export function buildProcessDocument(input: ProcessDocumentInput): ProcessDocume
     risks.push({
       kind: 'risk',
       ref: null,
-      text: `Changes SAP data directly: ${[...new Set(names.map((n) => tableWord(n) ?? 'an SAP table'))].join(', ')}.`,
+      text: `Changes SAP data directly: ${[...new Set(names.map((n) => tableWord(n, input.engineVersion) ?? 'an SAP table'))].join(', ')}.`,
       detail: names.join(', '),
       anchors: distinctAnchors(sapWrites.slice(0, 3).map((s) => anchor(s.line))),
     });

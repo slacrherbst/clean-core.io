@@ -1690,7 +1690,12 @@ function humaniseOperand(operand: string, ctx: PlainContext, short = false): str
   }).join(' '));
 }
 
+/** `60 <= lv_pct` read from the field's side: `lv_pct >= 60`. */
+const MIRRORED: Readonly<Record<string, string>> = { '<': '>', '>': '<', '<=': '>=', '>=': '<=', '=': '=', '<>': '<>' };
+const isLiteral = (operand: string): boolean => /^(?:['`]|[+-]?\d+(?:\.\d+)?$)/.test(operand.trim());
+
 function atomText(c: Extract<Cond, { k: 'cmp' }>, env: Env): AtomText {
+  if (env.ctx.words && MIRRORED[c.op] && isLiteral(c.left) && !isLiteral(c.right)) c = { ...c, left: c.right, op: MIRRORED[c.op] as typeof c.op, right: c.left };
   const left = c.left.trim();
   const leftLower = cleanIdentifier(left);
   const key = leftLower;
@@ -1748,7 +1753,8 @@ function atomText(c: Extract<Cond, { k: 'cmp' }>, env: Env): AtomText {
       return { key, subject: field, full: `${field} ${pred}`, pred, arm: sentenceCase(pred) };
     }
   }
-  let subject = humaniseOperand(left, env.ctx, env.short);
+  // 3.9.0: a constant asked for (`c_active = 'X'`) is a switch the code fixes: its name, not its value.
+  let subject = env.ctx.words && env.ctx.constants.has(leftLower) ? variableWordsOrUnknown(leftLower, env.ctx.words) : humaniseOperand(left, env.ctx, env.short);
   const rightLower = cleanIdentifier(c.right);
   const table = isInternalTable(left, env.ctx);
   const selection = isSelectionField(left, env.ctx);
@@ -2972,6 +2978,8 @@ export interface PlainLabels {
    * engine took from elsewhere. Empty without customer texts or an older engine.
    */
   customerUses?(nodeId: string): string[];
+  /** 3.9.0: a data store by the business language library, with its table ("Dunning run data (MAHNV)"); null for an older engine and an unknown table. */
+  store?(table: string): string | null;
   /**
    * 3.1.0 (H9): a lane's name for a business reader — an authorization check by what it protects, with its object
    * ("Authorization for purchase requisitions by purchasing group (M_BANF_EKG)"). '' keeps the skeleton's name; always
@@ -3474,6 +3482,10 @@ export function plainLabels(skeleton: ProcessSkeleton, source?: string, options:
     },
     customerUses(nodeId: string): string[] {
       return customerUses.get(nodeId) ?? [];
+    },
+    store(table: string): string | null {
+      const term = ctx.words ? tableTermOf(table, ctx, true) : null;
+      return term ? `${term.singular} (${table})` : null;
     },
     evidence(nodeId: string): WordOrigin | null {
       return evidence.get(nodeId) ?? null;

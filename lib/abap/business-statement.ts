@@ -58,6 +58,9 @@
  * are the anchors and the evidence behind them.
  */
 
+import { statementWords } from './business-statement-words';
+import { engineReads390Apply } from './engine-reads-390-gate';
+import { plainContext } from './plain-language';
 import { readStatements, withParsedSource, type AbapStatement, type SourceRange } from './statement-reader';
 import { genitivePhrase, isKnownField, nounPhrase, tableTerm, termFor, type BusinessTerm } from './business-glossary';
 import { buildProcessFacts } from './process-facts';
@@ -3243,7 +3246,16 @@ export function buildBusinessStatements(source: string, options: { engineVersion
   // Parse once (3.5.0, ADR-133): one reading of `source` for the statements and the facts below.
   // Engine 3.5.2 (`engine-reads-352-fixes-gate.ts`): the unit-of-work reading of the skeleton of that engine.
   const reads352Fixes = options.engineVersion !== undefined && engineReads352FixesApply(options.engineVersion);
-  return withParsedSource(() => buildBusinessStatementsRead(read, reads352Fixes));
+  const built = withParsedSource(() => buildBusinessStatementsRead(read, reads352Fixes));
+  // Engine 3.9.0 (ADR-151): the same statements in business words. Only for a run that names its engine.
+  if (!options.engineVersion || !engineReads390Apply(options.engineVersion)) return built;
+  const say = statementWords(plainContext(read, { engineVersion: options.engineVersion }), read);
+  return built.map((statement) => {
+    const line = statement.anchors[0]?.lineStart;
+    const uncertainties = statement.uncertainties.map((u) => ({ ...u, note: say(u.note, line) }));
+    const core = say(statement.core, line);
+    return { ...statement, core, text: [core, ...uncertainties.map((u) => u.note)].join(' '), uncertainties };
+  });
 }
 
 function buildBusinessStatementsRead(source: string, reads352Fixes: boolean): BusinessStatement[] {

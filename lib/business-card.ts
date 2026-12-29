@@ -33,6 +33,8 @@ import type { BusinessRule, BusinessRuleSet } from './abap/business-rule-set';
 import type { ProcessSkeleton } from './abap/process-skeleton';
 import type { ProcessFacts } from './abap/process-facts';
 import {
+  businessTableTerm,
+  wordingEngine,
   conditionToPhrase,
   humaniseField,
   plainContext,
@@ -115,7 +117,8 @@ export function plainWordingFor(source: string, skeleton: ProcessSkeleton, engin
 
   return {
     table: (name) => {
-      const term = TABLE_TERMS_EN[name.toLowerCase()];
+      const engine = wordingEngine(engineVersion);
+      const term = engine ? businessTableTerm(name, { engineVersion: engine }) : TABLE_TERMS_EN[name.toLowerCase()];
       return term ? lcFirst(term.plural) : null;
     },
     ruleSentence: (rule) => {
