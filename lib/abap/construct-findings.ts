@@ -1,0 +1,327 @@
+import type { Block } from '../engine4/blocks';
+import { effectSummary } from '../engine4/effects';
+import { references } from '../engine4/references';
+import { programUnits, RISKS, riskSeverity, runtimeRisks } from '../engine4/runtime-risks';
+import { matchRow, unitsOf } from '../engine4/statement-kinds';
+import { SUBJECTS, verdictOf, type SubjectText } from '../engine4/statement-verdicts';
+import type { Statement } from '../engine4/statements';
+import type { EvidenceFinding, EvidenceNote } from './evidence-model';
+import { parsedSourceOf } from './statement-reader';
+
+/**
+ * Engine 5 (release 3.9.0): every statement of a source, answered — no construct passes in silence.
+ *
+ * The answers stand in one table per question: `lib/engine4/statement-verdicts.ts` says what ABAP for Cloud
+ * Development makes of a statement kind, `lib/engine4/runtime-risks.ts` what a statement risks where it stands. This
+ * module applies them to a source and groups what they say; `evidence-model.ts` turns the groups into findings, and
+ * only for a run of engine 3.9.0 or later (`engineReads390Apply`).
+ *
+ * **Grouping.** One finding per subject and routine, with every line in `lines`. Fewer (one per program) would hide
+ * whether the code is reached: reachability is decided per routine, and a list in a dead FORM is no work. More (one
+ * per statement) would put forty rows of `WRITE` before the one write to an SAP table. The title is the same in
+ * every routine, so the findings list shows one row per subject. A transaction boundary is the exception: each one
+ * is a decision of its own, as `COMMIT WORK` always was.
+ *
+ * **Macros.** The statements of a macro are answered where the macro is used, not where it is written: that is where
+ * they run. A macro nobody uses says nothing.
+ *
+ * It reads `lib/engine4/` directly, like `sap-class-references.ts` does for its question (ADR-125, ADR-141; the
+ * exception is named in `tests/engine4-layer-guard.spec.ts`).
+ */
+
+export interface ConstructGroup {
+  /** The subject's key in its table; two groups of one subject say the same thing about two routines. */
+  subject: string;
+  text: SubjectText;
+  severity: SubjectText['severity'];
+  /** `no-lock`: the table; `transaction-navigation`: the transaction; a commit through a function module: the module. */
+  object?: string;
+  /** The statements as the reader knows them, with how often each stands here: `WRITE (12), ULINE`. */
+  words: string;
+  /** Every line, ascending. */
+  lines: number[];
+}
+
+/** A statement whose first word is none the table knows: in practice a macro this source does not define. */
+export interface OpenStatement { word: string; line: number }
+
+export interface ConstructReading {
+  groups: ConstructGroup[];
+  open: OpenStatement[];
+  /** Function modules the source defines itself, upper-cased: a call of one is read, not guessed. */
+  ownModules: ReadonlySet<string>;
+  /** Calls of a function module by a name the source settles: module, lines per routine. */
+  moduleCalls: Array<{ name: string; lines: number[] }>;
+  /** SAP's classes that describe a type at run time (RTTS), where the source uses them. */
+  typeServices: { names: string[]; lines: number[] };
+  /** Macros whose body calls something a placeholder names (`CALL FUNCTION &1`), upper-cased: what runs stays open. */
+  openMacros: ReadonlySet<string>;
+}
+
+/** What each way of steering the transaction does; the subject's own sentence is about all of them. */
+const TRANSACTION_WORDS: ReadonlyMap<string, string> = new Map([
+  ['ROLLBACK WORK', 'The statement takes back everything this session has changed and not yet committed, in every program it called.'],
+  ['SET UPDATE TASK LOCAL', 'Update function modules then run in this session at COMMIT WORK, not in an update process: the program waits for them, and an error in one ends the program.'],
+]);
+/** Function modules that end the database transaction, and what each does. */
+const COMMIT_MODULES: ReadonlyMap<string, string> = new Map([
+  ['BAPI_TRANSACTION_COMMIT', 'The call commits everything the program has changed so far, like COMMIT WORK.'],
+  ['BAPI_TRANSACTION_ROLLBACK', 'The call takes back everything not yet committed, like ROLLBACK WORK.'],
+  ['DB_COMMIT', 'The call commits the database directly: changes registered for the update task are not part of it, and the locks stay.'],
+  ['DB_ROLLBACK', 'The call rolls back the database directly, outside SAP\'s transaction handling.'],
+]);
+
+/** The runtime type services: `CL_ABAP_TYPEDESCR`, `CL_ABAP_STRUCTDESCR`, … */
+const TYPE_SERVICE = /^CL_ABAP_\w*DESCR$/;
+const ROUTINES = new Set(['form', 'method', 'function', 'module', 'event']);
+const MACRO_DEPTH = 4;
+
+/** The fixed words that make the statement what it is: `LEAVE TO TRANSACTION`, `EXPORT`, `SET PARAMETER`. */
+function wordsOf(s: Statement, units: readonly string[]): string {
+  if (s.kind === 'RollbackWork') return 'ROLLBACK WORK';
+  if (s.kind === 'SetUpdateTask') return 'SET UPDATE TASK LOCAL';
+  const row = matchRow(units);
+  if (!row) return units[0] ?? '';
+  return units.slice(0, row.pattern.length).filter((u, i) => typeof row.pattern[i] === 'string' && row.pattern[i] !== '*' && /^[A-Z]/.test(u)).join(' ');
+}
+
+/** The line a statement starts on: the head of a chain, so `WRITE: a, b` is one place. */
+const lineOf = (s: Statement): number => s.tokens[0]?.row ?? s.start.row;
+
+interface Hit { subject: string; text: SubjectText; severity: SubjectText['severity']; object?: string; word: string; statement: number; line: number }
+
+/** The statements a macro call stands for, nested macros included. */
+function macroBodies(list: readonly Statement[], blocks: readonly Block[]) {
+  const bodies = new Map<string, Statement[]>();
+  for (const b of blocks) {
+    if (b.kind !== 'define' || !b.name || b.opener === null || bodies.has(b.name)) continue;
+    bodies.set(b.name, list.slice(b.opener + 1, b.closer ?? b.last + 1).filter((x) => x.context === 'macro'));
+  }
+  const expand = (call: Statement, depth = 0): Statement[] => {
+    const body = bodies.get(call.tokens[0]?.text.toUpperCase() ?? '');
+    if (!body || depth >= MACRO_DEPTH) return [];
+    return body.flatMap((x) => (x.kind === 'MacroCall' ? expand(x, depth + 1) : [x]));
+  };
+  return { bodies, expand };
+}
+
+/**
+ * Reads the constructs of a source. `stateOf` tells two places of one routine apart that a run reaches differently
+ * (code behind a constant gate), so a group is reached or not as a whole.
+ */
+export function readConstructs(code: string, stateOf: (line: number) => string = () => ''): ConstructReading {
+  const { statements: list, tree } = parsedSourceOf(code);
+  const refs = references(list, tree);
+  const effects = effectSummary(list, tree, { references: refs });
+  const { bodies, expand } = macroBodies(list, tree.blocks);
+  const units = programUnits(list);
+  const ownPrograms = new Set(list.filter((s) => s.kind === 'Report' || s.kind === 'Program').map((s) => unitsOf(s.tokens)[1] ?? ''));
+  const hits: Hit[] = [];
+  const open: OpenStatement[] = [];
+
+  const refAt = new Map(refs.references.filter((r) => r.kind === 'transaction' && r.use === 'leaveToTransaction').map((r) => [r.statement, r.name]));
+  for (const s of list) {
+    if (s.context !== 'abap') continue;
+    if (s.kind === 'Unknown') { open.push({ word: s.tokens[0]?.text.toUpperCase() ?? '', line: lineOf(s) }); continue; }
+    for (const x of s.kind === 'MacroCall' ? expand(s) : [s]) {
+      const u = unitsOf(x.tokens);
+      const { subject, word: named } = verdictOf(x.kind, u);
+      if (!subject || (subject === 'external-perform' && staysInside(u, ownPrograms))) continue;
+      const text = SUBJECTS[subject];
+      const object = subject === 'transaction-navigation' ? refAt.get(x.index) ?? undefined : undefined;
+      const word = named ?? wordsOf(x, u);
+      const why = subject === 'transaction-control' ? TRANSACTION_WORDS.get(word) : undefined;
+      hits.push({ subject, text: why ? { ...text, why } : text, severity: text.severity, object, word, statement: s.index, line: lineOf(s) });
+    }
+  }
+  for (const r of runtimeRisks({ list, tree, references: refs, effects })) {
+    const s = list[r.statement];
+    hits.push({ subject: r.subject, text: RISKS[r.subject], severity: riskSeverity(r), object: r.object, word: wordsOf(s, unitsOf(s.tokens)), statement: s.index, line: lineOf(s) });
+  }
+  const calls: Array<{ name: string; statement: number; line: number }> = [];
+  for (const r of refs.references) {
+    if (r.kind !== 'functionModule' || !r.name || list[r.statement].context !== 'abap') continue;
+    const line = lineOf(list[r.statement]);
+    calls.push({ name: r.name, statement: r.statement, line });
+    const why = COMMIT_MODULES.get(r.name);
+    if (why) hits.push({ subject: 'transaction-control', text: { ...SUBJECTS['transaction-control'], why }, severity: 'Medium', object: r.name, word: r.name, statement: r.statement, line });
+  }
+
+  /** The routine a statement stands in; the program's own level counts per program of the upload. */
+  const placeOf = (i: number, line: number): string => {
+    for (let b: Block | null = tree.blocks[tree.owner[i]] ?? null; b; b = b.parent) if (ROUTINES.has(b.kind)) return `${b.id}|${stateOf(line)}`;
+    return `program ${units[i]}|${stateOf(line)}`;
+  };
+  const types = refs.references.filter((r) => r.kind === 'classOrInterface' && r.name && TYPE_SERVICE.test(r.name) && !r.defined);
+  return {
+    typeServices: { names: [...new Set(types.map((r) => r.name!))].sort(), lines: [...new Set(types.map((r) => lineOf(list[r.statement])))].sort((a, b) => a - b) },
+    groups: groupHits(hits, placeOf),
+    open,
+    ownModules: new Set(tree.blocks.filter((b) => b.kind === 'function' && b.name).map((b) => b.name!)),
+    moduleCalls: groupCalls(calls, placeOf),
+    openMacros: new Set([...bodies].filter(([, body]) => body.some(callsPlaceholder)).map(([name]) => name)),
+  };
+}
+
+/** `PERFORM f IN PROGRAM (sy-repid)`, or in the program's own name: the routine stands in this source. */
+function staysInside(u: readonly string[], ownPrograms: ReadonlySet<string>): boolean {
+  const at = u.indexOf('PROGRAM');
+  const name = at > 0 ? (u[at + 1] === '(' ? u[at + 2] : u[at + 1]) : u[3];
+  return name === 'SY-REPID' || ownPrograms.has(name ?? '');
+}
+
+/** `CALL FUNCTION &1`, `PERFORM &1`, `SUBMIT &1`: the macro's caller decides what runs. */
+function callsPlaceholder(s: Statement): boolean {
+  if (!['Perform', 'CallFunction', 'CallMethod', 'Submit', 'CallTransaction', 'Unknown'].includes(s.kind)) return false;
+  return s.kind === 'Unknown' || s.tokens.slice(0, 5).some((t) => t.text.startsWith('&'));
+}
+
+function groupHits(hits: readonly Hit[], placeOf: (i: number, line: number) => string): ConstructGroup[] {
+  const groups = new Map<string, Hit[]>();
+  for (const h of hits) {
+    // A transaction boundary and a jump to a transaction are one each; a note is one per program.
+    const place = h.text.say === 'transaction' || h.text.say === 'navigation' ? `statement ${h.statement}` : h.text.say === 'note' ? '' : placeOf(h.statement, h.line);
+    const key = `${h.subject}|${h.object ?? ''}|${place}`;
+    groups.set(key, [...(groups.get(key) ?? []), h]);
+  }
+  return [...groups.values()].map((g) => {
+    const counts = new Map<string, number>();
+    // `WRITE: a, b, c.` is one statement of the reader's, three of the parser's: counted once per line.
+    for (const word of new Set(g.map((h) => h.word))) counts.set(word, new Set(g.filter((h) => h.word === word).map((h) => h.line)).size);
+    return {
+      subject: g[0].subject,
+      text: g[0].text,
+      severity: g[0].severity,
+      ...(g[0].object ? { object: g[0].object } : {}),
+      words: [...counts].map(([word, n]) => (n > 1 ? `${word} (${n})` : word)).join(', '),
+      lines: [...new Set(g.map((h) => h.line))].sort((a, b) => a - b),
+    };
+  }).sort((a, b) => a.lines[0] - b.lines[0]);
+}
+
+function groupCalls(calls: ReadonlyArray<{ name: string; statement: number; line: number }>, placeOf: (i: number, line: number) => string) {
+  const groups = new Map<string, { name: string; lines: number[] }>();
+  for (const c of calls) {
+    const key = `${c.name}|${placeOf(c.statement, c.line)}`;
+    const g = groups.get(key) ?? groups.set(key, { name: c.name, lines: [] }).get(key)!;
+    if (!g.lines.includes(c.line)) g.lines.push(c.line);
+  }
+  return [...groups.values()];
+}
+
+/* ------------------------------------------------------------------ *
+ * From groups to findings and notes
+ * ------------------------------------------------------------------ */
+
+type RawFinding = Omit<EvidenceFinding, 'id' | 'source'> & { source?: EvidenceFinding['source'] };
+
+export interface ConstructContext {
+  /** The statement on a line, as the findings quote it. */
+  snippetAt: (line: number) => string;
+  /** Does SAP's release file list this class or interface as released for ABAP Cloud? */
+  released: (name: string) => boolean;
+  /** An SAP function module neither of SAP's files lists. */
+  unlistedModule: (name: string) => boolean;
+  /** Does a finding made before name this object on this line? */
+  named: (line: number, name: string) => boolean;
+}
+
+const RISK_IMPACT = 'Not a clean core level question: a risk at run time, in any edition. It changes neither the score nor the route.';
+const KIND_OF_SAY = { statement: 'classic-statement', screen: 'dynpro', risk: 'runtime-risk', transaction: 'commit-work', navigation: 'dynpro' } as const;
+const KEY_USER_SUBJECTS = new Set(['list', 'selection-screen']);
+const INTEGRATION_SUBJECTS = new Set(['transactional-rfc', 'idoc-direct', 'dynamic-destination']);
+
+const linesText = (lines: readonly number[]) => (lines.length === 1 ? `line ${lines[0]}` : `lines ${lines.join(', ')}`);
+
+/** The way forward, with the classes SAP's release file really lists as released. */
+function adviceOf(text: SubjectText, released: ConstructContext['released']): string {
+  const names = (text.released ?? []).filter(released);
+  return names.length ? `${text.by} Released for ABAP Cloud: ${names.join(', ')}.` : text.by;
+}
+
+function titleOf(g: ConstructGroup): string {
+  if (g.text.say === 'transaction') {
+    return g.words === 'SET UPDATE TASK LOCAL' ? 'Update task switched to this session (SET UPDATE TASK LOCAL)' : `Explicit Transaction Boundary (${g.words})`;
+  }
+  if (g.text.say === 'navigation') return `${g.text.title} ${g.object ?? 'chosen at run time'}`;
+  return g.object ? `${g.text.title} (${g.object})` : g.text.title;
+}
+
+/** The findings of a reading, in line order; what goes into notes stands in `constructNotes`. */
+export function constructFindings(reading: ConstructReading, context: ConstructContext): RawFinding[] {
+  const out: RawFinding[] = [];
+  for (const g of reading.groups) {
+    if (g.text.say === 'note') continue;
+    const objectType = g.text.say === 'navigation' ? 'Transaction Code' : g.text.say === 'transaction' || g.subject === 'idoc-direct' ? 'Function Module' : 'Table';
+    out.push({
+      kind: KIND_OF_SAY[g.text.say],
+      title: titleOf(g),
+      severity: g.severity,
+      confidence: g.text.say === 'risk' ? 'Medium' : 'High',
+      // The object of a lock risk stays in the title: the finding is about the program, not a use of the table to grade.
+      ...(g.object && g.subject !== 'no-lock' ? { objectName: g.object, objectType } : {}),
+      lineStart: g.lines[0],
+      ...(g.lines.length > 1 ? { lines: g.lines } : {}),
+      snippet: context.snippetAt(g.lines[0]),
+      technicalDetail: `${g.words} on ${linesText(g.lines)}. ${g.text.why}`,
+      cleanCoreImpact: g.text.say === 'risk'
+        ? RISK_IMPACT
+        : g.text.verdict === 'blocks'
+          ? 'Classic ABAP may keep the statement on-premise and in SAP Cloud ERP Private. On the ABAP Cloud route it has no counterpart: what it does is designed anew.'
+          : 'Classic ABAP may keep the statement on-premise and in SAP Cloud ERP Private. On the ABAP Cloud route it is replaced.',
+      recommendation: adviceOf(g.text, context.released),
+      targetOptions: g.text.say === 'risk' ? [] : [
+        'Developer Extensibility / RAP',
+        ...(KEY_USER_SUBJECTS.has(g.subject) ? ['Key User Extensibility' as const] : []),
+        ...(INTEGRATION_SUBJECTS.has(g.subject) ? ['Integration Suite' as const] : []),
+      ],
+    });
+  }
+  for (const c of reading.moduleCalls) {
+    if (reading.ownModules.has(c.name) || !context.unlistedModule(c.name)) continue;
+    const lines = c.lines.filter((l) => !context.named(l, c.name) && !out.some((f) => f.objectName === c.name && f.lineStart === l));
+    if (lines.length) out.push(unlistedModuleFinding(c.name, lines, context));
+  }
+  return out.sort((a, b) => a.lineStart - b.lineStart);
+}
+
+/** An SAP module neither file lists: the reading the class gap of 3.4.0 gives a class of the same standing. */
+function unlistedModuleFinding(name: string, lines: number[], context: ConstructContext): RawFinding {
+  const lock = /^(?:EN|DE)QUEUE_/.test(name);
+  const factory = context.released('CL_ABAP_LOCK_OBJECT_FACTORY') ? ' through the released class CL_ABAP_LOCK_OBJECT_FACTORY' : '';
+  return {
+    kind: 'unreleased-api',
+    title: lock ? `Lock request through function module ${name}` : `Call of function module ${name}, which SAP does not list as released`,
+    severity: lock ? 'Low' : 'Medium',
+    confidence: 'Medium',
+    objectName: name,
+    objectType: 'Function Module',
+    lineStart: lines[0],
+    ...(lines.length > 1 ? { lines } : {}),
+    snippet: context.snippetAt(lines[0]),
+    technicalDetail: `${lock ? 'The function module is generated from a lock object.' : 'The name is in SAP\'s namespace.'} Neither of SAP's two published files (released objects, classic APIs) lists it. The source calls it on ${linesText(lines)}.`,
+    cleanCoreImpact: 'ABAP Cloud code calls only function modules SAP releases for it, and the release file does not list this one. Classic ABAP can keep the call; SAP publishes no stability statement for it.',
+    recommendation: lock
+      ? `Keep the lock: it protects the data. In ABAP Cloud a lock object is used${factory}, and a RAP business object locks through its behavior definition.`
+      : 'Look for a released API for the same purpose; where there is none, keep the call in classic ABAP behind a wrapper (SAP Cloud ERP Private only) and check it in ATC.',
+    targetOptions: ['Developer Extensibility / RAP'],
+  };
+}
+
+const NOTE_KIND: Readonly<Record<string, EvidenceNote['kind']>> = { procedural: 'program-structure', 'old-form': 'obsolete-statement', 'atc-check': 'atc-check' };
+
+/** What is worth one line and no finding: the shape of the program, old statement forms, and what only ATC can say. */
+export function constructNotes(reading: ConstructReading, context: Pick<ConstructContext, 'released'>): EvidenceNote[] {
+  const notes: EvidenceNote[] = reading.groups
+    .filter((g) => g.text.say === 'note')
+    .map((g) => ({ kind: NOTE_KIND[g.subject], text: `${g.text.title}: ${g.words}. ${g.text.why}`, lines: g.lines }));
+  const types = reading.typeServices;
+  if (types.names.length && types.names.every(context.released)) {
+    notes.push({
+      kind: 'type-services',
+      text: `Types are read at run time (RTTS) with ${types.names.join(', ')}. SAP releases ${types.names.length === 1 ? 'the class' : 'these classes'} for ABAP Cloud, so the code may stay; which types occur is decided by the data, not by this source.`,
+      lines: types.lines,
+    });
+  }
+  return notes;
+}

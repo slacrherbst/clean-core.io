@@ -1,6 +1,6 @@
 import { tokenize } from './declaration-parser';
 import { SAP_API_CATALOG_VERSION, successorInContext } from './sap-api-catalog';
-import { MERGED_TABLE_MAP, getMergedCatalogVersion, hasNoReleasedApiPath, getSapObjectStates, functionModuleCatalogAnswer, isSapDatabaseTable, sapSuccessorNames } from './catalog-service';
+import { MERGED_TABLE_MAP, getMergedCatalogVersion, hasNoReleasedApiPath, getSapObjectStates, gradeSapObject, functionModuleCatalogAnswer, isSapDatabaseTable, sapSuccessorNames } from './catalog-service';
 // From engine 3.5.8 (`ENGINE_READS_358_FROM`) the engine reads the partner classifications; registered here so the
 // evidence does not depend on which other module loaded them first.
 import './partner-registration';
@@ -41,6 +41,8 @@ import { collectConstants, readCallGraph } from './call-graph';
 import { readSecurityReviewTasksFrom } from './security-review';
 import { readSapCodeCopySignals } from './sap-code-copy';
 import { readLegacyTechnology } from './legacy-technology';
+import { constructFindings, constructNotes, readConstructs } from './construct-findings';
+import { engineReads390Apply } from './engine-reads-390-gate';
 import { isOwnEnhancementPoint, readAbapProxies, readFormOutput, readHookImplementations, readProgramUnits, readSystemTimeUses } from './engine-rules';
 
 export type EvidenceKind =
@@ -94,7 +96,11 @@ export type EvidenceKind =
   // From engine 3.5.8 (`ENGINE_READS_358_FROM`): an SAP object SAP lists as
   // deprecated, one finding per object — information, no score points. The
   // object keeps its classification (SAP's level concept FAQ, QG3).
-  | 'deprecated-api';
+  | 'deprecated-api'
+  // From engine 3.9.0 (`ENGINE_READS_390_FROM`, `construct-findings.ts`): a statement ABAP for Cloud Development
+  // does not have, one finding per subject and routine, and a risk at run time, which costs no points.
+  | 'classic-statement'
+  | 'runtime-risk';
 
 export type EvidenceSource = 'static-parser' | 'catalog-match' | 'llm-narrative';
 
@@ -145,7 +151,8 @@ export interface EvidenceFinding {
   /**
    * From engine 3.4.0 (`ENGINE_READS_340_FROM`): every line an `unreleased-class` finding's object stands on,
    * ascending. The finding is one per object, not per line; `lineStart` is the first of these. Absent on every
-   * other finding and in every run of an earlier engine.
+   * other finding and in every run of an earlier engine. From engine 3.9.0 also every line of a construct finding
+   * that stands for several statements of one routine (`construct-findings.ts`).
    */
   lines?: number[];
 }
@@ -198,8 +205,12 @@ export interface AbapEvidenceReport {
 
 /** One note beside the findings — see `AbapEvidenceReport.notes`. */
 export interface EvidenceNote {
-  /** `system-time-stamp`: fields that keep the server's date or time as a stamp. */
-  kind: 'system-time-stamp';
+  /**
+   * `system-time-stamp`: fields that keep the server's date or time as a stamp. From engine 3.9.0
+   * (`construct-findings.ts`): `program-structure`, `obsolete-statement`, `atc-check` (what only ATC can decide) and
+   * `type-services` (types read at run time through released classes).
+   */
+  kind: 'system-time-stamp' | 'program-structure' | 'obsolete-statement' | 'atc-check' | 'type-services';
   /** One short sentence, ready to show. */
   text: string;
   /** Every line the note is about, in source order. */
@@ -2460,6 +2471,33 @@ function buildAbapEvidenceRead(
     }
   }
 
+  // From 3.9.0 (`ENGINE_READS_390_FROM`): the statement inventory. Every statement is answered by one table; what the
+  // detectors above did not say is said here, one finding per subject and routine, each in line order among the rest.
+  const gates = fixes ? readConstantGates(code, { engineReads: reads }) : null;
+  const constructs = engineReads390Apply(engine)
+    ? readConstructs(code, (line) => String(gates ? gateOfLine(gates, line)?.lineStart ?? '' : ''))
+    : null;
+  if (constructs) {
+    const before = findings.length;
+    const textAt = new Map(statements.map((s) => [s.line, s.text.trim()] as const).reverse());
+    const context = {
+      snippetAt: (line: number) => textAt.get(line) ?? rawLines[line - 1]?.trim() ?? '',
+      released: (name: string) => getSapObjectStates(name, catalogSnapshot).releaseState === 'released',
+      unlistedModule: (name: string) => gradeSapObject(name, catalogSnapshot, catalogOptions).provenance === 'catalog-residual',
+      named: (line: number, name: string) => findings.some((f) => f.objectName === name && (f.lines ?? [f.lineStart]).includes(line)),
+    };
+    for (const finding of constructFindings(constructs, context)) {
+      if (finding.kind !== 'unreleased-api' || rfcDestinationOf(finding.snippet, fixes) !== 'remote') addFinding(finding);
+    }
+    const added = findings.splice(before);
+    for (const finding of added) {
+      const at = findings.findIndex((f) => f.lineStart > finding.lineStart);
+      findings.splice(at < 0 ? findings.length : at, 0, finding);
+    }
+    findings.forEach((finding, index) => { finding.id = `CC-${String(index + 1).padStart(3, '0')}`; });
+    notes.push(...constructNotes(constructs, context));
+  }
+
   // Calculate counts for summary
   const summary = {
     criticalCount: findings.filter(f => f.severity === 'Critical').length,
@@ -2472,8 +2510,7 @@ function buildAbapEvidenceRead(
   // From 3.0.13 (`PRECISION_FIXES_FROM`, SD review CR-A6): a finding behind a
   // constant gate is marked, never dropped — it keeps its points, and the table
   // says why no run reaches it. A run of an earlier engine keeps the findings it signed.
-  if (precisionFixesApply(engineVersion === undefined ? APP_VERSION : engineVersion)) {
-    const gates = readConstantGates(code, { engineReads: reads });
+  if (gates) {
     if (gates.unreachable.length) {
       for (const finding of findings) {
         const gate = gateOfLine(gates, finding.lineStart);
@@ -2541,6 +2578,16 @@ function buildAbapEvidenceRead(
     // From 3.4.0: the dynamic targets read as the table dependencies above read them.
     scopedConstants,
     ...(resolvedCalls ? { resolvedCalls } : {}),
+    // From 3.9.0: what the statement inventory answered is no gap any more.
+    ...(constructs ? {
+      constructs: {
+        openMacros: constructs.openMacros,
+        openStatements: constructs.open,
+        // A customer's module that was not uploaded stays open, whatever a finding says about the form of its call.
+        answersModule: (name: string) => constructs.ownModules.has(name)
+          || (gradeSapObject(name, catalogSnapshot, catalogOptions).provenance !== 'heuristic' && findings.some((f) => f.objectName === name)),
+      },
+    } : {}),
   });
   // From 3.0.17 (`STATED_REQUIREMENTS_FROM`): what the owner states in the
   // comments, beside the findings and never among them.
@@ -2550,7 +2597,11 @@ function buildAbapEvidenceRead(
   // From 3.0.19 (`KEY_USER_FROM`): the key-user candidates, beside the
   // findings and read from them; a run of an earlier engine has none.
   const keyUser = keyUserApplies(engineVersion === undefined ? APP_VERSION : engineVersion)
-    ? readKeyUserCandidates({ code, fileName, findings, coverageGaps: coverage.gaps.map((g) => g.gap) })
+    ? readKeyUserCandidates({ code, fileName, findings, coverageGaps: [
+      ...coverage.gaps.map((g) => g.gap),
+      // From 3.9.0 the list is a finding, no gap. The key-user reading still has to know that the program writes one.
+      ...(constructs?.groups.some((g) => g.subject === 'list') ? ['classic-list-output' as const] : []),
+    ] })
     : null;
   return {
     findings,
