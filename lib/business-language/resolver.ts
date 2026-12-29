@@ -170,6 +170,8 @@ export function wordsOfVariable(name: string, mode: 'field' | 'item' = 'field'):
   let parts = name.toLowerCase().split('_').filter(Boolean);
   if (parts.length > 1 && (TECHNICAL_PREFIXES.has(parts[0]) || /^[zy]{1,2}$/.test(parts[0]))) parts = parts.slice(1);
   else if (parts.length === 1) parts = [parts[0].replace(/^zz(?=[a-z]{3})/, '')];
+  // `lv_eur`: an amount in that currency.
+  if (parts.length === 1 && CURRENCIES.has(parts[0]) && parts[0] !== 'try') return `Amount in ${parts[0].toUpperCase()}`;
   const whole = libraryFieldTerm(parts.join('_'));
   if (whole && !PLAIN_KEYS.has(parts.join('_'))) return whole.singular;
   const said = wordsOfName(parts.join('_'), mode);
@@ -210,6 +212,18 @@ export function wordsOfCustomerTable(name: string): PlainTerm | null {
   const singular = singularPhrase(lower(said));
   return { singular: capital(singular), plural: capital(pluralPhrase(singular)) };
 }
+
+/** Words of a name that stand for a thing by themselves; any other single word ("new", "mobile") needs one beside it. */
+const THINGS = new Set(('date amount quantity price status text name message result total sum value count number percentage share balance difference score '
+  + 'reason action level class limit rest age loss gain rule currency plant country user file report order item customer supplier vendor material '
+  + 'description note mode address language rate weight tax bank account document period year month day week time hour error warning '
+  + 'tolerance threshold minimum maximum stock batch route shift job program answer line position type group limit cap code key interest discount quota run size').split(' '));
+
+/** Does the phrase end in a word that names a thing ("tolerance", "maximum payout")? */
+export const isThing = (phrase: string): boolean => {
+  const last = phrase.toLowerCase().split(' ').pop() ?? '';
+  return THINGS.has(last) || (phrase.includes(' ') && libraryFieldTerm(last) !== undefined);
+};
 
 export function singularPhrase(phrase: string): string {
   if (/(?:status|data|analysis|news|series|ss|us|is|terms|details|goods|receivables|payables|figures|settings|days|hours|times|statistics)$/.test(phrase)) return phrase;

@@ -24,7 +24,7 @@ import {
   authorizationWords, callOutcome, constantMeaning, exceptionWords, functionWords, limitWords, newTrace, readableDate, reportWords, routineWordsOf,
   tableWords, transactionWords, valueWords, variableWords, variableWordsOrUnknown, type SourceWords, type WordTrace,
 } from '../business-language/context-words';
-import { libraryFieldTerm, libraryTableTerm, pluralPhrase, singularPhrase as singularWords, UNKNOWN_FLAG, UNKNOWN_VALUE, wordsOfVariable, type WordOrigin } from '../business-language/resolver';
+import { isThing, libraryFieldTerm, libraryTableTerm, pluralPhrase, singularPhrase as singularWords, UNKNOWN_FLAG, UNKNOWN_VALUE, wordsOfVariable, type WordOrigin } from '../business-language/resolver';
 import { authorCommentsOf, type AuthorComment } from './author-comments';
 import { CUSTOMER_TEXT_LABEL, isCustomerTexts, type CustomerTexts } from './customer-texts';
 import {
@@ -1411,13 +1411,18 @@ function subrcPhrase(setter: Setter, success: boolean, short: boolean, ctx?: Pla
       return success ? `${sentenceCase(item)} found` : `No ${item} found`;
     }
     case 'authority': {
-      const object = ctx?.words && setter.object && !short ? authorizationWords(setter.object) : undefined;
+      const whole = ctx?.words && setter.object ? authorizationWords(setter.object) : undefined;
+      // "Accounting documents by company code", short: "company code".
+      const object = short ? / by ([^,]+)$/.exec(whole ?? '')?.[1] ?? null : whole;
       if (object) return `${success ? 'Authorized' : 'Not authorized'} for ${object}`;
       return success ? 'Authorized' : 'Not authorized';
     }
     case 'call': {
       const outcome = ctx?.words && setter.name ? callOutcome(setter.name, success, ctx.words) : null;
       if (outcome) return outcome;
+      if (ctx?.words && setter.name && /^ENQUEUE_/i.test(setter.name)) return success ? 'Lock obtained' : 'Lock not obtained';
+      const step = ctx?.words && setter.name && !short ? stepWords(setter.name, ctx, 'function') : null;
+      if (step && step !== UNKNOWN_STEP && !/^Run a /.test(step)) return `“${step}” ${success ? 'successful' : 'failed'}`;
       if (ctx?.words) return success ? 'Previous step successful' : 'Previous step failed';
       return success ? 'Call successful' : 'Call failed';
     }
@@ -1612,7 +1617,7 @@ function valueText(operand: string, env: Env): { text: string; literal: boolean 
   const constant = env.ctx.constants.get(lower);
   if (env.ctx.words && constant !== undefined && /^\s*-?\d+(?:[.,]\d+)?\s*$/.test(constant) && constant.length <= 12) {
     const limit = limitWords(lower, readableDate(constant.trim()), env.ctx.words);
-    return { text: limit.name && !env.short ? `the ${limit.name} (${limit.value})` : limit.value, literal: true };
+    return { text: limit.name && !env.short ? (isThing(limit.name) ? `the ${limit.name} (${limit.value})` : `${limit.value} (${limit.name})`) : limit.value, literal: true };
   }
   if (constant !== undefined && constant.trim() && constant.length <= 12) return { text: constant, literal: true };
   if (lower === 'sy-datum') return { text: 'today', literal: true };
@@ -1819,7 +1824,7 @@ function atomText(c: Extract<Cond, { k: 'cmp' }>, env: Env): AtomText {
     return {
       key,
       subject,
-      full: empty ? `No ${lcFirst(subject)}` : `${subject} given`,
+      full: empty ? (/^unexplained/i.test(subject) ? `${subject} not set` : `No ${lcFirst(subject)}`) : `${subject} given`,
       pred: empty ? 'missing' : 'given',
       arm: empty ? 'Missing' : 'Given',
       question: `${subject} given?`,
@@ -1906,6 +1911,8 @@ function atomText(c: Extract<Cond, { k: 'cmp' }>, env: Env): AtomText {
       return { key, subject: named, full: `${named} ${pred}`, pred, arm: sentenceCase(pred) };
     }
   }
+  // 3.9.0: two values nothing but their variables tells apart are not said as one value above itself.
+  if (env.ctx.words && !value.literal && value.text.toLowerCase() === subject.toLowerCase()) value.text = 'the compared value';
   // "Growth below the growth (-10.00)": a limit's name that only repeats the field says nothing.
   const named = env.ctx.words ? /^the (.+) \(([^()]+)\)$/.exec(value.text) : null;
   if (named && named[1].split(' ').every((w) => subject.toLowerCase().split(' ').includes(w))) value.text = named[2];
@@ -2245,7 +2252,19 @@ function gistQuestion(parsed: Cond, env: Env): string | null {
   const first = sentenceCase(render(flat[0], env).full);
   const more = flat.length - 1;
   const question = `${first}, ${parsed.k} ${more} more condition${more === 1 ? '' : 's'}?`;
-  return question.length <= MAX_LABEL ? question : null;
+  if (question.length <= MAX_LABEL) return question;
+  // 3.9.0: the first part that fits, in fewer words, before the condition is named only by what it is about.
+  const shorter = env.ctx.words ? shortGist(flat, parsed.k, env, MAX_LABEL - 1) : null;
+  return shorter && `${shorter}?`;
+}
+
+/** "System failure, or 1 more" — the first part of a compound condition that fits, and how many stand beside it. */
+function shortGist(flat: readonly Cond[], joiner: string, env: Env, room: number): string | null {
+  for (const part of flat) {
+    const said = `${sentenceCase(render(part, env).full)}, ${joiner} ${flat.length - 1} more`;
+    if (said.length <= room && !/unexplained/i.test(said)) return said;
+  }
+  return null;
 }
 
 /**
@@ -2262,6 +2281,10 @@ export function conditionToPhrase(condition: string, ctx?: PlainContext, line?: 
         const r = render(parsed, { ctx: c, line, short });
         if (r.full.length <= MAX_LABEL) return r.full;
       }
+      const gist = c.words ? gistOf(parsed, { ctx: c, line, short: true }) : null;
+      if (gist && gist.length <= MAX_LABEL && !/unexplained/i.test(gist)) return gist;
+      const shorter = c.words && parsed.k !== 'cmp' ? shortGist(parsed.parts, parsed.k, { ctx: c, line, short: true }, MAX_LABEL) : null;
+      if (shorter) return shorter;
       const about = c.words ? subjectsOf(parsed, { ctx: c, line, short: true }) : null;
       if (about) return /^NOT\b/i.test(stripCondition(condition)) ? `Rule on ${about} not met` : `Rule on ${about} met`;
     }
@@ -2456,6 +2479,11 @@ function callSiteName(node: SkeletonNode, c: PlainContext): string {
   const routine = /^(?:method|form|function):(.+)$/i.exec(node.expandsTo ?? '')?.[1];
   const moves = routine && c.stateMachine ? transitionsIn(c.stateMachine(), routine) : [];
   if (moves.length) return transitionName(words, moves, c.stateMachine?.() ?? null);
+  // The list class of the standard: `cl_salv_table=>factory`, `go_alv->display( )`.
+  if (c.words && /^(?:factory|display|show)$/i.test(own)) {
+    const holder = /([\w]+)\s*(?:->|=>)\s*(?:factory|display|show)\s*\(/i.exec(statementAt(c, node.anchor?.lineStart)?.text ?? node.label)?.[1] ?? '';
+    if (/^cl_salv/i.test(holder) || /salv|alv_grid/i.test(c.types.get(holder.toLowerCase()) ?? '')) return /^factory$/i.test(own) ? 'Prepare the result list' : 'Show the result list';
+  }
   // A constructor prepares the object the run works with; its class name is the developer's, not the business's.
   if (method && isConstructorName(node.label)) return 'Prepare the run';
   // Round 2: an interface method named by one word says what it does where the call shows it — a store's
@@ -2892,7 +2920,9 @@ export function outcomeName(
       const id = c.words ? '' : message.id ?? (/^[AEIWSX]\d{3}$/i.test(end.label) ? end.label.toUpperCase() : '');
       // 3.1.0: the program's own words on the message (`MESSAGE e002 WITH 'No authorization for purchasing group'`)
       // say why it stops better than a reading of the condition before it.
-      if (c.reads310 && message.withText && !germanUntranslated(message.withText) && /\s/.test(message.withText.trim())) {
+      if (c.reads310 && message.withText && !germanUntranslated(message.withText) && /\s/.test(message.withText.trim())
+        // 3.9.0: "Maximum amount is" goes on with a value the text does not hold: the condition says more.
+        && !(c.words && /\b(?:is|are|of|for|than|to|in|at|by|from|with|ist|von|bis|für|mit)\s*:?$/i.test(message.withText.trim()))) {
         const said = lcFirst(englishText(message.withText).replace(/\s+/g, ' ').trim().replace(/[.:;,]+$/, ''));
         return firstFitting([
           `Stop: ${said}${id ? ` (${id})` : ''}`,
@@ -3360,6 +3390,11 @@ export function plainLabels(skeleton: ProcessSkeleton, source?: string, options:
       if (isDecision(from) || from.kind === 'error-boundary') {
         const line = lineOf(from);
         if (from.kind === 'loop') return { lead: null, rejected, line };
+        // 3.9.0: an arm of a CASE names the field it asks for: "Stopped: service KU", not "Stopped: KU".
+        const asked = ctx.words && from.detail?.branchKind === 'case' ? /^CASE\s+([\w<>~-]+)$/i.exec(statementAt(ctx, line)?.text ?? '')?.[1] : undefined;
+        if (edge.condition && asked && /^'[^']*'(?:\s+OR\s+'[^']*')*$/i.test(edge.condition)) {
+          return { lead: { condition: edge.condition.split(/\s+OR\s+/i).map((v) => `${asked} = ${v}`).join(' OR '), truth: true }, rejected, line };
+        }
         if (edge.condition) return { lead: { condition: edge.condition, truth: true }, rejected, line };
         if (from.kind === 'gateway' && from.detail?.branchKind !== 'case') {
           const conditions = detailString(from, 'source') === 'CHECK'

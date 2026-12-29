@@ -2,7 +2,7 @@ import {
   businessTableTerm, humaniseField, messageWordsAt, ruleConditionText, stepWords, UNKNOWN_STEP, type PlainContext,
 } from './plain-language';
 import { authorizationWords, readableDate, reportWords, valueWords, variableWordsOrUnknown } from '../business-language/context-words';
-import { isEnglish, libraryFieldTerm, libraryTableTerm, pluralPhrase, singularPhrase, UNKNOWN_FLAG, UNKNOWN_VALUE, wordsOfVariable } from '../business-language/resolver';
+import { isEnglish, isThing, libraryFieldTerm, libraryTableTerm, pluralPhrase, singularPhrase, UNKNOWN_FLAG, UNKNOWN_VALUE, wordsOfVariable } from '../business-language/resolver';
 import { ENGINE_READS_390_FROM } from './engine-reads-390-gate';
 
 /**
@@ -25,12 +25,6 @@ const step = (words: string): string => {
   const unnamed = /^Run (a company-specific step|a standard SAP step|a step chosen at runtime)$/.exec(words);
   return unnamed ? unnamed[1] : `the step "${words}"`;
 };
-
-/** Words of a name that stand for a thing by themselves; any other single word is quoted. */
-const THINGS = new Set(('date amount quantity price status text name message result total sum value count number percentage share balance difference score '
-  + 'reason action level class limit rest age loss gain rule currency plant country user file report order item customer supplier vendor material '
-  + 'description note mode address language rate weight tax bank account document period year month day week time hour error warning '
-  + 'tolerance threshold minimum maximum stock batch route shift job program answer line position type group code key interest discount quota run size').split(' '));
 
 /** A list of names "A, B and C", each worded, without saying one twice. */
 function eachName(list: string, word: (name: string) => string): string {
@@ -70,7 +64,7 @@ class StatementWords {
     if (/^\d|^[A-Z0-9]{1,4}$/.test(words)) return words;
     // One word of a name that is no thing by itself ("new", "explode") is quoted, so the sentence stays readable.
     if (/^no /i.test(words)) return `the indicator "${lc(words)}"`;
-    if (/^[A-Za-z]+$/.test(words) && !THINGS.has(words.toLowerCase()) && !this.isKnown(name)) {
+    if (/^[A-Za-z]+$/.test(words) && !isThing(words) && !this.isKnown(name)) {
       return `the ${this.ctx.words?.flags.has(name.toLowerCase()) ? 'indicator' : 'value'} "${lc(words)}"`;
     }
     return `the ${lc(words)}`;
