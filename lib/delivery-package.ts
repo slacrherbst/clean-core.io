@@ -76,6 +76,9 @@ import { TARGET_EDITION_NAMES } from './sap-naming';
 import { AI_MARKING_BASIS, AI_ORIGIN_MARKDOWN_CLOSE, AI_ORIGIN_NOT_RECORDED, aiMarkingField, aiOriginMarkdownOpen, aiOriginMarksIn, aiMarkingStatement, commentSyntaxOf, hasAiMarking, UNRECORDED_AI, withAiMarking, type AiAuthorship, type AiMarkingField } from './ai-marking';
 import { modelFilledFiles, UNRECORDED_AUTHORSHIP, type AiAuthorshipFacts, type AiSource } from './ai-authorship';
 import { KEY_USER_STEPS_PATH } from './key-user-route';
+import { RAP_OPEN_DECISIONS_LEAD, rapOpenDecisionsIn } from './transformation/rap-decisions';
+import { designPackageLines, readDesignAgainstPackage, type DesignPackageReading } from './design-package-gap';
+import { blockerLine, incompleteGenerationOf, type IncompleteGeneration } from './generation-completeness';
 
 /* ------------------------------------------------------------------ types */
 
@@ -1333,8 +1336,21 @@ function scriptWords(name: string, command: string): string {
   return 'as defined in package.json';
 }
 
-export function buildReadme(entries: readonly BundleEntry[], reading: PackageReading, facts: DeliveryFacts): string {
+/** The blockers of an incomplete generation as the first step before import or build (owner decision for 3.9.0). */
+function blockerStep(incomplete: IncompleteGeneration, before: string): string[] {
+  const shown = incomplete.blockers.slice(0, 25);
+  const more = incomplete.blockers.length - shown.length;
+  return [
+    `1. First close what stands in the way — ${incomplete.line}. ${before}`,
+    ...shown.map((b) => `   - ${blockerLine(b)}`),
+    ...(more > 0 ? [`   - and ${more} more, listed in \`STATUS.md\``] : []),
+  ];
+}
+
+export function buildReadme(entries: readonly BundleEntry[], reading: PackageReading, facts: DeliveryFacts, incomplete: IncompleteGeneration | null = null): string {
   const lines: string[] = [];
+  // owner decision for 3.9.0: a package with failing units is delivered, and its first line says so.
+  if (incomplete) lines.push(`**${incomplete.line}**`, '');
   const route = facts.route === 'abap-cloud' ? 'ABAP Cloud developer extensibility' : 'side-by-side extension';
   lines.push(`# ${facts.projectName} — delivery package (${route})`, '');
   lines.push(
@@ -1360,6 +1376,10 @@ export function buildReadme(entries: readonly BundleEntry[], reading: PackageRea
     lines.push('');
     lines.push('## Getting started', '');
     let n = 1;
+    if (incomplete) {
+      lines.push(...blockerStep(incomplete, 'Until then the build, the tests or the calls of these functions fail:'));
+      n = 2;
+    }
     lines.push(`${n++}. Install Node.js ${PACKAGE_NODE_MAJOR} and run \`npm install\`. No lockfile ships: commit yours, and CI switches to \`npm ci\`.`);
     const has = (s: string) => scripts.some(([name]) => name === s);
     // SAP CAP is the reader's to install (owner decision 14.10.2026): how to check and start it, said plainly.
@@ -1387,6 +1407,10 @@ export function buildReadme(entries: readonly BundleEntry[], reading: PackageRea
     );
     lines.push('## Getting started', '');
     let n = 1;
+    if (incomplete) {
+      lines.push(...blockerStep(incomplete, 'Until then objects do not activate in the test client, or the run ends at these methods:'));
+      n = 2;
+    }
     if (entries.some((e) => e.path === '.abapgit.xml')) {
       lines.push(
         `${n++}. Import with abapGit into a development package whose ABAP language version is ABAP for Cloud Development: on SAP S/4HANA on-premise or SAP Cloud ERP Private (formerly SAP S/4HANA Cloud Private Edition) with the open-source abapGit (New Offline, Import ZIP, or push this package to a Git repository and link it with New Online); on SAP BTP ABAP Environment or SAP S/4HANA Cloud Public Edition (part of SAP Cloud ERP) with the abapGit version SAP ships for ABAP Cloud (in ADT), whose supported object types SAP documents.`,
@@ -1492,6 +1516,12 @@ export interface StatusInputs {
   saverUnwired?: boolean;
   /** 3.0.20: the custom entity's fields whose type was not resolved from the original, carried as text (`rapUnresolvedTypesIn`). */
   unresolvedTypes?: readonly string[];
+  /** Scaffold version 26: the effects of the original no released API is known for (`rapOpenDecisionsIn`). */
+  openDecisions?: readonly string[];
+  /** 3.9.0: the solution design against the package (`lib/design-package-gap.ts`). Absent or null: nothing to compare. */
+  designGap?: DesignPackageReading | null;
+  /** 3.9.0: the failing units of the generation (`lib/generation-completeness.ts`); null for a complete one. */
+  incomplete?: IncompleteGeneration | null;
 }
 
 /**
@@ -1746,6 +1776,8 @@ export function buildStatus(facts: DeliveryFacts, inputs: StatusInputs): string 
   if (lints) row('Code checks', lints.length === 0 ? 'No finding.' : `${lintCountLine(lints)} — see "Code checks".`);
   const built = generationLine(facts.generation ?? null);
   if (built) row('How the code was built', built);
+  if (inputs.incomplete) row('Generation', `**${inputs.incomplete.line}** — the blockers are the first of the "Next steps".`);
+  if (inputs.designGap) row('Design and package', inputs.designGap.gaps.length ? `${plural(inputs.designGap.gaps.length, 'difference')} — see "Design and package".` : 'No difference in the points compared.');
   row('Clean Core Score', scoreLine(facts.score));
   row('Production use', 'Blocked — review version, not approved for production.');
   lines.push('');
@@ -1825,12 +1857,14 @@ export function buildStatus(facts: DeliveryFacts, inputs: StatusInputs): string 
     );
   }
   if (inputs.capAuthorization) lines.push(capAuthorizationWords(inputs.capAuthorization), '');
+  if (inputs.openDecisions?.length) lines.push(`${RAP_OPEN_DECISIONS_LEAD}:`, '', ...inputs.openDecisions.map((d) => `- ${d}`), '');
   if (inputs.noInput?.length) lines.push(rapNoInputWords(inputs.noInput), '');
   if (inputs.unresolvedTypes?.length) lines.push(rapUnresolvedTypesWords(inputs.unresolvedTypes), '');
   const notable = files.filter((f) => f.status === 'stub' || f.status === 'proposed');
   for (const f of notable) lines.push(`- \`${f.path}\` — ${f.status}${f.note ? `: ${f.note}` : ''}`);
   if (notable.length) lines.push('');
 
+  lines.push(...designPackageLines(inputs.designGap));
   lines.push(...howBuiltLines(facts.generation ?? null));
   if (lints) lines.push(...codeChecksLines(lints));
 
@@ -1840,7 +1874,10 @@ export function buildStatus(facts: DeliveryFacts, inputs: StatusInputs): string 
   lines.push('');
 
   lines.push('## Next steps', '');
-  nextSteps(reading, facts, capabilities).forEach((step, i) => lines.push(`${i + 1}. ${step}`));
+  const first = inputs.incomplete
+    ? [`Close the blockers of the generation — ${inputs.incomplete.line}:\n${inputs.incomplete.blockers.map((b) => `   - ${blockerLine(b)}`).join('\n')}`]
+    : [];
+  [...first, ...nextSteps(reading, facts, capabilities)].forEach((step, i) => lines.push(`${i + 1}. ${step}`));
   lines.push('');
 
   lines.push('## How to verify', '');
@@ -2287,6 +2324,8 @@ export interface FinishedPackage {
   manifest: ManifestFile[];
   /** The code checks STATUS.md lists; `null` when the package holds no Node code. */
   lints: GeneratedCodeLintFinding[] | null;
+  /** The failing units, for the ZIP's name (`deliveryZipName`); null for a complete generation. */
+  incomplete: IncompleteGeneration | null;
 }
 
 /** `checks/abaplint.md`, with the ABAP sources added after the check (an ABAP Unit class from Testing) named as not checked. */
@@ -2309,6 +2348,8 @@ export function finishDeliveryPackage(input: {
   layout: 'package' | 'flat';
   /** Names the original declares as packed decimals (`packedDecimalFields`), for the decimal code check. */
   decimalFields?: readonly string[];
+  /** The stored solution design and the source it was written for; compared with the package, never changed. */
+  design?: { text: string | null | undefined; code?: string | null };
 }): FinishedPackage {
   let facts = input.facts;
   let entries = input.entries.filter((e) => !['README.md', 'STATUS.md', 'manifest.json', 'docs/decision.md', KEY_USER_STEPS_PATH, COST_REVISION_PATH, RULE_REGISTER_PATH, RULE_REGISTER_CSV_PATH].includes(e.path));
@@ -2375,7 +2416,9 @@ export function finishDeliveryPackage(input: {
     { path: 'README.md', content: '', origin: 'engine' },
     { path: 'manifest.json', content: '', origin: 'engine' },
   ];
-  const readme: BundleEntry = { path: 'README.md', content: buildReadme(finalPaths, reading, facts), origin: 'engine' };
+  const incomplete = incompleteGenerationOf(facts.generation, entries);
+  const designGap = input.design && !keyUserWhole ? readDesignAgainstPackage(input.design.text, entries, input.design.code) : null;
+  const readme: BundleEntry = { path: 'README.md', content: buildReadme(finalPaths, reading, facts, incomplete), origin: 'engine' };
 
   const describeFile = (e: BundleEntry): ManifestFile => {
     const c = classifyFile(e, reading, facts);
@@ -2386,12 +2429,12 @@ export function finishDeliveryPackage(input: {
   const lints = reading.kind === 'node' ? generatedCodeLints(entries, { decimalFields: input.decimalFields }) : null;
   const engineCounterparts = [...new Set(entries.filter((e) => /^src\/.+_access\.clas\.abap$/i.test(e.path)).flatMap((e) => engineCounterpartsIn(e.content)))];
   const inputReads = entries.filter((e) => e.path === 'srv/lib/input-contract.ts').flatMap((e) => inputReadsIn(e.content));
-  const status: BundleEntry = { path: 'STATUS.md', content: buildStatus(facts, { reading, capabilities, files: beforeStatus, lints, engineCounterparts, inputReads, authoritySeam: entries.some((e) => e.path === 'srv/lib/authority.ts'), capAuthorization: capAuthorizationOf(entries), noInput: rapNoInputIn(entries.filter((e) => e.path.startsWith('src/'))), unresolvedTypes: rapUnresolvedTypesIn(entries.filter((e) => e.path.startsWith('src/'))), saverUnwired: entries.some((e) => e.path.startsWith('src/') && rapSaverUnwired(e.content)) }), origin: 'engine' };
+  const status: BundleEntry = { path: 'STATUS.md', content: buildStatus(facts, { reading, capabilities, files: beforeStatus, lints, engineCounterparts, inputReads, authoritySeam: entries.some((e) => e.path === 'srv/lib/authority.ts'), capAuthorization: capAuthorizationOf(entries), noInput: rapNoInputIn(entries.filter((e) => e.path.startsWith('src/'))), unresolvedTypes: rapUnresolvedTypesIn(entries.filter((e) => e.path.startsWith('src/'))), saverUnwired: entries.some((e) => e.path.startsWith('src/') && rapSaverUnwired(e.content)), openDecisions: rapOpenDecisionsIn(entries.filter((e) => e.path.startsWith('src/'))), designGap, incomplete }), origin: 'engine' };
   const listed = [...entries, decision, ...keyUserSteps, ...costRevision, register, registerCsv, readme, status]
     .sort((a, b) => order(a.path) - order(b.path) || a.path.localeCompare(b.path))
     .map(describeFile);
   const manifest: BundleEntry = { path: 'manifest.json', content: buildManifest(facts, { reading, capabilities, files: listed, notes, aiGeneration: ai.field }), origin: 'engine' };
 
   const files = [status, readme, manifest, decision, ...keyUserSteps, ...costRevision, register, registerCsv, ...entries].map((e) => ({ path: e.path, content: e.content }));
-  return { files, reading, capabilities, manifest: listed, lints };
+  return { files, reading, capabilities, manifest: listed, lints, incomplete };
 }

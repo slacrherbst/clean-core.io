@@ -92,6 +92,9 @@ import { closureHandoverLine, failureSentence, testingClosureReading } from '@/l
 import { isTargetArchitecture, recommendedArchitecture } from '@/lib/project-commands';
 import { referencePatternsReadme } from '@/lib/sap-reference-architectures';
 import { createDeliveryBundle, finishDeliveryPackage } from '@/lib/delivery-package';
+import { blockerLine, deliveryZipName, incompleteGenerationOf } from '@/lib/generation-completeness';
+import { readDesignAgainstPackage } from '@/lib/design-package-gap';
+import { storedGenerationRecord } from '@/lib/transformation/generation-record';
 import { ENGINE_CASES_FILE, engineCasesFile } from '@/lib/testing-engine-cases';
 import { deriveEngineCasesOf, engineCaseProvenance } from '@/lib/engine-case-provenance';
 import { engineVersionOfProject } from '@/lib/run-engine-version';
@@ -354,6 +357,17 @@ export default function DeliveryPage() {
    * Documentation stage.
    */
   const signedSource = useMemo(() => signedSourceOf(project as HandoverProject | null), [project]);
+  /** The stored package against its generation record and the solution design (3.9.0) — what the ZIP will say too. */
+  const packageRead = useMemo(() => {
+    const none = { incomplete: null, designGap: null };
+    if (!project?.generatedCode || isKeyUserDecision(project)) return none;
+    const source = bundleSource(project.generatedCode);
+    if (source.kind !== 'package') return none;
+    return {
+      incomplete: incompleteGenerationOf(storedGenerationRecord((project as HandoverProject).generationBinding), source.files),
+      designGap: isAbapCloud ? readDesignAgainstPackage(project.solutionDesign, source.files, project.legacyCode) : null,
+    };
+  }, [project, isAbapCloud]);
   const specSummary = readSpecSummary((project as { requirementsSpec?: unknown } | null)?.requirementsSpec);
   const specStale = specIsStale(specSummary, signedSource ? sha256Hex(signedSource.source) : null);
 
@@ -564,12 +578,13 @@ export default function DeliveryPage() {
         facts: { ...facts, keyUser },
         layout: isModular ? 'package' : 'flat',
         decimalFields: packedDecimalFields(typeof project.legacyCode === 'string' ? project.legacyCode : ''),
+        ...(isAbapCloud ? { design: { text: project.solutionDesign, code: project.legacyCode } } : {}),
       });
 
       const zip = new JSZip();
       for (const f of finished.files) zip.file(f.path, f.content);
       const content = await zip.generateAsync({ type: "blob" });
-      await saveAs(content, `${project.name.replace(/\s+/g, '_')}_DeliveryPackage.zip`);
+      await saveAs(content, deliveryZipName(project.name, finished.incomplete));
       setToast('Delivery bundle downloaded');
     } catch (err) {
       console.error(err);
@@ -674,7 +689,7 @@ export default function DeliveryPage() {
   const facts: DeliveryFacts = { program, blockers, exportedAt: handoverState.exportedAt, stillNeeded, chain, phases, parts };
   const answer = handoverAnswer(hp, facts);
   const facets = deliveryFacets(hp, facts);
-  const travels = travelsOpen(hp, facts);
+  const travels = travelsOpen(hp, facts, packageRead);
   const proof = proofRows(hp, facts);
   const signedFiles = AUDIT_PACK_FILES.filter((f) => f.kind === 'signed').length;
   const attestedFiles = AUDIT_PACK_FILES.filter((f) => f.kind === 'attested').length;
@@ -1364,6 +1379,17 @@ export default function DeliveryPage() {
             </p>
             <ol className="m-0 mt-3 flex list-decimal flex-col gap-2 pl-5 cc-text-cell text-cc-ink">
               <li><span className="font-semibold">Check the package first</span> — under Audit pack, or offline. A changed file is no longer what was checked.</li>
+              {packageRead.incomplete ? (
+                <li data-import-blockers="">
+                  <span className="font-semibold">Close the blockers</span> — {packageRead.incomplete.line}. {isAbapCloud ? 'Until then objects do not activate in the test client, or the run ends at these methods.' : 'Until then the build, the tests or the calls of these functions fail.'}
+                  <ul className="m-0 mt-1 flex list-disc flex-col gap-1 pl-5 cc-text-meta font-medium text-cc-ink-muted">
+                    {packageRead.incomplete.blockers.slice(0, 10).map((b) => (
+                      <li key={`${b.unitId ?? 'frame'}`} className="break-words">{blockerLine(b)}</li>
+                    ))}
+                    {packageRead.incomplete.blockers.length > 10 ? <li>and {packageRead.incomplete.blockers.length - 10} more, in the package’s README</li> : null}
+                  </ul>
+                </li>
+              ) : null}
               {isAbapCloud ? (
                 <>
                   <li><span className="font-semibold">Import with abapGit</span> — in your development system: New offline repository, then import the ZIP. The repository settings are in <code className="font-cc-mono">.abapgit.xml</code>.</li>

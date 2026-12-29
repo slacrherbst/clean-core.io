@@ -530,7 +530,11 @@ function rapBodyGuards(body: string, ctx: BodyGuardContext): BodyRefusal[] {
       if (!available.has(cls) && !ABAP_ALLOWED_CLASS.test(cls) && !RELEASED_CLASSES.has(cls) && !RELEASED_INTERFACES.has(cls)) foreign.push(`${cls}=>`);
     }
   }
-  if (foreign.length > 0) out.push(refusal('foreign-call', `calls outside the logic class: ${[...new Set(foreign)].slice(0, 6).join(', ')} — neither declared by this package nor released by SAP for ABAP Cloud`));
+  if (foreign.length > 0) {
+    // Scaffold version 26: the access layer has a method for each of these; the refusal names it.
+    const methods = Object.entries(ctx.abap?.effectMethods ?? {}).filter(([name]) => statements.some((s) => ABAP_FOREIGN.test(s.text) && s.text.toUpperCase().includes(name))).map(([, m]) => `mo_access->${m}( )`);
+    out.push(refusal('foreign-call', `calls outside the logic class: ${[...new Set(foreign)].slice(0, 6).join(', ')} — neither declared by this package nor released by SAP for ABAP Cloud${methods.length > 0 ? `; use ${[...new Set(methods)].slice(0, 6).join(', ')}` : ''}`));
+  }
   if (statements.some((s) => /\bTYPE\s+f\b/i.test(s.text))) out.push(refusal('binary-number', 'TYPE f is binary floating point — amounts and quantities are packed'));
   // Scaffold version 6 (3.0.13): what ABAP Cloud does not have, a SELECT on SAP's tables, names the class does not declare.
   const cloud = statements.filter((s) => ABAP_NOT_CLOUD.test(s.text) || ABAP_NOT_CLOUD_DECL.test(s.text)).map((s) => s.text.split(/\s+/).slice(0, 2).join(' '));

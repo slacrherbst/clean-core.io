@@ -34,6 +34,8 @@ import { outsideCountsLine, outsideReading } from './sap-test-results';
 import { testingClosureReading } from './testing-closure';
 import { CONDITION_STATUS_LABEL } from './decision-card';
 import { PAGE_ANCHOR_IDS } from './page-anchors';
+import { blockerLine, type IncompleteGeneration } from './generation-completeness';
+import { gapLine, type DesignPackageReading } from './design-package-gap';
 
 const str = (v: unknown): string | null => (typeof v === 'string' && v.trim() ? v : null);
 const plural = (n: number, word: string, many = `${word}s`) => `${n} ${n === 1 ? word : many}`;
@@ -309,10 +311,29 @@ export interface TravelsOpen {
  * What travels open and named (L5): it does not block the handover; the package says it. Read from what is on
  * record — the code is a draft nobody compiled here, testing closed without a passing run, conditions of the decision
  * still open.
+ *
+ * Since 3.9.0 also a generation with failing units (delivered, not blocked: owner decision for 3.9.0) and every place
+ * where the solution design says something the package does not deliver — read by the page from the package's files
+ * (`lib/generation-completeness.ts`, `lib/design-package-gap.ts`) and handed in.
  */
-export function travelsOpen(project: HandoverProject, facts: DeliveryFacts): TravelsOpen[] {
+export function travelsOpen(project: HandoverProject, facts: DeliveryFacts, read: { incomplete?: IncompleteGeneration | null; designGap?: DesignPackageReading | null } = {}): TravelsOpen[] {
   const out: TravelsOpen[] = [];
   const code = facts.chain.find((l) => l.key === 'transformation');
+  if (read.incomplete) {
+    out.push({
+      key: 'incomplete-generation',
+      title: read.incomplete.line,
+      detail: `${read.incomplete.blockers.slice(0, 5).map(blockerLine).join('; ')}${read.incomplete.blockers.length > 5 ? `; and ${read.incomplete.blockers.length - 5} more` : ''}. The README's first line and the ZIP's name say it too.`,
+    });
+  }
+  const gaps = read.designGap?.gaps ?? [];
+  if (gaps.length > 0) {
+    out.push({
+      key: 'design-package',
+      title: `The design says more than the package delivers: ${plural(gaps.length, 'difference')}`,
+      detail: gaps.map(gapLine).join(' '),
+    });
+  }
   if (facts.parts.code && code?.state === 'on-record') {
     out.push({
       key: 'code-draft',

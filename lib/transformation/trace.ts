@@ -20,6 +20,7 @@ import { inputReadsIn } from './input-lists';
 import { displaysIn } from './display-node';
 import { capAuthorizationIn, capAuthorizationWords } from './cap-shell';
 import { rapNoInputIn, rapNoInputWords, rapSaveIn, rapUnresolvedTypesIn, rapUnresolvedTypesWords } from './rap-save';
+import { RAP_OPEN_DECISIONS_LEAD, rapOpenDecisionsIn } from './rap-decisions';
 import { INITIAL_ASSUMPTION, initialAssumptionsIn } from './initial-node';
 import { ABAP_UNIT_EVIDENCE_LINE, goldenMasterInInclude } from '../testing-abap-unit';
 import { SCAFFOLD_VERSION, type FillOutcome, type FilledBy, type Scaffold, type ScaffoldFile, type Trace, type UnitPlan } from './types';
@@ -76,6 +77,7 @@ export function traceOf(plan: UnitPlan, scaffold: Pick<Scaffold, 'files' | 'regi
   const capAuthorization = xsSecurity ? capAuthorizationIn(xsSecurity.content, scaffold.files.find((f) => f.path === 'srv/service.cds')?.content ?? '') : null;
   const bdef = scaffold.files.find((f) => f.path.endsWith('.bdef.asbdef'));
   const rapSave = bdef ? rapSaveIn(bdef.content) : null;
+  const openDecisions = rapOpenDecisionsIn(scaffold.files);
   const noInput = rapNoInputIn(scaffold.files);
   const unresolvedTypes = rapUnresolvedTypesIn(scaffold.files);
   const displays = scaffold.files.filter((f) => f.path.startsWith('srv/') && f.path.endsWith('.ts')).flatMap((f) => displaysIn(f.content));
@@ -163,6 +165,7 @@ export function traceOf(plan: UnitPlan, scaffold: Pick<Scaffold, 'files' | 'regi
     ...(displays.length ? { displays } : {}),
     ...(capAuthorization ? { capAuthorization } : {}),
     ...(rapSave ? { rapSave } : {}),
+    ...(openDecisions.length ? { openDecisions } : {}),
     ...(noInput.length ? { noInput } : {}),
     ...(unresolvedTypes.length ? { unresolvedTypes } : {}),
     ...(lookupLists.length ? { lookupLists } : {}),
@@ -237,6 +240,10 @@ export function traceMarkdown(trace: Trace): string {
   }
   if (trace.capAuthorization) lines.push(`- ${capAuthorizationWords(trace.capAuthorization)}`);
   if (trace.rapSave) lines.push(`- Implementation type of the business object: ${trace.rapSave}.`);
+  if (trace.openDecisions?.length) {
+    lines.push(`- ${RAP_OPEN_DECISIONS_LEAD}:`);
+    for (const d of trace.openDecisions) lines.push(`  - ${d}`);
+  }
   if (trace.noInput?.length) lines.push(`- ${rapNoInputWords(trace.noInput)}`);
   if (trace.unresolvedTypes?.length) lines.push(`- ${rapUnresolvedTypesWords(trace.unresolvedTypes)}`);
   if (trace.inputReads?.length) {

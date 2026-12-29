@@ -43,6 +43,7 @@ import { rapShortName, rapTableName } from './transformation/rap-names';
 import { programArchitecture } from './transformation/architecture';
 import { abapDeliveryOf } from './transformation/abap-delivery';
 import { accessPointsOf } from './transformation/access-layer';
+import { readExternalEffects, unreachedRanges, writesBesideTheCallGraph } from './transformation/external-effects';
 import { programNameOf } from './abap/callback-registrations';
 import { readStatements } from './abap/statement-reader';
 import { readBlocks } from './abap/block-structure';
@@ -217,11 +218,13 @@ export function rapDeliveredFromSource(code: string | null | undefined): RapDeli
     const graph = readCallGraphFrom(statements, readBlocks(statements));
     const contract = readOriginalContract(text);
     const n = rapDesignNames(programNameOf(statements));
-    const variant: RapVariant = programArchitecture({ graph, source: text, statements }) === 'writing' ? 'managed-bo' : 'custom-entity';
+    // Scaffold version 26: the scaffold decides both from the original's external effects, so the design reads the same view.
+    const effects = readExternalEffects({ statements, graph, source: text }, { notCarried: unreachedRanges(graph), program: programNameOf(statements) });
+    const variant: RapVariant = programArchitecture({ graph, source: text, statements }) === 'writing' || writesBesideTheCallGraph(effects) ? 'managed-bo' : 'custom-entity';
     const delivery = abapDeliveryOf({ statements, graph, contract });
     const withJob = delivery.kind !== 'ui-service';
     const withService = delivery.kind !== 'application-job';
-    const hasAccess = accessPointsOf({ statements, graph }, { customerWrites: true, files: true }).points.length > 0;
+    const hasAccess = accessPointsOf({ statements, graph }, { customerWrites: true, files: true, effects }).points.length > 0;
     const o = (name: string, type: string): RapObject => ({ name, type });
     const objects: RapObject[] = [
       o(n.logic, 'clas'), o(`zcx_${n.short}_refusal`, 'clas'), o(`zcx_${n.short}_nofill`, 'clas'),
