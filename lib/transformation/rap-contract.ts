@@ -32,6 +32,7 @@
  * Pure: statements in, declarations out. No network, no model.
  */
 
+import { readSelect } from './select-clauses';
 import { containerAt, type Container } from '../abap/block-structure';
 import type { AbapStatement } from '../abap/statement-reader';
 import type { EngineFacts } from './unit-plan';
@@ -1181,37 +1182,19 @@ function tableFieldsOf(
       const set = /^\s*SET\s+([\s\S]*?)(?:\bWHERE\b|$)/i.exec(write[2]);
       if (set) for (const m of set[1].matchAll(/\b([a-z_]\w*)\s*=\s*(@?[\w/<>-]+|'')/gi)) note(t, m[1], typeOf(m[2], st.lineStart));
     }
-    if (selectInto && /^SELECT\b/i.test(text)) {
-      const flat = text.replace(/\s+/g, ' ');
-      const from = [...flat.matchAll(/\b(?:FROM|JOIN) (\/?[a-z][\w/]*)(?: AS ([\w]+))?/gi)];
-      const alias = new Map<string, string>();
-      for (const m of from) {
-        alias.set(m[1].toLowerCase(), m[1].toLowerCase());
-        if (m[2]) alias.set(m[2].toLowerCase(), m[1].toLowerCase());
-      }
-      const read = [...new Set(from.map((m) => m[1].toLowerCase()))];
-      if (!read.some((t) => tables.has(t))) continue;
-      const list =
-        /\bFIELDS ([\s\S]*?)(?= (?:WHERE|INTO|APPENDING|GROUP|ORDER|HAVING|UP|FOR)\b|$)/i.exec(flat)?.[1] ??
-        /^SELECT (?:SINGLE )?(?:FOR UPDATE )?(?:DISTINCT )?([\s\S]*?) FROM\b/i.exec(flat)?.[1] ??
-        '';
-      const into = /\b(?:INTO|APPENDING) (?:CORRESPONDING FIELDS OF )?(?:TABLE )?@?([\w/]+)/i.exec(flat)?.[1] ?? null;
+    if (!selectInto) continue;
+    for (const select of readSelect(text)) {
+      const { sources } = select;
+      if (!sources.some((x) => tables.has(x.table))) continue;
+      // The rows of a cursor go where its FETCH puts them.
+      const cursor = /^OPEN\s+CURSOR\s+(?:WITH\s+HOLD\s+)?@?([\w/]+)/i.exec(text)?.[1];
+      const fetch = cursor ? statements.map((x) => new RegExp(`^FETCH\\s+NEXT\\s+CURSOR\\s+@?${escapeRe(cursor)}\\s+(?:INTO|APPENDING)\\s+(?:CORRESPONDING\\s+FIELDS\\s+OF\\s+)?(?:TABLE\\s+)?@?([\\w/]+)`, 'i').exec(x.text)?.[1]).find(Boolean) : undefined;
+      const into = select.target ?? fetch ?? null;
       const routine = routineOf(st.lineStart);
       const scope = routine ? scopeOf(routine, st.lineStart).locals : null;
-      for (const token of list.replace(/\bAS \w+/gi, ' ').split(/[\s,()]+/)) {
-        const m = /^(?:([\w/]+)~)?([a-z_]\w*)$/i.exec(token);
-        if (!m || /^(?:SINGLE|DISTINCT|FOR|UPDATE|COUNT|SUM|MIN|MAX|AVG|CAST|AS|DATA)$/i.test(m[2])) continue;
-        const table = m[1] ? alias.get(m[1].toLowerCase()) : read.length === 1 ? read[0] : undefined;
-        if (!table || !tables.has(table)) continue;
-        note(table, m[2], into ? selectInto(into, m[2].toLowerCase(), scope) : null);
-      }
-      // The fields its WHERE compares (`WHERE vbeln = …`, `a~vkorg IN s_vkorg`): fields of the table, too.
-      const where = /\bWHERE ([\s\S]*?)(?= (?:INTO|APPENDING|GROUP|ORDER|HAVING|UP)\b|$)/i.exec(flat)?.[1] ?? '';
-      for (const m of where.matchAll(/(?:^|[\s(])(?:([\w/]+)~)?([a-z_]\w*)\s*(?:=|<>|<=|>=|<|>|\b(?:EQ|NE|LT|LE|GT|GE|IN|BETWEEN|LIKE|IS)\b)/gi)) {
-        if (/^(?:AND|OR|NOT)$/i.test(m[2])) continue;
-        const table = m[1] ? alias.get(m[1].toLowerCase()) : read.length === 1 ? read[0] : undefined;
-        if (!table || !tables.has(table)) continue;
-        note(table, m[2], into ? selectInto(into, m[2].toLowerCase(), scope) : null);
+      for (const f of select.fields) {
+        const table = f.of ? sources.find((x) => x.alias === f.of || x.table === f.of)?.table : sources.length === 1 ? sources[0].table : undefined;
+        if (table && tables.has(table)) note(table, f.field, into ? selectInto(into, f.into ?? f.field, scope) : null);
       }
     }
   }

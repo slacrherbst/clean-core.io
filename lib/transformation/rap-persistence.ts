@@ -6,7 +6,8 @@
  *
  *   - **the record's fields come from the original**: the columns it writes (its own tables, native SQL, SAP's tables,
  *     the screen fields of a batch input transaction, the row type of `… FROM TABLE itab`), its PARAMETERS (a test-run
- *     flag among them), its date ranges as from and to, the results it writes to its list, and what every run has: the
+ *     flag among them), its ranges as from and to, the results it writes to its list, the columns of the rows it lists
+ *     (scaffold version 27: a listed row is a record, run_effect LISTED), and what every run has: the
  *     effect, the status, a message, and who created and changed the record when;
  *   - **the run hands its writes to a buffer**, a local class behind the access interface. A write to the original's
  *     own table becomes a record of this business object. A write of SAP's data is kept until the save phase, the only
@@ -21,6 +22,7 @@
 
 import type { AbapStatement } from '../abap/statement-reader';
 import type { AccessPoint } from './access-layer';
+import type { ListedTable } from './unit-checklist';
 import type { TableField } from './abapgit-files';
 import { ddicFieldName } from './ddic-reserved';
 import { namedAfter, type EffectView } from './external-effects';
@@ -38,6 +40,10 @@ export interface PersistedField {
   /** Said beside the element in the root view. */
   note: string;
   semantics?: string;
+  /** Parameters of access methods that carry this column's value under another name (scaffold version 27: one value, one column). */
+  also?: Array<{ method: string; param: string }>;
+  /** The table has this column already, from the plan's record fields: it is filled, not declared again (scaffold version 27; it stayed empty before). */
+  existing?: true;
 }
 
 /** One access method as the scaffold declares it. */
@@ -48,7 +54,7 @@ export interface PersistMethod {
 
 /** Elements the engine gives every record; an original's column of the same name gets `_orig`. */
 const ENGINE_FIELDS: readonly PersistedField[] = [
-  { name: 'run_effect', field: { name: 'run_effect', builtin: 'CHAR', length: 60 }, source: 'engine', of: 'effect', note: 'what the run wrote: the table, transaction or module; empty when it wrote nothing' },
+  { name: 'run_effect', field: { name: 'run_effect', builtin: 'CHAR', length: 60 }, source: 'engine', of: 'effect', note: 'what the run wrote: the table, transaction or module; LISTED and the table for a row it lists; empty when it did neither' },
   { name: 'run_status', field: { name: 'run_status', builtin: 'CHAR', length: 10 }, source: 'engine', of: 'status', note: 'DONE, REFUSED (run_message says why) or INCOMPLETE (a function is still a stub)' },
   { name: 'run_message', field: { name: 'run_message', builtin: 'CHAR', length: 255 }, source: 'engine', of: 'message', note: 'the refusal, or the last message the original showed' },
 ];
@@ -92,7 +98,8 @@ const ELEMENT_TYPES: ReadonlyArray<[RegExp, (m: RegExpExecArray) => string]> = [
  */
 export function tableFieldOfPhrase(rawName: string, phrase: string, contract: Pick<RapContract, 'types' | 'namedTypes'>, elementary = false): TableField | null {
   const name = ddicFieldName(rawName.toLowerCase().slice(0, 30));
-  let p = phrase.trim();
+  // A parameter names the type through its class or interface (`TYPE zif_x_access=>ty_belnr`): the contract knows it by its own name.
+  let p = phrase.trim().replace(/^(TYPE\s+)[\w/]+=>/i, '$1');
   for (let i = 0; i < 8; i++) {
     const named = simpleTypeName(p);
     const def = named && !named.includes('-') ? typeDefinition(contract, named) : null;
@@ -126,20 +133,41 @@ export function tableFieldOfPhrase(rawName: string, phrase: string, contract: Pi
   return elementary ? { name, builtin: 'CHAR', length: 255 } : null;
 }
 
-/** The range selections on a date (`s_erdat FOR vbak-erdat`): the caller of the action names them as from and to. */
-export function dateRangesOf(contract: Pick<RapContract, 'selection' | 'types' | 'namedTypes' | 'globalScope'>, statements: readonly AbapStatement[]): string[] {
+/** A SELECT-OPTIONS as the caller of the action names it: from and to, of the type its field has. */
+export interface RangeInput {
+  name: string;
+  /** The type of one value, as a table field named after the range. */
+  field: TableField;
+}
+
+/**
+ * The range selections the action takes as from and to (`s_erdat FOR vbak-erdat`). Until scaffold version 26 only the
+ * ranges on a date; since 27 any range whose field has an elementary type the engine knows, so the service and the
+ * application job hand the run the same selection. The type is the declared one, else what the field's name says.
+ */
+export function rangeInputsOf(contract: Pick<RapContract, 'selection' | 'types' | 'namedTypes' | 'globalScope'>, statements: readonly AbapStatement[]): RangeInput[] {
   return contract.selection
     .filter((f) => f.kind === 'range' && f.name.length <= 25)
-    .filter((f) => {
+    .flatMap((f) => {
       const st = statements.find((s) => new RegExp(`^(?:SELECT-OPTIONS|RANGES)\\s*:?\\s*${escapeRe(f.name)}\\s+FOR\\s`, 'i').test(s.text));
       const of = /\bFOR\s+([\w/]+(?:-[\w/]+)?)/i.exec(st?.text ?? '')?.[1]?.toLowerCase();
-      if (!of) return false;
-      if (of.includes('-') && DATE_FIELD.test(of.split('-')[1])) return true;
-      const declared = contract.globalScope.get(of);
-      const field = declared ? tableFieldOfPhrase('x', declared, contract) : null;
-      return !!field && 'builtin' in field && field.builtin === 'DATS';
-    })
-    .map((f) => f.name);
+      if (!of) return [];
+      if (of.includes('-') && DATE_FIELD.test(of.split('-')[1])) return [{ name: f.name, field: { name: f.name, builtin: 'DATS' as const } }];
+      const declared = contract.globalScope.get(of) ?? (f.rangeOf && f.rangeOf !== 'string' ? `TYPE ${f.rangeOf}` : `TYPE ${of}`);
+      const field = tableFieldOfPhrase(f.name, declared, contract);
+      return field ? [{ name: f.name, field: { ...field, name: f.name } }] : [];
+    });
+}
+
+/** The CDS type of a table field, for a parameter of the action. */
+export function cdsTypeOfField(f: TableField): string {
+  if ('dataElement' in f && f.dataElement) return f.dataElement.toLowerCase();
+  const { builtin, length, decimals } = f as { builtin: string; length?: number; decimals?: number };
+  if (builtin === 'DATS') return 'abap.dats';
+  if (builtin === 'INT4' || builtin === 'INT8') return `abap.${builtin.toLowerCase()}`;
+  if (builtin === 'DEC') return `abap.dec( ${length ?? 15}, ${decimals ?? 0} )`;
+  if (builtin === 'NUMC') return `abap.numc( ${length ?? 1} )`;
+  return `abap.char( ${length ?? 1} )`;
 }
 
 /** The columns one database write names, each with the type phrase where the program says it. */
@@ -187,9 +215,11 @@ export interface PersistInput {
   view: EffectView;
   methods: readonly PersistMethod[];
   save: RapSave;
-  dateRanges: readonly string[];
+  ranges: readonly RangeInput[];
+  /** The global tables the original lists: their rows are records of the run. */
+  listed: readonly ListedTable[];
   routineOf(line: number): string | null;
-  /** Names already taken: the plan's own record fields. */
+  /** The columns the table has already: the plan's own record fields. */
   taken: readonly string[];
 }
 
@@ -209,7 +239,6 @@ export function persistedFieldsOf(input: PersistInput): PersistedField[] {
   const add = (source: PersistedField['source'], of: string, field: TableField, note: string, certain = true) => {
     const original = field.name;
     if (reserved.has(field.name)) field = { ...field, name: `${field.name.slice(0, 25)}_orig` };
-    if (input.taken.includes(field.name)) return;
     const hit = at.get(field.name);
     if (hit !== undefined) {
       // The same column twice: the one whose type the program says stays.
@@ -218,7 +247,7 @@ export function persistedFieldsOf(input: PersistInput): PersistedField[] {
     }
     if (out.length >= MAX_COLUMNS) return;
     at.set(field.name, out.length);
-    out.push({ name: field.name, field, source, of: of || original, note });
+    out.push({ name: field.name, field, source, of: of || original, note, ...(input.taken.includes(field.name) ? { existing: true as const } : {}) });
   };
   const column = (name: string, phrase: string | null, note: string) => {
     if (/^(?:mandt|client)$/i.test(name)) return; // the table's own CLIENT
@@ -230,6 +259,20 @@ export function persistedFieldsOf(input: PersistInput): PersistedField[] {
     for (const c of writtenColumns(w.text, table, w.lineStart, contract, input.routineOf)) column(c.name, c.phrase, `written to ${w.table}, L${w.lineStart}`);
     if (contract.customerTables.some((t) => t.name === table)) for (const c of contract.customerTables.find((t) => t.name === table)!.components) column(c.name, c.phrase, `written to ${w.table}, L${w.lineStart}`);
   }
+  // One column per value (scaffold version 27): `iv_belnr = p_belnr` is the selection's P_BELNR, and what two calls are
+  // handed under two names is one value. A selection input the program assigns is no longer the same value.
+  const assigned = (name: string) => view.live.some((s) => new RegExp(`^${escapeRe(name)}\\s*=(?!=)|\\b(?:INTO|TO|CHANGING)\\s+(?:TABLE\\s+)?@?${escapeRe(name)}(?![\\w-])`, 'i').test(s.text));
+  const inputs = new Set(contract.selection.filter((f) => f.kind === 'parameter' && !assigned(f.name) && tableFieldOfPhrase(f.name, f.phrase, contract, true)).map((f) => f.name));
+  const columnOf = new Map<string, PersistedField>();
+  for (const l of input.listed) {
+    const type = contract.globals.find((g) => g.name === l.table)?.phrase ?? '';
+    const line = tableLineOf(type) ?? tableLineOf(typeDefinition(contract, simpleTypeName(type) ?? '') ?? '');
+    for (const c of line ? structureComponents(contract, line) ?? [] : []) {
+      if (!l.components.includes(c.name.toLowerCase())) continue;
+      const phrase = /^TYPE\s+string$/i.test(c.phrase) ? phraseByFieldName(c.name) ?? c.phrase : c.phrase;
+      if (tableFieldOfPhrase(c.name, phrase, contract, true)) column(c.name, phrase, `listed from ${l.table.toUpperCase()}, L${l.line}`);
+    }
+  }
   for (const m of input.methods) {
     if (m.point.kind === 'write' || !isWriting(m, input.save)) continue;
     for (const p of m.params) {
@@ -237,7 +280,19 @@ export function persistedFieldsOf(input: PersistInput): PersistedField[] {
       // `vbak_vbeln` of a batch input field is the column VBELN; a module's parameter keeps its own name.
       const name = m.point.kind === 'post' ? p.name.replace(/^[a-z0-9]+_(?=[a-z])/, '') : p.name;
       const field = tableFieldOfPhrase(name, m.point.kind === 'post' ? phraseByFieldName(name) ?? p.phrase : p.phrase, contract);
-      if (field && !/^i[tv]_(?:fields|transaction|function)$/.test(p.name)) add('parameter', p.name, field, `handed to ${m.point.object}, L${m.point.lines[0]}`);
+      if (!field || /^i[tv]_(?:fields|transaction|function)$/.test(p.name)) continue;
+      const actuals = new Set((m.point.sites ?? []).flatMap((x) => x.pairs.filter((q) => q.formal === p.name).map((q) => q.actual.replace(/^@/, '').toLowerCase())));
+      const actual = actuals.size === 1 && !/^['`\d|-]/.test([...actuals][0]) ? [...actuals][0] : null;
+      if (actual && inputs.has(actual)) continue; // the selection's own column, below
+      const component = actual?.split('-')[1];
+      const same = actual ? columnOf.get(actual) ?? (component ? out.find((c) => c.source === 'row' && c.of.toLowerCase() === component) : undefined) : undefined;
+      if (same && m.point.kind !== 'post' && !out.some((c) => c.source === 'parameter' && c.of === p.name)) {
+        same.also = [...(same.also ?? []), { method: m.point.method, param: p.name }];
+        continue;
+      }
+      add('parameter', p.name, field, `handed to ${m.point.object}, L${m.point.lines[0]}`);
+      const column0 = out[at.get(field.name) ?? -1];
+      if (actual && column0?.of === p.name && !columnOf.has(actual)) columnOf.set(actual, column0);
     }
   }
   for (const f of contract.selection) {
@@ -245,9 +300,9 @@ export function persistedFieldsOf(input: PersistInput): PersistedField[] {
     const field = tableFieldOfPhrase(f.name, f.phrase, contract, true);
     if (field) add('selection', f.name, field, `the selection's ${f.name.toUpperCase()}, L${f.line}`);
   }
-  for (const r of input.dateRanges) {
-    add('from', r, { name: `${r}_from`, builtin: 'DATS' }, `the selection's ${r.toUpperCase()}, from`);
-    add('to', r, { name: `${r}_to`, builtin: 'DATS' }, `the selection's ${r.toUpperCase()}, to`);
+  for (const r of input.ranges) {
+    add('from', r.name, { ...r.field, name: `${r.name}_from` }, `the selection's ${r.name.toUpperCase()}, from`);
+    add('to', r.name, { ...r.field, name: `${r.name}_to` }, `the selection's ${r.name.toUpperCase()}, to`);
   }
   let results = 0;
   for (const g of contract.globals) {
@@ -384,7 +439,7 @@ export function saveBufferClass(n: BufferNames, methods: readonly PersistMethod[
       const own = fields.filter((f) => f.source === 'parameter' && m.params.some((p) => p.name === f.of));
       const alias = fields.filter((f) => f.source === 'row').flatMap((f) => (m.point.kind === 'post' ? m.params.filter((p) => p.direction === 'importing' && p.name.replace(/^[a-z0-9]+_(?=[a-z])/, '') === f.name && !/TABLE/i.test(p.phrase)).slice(0, 1).map((p) => ({ name: f.name, of: p.name })) : []));
       impls.push(
-        `    APPEND VALUE #( run_effect = '${m.point.object.replace(/'/g, "''").slice(0, 60)}'${[...own, ...alias].map((f) => ` ${f.name} = ${f.of}`).join('')} ) TO mt_records.`,
+        `    APPEND VALUE #( run_effect = '${m.point.object.replace(/'/g, "''").slice(0, 60)}'${[...own, ...alias].map((f) => ` ${f.name} = ${f.of}`).join('')}${fields.flatMap((f) => (f.also ?? []).filter((a) => a.method === m.point.method).slice(0, 1).map((a) => ` ${f.name} = ${a.param}`)).join('')} ) TO mt_records.`,
         ...(saved.has(m) ? ["    \" SAP's data: written in the save phase (save_modified)."] : ["    \" The original reads this call's answer, so it runs here; what it writes must reach the database only with the", '    " save: connect an API that works on a transactional buffer and never commits.']),
       );
     }

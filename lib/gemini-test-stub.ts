@@ -117,7 +117,7 @@ export const GEMINI_TEST_STUB_FILL_BODY = {
 export function geminiTestStubFillText(prompt: string): string {
   const marker = 'REQUEST (JSON):\n';
   const at = prompt.indexOf(marker);
-  type StubUnit = { unitId: string; decline: boolean; calls: StubCall[]; predicates: string[]; authority: string[] };
+  type StubUnit = { unitId: string; decline: boolean; calls: StubCall[]; predicates: string[]; authority: string[]; effects: number[] };
   let units: StubUnit[] = [];
   let track: 'node' | 'rap' = 'node';
   if (at >= 0) {
@@ -127,6 +127,7 @@ export function geminiTestStubFillText(prompt: string): string {
         units?: Array<{
           unitId?: unknown;
           abap?: { text?: unknown };
+          types?: unknown;
           guards?: Array<{ id?: unknown; helper?: unknown; placement?: unknown; regionId?: unknown; values?: unknown }>;
           authority?: Array<{ fn?: unknown; call?: unknown; wired?: unknown }>;
         }>;
@@ -149,6 +150,7 @@ export function geminiTestStubFillText(prompt: string): string {
                 authority: (Array.isArray(u.authority) ? u.authority : []).flatMap((a) =>
                   a.wired ? [] : typeof a.fn === 'string' && /^authority_L\d+$/.test(a.fn) ? [`${a.fn}()`] : typeof a.call === 'string' && /^authority_check\(/.test(a.call) ? [a.call.replace(/<[^<>]*>/g, 'undefined as never')] : [],
                 ),
+                effects: typeof u.types === 'string' ? checklistLinesIn(u.types) : [],
               };
             })
         : [];
@@ -162,7 +164,7 @@ export function geminiTestStubFillText(prompt: string): string {
         ? { unitId: u.unitId, body: '', needs: [], refused: { reason: 'gemini-test-stub: the slice asks the stub to decline this function.' } }
         : {
             unitId: u.unitId,
-            body: stubBody(track, u.calls, u.authority),
+            body: stubBody(track, u.calls, u.authority, u.effects),
             guards: u.predicates.map((id) => ({ id, body: GEMINI_TEST_STUB_PREDICATE[track] })),
             needs: [],
             refused: null,
@@ -191,6 +193,21 @@ interface StubCall {
   values: string[];
 }
 
+/** The lines of the original a RAP unit's checklist names (scaffold version 27, `lib/transformation/unit-checklist.ts`). */
+function checklistLinesIn(types: string): number[] {
+  const lines = types.split('\n');
+  const at = lines.findIndex((l) => l.startsWith('" CHECKLIST:'));
+  if (at < 0) return [];
+  const out = new Set<number>();
+  for (const l of lines.slice(at + 1)) {
+    const first = /^" {3}L(\d+)\b/.exec(l);
+    if (!first) break;
+    out.add(Number(first[1]));
+    for (const m of (/ \(also ((?:L\d+[^,)]*(?:, )?)+)\)$/.exec(l)?.[1] ?? '').matchAll(/\bL(\d+)\b/g)) out.add(Number(m[1]));
+  }
+  return [...out];
+}
+
 /**
  * The stub's body: the fixed statement, and — where the unit must call a
  * guard at the original's line (design §9.2 rule 7) — that call in a branch
@@ -200,12 +217,14 @@ interface StubCall {
  * dry run's type gate checks the call as it checks a model's; the values are
  * the stub's (`undefined as never`) — the branch never runs.
  */
-function stubBody(track: 'node' | 'rap', calls: readonly StubCall[], authority: readonly string[] = []): string {
+function stubBody(track: 'node' | 'rap', calls: readonly StubCall[], authority: readonly string[] = [], effects: readonly number[] = []): string {
   if (track === 'node' && (calls.length > 0 || authority.length > 0)) {
     const call = (c: StubCall) => `  ${c.helper}(sel, st, null, { ${c.values.map((v) => `${v}: undefined as never`).join(', ')} });`;
     const check = (a: string) => `  if (${a} !== 0) return undefined as never;`;
     return `if (Date.now() < 0) {\n${[...authority.map(check), ...calls.map(call)].join('\n')}\n}\n${GEMINI_TEST_STUB_FILL_BODY.node}`;
   }
-  if (calls.length === 0) return GEMINI_TEST_STUB_FILL_BODY[track];
-  return `IF 1 = 0.\n${calls.map((c) => `  ${c.helper}( ).`).join('\n')}\nENDIF.\n${GEMINI_TEST_STUB_FILL_BODY.rap}`;
+  // Every effect of the unit's checklist is said to be left out, as the fill checks require of a body that does not do it.
+  const marks = track === 'rap' ? effects.map((l) => `" @cc-omitted L${l} the gemini test stub does nothing\n`).join('') : '';
+  if (calls.length === 0) return `${marks}${GEMINI_TEST_STUB_FILL_BODY[track]}`;
+  return `${marks}IF 1 = 0.\n${calls.map((c) => `  ${c.helper}( ).`).join('\n')}\nENDIF.\n${GEMINI_TEST_STUB_FILL_BODY.rap}`;
 }

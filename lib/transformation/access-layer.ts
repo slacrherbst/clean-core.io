@@ -22,7 +22,8 @@
  * Since scaffold version 26 the RAP route hands in every external effect (`external-effects.ts`): batch input, remote
  * and customer function modules, SUBMIT, a FORM of another program, native SQL, a macro's writes. Then no object is
  * left out — each has a method, or the body could only refuse — and none is listed for code no run reaches. The CAP
- * shell reads the layer as before.
+ * shell reads the layer as before. Since version 27 a background job has one method, `schedule_job`, whatever modules
+ * the original opens, fills and closes it with; the commit modules and the popups are notes, not methods.
  *
  * Pure, no network, no model.
  */
@@ -73,7 +74,7 @@ function datasetStatementOf(text: string): { op: 'OPEN' | 'READ' | 'TRANSFER' | 
   const t = text.replace(/'(?:[^']|'')*'|`[^`]*`|\|(?:[^|\\]|\\.)*\|/g, "''").trim();
   const ds = /^(OPEN|READ|CLOSE|DELETE)\s+DATASET\s+([\w/<>~-]+|'')/i.exec(t);
   if (ds) return { op: ds[1].toUpperCase() as 'OPEN', file: fileName(ds[2]), input: /\bFOR\s+INPUT\b/i.test(t) };
-  const tr = /^TRANSFER\b[\s\S]*?\bTO\s+([\w/<>~-]+|'')/i.exec(t);
+  const tr = /^TRANSFER\b[\s\S]*?\bTO\s+(?:DATASET\s+)?([\w/<>~-]+|'')/i.exec(t);
   if (tr) return { op: 'TRANSFER', file: fileName(tr[1]), input: false };
   return null;
 }

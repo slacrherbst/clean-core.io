@@ -231,7 +231,7 @@ export function rapDeliveredFromSource(code: string | null | undefined): RapDeli
       ...(hasAccess ? [o(n.accessInterface, 'intf'), o(n.accessClass, 'clas'), o(`zcx_${n.short}_access`, 'clas')] : []),
       ...(variant === 'custom-entity'
         ? [o(n.entity, 'ddls'), o(n.query, 'clas')]
-        : [o(n.table, 'tabl'), o(n.root, 'ddls'), o(n.projection, 'ddls'), o(`z${n.short}_p`, 'ddls'), o(n.root, 'dcls'), o(n.projection, 'dcls'), o(n.root, 'bdef'), o(n.behaviorPool, 'clas')]),
+        : [o(n.table, 'tabl'), o(n.root, 'ddls'), o(n.projection, 'ddls'), o(`z${n.short}_p`, 'ddls'), o(n.root, 'dcls'), o(n.projection, 'dcls'), o(n.root, 'bdef'), o(n.projection, 'bdef'), o(n.behaviorPool, 'clas')]),
       ...(withJob ? [o(n.job, 'clas'), o(`zcl_${n.short}_job_setup`, 'clas')] : []),
       ...(withService ? [o(n.serviceDefinition, 'srvd'), o(n.serviceBinding, 'srvb')] : []),
     ];

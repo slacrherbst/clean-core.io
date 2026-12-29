@@ -180,8 +180,12 @@ test.describe('B — data typed by an SAP table: a row type of the class, and a 
       "  APPEND 'No orders' TO mt_messages.",
       'ENDIF.',
     ].join('\n');
-    expect(bodyGuards(body, ctx)).toEqual([]);
-    const r = abapCheck(candidateFiles(p, new Map([[unit.id, body]])));
+    // The unit's lines read VBAP as well (SUM_ITEMS, folded). The run's body never did, and since scaffold version 27 that is said:
+    expect(bodyGuards(body, ctx).map((r) => r.code)).toEqual(['effect-missing']);
+    // …and it is the only thing said: the row type itself passes. With the second read the body passes whole.
+    const whole = `${body}\nDATA lt_vbap TYPE STANDARD TABLE OF ty_vbap_row WITH EMPTY KEY.\nmo_access->read_vbap( CHANGING ct_rows = lt_vbap ).`;
+    expect(bodyGuards(whole, ctx)).toEqual([]);
+    const r = abapCheck(candidateFiles(p, new Map([[unit.id, whole]])));
     expect(r.ran && r.activation.activatable, syntaxOf(r)).toBe(true);
   });
 
