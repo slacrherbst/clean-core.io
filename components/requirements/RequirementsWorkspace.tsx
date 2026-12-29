@@ -121,7 +121,7 @@ async function readEngine(source: string, levels: RequirementsWorkspaceProps['le
   const [fr, nfr] = await Promise.all([import('@/lib/functional-requirements'), import('@/lib/non-functional-requirements')]);
   // Let the reading state paint before the engine takes the thread.
   await new Promise((resolve) => setTimeout(resolve, 0));
-  return { fr: fr.buildRequirementSet({ source, levels, engineVersion }), nfr: nfr.buildNfrSet({ source }) };
+  return { fr: fr.buildRequirementSet({ source, levels, engineVersion }), nfr: nfr.buildNfrSet({ source, engineVersion }) };
 }
 
 function SaveLine({ save, mode, onRetry }: { save: SpecSaveState; mode: WorkspaceMode; onRetry: () => void }) {

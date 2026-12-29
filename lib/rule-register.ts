@@ -17,7 +17,7 @@
  */
 
 import { deriveBusinessRulesFrom, type BusinessRuleSet } from './abap/business-rule-set';
-import { buildProcessFacts, type ProcessFacts } from './abap/process-facts';
+import { buildProcessFactsFor, type ProcessFacts } from './abap/process-facts';
 import { buildProcessSkeletonFrom } from './abap/process-skeleton';
 import { basketTopics, explainBusinessRules, RULE_PROPOSAL_LABELS, type RuleProposalKind, type RuleTopic } from './abap/business-rule-set-explain';
 import { RULE_DECISION_LABELS, decisionKindOf } from './rule-decision-flow';
@@ -253,7 +253,7 @@ function ruleSetOf(source: string | null | undefined, engineVersion: string | nu
 
 /** `deriveBusinessRules`, keeping the facts: the same rules, the same numbers. */
 function readRuleSet(source: string, engineVersion: string | null): { set: BusinessRuleSet; facts: ProcessFacts } {
-  const facts = buildProcessFacts(source);
+  const facts = buildProcessFactsFor(source, engineVersion);
   return { set: deriveBusinessRulesFrom(source, facts, buildProcessSkeletonFrom(facts, { engineVersion }), engineVersion), facts };
 }
 

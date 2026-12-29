@@ -83,7 +83,7 @@ export const STARTER_EXAMPLES: StarterExample[] = [
     summary:
       'Checks freight charges before goods issue: weighs each outbound delivery, prices it from the rate card and compares it with the quote of the external carrier system.',
     demonstrates:
-      'A call to another system that makes a side-by-side extension on SAP BTP the recommended route — and the CAP package the engine builds for it.',
+      'An operating requirement stated in the source that makes a side-by-side extension on SAP BTP the recommended route — and the CAP package the engine builds for it.',
     lines: 407,
     size: 'medium',
   },

@@ -19,6 +19,7 @@ import {
   SCORE_FLOOR,
   deductionFor,
   isFreeUnder,
+  isUnreachedUnder,
   scoreBreakdown,
   type ScoreBreakdown,
   type ScoredFinding,
@@ -64,7 +65,8 @@ export interface HeroDeduction {
    * SD review CR-A6): still charged — the code ships and one edit opens it —
    * but labelled. Null when there is none, and for every run of an earlier engine.
    * `routines` (engine 3.0.18 on): the FORMs no entry point reaches that hold
-   * some of them — charged all the same, for the same reason.
+   * some of them — charged all the same, for the same reason. From engine 3.8.0
+   * such findings cost nothing and are listed in `unreached` instead.
    */
   unreachable: { lines: number[]; gates: Array<{ constant: string; line: number }>; routines?: string[] } | null;
 }
@@ -76,6 +78,16 @@ export interface HeroFreeWrites {
   lines: number[];
   /** What the same writes cost where they are charged — the other edition's rule. */
   pointsWhereCharged: number;
+}
+
+/** One kind of finding in code no run reaches: never charged, `points` is what it would add if the code ran again. */
+export interface HeroUnreached {
+  kind: string;
+  label: string;
+  count: number;
+  points: number;
+  objects: string[];
+  lines: number[];
 }
 
 export interface HeroNotAssessed {
@@ -91,6 +103,8 @@ export interface ScoreHeroModel {
   deductions: HeroDeduction[];
   free: HeroFreeWrites | null;
   notAssessed: HeroNotAssessed | null;
+  /** Findings in code no run reaches, free under the run's rule (engine 3.8.0 on), with what they would add. */
+  unreached?: HeroUnreached[];
   /** Points taken for what the code does — the sum of `deductions`. */
   deducted: number;
   /** 100 − `deducted`, never below the floor: the score before the coverage step. */
@@ -105,6 +119,7 @@ const distinct = <T,>(xs: readonly T[]): T[] => xs.filter((x, i) => xs.indexOf(x
 
 /** The findings a rule of the table counted — the same selection `countFor` makes. */
 function countedBy(kind: string, findings: readonly HeroFinding[], rule: ScoreRule): HeroFinding[] {
+  findings = findings.filter((f) => !isUnreachedUnder(rule, f));
   if (kind === 'enhancement') return findings.filter((f) => f.kind === 'enhancement' && f.objectType !== 'BAdI');
   return findings.filter((f) => f.kind === kind && !isFreeUnder(rule, f));
 }
@@ -174,6 +189,12 @@ export function scoreHeroModel(
     };
   }
 
+  const locked = findings.filter((f) => isUnreachedUnder(rule, f) && !isFreeUnder(rule, f));
+  const unreached: HeroUnreached[] = (breakdown.unreached ?? []).map((u) => ({
+    ...u,
+    ...where(locked.filter((f) => f.kind === u.kind && !(u.kind === 'enhancement' && f.objectType === 'BAdI'))),
+  }));
+
   const notAssessed: HeroNotAssessed | null =
     breakdown.unassessedKinds > 0
       ? {
@@ -197,6 +218,7 @@ export function scoreHeroModel(
     deductions,
     free,
     notAssessed,
+    ...(unreached.length ? { unreached } : {}),
     deducted,
     codeScore: Math.max(SCORE_FLOOR, 100 - deducted),
     score: breakdown.score,

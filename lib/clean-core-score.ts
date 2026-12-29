@@ -51,7 +51,7 @@
  * Pure: no React, no catalog, no I/O.
  */
 
-import { isOwnTableName, type ScoreRule } from './score-rule';
+import { chargesReachedOnly, isOwnTableName, ownWritesFree, type ScoreRule } from './score-rule';
 export type { ScoreRule } from './score-rule';
 
 /** The kinds of finding that cost points, with the table's three numbers. */
@@ -108,17 +108,27 @@ export interface ScoredFinding {
   kind: string;
   objectType?: string;
   objectName?: string;
+  /** The finding stands behind a constant gate, in a FORM nothing calls, or either (a row that carries neither). */
+  unreachable?: unknown;
+  uncalled?: unknown;
+  notReached?: boolean;
+}
+
+/** A finding in code no run reaches, which the score rule lets go free (from engine 3.8.0). */
+export function isUnreachedUnder(scoreRule: ScoreRule, f: ScoredFinding): boolean {
+  return chargesReachedOnly(scoreRule) && (!!f.unreachable || !!f.uncalled || f.notReached === true);
 }
 
 /** A write to the program's own Z/Y table that the score rule lets go free. */
 export function isFreeUnder(scoreRule: ScoreRule, f: ScoredFinding): boolean {
-  return scoreRule === 'own-custom-writes-free' && f.kind === 'custom-table-write' && isOwnTableName(f.objectName);
+  return ownWritesFree(scoreRule) && f.kind === 'custom-table-write' && isOwnTableName(f.objectName);
 }
 
 /** How many findings of a rule's kind count against the score, under the score rule. */
 export function countFor(rule: ScoreDeductionRule, findings: readonly ScoredFinding[], scoreRule: ScoreRule): number {
-  if (rule.kind === 'enhancement') return findings.filter((f) => f.kind === 'enhancement' && f.objectType !== 'BAdI').length;
-  return findings.filter((f) => f.kind === rule.kind && !isFreeUnder(scoreRule, f)).length;
+  const reached = findings.filter((f) => !isUnreachedUnder(scoreRule, f));
+  if (rule.kind === 'enhancement') return reached.filter((f) => f.kind === 'enhancement' && f.objectType !== 'BAdI').length;
+  return reached.filter((f) => f.kind === rule.kind && !isFreeUnder(scoreRule, f)).length;
 }
 
 export interface ScoreBreakdownLine {
@@ -138,6 +148,11 @@ export interface ScoreBreakdown {
   floored: boolean;
   /** Writes to the program's own Z/Y tables that cost nothing under this rule (Private Edition from 3.0.9). */
   freeOwnTableWrites: number;
+  /**
+   * Findings in code no run reaches, by kind, with the points they would add if the code ran again. Never part of the
+   * score; present only under a rule that lets them go free (engine 3.8.0 on) and only when there are any.
+   */
+  unreached?: ScoreBreakdownLine[];
   /** The score this breakdown arrives at — the router's formula, step by step. */
   score: number;
 }
@@ -156,6 +171,15 @@ export function scoreBreakdown(findings: readonly ScoredFinding[], unassessedKin
     deducted += points;
     if (points > 0) lines.push({ kind: rule.kind, label: rule.label, count, points });
   }
+  const unreached: ScoreBreakdownLine[] = [];
+  if (chargesReachedOnly(scoreRule)) {
+    const all = findings.map((f) => ({ kind: f.kind, objectType: f.objectType, objectName: f.objectName }));
+    for (const rule of SCORE_DEDUCTIONS) {
+      const charged = countFor(rule, findings, scoreRule);
+      const count = countFor(rule, all, scoreRule) - charged;
+      if (count > 0) unreached.push({ kind: rule.kind, label: rule.label, count, points: deductionFor(rule, charged + count) - deductionFor(rule, charged) });
+    }
+  }
   const raw = 100 - deducted;
   const base = Math.max(SCORE_FLOOR, raw);
   const kinds = Math.max(0, unassessedKinds);
@@ -167,6 +191,7 @@ export function scoreBreakdown(findings: readonly ScoredFinding[], unassessedKin
     unassessedPoints,
     floored: raw < SCORE_FLOOR || (kinds > 0 && base - unassessedPoints < SCORE_FLOOR),
     freeOwnTableWrites: findings.filter((f) => isFreeUnder(scoreRule, f)).length,
+    ...(unreached.length ? { unreached } : {}),
     score,
   };
 }
@@ -283,7 +308,7 @@ export function scoreBandsProse(): string {
  * explained (owner decision 11.10.2026, `lib/score-rule.ts`).
  */
 export const SCORE_EDITION_RULE =
-  "In SAP Cloud ERP Private a write to the program's own Z/Y tables costs nothing — it is on-stack developer extensibility, not a clean core violation; in SAP S/4HANA Cloud Public Edition, and for a namespaced /NS/ table in either edition, it costs the points in the table. Runs signed before engine 3.0.9 keep the score they were signed with.";
+  "In SAP Cloud ERP Private a write to the program's own Z/Y tables costs nothing — it is on-stack developer extensibility, not a clean core violation; in SAP S/4HANA Cloud Public Edition, and for a namespaced /NS/ table in either edition, it costs the points in the table. Runs signed before engine 3.0.9 keep the score they were signed with. From engine 3.8.0 a finding in code no run reaches costs nothing in either edition; it is listed with what it would cost if that code were called again.";
 
 /** The deduction table in prose — for a text that explains how the score is computed. */
 export function scoreDeductionsProse(): string {

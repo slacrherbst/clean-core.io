@@ -1,4 +1,4 @@
-import { buildProcessFacts, type ProcessFacts } from '@/lib/abap/process-facts';
+import { buildProcessFactsFor, type ProcessFacts } from '@/lib/abap/process-facts';
 import { containerAt, type Block } from '@/lib/abap/block-structure';
 import type { AbapStatement, SourceRange } from '@/lib/abap/statement-reader';
 import type { Branch } from '@/lib/abap/control-flow';
@@ -1329,10 +1329,10 @@ function readConstants(statements: AbapStatement[]): Map<string, string> {
   return out;
 }
 
-export function buildNfrSet(input: { source: string }): NfrSet {
+export function buildNfrSet(input: { source: string; /** The engine of the signed run; left out, no gated reading applies. */ engineVersion?: string | null }): NfrSet {
   const source = input.source.replace(/^﻿/, '').replace(/\r\n?/g, '\n');
   const lines = sourceLines(source);
-  const facts = buildProcessFacts(source);
+  const facts = buildProcessFactsFor(source, input.engineVersion);
   const report = facts.statements.find((s) => s.keyword === 'REPORT' || s.keyword === 'PROGRAM' || s.keyword === 'FUNCTION-POOL');
   const ctx: Ctx = {
     lines,

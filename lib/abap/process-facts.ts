@@ -1,3 +1,5 @@
+import { engineReads380Apply } from './engine-reads-380-gate';
+import { withoutNativeSchemas } from './input-hygiene';
 import { readStatements, withParsedSource, type AbapStatement } from './statement-reader';
 import { readBlocks, type BlockStructure } from './block-structure';
 import { readControlFlowFrom, type ControlFlowReport } from './control-flow';
@@ -34,6 +36,14 @@ export function buildProcessFacts(source: string): ProcessFacts {
   const facts = withParsedSource(() => buildProcessFactsRead(source));
   sourceOf.set(facts, source);
   return facts;
+}
+
+/**
+ * The facts of `source` as the given engine reads them: from 3.8.0 a schema in native SQL is no table
+ * (`withoutNativeSchemas`). For a caller that reads the facts of a signed run; lines and offsets are those of `source`.
+ */
+export function buildProcessFactsFor(source: string, engineVersion: string | null | undefined): ProcessFacts {
+  return buildProcessFacts(engineReads380Apply(engineVersion) ? withoutNativeSchemas(source) : source);
 }
 
 /** The text each `ProcessFacts` built here was read from — kept beside it, so the facts' own shape is unchanged. */

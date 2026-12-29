@@ -178,7 +178,7 @@ const couplingRows = (r: Reading, m: Move): string[] =>
 
 /** The route, with the line numbers it quotes moved to where they now belong. */
 const routeText = (r: Reading, m: Move): string =>
-  JSON.stringify(r.route, null, 1).replace(/from line (\d+)/g, (_x, n: string) => `from line ${m.start(Number(n))}`);
+  JSON.stringify(r.route, null, 1).replace(/(from line |\(line |"lineStart": |"lineEnd": )(\d+)/g, (_x, at: string, n: string) => `${at}${m.start(Number(n))}`);
 
 const statementRows = (r: Reading, m: Move): string[] =>
   r.facts.statements.map((s) => `${at(m, s.lineStart, s.lineEnd)} | ${s.keyword || '(none)'}${s.nativeSql ? ' | native-sql' : ''} | ${s.text}`);

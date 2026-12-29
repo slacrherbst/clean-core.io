@@ -2,11 +2,11 @@
 *& Report  Z_SD_FREIGHT_RATE_CHECK
 *& Freight charge check before goods issue
 *&---------------------------------------------------------------------*
-*& Fictional but realistic SD/LE example for Clean-Core.io:
-*& outbound deliveries of one shipping point are weighed, the freight
-*& charge is calculated from the internal rate card and compared with
-*& the quote of the external carrier system (RFC destination).
-*& Deliveries whose quote deviates too far are blocked for review.
+*& Fictional but realistic SD/LE example for Clean-Core.io: deliveries
+*& are weighed, the freight charge is compared with the carrier's quote
+*& (RFC destination); too large a deviation blocks the delivery.
+*& Requirement: the check must run side-by-side on SAP BTP.
+*& Its users are external carriers without an S/4HANA user.
 *& Synthetic input only - not for productive SAP import.
 *&---------------------------------------------------------------------*
 REPORT z_sd_freight_rate_check.

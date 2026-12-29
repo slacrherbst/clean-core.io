@@ -22,6 +22,9 @@ import { engineReads3021Apply } from './engine-reads-3021-gate';
 import { engineReads355Apply } from './engine-reads-355-gate';
 import { engineReads358Apply } from './engine-reads-358-gate';
 import { engineReads359Apply } from './engine-reads-359-gate';
+import { engineReads380Apply } from './engine-reads-380-gate';
+import { dynamicPerformsLeaveUnreached } from './dynamic-call-resolution';
+import { calledFromOutside } from './outside-callers';
 import { engineReads320Apply } from './engine-reads-320-gate';
 import { engineReads330Apply } from './engine-reads-330-gate';
 import { resolveDynamicCalls } from './dynamic-call-resolution';
@@ -2493,7 +2496,14 @@ function buildAbapEvidenceRead(
   if (reads) {
     const hasEntry = statements.some((s) => /^\s*(?:REPORT|PROGRAM)\b/i.test(s.text));
     const graph = hasEntry ? readCallGraph(code) : null;
-    if (graph && graph.reachabilityCertain && graph.unreachable.length > 0) {
+    // From 3.8.0 (`ENGINE_READS_380_FROM`): a dynamic PERFORM whose target the source closes leaves the reading certain.
+    const certain = graph !== null && (graph.reachabilityCertain || (engineReads380Apply(engine)
+      && dynamicPerformsLeaveUnreached(statements, /^\s*(?:REPORT|PROGRAM)\s+([\w/]+)/i.exec(statements.find((s) => /^\s*(?:REPORT|PROGRAM)\b/i.test(s.text))?.text ?? '')?.[1].toUpperCase() ?? null, graph.unreachable)));
+    // From 3.8.0 the mark takes the finding out of the score, so a caller outside this source has to be ruled out as far
+    // as the source can: SAP's calling conventions, a pool that runs nothing itself, an include nobody uploaded.
+    const outside = () => engineReads380Apply(engine)
+      && (calledFromOutside(statements) || assessCoverage(code).unassessed.some((u) => u.gap === 'include-not-read'));
+    if (graph && certain && graph.unreachable.length > 0 && !outside()) {
       const dead = graph.forms.filter((f) => graph.unreachable.includes(f.name));
       for (const finding of findings) {
         if (finding.unreachable) continue;

@@ -1,4 +1,5 @@
 import { engineReads340Apply } from './engine-reads-340-gate';
+import { engineReads380Apply } from './engine-reads-380-gate';
 
 /**
  * Input hygiene before the engine reads a source — release 3.4.0 (engine review of 22.11.2026, gated
@@ -20,7 +21,34 @@ export function cleanSource(code: string): string {
   return noBom.includes('\r') ? noBom.replace(/\r(?!\n)/g, '\n') : noBom;
 }
 
-/** The source as the given engine reads it: cleaned from 3.4.0, untouched before. */
+/** `UPDATE schema.`, `INTO "schema".`, `FROM schema.`: the keyword, then the schema up to its dot, a name behind it. */
+const SCHEMA_PREFIX = /\b(UPDATE|INTO|FROM|JOIN|UPSERT|REPLACE)(\s+)((?:"[^"\s]+"|[A-Z_][\w$]*)\.)(?=["A-Z_/])/gi;
+
+/**
+ * From 3.8.0 (`ENGINE_READS_380_FROM`): the schema in front of a table in native SQL is blanked, between `EXEC SQL` and
+ * `ENDEXEC` only. The readers cut a statement at every period, so `UPDATE SAPSR3.ZSD_LOG SET …` ended behind SAPSR3 and
+ * the schema was read as the table. Blanks of the same length: no line and no offset moves. Text in SQL quotes and
+ * comment lines stay as they are.
+ */
+export function withoutNativeSchemas(code: string): string {
+  if (!/\bEXEC\s+SQL\b/i.test(code)) return code;
+  let native = false;
+  return code
+    .split('\n')
+    .map((line) => {
+      if (/^\s*EXEC\s+SQL\b/i.test(line)) { native = true; return line; }
+      if (/^\s*ENDEXEC\b/i.test(line)) { native = false; return line; }
+      if (!native || line.startsWith('*')) return line;
+      return line
+        .split("'")
+        .map((part, i) => (i % 2 ? part : part.replace(SCHEMA_PREFIX, (_, verb: string, gap: string, schema: string) => `${verb}${gap}${' '.repeat(schema.length)}`)))
+        .join("'");
+    })
+    .join('\n');
+}
+
+/** The source as the given engine reads it: cleaned from 3.4.0, without schemas in native SQL from 3.8.0, untouched before. */
 export function sourceForEngine(code: string, engineVersion: string | null): string {
-  return engineReads340Apply(engineVersion) ? cleanSource(code) : code;
+  const clean = engineReads340Apply(engineVersion) ? cleanSource(code) : code;
+  return engineReads380Apply(engineVersion) ? withoutNativeSchemas(clean) : clean;
 }

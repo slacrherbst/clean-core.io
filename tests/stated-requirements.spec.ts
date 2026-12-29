@@ -299,7 +299,9 @@ test.describe('the engine-version gate', () => {
 test.describe('the shipped starter examples', () => {
   for (const example of STARTER_EXAMPLES) {
     test(`${example.file} keeps its route, score and words under engine ${STATED_REQUIREMENTS_FROM}`, () => {
-      const source = fs.readFileSync(path.join(__dirname, '..', 'public', 'starter-examples', example.file), 'utf8');
+      // The freight example states a requirement since 3.8.0; under this engine it is read as it shipped until 3.7.2.
+      const shippedThen = path.join(__dirname, 'fixtures', 'starter-examples-3.7.2', example.file);
+      const source = fs.readFileSync(fs.existsSync(shippedThen) ? shippedThen : path.join(__dirname, '..', 'public', 'starter-examples', example.file), 'utf8');
       for (const deployment of ['private', 'public'] as const) {
         const before = routeOf(source, OLD, deployment);
         const after = routeOf(source, NEW, deployment);

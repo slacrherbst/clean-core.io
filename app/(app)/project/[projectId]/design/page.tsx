@@ -580,7 +580,7 @@ ${DESIGN_ANSWER_REMINDER}`;
         const signed = engineEvidenceRef.current.source;
         let nfrSet: import('@/lib/non-functional-requirements').NfrSet | null = null;
         try {
-          nfrSet = signed ? nfrLib.buildNfrSet({ source: signed }) : null;
+          nfrSet = signed ? nfrLib.buildNfrSet({ source: signed, engineVersion: signedEngineVersionOf(projData) }) : null;
         } catch { /* the prompt goes without the engine's list */ }
         const nfrPrompt = nfrLib.nfrProposalPrompt(nfrSet, responseText);
 

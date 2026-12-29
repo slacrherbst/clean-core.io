@@ -53,10 +53,15 @@ test.describe('the score rule', () => {
     expect(scoreRuleFor('private', '3.0.9')).toBe('own-custom-writes-free');
     expect(scoreRuleFor('private', 'v3.0.10')).toBe('own-custom-writes-free');
     expect(scoreRuleFor('private', 'v3.1.0')).toBe('own-custom-writes-free');
-    expect(scoreRuleFor('private', 'v4.0.0')).toBe('own-custom-writes-free');
+    expect(scoreRuleFor('private', 'v3.7.2')).toBe('own-custom-writes-free');
+    // From 3.8.0 the same two rules, charging only code a run reaches.
+    for (const v of ['v3.8.0', 'v4.0.0']) {
+      expect(scoreRuleFor('private', v)).toBe('own-custom-writes-free-reached');
+      expect(scoreRuleFor('public', v)).toBe('custom-writes-charged-reached');
+    }
     expect(scoreRuleFor('private', OLD)).toBe('custom-writes-charged');
     expect(scoreRuleFor('private', 'v2.20.0')).toBe('custom-writes-charged');
-    for (const v of [NEW, 'v4.0.0', OLD]) expect(scoreRuleFor('public', v)).toBe('custom-writes-charged');
+    for (const v of [NEW, 'v3.7.2', OLD]) expect(scoreRuleFor('public', v)).toBe('custom-writes-charged');
   });
 
   test('a missing or unreadable engine version is a run before 3.0.9', () => {

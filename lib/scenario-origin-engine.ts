@@ -1,5 +1,5 @@
 import { sha256Hex } from '@/lib/artefact-digest';
-import { buildProcessFacts } from '@/lib/abap/process-facts';
+import { buildProcessFactsFor } from '@/lib/abap/process-facts';
 import { buildProcessSkeletonFrom } from '@/lib/abap/process-skeleton';
 import { deriveBusinessRulesFrom } from '@/lib/abap/business-rule-set';
 import { findingObjects, type OriginEngine, type OriginEngineObject, type OriginFindingInput } from '@/lib/scenario-origin';
@@ -28,7 +28,7 @@ export function buildOriginEngine(
   findings: readonly OriginFindingInput[] | null,
   engineVersion: string | null = APP_VERSION,
 ): OriginEngine {
-  const facts = buildProcessFacts(source);
+  const facts = buildProcessFactsFor(source, engineVersion);
   const skeleton = buildProcessSkeletonFrom(facts, { engineVersion });
   const set = deriveBusinessRulesFrom(source, facts, skeleton, engineVersion);
 

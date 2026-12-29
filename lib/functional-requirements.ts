@@ -1,4 +1,4 @@
-import { buildProcessFacts } from '@/lib/abap/process-facts';
+import { buildProcessFactsFor } from '@/lib/abap/process-facts';
 import {
   buildProcessSkeletonFrom,
   type ProcessSkeleton,
@@ -283,7 +283,7 @@ function isEarlyEnd(node: SkeletonNode): boolean {
 interface Ctx {
   source: string;
   /** The facts the skeleton was built from — the nesting a rule's outer branches are read off (3.0.18 item 13). */
-  facts: ReturnType<typeof buildProcessFacts>;
+  facts: ReturnType<typeof buildProcessFactsFor>;
   lines: string[];
   plain: PlainContext;
   labels: PlainLabels;
@@ -958,7 +958,7 @@ function inputsDraft(ctx: Ctx): Draft | null {
 
 /* ---- open questions */
 
-function openItems(ctx: Ctx, rules: BusinessRule[], unreachable: string[], formRanges: Map<string, { lineStart: number; lineEnd: number }>, facts: ReturnType<typeof buildProcessFacts>, objects: RequirementObject[]): Array<Omit<OpenRequirement, 'id' | 'provenance'>> {
+function openItems(ctx: Ctx, rules: BusinessRule[], unreachable: string[], formRanges: Map<string, { lineStart: number; lineEnd: number }>, facts: ReturnType<typeof buildProcessFactsFor>, objects: RequirementObject[]): Array<Omit<OpenRequirement, 'id' | 'provenance'>> {
   const out: Array<Omit<OpenRequirement, 'id' | 'provenance'>> = [];
   for (const check of facts.calls.authorityChecks) {
     out.push({
@@ -1058,7 +1058,7 @@ function openItems(ctx: Ctx, rules: BusinessRule[], unreachable: string[], formR
 export function buildRequirementSet(input: RequirementInput): RequirementSet {
   const source = input.source.replace(/^﻿/, '').replace(/\r\n?/g, '\n');
   const lines = sourceLines(source);
-  const facts = buildProcessFacts(source);
+  const facts = buildProcessFactsFor(source, input.engineVersion);
   const skeleton = buildProcessSkeletonFrom(facts, { engineVersion: input.engineVersion });
   const ruleSet = deriveBusinessRulesFrom(source, facts, skeleton, input.engineVersion);
   const plain = plainContext(source);

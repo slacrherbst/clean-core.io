@@ -38,7 +38,7 @@ import type { Project } from '@/lib/types';
 
 /**
  * How the opening ended: "Open the analysis" once the page is complete, or by itself. There is no Skip and no Esc
- * since v3.7.2 (owner, 24.12.2026; ADR-149): the opening builds its arc and ends when the page is there.
+ * (owner, 24.12.2026; ADR-149): the opening builds its arc and ends when the page is there.
  */
 export type OpeningExit = 'open' | 'auto';
 

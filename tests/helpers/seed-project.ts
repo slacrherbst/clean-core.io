@@ -75,9 +75,9 @@ const RICH_WORKLIST = [
   { id: 'w3', title: 'Credit scoring rule — architect decision', status: 'open', severity: 'Medium' },
 ];
 
-// The remote call is what makes this a side-by-side project: the engine routes
-// the source, not the stored `extensibilityRoute`, and without a construct that
-// drives the code off the stack it recommends in-app RAP. The fixture used to
+// The stated requirement is what makes this a side-by-side project: the engine
+// routes the source, not the stored `extensibilityRoute`, and since 3.8.0 no
+// construct drives code off the stack, the remote call included. The fixture used to
 // store "Side-by-Side" over code the engine routes in-app, and the Design stage
 // then showed both answers at once.
 export const RICH_LEGACY = `REPORT zcredit_check.
@@ -91,6 +91,7 @@ CALL FUNCTION 'CREDIT_LIMIT_CHECK' DESTINATION 'CRM_CREDIT'
   EXPORTING kunnr = ls_order-kunnr.
 
 WRITE: / 'Credit check complete.'.
+* Requirement: the check must run side-by-side on SAP BTP.
 `;
 
 function richProject(): Record<string, unknown> {

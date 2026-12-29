@@ -1853,6 +1853,8 @@ export function buildStatus(facts: DeliveryFacts, inputs: StatusInputs): string 
 const RULE_WORDS: Readonly<Record<ScoreRule, string>> = Object.freeze({
   'custom-writes-charged': 'writes to custom (Z/Y) tables are charged',
   'own-custom-writes-free': "writes to the program's own Z/Y tables cost nothing (SAP Cloud ERP Private rule from engine 3.0.9)",
+  'custom-writes-charged-reached': 'writes to custom (Z/Y) tables are charged; code no run reaches costs nothing (from engine 3.8.0)',
+  'own-custom-writes-free-reached': "writes to the program's own Z/Y tables cost nothing (SAP Cloud ERP Private rule from engine 3.0.9), nor does code no run reaches (from engine 3.8.0)",
 });
 
 /** "12 dev + 4 test days". */
@@ -1997,6 +1999,7 @@ export function buildDecisionRecord(facts: DeliveryFacts): string {
   for (const x of m.deductions) {
     // From engine 3.0.13 a finding behind a constant gate is still charged, and labelled (SD review CR-A6).
     // From engine 3.0.18 a finding in a routine nothing calls is labelled the same way.
+    // From engine 3.8.0 neither is charged; both are listed below the table instead.
     const why = x.unreachable
       ? [
           ...(x.unreachable.gates.length ? [`behind ${x.unreachable.gates.map((g) => `constant ${g.constant} at line ${g.line}`).join(', ')}, which no run passes`] : []),
@@ -2022,6 +2025,10 @@ export function buildDecisionRecord(facts: DeliveryFacts): string {
       '',
       `${plural(m.free.count, "write")} to the program's own Z/Y tables cost nothing under this rule (${m.free.objects.join(', ') || 'objects not named'}); charged, they would cost ${m.free.pointsWhereCharged} points.`,
     );
+  }
+  if (m.unreached) {
+    lines.push('', 'Findings in code no run reaches cost nothing under this rule. If that code were called again, they would cost:');
+    for (const u of m.unreached) lines.push(`- ${u.label}: ${plural(u.count, 'finding')}${u.objects.length ? ` (${u.objects.join(', ')})` : ''}, ${plural(u.points, 'point')} more, ${u.lines.length === 1 ? 'line' : 'lines'} ${u.lines.join(', ')}`);
   }
   lines.push('', 'The lines refer to the signed source (SHA-256 in `STATUS.md`).');
   return `${lines.join('\n').trimEnd()}\n`;

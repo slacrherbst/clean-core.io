@@ -69,7 +69,7 @@ test.describe('one table for the score and its explanation', () => {
 
   test('the router no longer carries its own copy of the numbers', () => {
     const router = fs.readFileSync(path.join(ROOT, 'lib/abap/extensibility-router.ts'), 'utf8');
-    expect(router).toContain('scoreFromFindings(findings, scoreRule)');
+    expect(router).toContain('scoreFromFindings(evidence.findings, scoreRule)');
     expect(router).toContain('scoreRuleFor(deploymentModel, engineVersion)');
     expect(router).toContain('scoreWithUnassessed(score,');
     expect(router).not.toMatch(/deduct\(\w+\.length,\s*\d+/);

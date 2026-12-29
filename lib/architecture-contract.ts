@@ -39,15 +39,13 @@
  *
  * ## What this contract must not pretend
  *
- * `lib/abap/catalog-service.ts` contains neither the word `deployment` nor
- * `edition` — zero occurrences, measured 2026-09-23 — and the only release
- * artifact it imports is `cloudification-repo.latest.json`
- * (`lib/abap/catalog-service.ts:37`), the **Public** Cloud release list. So a
- * Private Edition target is a *bound input* and nothing more: no catalog for
- * that edition answered anything. `LIMIT_SENTENCES['catalog-not-edition-specific']`
- * says that on the target-context field of every contract, in both deployment
- * models, because in the public model the snapshot is right by coincidence of
- * it being the only one.
+ * That a list of the target's edition answered when it did not. SAP's lists for
+ * both editions ship (`SHIPPED_CATALOG_SNAPSHOTS`), and the caller names the one
+ * the evidence was read with (`catalogSnapshot`). A list of another edition, or
+ * none named, puts `catalog-not-edition-specific` on the target-context field.
+ * Contracts of engines before 3.8.0 carry the limit always, in the words they
+ * were fingerprinted with; those words were written when only the Public list
+ * shipped.
  *
  * ## Does it inherit the revision pattern of 7.10 / 7.4?
  *
@@ -106,6 +104,8 @@ import type { AbapEvidenceReport, EvidenceFinding } from './abap/evidence-model'
 import { PUBLIC_TARGET_ASSUMPTION, PUBLIC_TARGET_RULE_ASSUMPTION, routeDrivers, type ExtensibilityRouteReport, type RouteDriver } from './abap/extensibility-router';
 import { APP_VERSION } from './version';
 import { engineReads359Apply } from './abap/engine-reads-359-gate';
+import { engineReads380Apply } from './abap/engine-reads-380-gate';
+import { EDITION_CATALOG_KEY } from './assessment-profile';
 import {
   FINGERPRINTED_PLATFORM_NAME as FORMER_NAME,
   FINGERPRINTED_PLATFORM_SHORT as FORMER_SHORT,
@@ -175,7 +175,7 @@ export const CONTRACT_LIMIT_CODES = [
   'inputs-not-bound',
   /** The project's source or target deployment is no longer the one the run recorded. */
   'inputs-differ',
-  /** Only the Public Cloud release list ships; no edition-specific catalog answered. */
+  /** The release list that answered is not the target edition's, or is not named. */
   'catalog-not-edition-specific',
   /** Core modifications are present; no target is reachable until they are reset. */
   'modification-unreset',
@@ -228,6 +228,14 @@ const LIMIT_SENTENCES: Record<ContractLimitCode, (subject: string | null) => str
   'standard-fit-not-assessed': () =>
     'Whether SAP standard already covers the requirement is not assessed by the router; it is a question about the business capability, answered by the standard-coverage analysis with its own evidence. Covering the requirement without building anything therefore stays open here rather than being rejected.',
 };
+
+/** Is this release list SAP's list for the edition — its moving list, or one pinned to a release of it? */
+function isCatalogOfEdition(key: string | null | undefined, deployment: string): boolean {
+  if (!key) return false;
+  const own = EDITION_CATALOG_KEY[deployment as keyof typeof EDITION_CATALOG_KEY];
+  if (!own) return false;
+  return key === own || (deployment === 'private' && key.startsWith('pce-'));
+}
 
 function limit(
   code: ContractLimitCode,
@@ -647,6 +655,12 @@ export function buildArchitectureContract(args: {
    * run passes the run's own (`lib/contract-build.ts`).
    */
   engineVersion?: string | null;
+  /**
+   * The release list the evidence was read with (`catalogSnapshotKeyForProject`). From engine 3.8.0 a list of the
+   * bound edition carries no `catalog-not-edition-specific` limit; absent, the contract cannot show which list
+   * answered and keeps the limit.
+   */
+  catalogSnapshot?: string | null;
 }): ArchitectureContract {
   const { contractId, runId, evidence, route } = args;
   const manifest = args.inputManifest || null;
@@ -701,7 +715,15 @@ export function buildArchitectureContract(args: {
         limits,
       });
     } else {
-      limits.push(limit('catalog-not-edition-specific', 'qualifies', EDITION_NAMES[deployment] || deployment));
+      if (!engineReads380Apply(args.engineVersion === undefined ? APP_VERSION : args.engineVersion)) {
+        limits.push(limit('catalog-not-edition-specific', 'qualifies', EDITION_NAMES[deployment] || deployment));
+      } else if (!isCatalogOfEdition(args.catalogSnapshot, deployment)) {
+        const name = EDITION_NAMES[deployment] || deployment;
+        limits.push({
+          ...limit('catalog-not-edition-specific', 'qualifies', name),
+          sentence: `The release list this contract was read with is not SAP's list for ${name}, or is not named. The target context is bound as an input, not corroborated by a catalog for that edition.`,
+        });
+      }
       if (modifications.length > 0) limits.push(limit('modification-unreset', 'qualifies', String(modifications.length)));
       const citations: ContractCitation[] = [{ kind: 'input', ref: INPUT_IDS.deployment }];
       if (catalogEntry) citations.push({ kind: 'input', ref: INPUT_IDS.catalog });

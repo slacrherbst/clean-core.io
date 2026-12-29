@@ -1,3 +1,4 @@
+import { engineReads380Apply } from './engine-reads-380-gate';
 import {
   readStatements,
   afterKeyword,
@@ -531,6 +532,10 @@ interface Reader {
   rejected: RejectedLiteral[];
   drafts: Draft[];
   constants: ConstantIndex;
+  /** From engine 3.8.0 (`ENGINE_READS_380_FROM`): every constant a condition names reaches a candidate of it. */
+  reads380: boolean;
+  /** Candidates for constants no other candidate carries, kept until every condition is read (3.8.0). */
+  unread: Draft[];
 }
 
 function reject(
@@ -761,8 +766,66 @@ function readCondition(
       continue;
     }
 
-    weigh(reader, context, tokens[t - 1] ?? null, tokens[t], tokens[t + 1] ?? null);
+    // From 3.8.0: in `( a - b ) / b * 100 > 5` the token before the operator is the tail of a calculation, not the
+    // left side. Read as a value it made the comparison one of two fixed values, and the tolerance was dropped.
+    const left = tokens[t - 1] ?? null;
+    const tail = reader.reads380 && left?.literal && ARITHMETIC.test(tokens[t - 2]?.text ?? '');
+    weigh(reader, context, tail ? null : left, tokens[t], tokens[t + 1] ?? null);
   }
+  if (reader.reads380) nameUnreadConstants(reader, context, tokens);
+}
+
+const ARITHMETIC = /^(?:[-+*/]|\*\*|DIV|MOD)$/i;
+
+/**
+ * From engine 3.8.0: a constant this condition names and no candidate above carries — compared with a literal, a
+ * counter or a system field, or one term of a calculation. Without a candidate its declaration read as "declared, not
+ * used" beside the condition that reads it. The comparison it stands in becomes the candidate, but only where no
+ * condition of the source carries the constant already: a second one would join two rules that share nothing else.
+ */
+function nameUnreadConstants(
+  reader: Reader,
+  context: Parameters<typeof readCondition>[1],
+  tokens: Token[],
+): void {
+  const carried = new Set<string>();
+  const joins = (token: Token) => !token.literal && /^(?:AND|OR|NOT|EQUIV)$/i.test(token.text);
+  tokens.forEach((token, at) => {
+    if (token.literal || carried.has(token.text.toUpperCase())) return;
+    const valued = valueOf(token, reader.constants);
+    if (!valued?.viaConstant || valued.technicalConstant) return;
+    let from = at;
+    let to = at;
+    while (from > 0 && !joins(tokens[from - 1])) from -= 1;
+    while (to < tokens.length - 1 && !joins(tokens[to + 1])) to += 1;
+    const comparison = tokens.slice(from, to + 1).find((t) => operatorOf(t) !== null);
+    if (!comparison) return;
+    carried.add(token.text.toUpperCase());
+    const op = tokens.indexOf(comparison);
+    const before = tokens[op - 1];
+    const after = tokens[op + 1];
+    const other = at === op - 1 ? after : at === op + 1 ? before : null;
+    // `gc_dun_max >= 3`: the constant is what is tested, the literal what it is tested against.
+    const againstLiteral = other?.literal && !(at === op + 1 && ARITHMETIC.test(tokens[op - 2]?.text ?? ''));
+    const subject = againstLiteral ? token.text : other && !other.literal && other.kind === 'word' ? other.text : null;
+    reader.unread.push({
+      origin: context.origin,
+      branchId: context.branchId,
+      container: context.container,
+      conditionText: context.conditionText,
+      valueOffset: againstLiteral ? other.start : token.start,
+      operator: comparison.text.toUpperCase(),
+      literal: againstLiteral ? other.text : valued.literal,
+      values: againstLiteral ? [unquote(other)] : valued.values,
+      subject,
+      subjectKind: subject ? 'variable' : 'not-derivable',
+      classifyName: subject ?? token.text,
+      viaConstant: valued.viaConstant,
+      lineStart: context.range.lineStart,
+      lineEnd: context.range.lineEnd,
+      scope: context.scope,
+    });
+  });
 }
 
 /** A `WHEN` arm: the values stand alone, the subject is the `CASE` selector. */
@@ -851,9 +914,11 @@ export function readBusinessRulesFrom(
   statements: AbapStatement[],
   structure: BlockStructure,
   controlFlow: ControlFlowReport,
+  /** The engine the source is read for; left out, no reading gated after 3.7 applies. */
+  engineVersion: string | null = null,
 ): BusinessRuleReport {
   const { declared, index } = readConstants(statements, structure);
-  const reader: Reader = { rejected: [], drafts: [], constants: index };
+  const reader: Reader = { rejected: [], drafts: [], constants: index, unread: [], reads380: engineReads380Apply(engineVersion) };
 
   for (const branch of controlFlow.branches) {
     for (const arm of branch.arms) {
@@ -891,6 +956,9 @@ export function readBusinessRulesFrom(
       scope: `S-${i}`,
     });
   }
+
+  const carriedAnywhere = new Set(reader.drafts.map((d) => d.viaConstant?.name.toUpperCase()));
+  reader.drafts.push(...reader.unread.filter((d) => !carriedAnywhere.has(d.viaConstant!.name.toUpperCase())));
 
   for (const constant of declared) {
     if (constant.technical) {

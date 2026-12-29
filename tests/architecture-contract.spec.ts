@@ -26,6 +26,7 @@ import { buildAbapEvidence } from '../lib/abap/evidence-model';
 import { ON_STACK_CONSTRUCTS_FROM, routeDrivers, routeExtensibility } from '../lib/abap/extensibility-router';
 import type { AbapEvidenceReport, EvidenceFinding } from '../lib/abap/evidence-model';
 import { APP_VERSION } from '../lib/version';
+import { EDITION_CATALOG_KEY } from '../lib/assessment-profile';
 
 /**
  * Roadmap 8.2 — "architecture contract as a document: target context, runtime,
@@ -37,6 +38,13 @@ import { APP_VERSION } from '../lib/version';
  */
 
 /* ---------- fixtures ---------- */
+
+/**
+ * The last engine for which an RFC to another system chose the side-by-side route by itself. The off-stack fixture
+ * is exactly that shape, so what a contract does with drivers is read on this engine; from 3.8.0 no construct in the
+ * code chooses a side-by-side route (tests/engine-380-improvement-plan.spec.ts).
+ */
+const BEFORE_380 = '3.7.2';
 
 const SOURCE_OFF_STACK = `REPORT z_mm_po_f01.
 DATA: lv_x TYPE i.
@@ -167,7 +175,7 @@ test.describe('8.2 — the target context comes out of the signed input manifest
     // bound, the contract has no route drivers, the router still recommends
     // side-by-side, and the in-app alternative said "See the declared
     // deviation" although nothing was declared.
-    const c = contractFor(SOURCE_OFF_STACK, null);
+    const c = contractFor(SOURCE_OFF_STACK, null, undefined, BEFORE_380);
     expect(c.route.deviation).toBeNull();
     expect(c.route.chosen).toBe('side-by-side-cap');
     const inApp = alt(c, 'in-app-rap');
@@ -195,15 +203,26 @@ test.describe('8.2 — the target context comes out of the signed input manifest
     }
   });
 
-  test('no contract claims the target context is corroborated by a catalog for that edition', () => {
+  test('from 3.8.0 the catalog limit stands only where the release list is not the edition\'s own, or is not named', () => {
+    const limitOf = (deployment: 'public' | 'private', catalogSnapshot: string | null) =>
+      field(contractFor(SOURCE_OFF_STACK, deployment, { catalogSnapshot }), 'target-context').limits.find((x) => x.code === 'catalog-not-edition-specific');
     for (const deployment of ['public', 'private'] as const) {
-      const c = contractFor(SOURCE_OFF_STACK, deployment);
+      expect(limitOf(deployment, EDITION_CATALOG_KEY[deployment]), `${deployment}, its own list`).toBeUndefined();
+      expect(limitOf(deployment, null)?.sentence, `${deployment}, no list named`).toContain('is not named');
+    }
+    expect(limitOf('private', EDITION_CATALOG_KEY.public)?.severity, 'the other edition\'s list').toBe('qualifies');
+    expect(limitOf('public', EDITION_CATALOG_KEY.private)?.severity, 'the other edition\'s list').toBe('qualifies');
+  });
+
+  test('before 3.8.0 no contract claims the target context is corroborated by a catalog for that edition', () => {
+    for (const deployment of ['public', 'private'] as const) {
+      const c = contractFor(SOURCE_OFF_STACK, deployment, undefined, BEFORE_380);
       const tc = field(c, 'target-context');
       const l = tc.limits.find((x) => x.code === 'catalog-not-edition-specific');
       expect(l, `${deployment} must carry the catalog limit`).toBeTruthy();
       expect(l!.severity).toBe('qualifies');
       expect(l!.sentence).toContain('Public Cloud release list');
-      // …which makes every contract qualified, never clear, today.
+      // …which makes every contract of these engines qualified, never clear.
       expect(contractCoverage(c).state).toBe('qualified');
       expect(contractRevision(c).startsWith('qualified:')).toBe(true);
     }
@@ -214,11 +233,11 @@ test.describe('8.2 — the target context comes out of the signed input manifest
 
 test.describe('8.2 — a rejected alternative carries its reason at the evidence', () => {
   test('the off-stack route rejects on-stack with the same constructs the router routed on', () => {
-    const evidence = buildAbapEvidence(SOURCE_OFF_STACK, 'Z_TEST.abap', 'public');
-    const drivers = routeDrivers(evidence, 'public', APP_VERSION);
+    const evidence = buildAbapEvidence(SOURCE_OFF_STACK, 'Z_TEST.abap', 'public', undefined, BEFORE_380);
+    const drivers = routeDrivers(evidence, 'public', BEFORE_380);
     expect(drivers.length).toBeGreaterThan(0);
 
-    const c = contractFor(SOURCE_OFF_STACK, 'public');
+    const c = contractFor(SOURCE_OFF_STACK, 'public', undefined, BEFORE_380);
     expect(c.route.recommended).toBe('side-by-side-cap');
     const rejected = alt(c, 'in-app-rap');
     expect(rejected.verdict).toBe('rejected');
@@ -368,7 +387,7 @@ test.describe('8.3 — a deviation is recorded and applied', () => {
   test('a declared deviation moves the chosen route and is visible in the revision', () => {
     const c = contractFor(SOURCE_OFF_STACK, 'public', {
       deviation: { chosen: 'in-app-rap', reason: 'The RFC target is retired this quarter.' },
-    });
+    }, BEFORE_380);
     expect(c.route.recommended).toBe('side-by-side-cap');
     expect(c.route.chosen).toBe('in-app-rap');
     expect(c.summary).toContain('Declared deviation');
@@ -430,7 +449,7 @@ test.describe('8.3 — a deviation is recorded and applied', () => {
     expect(toCap.summary).toContain('On-stack ABAP Cloud with RAP not determined.');
 
     // Where the alternative does reject, the headline still says so.
-    const recommended = contractFor(SOURCE_OFF_STACK, 'public');
+    const recommended = contractFor(SOURCE_OFF_STACK, 'public', undefined, BEFORE_380);
     expect(alt(recommended, 'in-app-rap').verdict).toBe('rejected');
     expect(recommended.summary).toContain('On-stack ABAP Cloud with RAP rejected.');
   });
@@ -521,7 +540,7 @@ test.describe('a deviation does not deny the drivers that pointed off the stack'
   test('the side-by-side alternative names the drivers and the deviation, never "no construct requires"', () => {
     const c = contractFor(SOURCE_OFF_STACK, 'public', {
       deviation: { chosen: 'in-app-rap', reason: 'The RFC target is retired this quarter.' },
-    });
+    }, BEFORE_380);
     expect(c.route.recommended).toBe('side-by-side-cap');
     const side = alt(c, 'side-by-side-cap');
     expect(side.verdict).toBe('rejected');

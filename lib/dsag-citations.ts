@@ -67,7 +67,7 @@ export const DSAG_CITATIONS: DsagCitation[] = [
     id: 'C1',
     status: 'adopted',
     adopted:
-      'ABAP Cloud is one development model on every stack, and a tightly coupled extension belongs on-stack: BDC, native SQL and (in Public Edition) writes to custom tables no longer force a side-by-side route by themselves; RFC drives side-by-side only for outbound calls to other systems.',
+      'ABAP Cloud is one development model on every stack, and a tightly coupled extension belongs on-stack: BDC, native SQL and (in Public Edition) writes to custom tables no longer force a side-by-side route by themselves; an RFC to another system forces none either: the integration is externalized the same way on both targets.',
     sections: [
       { file: 'clean-core/solution-approach.md', heading: 'ABAP Cloud', hashAtAdoption: '947b5d0d46aa2c98c3438e9097d5119077c7d9f6ffad7f36789fbec4abaeeacd' },
       { file: 'clean-core/architectural-concepts.md', heading: 'Kopplung', hashAtAdoption: '8d7110c52b8afb5e7f962a1df2001c266ba38db0d991829d100e3773df3152db' },

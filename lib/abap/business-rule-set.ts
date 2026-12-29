@@ -1,7 +1,7 @@
 import { afterKeyword, type AbapStatement, type SourceRange } from './statement-reader';
 import { containerAt, type BlockKind, type Container } from './block-structure';
 import type { Branch } from './control-flow';
-import { buildProcessFacts, type ProcessFacts } from './process-facts';
+import { buildProcessFactsFor, type ProcessFacts } from './process-facts';
 import { readDecisionTable } from './decision-table';
 import { isDemoSubject, readDemoSwitches, type DemoSwitches } from './demo-switches';
 import { APP_VERSION } from '../version';
@@ -323,7 +323,7 @@ export interface BusinessRuleSet {
 
 /** Derive the business rules of one ABAP source. No model, no network. */
 export function deriveBusinessRules(source: string, engineVersion: string | null = APP_VERSION): BusinessRuleSet {
-  const facts = buildProcessFacts(source);
+  const facts = buildProcessFactsFor(source, engineVersion);
   return deriveBusinessRulesFrom(source, facts, buildProcessSkeletonFrom(facts, { engineVersion }), engineVersion);
 }
 
@@ -339,7 +339,7 @@ export function deriveBusinessRulesFrom(
   /** The engine the demo switches are read for (`readDemoSwitches`, 3.0.20 shapes 4 and 5). */
   engineVersion: string | null = APP_VERSION,
 ): BusinessRuleSet {
-  return new RuleSetBuilder(source, facts, skeleton, readDemoSwitches(source, engineVersion)).build();
+  return new RuleSetBuilder(source, facts, skeleton, readDemoSwitches(source, engineVersion), engineVersion).build();
 }
 
 /**
@@ -576,9 +576,10 @@ class RuleSetBuilder {
     private skeleton: ProcessSkeleton,
     /** The demo switches of `source`, read for the engine of the derivation. */
     private demo: DemoSwitches | null,
+    engineVersion: string | null,
   ) {
     this.lines = source.split(/\r?\n/);
-    const report = readBusinessRulesFrom(facts.statements, facts.structure, facts.control);
+    const report = readBusinessRulesFrom(facts.statements, facts.structure, facts.control, engineVersion);
     this.candidates = report.candidates;
     this.constants = report.constants;
     this.program = this.readProgram();

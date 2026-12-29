@@ -14,7 +14,7 @@ import { CC_SEGMENTED_GROUP, ccSegmentClass } from '@/components/cc/SegmentedCon
 import { CcTag } from '@/components/cc/Tag';
 import { cn } from '@/lib/utils';
 import { anchorLabel, type SourceReading } from '@/lib/first-look';
-import { buildProcessFacts } from '@/lib/abap/process-facts';
+import { buildProcessFactsFor } from '@/lib/abap/process-facts';
 import {
   explainBusinessRules,
   RULE_PROPOSAL_LABELS,
@@ -416,7 +416,7 @@ export default function RuleDecisionFlow({
   const customerTexts = useCustomerTexts(projectId);
   const explanation = useMemo(() => {
     try {
-      return explainBusinessRules(source, reading.ruleSet, buildProcessFacts(source), engineVersion, customerTexts);
+      return explainBusinessRules(source, reading.ruleSet, buildProcessFactsFor(source, engineVersion), engineVersion, customerTexts);
     } catch {
       return null;
     }

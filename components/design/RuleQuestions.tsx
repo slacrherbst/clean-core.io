@@ -15,7 +15,7 @@ import { cn } from '@/lib/utils';
 import { AsReadFromCode, WordedChip } from '@/components/workspace/WordedText';
 import { BUSINESS_RULES_ID, useIsOwner } from '@/components/workspace/BusinessRulesEditor';
 import type { SourceReading } from '@/lib/first-look';
-import { buildProcessFacts } from '@/lib/abap/process-facts';
+import { buildProcessFactsFor } from '@/lib/abap/process-facts';
 import { explainBusinessRules, type ExplainedSentence, type RuleExplanation, type RuleSetExplanation } from '@/lib/abap/business-rule-set-explain';
 import { plainWordingFor } from '@/lib/business-card';
 import { editorRules, ruleEntries, type EditorRule } from '@/lib/rules-editor';
@@ -512,7 +512,7 @@ export default function RuleQuestions({
   const explanation = useMemo(() => {
     if (!reading || !source) return null;
     try {
-      return explainBusinessRules(source, reading.ruleSet, buildProcessFacts(source), engineVersion, customerTexts);
+      return explainBusinessRules(source, reading.ruleSet, buildProcessFactsFor(source, engineVersion), engineVersion, customerTexts);
     } catch {
       return null;
     }

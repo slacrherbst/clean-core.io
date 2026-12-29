@@ -5,7 +5,7 @@
  * 02.10.2026, open question 2). Protocol: docs/release/g4-chain-acceptance.md.
  *
  *   1. Standard adoption   — CC-001, a KNA1 list report with a released successor.
- *   2. Targeted extension  — CC-031, a custom-table write plus an RFC: routed
+ *   2. Targeted extension  — CC-031, a custom-table write plus an RFC, with a stated target: routed
  *                            Side-by-Side, CAP package generated, run in the
  *                            emulator build's sandbox runner, receipt recorded.
  *   3. Retirement          — CC-047, a logical-database report with a measured
@@ -692,7 +692,8 @@ test.describe('G4 path 1 — standard adoption (CC-001: KNA1 list → SAP standa
 
 test.describe('G4 path 2 — targeted extension (CC-031: side-by-side CAP, sandbox run, receipt)', () => {
   test.describe.configure({ mode: 'serial', timeout: 300_000 });
-  const source = caseSource(CASES.extension);
+  // Since 3.8.0 an RFC chooses no route, so the path states its target; appended, no line of the case moves.
+  const source = `${caseSource(CASES.extension).trimEnd()}\n* Requirement: the decision must be recorded side-by-side on SAP BTP.\n`;
   let owner: Account;
   let stranger: Account;
   let projectId = '';
@@ -705,7 +706,7 @@ test.describe('G4 path 2 — targeted extension (CC-031: side-by-side CAP, sandb
     projectId = await makeProject(owner, 'ext', source);
   });
 
-  test('analyze: the engine routes the custom-table write plus RFC side-by-side, and the contract says CAP', async ({ request }) => {
+  test('analyze: the engine follows the stated side-by-side target, and the contract says CAP', async ({ request }) => {
     test.setTimeout(240_000);
     const a = api(request, owner);
     const { run, runId } = await analyse(a, projectId, source);

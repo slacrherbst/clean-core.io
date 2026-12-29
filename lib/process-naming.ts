@@ -1,4 +1,4 @@
-import { buildProcessFacts, type ProcessFacts } from './abap/process-facts';
+import { buildProcessFactsFor, type ProcessFacts } from './abap/process-facts';
 import {
   buildProcessSkeletonFrom,
   type NodeAnchor,
@@ -255,7 +255,7 @@ export function namingContextOf(
   /** `facts`: hand the engine's facts to the model — `NAMING_WITH_FACTS` unless a measurement says otherwise. */
   options: { engineVersion?: string | null; facts?: boolean } = {},
 ): NamingContext {
-  const context = namingContextFrom(buildProcessFacts(source), options.engineVersion);
+  const context = namingContextFrom(buildProcessFactsFor(source, options.engineVersion === undefined ? APP_VERSION : options.engineVersion), options.engineVersion);
   if (!(options.facts ?? NAMING_WITH_FACTS)) return context;
   if (!engineReads310Apply(options.engineVersion === undefined ? APP_VERSION : options.engineVersion)) return context;
   try {

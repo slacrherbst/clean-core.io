@@ -9,6 +9,7 @@ import { keyUserApplies } from './key-user-gate';
 import { engineReads3021Apply } from './engine-reads-3021-gate';
 import { engineReads340Apply } from './engine-reads-340-gate';
 import { engineReads359Apply } from './engine-reads-359-gate';
+import { engineReads380Apply } from './engine-reads-380-gate';
 import { MATERIAL_COVERAGE_GAPS } from './coverage';
 import type { KeyUserBlockerCode, KeyUserReading, KeyUserScope, KeyUserTool } from './key-user-candidates';
 
@@ -480,7 +481,9 @@ export function routeDrivers(
         guiFileDrivesRoute(engineVersion) ? driver('gui-download') : null,
         deploymentModel === 'public' ? driver('standard-table-write') : null,
       ]
-    : [driver('rfc-call', (f) => rfcCallTarget(f) === 'outbound')];
+    // From 3.8.0 (`ENGINE_READS_380_FROM`, owner decision 29.12.2026) an RFC to another system chooses no route either:
+    // the integration is externalized the same way on both targets. What is left is a target the owner states.
+    : engineReads380Apply(engineVersion) ? [] : [driver('rfc-call', (f) => rfcCallTarget(f) === 'outbound')];
   return ordered.filter((d): d is RouteDriver => d !== null);
 }
 
@@ -613,7 +616,10 @@ export function routeExtensibility(
   deploymentModel: 'public' | 'private',
   engineVersion: string | null,
 ): ExtensibilityRouteReport {
-  const findings = evidence.findings;
+  // From 3.8.0 (`ENGINE_READS_380_FROM`) the route and its sentences rest on what a run reaches; the rest is said once,
+  // at the end of the rationale. The score reads every finding and lets the unreached ones go free itself.
+  const unreachedFindings = engineReads380Apply(engineVersion) ? evidence.findings.filter(findingNotReached) : [];
+  const findings = unreachedFindings.length > 0 ? evidence.findings.filter((f) => !findingNotReached(f)) : evidence.findings;
   /**
    * What the engine did not assess.
    *
@@ -690,7 +696,7 @@ export function routeExtensibility(
   // nothing — the rationale below calls it no clean core violation, and the
   // score now agrees (owner decision 11.10.2026).
   const scoreRule = scoreRuleFor(deploymentModel, engineVersion);
-  score = scoreFromFindings(findings, scoreRule);
+  score = scoreFromFindings(evidence.findings, scoreRule);
 
   // 2. Determine target route
   //
@@ -720,7 +726,10 @@ export function routeExtensibility(
   // rework on-stack (`rfcCallTarget`).
   // From 3.0.21 an outbound call no run reaches is said as local rework would be: it chooses nothing.
   const reachedOnly = engineReads3021Apply(engineVersion);
-  const outboundRfc = legacyRule ? rfcCalls : rfcCalls.filter((f) => rfcCallTarget(f) === 'outbound' && !(reachedOnly && findingNotReached(f)));
+  const reads380 = engineReads380Apply(engineVersion);
+  const outboundRfc = reads380 ? [] : legacyRule ? rfcCalls : rfcCalls.filter((f) => rfcCallTarget(f) === 'outbound' && !(reachedOnly && findingNotReached(f)));
+  // From 3.8.0: the calls to another system, said as an integration to externalize, never as a reason to split.
+  const integrationRfc = reads380 ? rfcCalls.filter((f) => rfcCallTarget(f) === 'outbound' && !findingNotReached(f)) : [];
   const localRfc = legacyRule ? [] : rfcCalls.filter((f) => rfcCallTarget(f) === 'local');
 
   // The constructs that actually chose the route, in the order the rule reads
@@ -824,7 +833,7 @@ export function routeExtensibility(
     // replaced on-stack like an unreleased function module; it forces no
     // side-by-side split.
     ...(engineReads340Apply(engineVersion) ? ['unreleased-class'] : []),
-    ...(localRfc.length > 0 ? ['rfc-call'] : []),
+    ...(localRfc.length > 0 || integrationRfc.length > 0 ? ['rfc-call'] : []),
   ]);
   const reworkKinds = [...new Set([
     ...enhancements.map((f) => f.kind),
@@ -990,6 +999,12 @@ export function routeExtensibility(
   if (!legacyRule) {
     const onStack = onStackSentences({ nativeSql, bdc: bdcCalls, localRfc }, deploymentModel, readClaims);
     if (onStack) rationale = `${rationale} ${onStack}`;
+  }
+  if (integrationRfc.length > 0) {
+    rationale = `${rationale} The RFC call(s) to another system (${integrationRfc.length}×, from line ${firstLineOf(integrationRfc)}) are an integration to externalize, through a communication arrangement or SAP Integration Suite. That is the same work on either target, so they force no side-by-side split.`;
+  }
+  if (unreachedFindings.length > 0) {
+    rationale = `${rationale} ${unreachedFindings.length} finding(s) stand in code no run reaches (from line ${firstLineOf(unreachedFindings)}): they choose no route and cost no points, and would count again if that code were called.`;
   }
   // What a frontend file feature means for the route, whichever branch chose
   // it — upload and download apart, because they have different remedies.

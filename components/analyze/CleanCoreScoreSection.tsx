@@ -307,8 +307,8 @@ function deductionDetail(d: HeroDeduction): string {
     : d.count > 1
       ? `first ${d.first}, each further ${d.additional}`
       : `${d.first} for the first`;
-  // Engine 3.0.13 on (SD review CR-A6): charged all the same, but said.
-  // Engine 3.0.18 on: a routine nothing calls is a reason too.
+  // Runs of engine 3.0.13 to 3.7: charged all the same, but said; 3.0.18 on, a routine nothing calls is a reason too.
+  // From 3.8.0 such a finding costs nothing and stands in a row of its own (`model.unreached`).
   const why = d.unreachable
     ? [
         ...(d.unreachable.gates.length ? [`behind constant ${d.unreachable.gates.map((g) => g.constant).join(', ')}`] : []),
@@ -517,6 +517,27 @@ function DeductionTable({
             <Points value={0} muted />
           </li>
         ) : null}
+        {(model.unreached ?? []).map((u) => (
+          <li key={`unreached-${u.kind}`} data-score-unreached={u.kind} className={cn(ROW, 'border-b border-cc-line py-2', phoneHidden)}>
+            <span className="min-w-0">
+              <span className="block cc-text-identifier text-cc-ink-muted">{u.label} in code no run reaches</span>
+              <span className="block cc-text-meta font-medium text-cc-ink-muted">
+                {[plural(u.count, 'finding', 'findings'), u.objects.slice(0, 4).join(', ')].filter(Boolean).join(' · ')} · not charged
+                {u.points > 0 ? `, −${u.points} if the code were called again` : ''}
+              </span>
+              <span className="mt-1 block sm:hidden">
+                <LineChips lines={u.lines} onOpenLine={onOpenLine} />
+              </span>
+            </span>
+            <span className="hidden sm:block">
+              <LineChips lines={u.lines} onOpenLine={onOpenLine} />
+            </span>
+            <span className="hidden md:block">
+              <WeightBar points={0} max={max} />
+            </span>
+            <Points value={0} muted />
+          </li>
+        ))}
         {model.notAssessed ? (
           <li data-score-code-subtotal={model.codeScore} className={cn(ROW, 'border-b border-cc-line bg-cc-surface-muted py-2', phoneHidden)}>
             <span className="min-w-0 cc-text-identifier text-cc-ink sm:col-span-1 md:col-span-3">
@@ -590,10 +611,11 @@ function Points({ value, muted = false }: { value: number; muted?: boolean }) {
 
 /** The phone's one step to the rest: "All 6 deductions · …". */
 function PhoneMore({ model, all, onToggle }: { model: ScoreHeroModel; all: boolean; onToggle: () => void }) {
-  const total = model.deductions.length + (model.free ? 1 : 0) + (model.notAssessed ? 1 : 0);
+  const total = model.deductions.length + (model.free ? 1 : 0) + (model.unreached?.length ?? 0) + (model.notAssessed ? 1 : 0);
   const rest = [
     ...model.deductions.slice(PHONE_ROWS).map((d) => `${d.label} −${d.points}`),
     ...(model.free ? ["writes to the program's own Z/Y tables 0"] : []),
+    ...(model.unreached ?? []).map((u) => `${u.label.toLowerCase()} in code no run reaches 0`),
   ];
   if (rest.length === 0) return null;
   return (

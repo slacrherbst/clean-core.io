@@ -25,8 +25,23 @@
  *   rule before 3.0.9, and Public Cloud's rule).
  * - `own-custom-writes-free`: writes to the program's own Z/Y tables cost
  *   nothing (Private Edition from 3.0.9).
+ * - `…-reached`: the same rule, and a finding in code no run reaches costs
+ *   nothing either (both editions from 3.8.0, owner decision 29.12.2026).
  */
-export type ScoreRule = 'custom-writes-charged' | 'own-custom-writes-free';
+export type ScoreRule =
+  | 'custom-writes-charged'
+  | 'own-custom-writes-free'
+  | 'custom-writes-charged-reached'
+  | 'own-custom-writes-free-reached';
+
+/** The first engine version that charges only code a run reaches. The same release as `ENGINE_READS_380_FROM`. */
+export const REACHED_CODE_ONLY_FROM = '3.8.0';
+
+/** Does this rule let writes to the program's own Z/Y tables go free? */
+export const ownWritesFree = (rule: ScoreRule): boolean => rule.startsWith('own-custom-writes-free');
+
+/** Does this rule charge only findings in code a run reaches? */
+export const chargesReachedOnly = (rule: ScoreRule): boolean => rule.endsWith('-reached');
 
 /** The first engine version that scores own Z/Y writes free in Private Edition. */
 export const OWN_TABLE_WRITES_FREE_FROM = '3.0.9';
@@ -55,9 +70,10 @@ export function engineVersionAtLeast(version: unknown, min: string): boolean {
  * rule, which is what every run without the stamp was scored by.
  */
 export function scoreRuleFor(deploymentModel: 'public' | 'private', engineVersion: string | null | undefined): ScoreRule {
-  return deploymentModel === 'private' && engineVersionAtLeast(engineVersion, OWN_TABLE_WRITES_FREE_FROM)
+  const base = deploymentModel === 'private' && engineVersionAtLeast(engineVersion, OWN_TABLE_WRITES_FREE_FROM)
     ? 'own-custom-writes-free'
     : 'custom-writes-charged';
+  return engineVersionAtLeast(engineVersion, REACHED_CODE_ONLY_FROM) ? `${base}-reached` : base;
 }
 
 /** A table in the customer's own namespace by its name: Z or Y. A `/NS/` name is not. */

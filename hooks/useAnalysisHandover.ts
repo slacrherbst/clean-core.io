@@ -263,6 +263,7 @@ export function useAnalysisHandover(projectId: string): AnalysisHandoverRead {
           evidence: report,
           route,
           engineVersion: signedEngineVersionOf(project),
+          catalogSnapshot: evidence.state === 'ready' ? evidence.value.catalog.registryKey : null,
         }));
         limits = [...new Set(contract.fields.flatMap((f) => f.limits.map((l) => plainLimit(l.sentence))))];
       } catch {

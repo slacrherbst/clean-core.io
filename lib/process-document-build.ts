@@ -366,7 +366,7 @@ export function buildProcessDocument(input: ProcessDocumentInput): ProcessDocume
   }
   let nfr: NfrSet | null = null;
   try {
-    nfr = buildNfrSet({ source });
+    nfr = buildNfrSet({ source, engineVersion: input.engineVersion });
   } catch {
     nfr = null;
   }

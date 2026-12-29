@@ -132,13 +132,13 @@ export default function NonFunctionalRequirements({ projectName, fileName, sourc
       const lib = await import('@/lib/non-functional-requirements');
       // Let the "reading" state paint before the engine takes the thread.
       await new Promise((resolve) => setTimeout(resolve, 0));
-      setSet(lib.buildNfrSet({ source }));
+      setSet(lib.buildNfrSet({ source, engineVersion }));
       setState('ready');
     } catch (err) {
       console.error('[Design] Non-functional requirements could not be read:', err);
       setState('failed');
     }
-  }, [source]);
+  }, [source, engineVersion]);
 
   // Read on opening: the engine needs no model and costs nothing, so there is
   // no reason to make the reader ask (owner 03.10.2026, ADR-074 amendment). A
@@ -156,12 +156,12 @@ export default function NonFunctionalRequirements({ projectName, fileName, sourc
     (async () => {
       const [lib, digest] = await Promise.all([import('@/lib/non-functional-requirements'), import('@/lib/artefact-digest')]);
       if (cancelled || digest.sha256Hex(source.replace(/^﻿/, '').replace(/\r\n?/g, '\n')) === set.sourceSha256) return;
-      setSet(lib.buildNfrSet({ source }));
+      setSet(lib.buildNfrSet({ source, engineVersion }));
     })().catch(() => undefined);
     return () => {
       cancelled = true;
     };
-  }, [state, source, set]);
+  }, [state, source, set, engineVersion]);
 
   /** The model's text per category, with what of this program it names. */
   const modelProposals = useMemo(() => {

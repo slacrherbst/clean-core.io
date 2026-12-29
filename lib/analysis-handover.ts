@@ -528,7 +528,7 @@ const matchingBreakdown = (input: Pick<HandoverInput, 'breakdown' | 'signedScore
  * — where the run's rule lets them go free (`freeOwnTableWrites`) — no write to the program's own Z/Y tables.
  */
 const ofKind = (input: Pick<HandoverInput, 'findings' | 'breakdown'>, kind: string) =>
-  input.findings.filter((f) =>
+  input.findings.filter((f) => !(input.breakdown?.unreached && (f.unreachable || f.uncalled))).filter((f) =>
     kind === 'enhancement'
       ? f.kind === 'enhancement' && f.objectType !== 'BAdI'
       : f.kind === kind && !(input.breakdown?.freeOwnTableWrites && isFreeUnder('own-custom-writes-free', f)),

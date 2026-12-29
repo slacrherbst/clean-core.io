@@ -5,6 +5,31 @@ All notable changes to the Clean-Core.io platform are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [v3.8.0] — 2026-12-30
+
+The first package of the improvement plan of 29.12.2026: constants and schema-qualified native SQL are read correctly, code no run reaches costs no points, and a remote call alone no longer sends a program to CAP. New runs only — a signed run of an earlier engine keeps its findings, score, route and contract.
+
+### Fixed — what the engine misread
+
+- A constant compared in a calculation (`a * 100 / b > gc_limit`), against a literal, or with a counter or system field is read as part of the rule it stands in; it no longer appears among the constants nothing uses.
+- Native SQL with a schema (`UPDATE SAPSR3.ZTABLE`) names the table, not the schema.
+- A dynamic `PERFORM (name)` whose target is fixed in the source no longer keeps the engine from saying which routines nothing calls. Where the target stays open, no routine is called unreached.
+- The architecture contract no longer says every release list is the Public Cloud one. The limit stands only where the list a run was read with is not the edition's own, or is not named.
+
+### Changed — code no run reaches costs no points (owner decision 29.12.2026, ADR-150)
+
+- Findings in a routine nothing calls, or behind a constant no run passes, are shown with their lines and what they would cost, and are left out of the score, the route and the handover's work list. Until 3.7.2 they were charged all the same.
+- A routine counts as unreached only where the source rules out a caller elsewhere: not in a user exit, a print program called by output control, a pool that runs nothing by itself, or a program with an include that was not uploaded.
+
+### Changed — a remote call alone chooses no route (owner decision 29.12.2026, ADR-150)
+
+- An RFC to another system is integration work on either target: it is named with its lines, and no longer recommends SAP BTP by itself. A target the source states as binding still decides.
+- The starter example *Z_SD_FREIGHT_RATE_CHECK* now states the operating requirement that makes it the side-by-side example; its code is unchanged. The 1,000-line example is recommended on-stack.
+
+### Added
+
+- `tests/engine-380-improvement-plan.spec.ts`: each reading before and after its gate (`ENGINE_READS_380_FROM`), and a sweep over the starter examples and the reference corpus that fails when a run contradicts itself.
+
 ## [v3.7.2] — 2026-12-24
 
 Analyze's opening screen builds its arc and says what is happening: one progress rail, the moment's detail, no Skip and no time on the screen.

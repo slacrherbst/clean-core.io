@@ -43,7 +43,7 @@ function probes(): Record<string, string> {
 
 /** The unmutated in-repository corpus: frozen corpus (cases concatenated) plus every learn file on its own. */
 export function skeletonCorpus(): SkeletonSource[] {
-  const out: SkeletonSource[] = frozenCorpus(probes()).map((e) => ({ key: e.key, source: e.code }));
+  const out: SkeletonSource[] = frozenCorpus(probes(), SKELETON_ENGINES[SKELETON_ENGINES.length - 1]).map((e) => ({ key: e.key, source: e.code }));
   for (const f of shadowCorpus()) {
     if (!f.name.startsWith('starter/')) out.push({ key: `file:${f.name}`, source: f.source });
   }

@@ -1,6 +1,6 @@
 import { sha256Hex } from '@/lib/artefact-digest';
 import { buildAbapEvidence, type EvidenceFinding } from '@/lib/abap/evidence-model';
-import { buildProcessFacts } from '@/lib/abap/process-facts';
+import { buildProcessFactsFor } from '@/lib/abap/process-facts';
 import { containerAt } from '@/lib/abap/block-structure';
 import { deriveBusinessRules } from '@/lib/abap/business-rule-set';
 import { getCatalogSnapshotRef, gradeSapObjectUse, type CatalogGradedObject } from '@/lib/abap/catalog-service';
@@ -148,7 +148,7 @@ export function findingsOf(
 ): ItFindingsSource {
   const evidence = buildAbapEvidence(source, fileName, deployment, catalogSnapshot, engineVersion);
   const rules = deriveBusinessRules(source, engineVersion);
-  const facts = buildProcessFacts(source);
+  const facts = buildProcessFactsFor(source, engineVersion === undefined ? APP_VERSION : engineVersion);
   const containers = facts.structure.containers;
 
   // `BR-nnn` by routine, once, rather than per finding.

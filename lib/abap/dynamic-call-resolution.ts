@@ -53,6 +53,37 @@ export function resolveDynamicCalls(statements: ReadonlyArray<{ text: string }>)
   return out;
 }
 
+/**
+ * From engine 3.8.0: does every dynamic `PERFORM` leave the program's own unreached FORMs unreached? It does where the
+ * source closes the program to another one, or the FORM name to one that is reached anyway:
+ *
+ *     gv_form = 'CALC_REFERENCE'. gv_prog = 'Z_SD_PRICE_HELPER'.
+ *     PERFORM (gv_form) IN PROGRAM (gv_prog) …
+ *
+ * A name counts as closed only when it is assigned on the straight line right before the call (case 1 above) or by a
+ * declaration only (cases 2 and 3). `program` is this program's name; without it an `IN PROGRAM` closes nothing.
+ */
+export function dynamicPerformsLeaveUnreached(
+  statements: ReadonlyArray<{ text: string }>,
+  program: string | null,
+  unreached: readonly string[],
+): boolean {
+  const texts = statements.map((s) => s.text.trim());
+  const masked = texts.map((t) => maskLiterals(t));
+  const valueOfName = (name: string) => declaredValue(texts, masked, name);
+  const closed = (name: string, at: number) => assignedRightBefore(texts, masked, at, name.toUpperCase(), valueOfName) ?? valueOfName(name.toUpperCase());
+  return masked.every((m, i) => {
+    if (!/^PERFORM\b/i.test(m)) return true;
+    const form = /^PERFORM\s+(?:\(\s*([\w/]+)\s*\)|([\w/]+))/i.exec(m);
+    const within = /\b(?:IN|OF)\s+PROGRAM\s+(?:\(\s*([\w/]+)\s*\)|([\w/-]+))/i.exec(m);
+    if (!form || (!form[1] && !within?.[1])) return true;
+    const target = within?.[1] ? closed(within[1], i) : within?.[2]?.toUpperCase() ?? null;
+    if (program && target && target !== program && !/^SY-/.test(target)) return true;
+    const name = form[1] ? closed(form[1], i) : form[2]?.toUpperCase() ?? null;
+    return name !== null && !unreached.includes(name);
+  });
+}
+
 const NAME = String.raw`[A-Za-z_][\w/]*`;
 
 /** A statement that cannot lead around the next one: an assignment, a declaration, `CLEAR` or `MOVE`. */

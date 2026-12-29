@@ -1,6 +1,6 @@
 import type { CustomerTexts } from '../abap/customer-texts';
 import { buildProcessSkeleton, skeletonReadFor, type ProcessSkeleton, type SkeletonNode } from '../abap/process-skeleton';
-import { buildProcessFacts } from '../abap/process-facts';
+import { buildProcessFactsFor } from '../abap/process-facts';
 import type { ProvenanceValue } from '../provenance';
 import { APP_VERSION } from '../version';
 import { engineReads3021Apply } from '../abap/engine-reads-3021-gate';
@@ -310,7 +310,7 @@ export function buildBpmnExportFromSource(source: string, options: BpmnExportOpt
   // unless the run's engine draws another map than this release (`skeletonReadFor`).
   const context = namingContextOf(source, engine);
   const aiNames = aiNamesOfNaming(context, naming);
-  const skeleton = skeletonReadFor(context.skeleton, () => buildProcessFacts(source), engine.engineVersion);
+  const skeleton = skeletonReadFor(context.skeleton, () => buildProcessFactsFor(source, engine.engineVersion), engine.engineVersion);
   return buildBpmnExport(skeleton, { source, ...rest, ...(aiNames ? { aiNames } : {}) });
 }
 
@@ -365,7 +365,7 @@ export function buildReadingExports(
   const engineVersion = readingEngineOf(options);
   const context = naming ? namingContextOf(source, { engineVersion }) : null;
   const skeleton = context
-    ? skeletonReadFor(context.skeleton, () => buildProcessFacts(source), engineVersion)
+    ? skeletonReadFor(context.skeleton, () => buildProcessFactsFor(source, engineVersion), engineVersion)
     : buildProcessSkeleton(source, { engineVersion });
   const aiNames = context ? aiNamesOfNaming(context, naming) : undefined;
   const out = {

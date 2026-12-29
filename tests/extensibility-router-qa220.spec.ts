@@ -80,7 +80,9 @@ test('e08f739fe79e — a direct write to an SAP table on Private Edition is not 
 });
 
 test('2b515958f925 — an RFC call does not make CAP persistence a "perfect fit"', () => {
-  const report = route(RFC, 'private');
+  // The last engine whose route an RFC chose; from 3.8.0 the same program stays on-stack.
+  expect(route(RFC, 'private').recommendedRoute).toBe('In-App (ABAP Cloud)');
+  const report = route(RFC, 'private', '3.7.2');
   expect(report.recommendedRoute).toBe('Side-by-Side (SAP BTP)');
   const fit = report.comparativeAnalysis.sideBySideBTP.fitDetails;
   expect(fit).not.toMatch(/perfect fit|safely isolates/i);

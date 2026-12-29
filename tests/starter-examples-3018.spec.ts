@@ -121,8 +121,10 @@ test.describe('what the engine says about the shipped examples since 3.0.18 (pri
     // 3.0.19, the key-user example; what the key-user engine reads of it is pinned in tests/key-user-3019.spec.ts.
     'Z_SD_DELIVERY_PRIORITY.abap': { findings: 3, rows: 3, score: 93, route: 'In-App (ABAP Cloud)', rules: 1 },
     'Z_MM_PO_APPROVAL.abap': { findings: 27, rows: 24, score: 40, route: 'In-App (ABAP Cloud)', rules: 12 },
+    // Side-by-side since 3.8.0 by the operating requirement its header states, no longer by its RFC.
     'Z_SD_FREIGHT_RATE_CHECK.abap': { findings: 10, rows: 10, score: 82, route: 'Side-by-Side (SAP BTP)', rules: 14 },
-    [LEGACY]: { findings: 40, rows: 32, score: 40, route: 'Side-by-Side (SAP BTP)', rules: 30 },
+    // On-stack since 3.8.0: its RFC and its batch input are work on either target and choose no route.
+    [LEGACY]: { findings: 40, rows: 32, score: 40, route: 'In-App (ABAP Cloud)', rules: 30 },
   };
 
   test('one row per shipped example', () => {

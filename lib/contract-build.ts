@@ -224,6 +224,7 @@ export function contractOfProject(
       // The same engine the evidence above was rebuilt with (`routeOfProject`),
       // named where the guard can read it (tests/engine-version-callers.spec.ts).
       engineVersion: engineVersionOfProject(state),
+      catalogSnapshot: catalogSnapshotKeyForProject(state),
     }),
   };
 }

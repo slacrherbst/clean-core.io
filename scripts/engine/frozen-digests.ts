@@ -33,11 +33,14 @@ import { buildAbapEvidence } from '../../lib/abap/evidence-model';
 import { routeExtensibility } from '../../lib/abap/extensibility-router';
 import { buildProcessSkeleton } from '../../lib/abap/process-skeleton';
 import { buildBusinessStatements } from '../../lib/abap/business-statement';
+import { engineReads380Apply } from '../../lib/abap/engine-reads-380-gate';
 import { computeEngineDigest } from './engine-digest.cjs';
 
 const ROOT = join(__dirname, '..', '..');
 const FIXTURES = join(ROOT, 'tests', 'fixtures');
 const STARTERS = join(ROOT, 'public', 'starter-examples');
+/** Starter examples whose text changed with 3.8.0, as every release before it read them. */
+const STARTERS_BEFORE_380 = join(FIXTURES, 'starter-examples-3.7.2');
 const BENCH = join(ROOT, 'tests', 'prozess-benchmark');
 const RELEASES = join(ROOT, 'lib', 'engine-releases.json');
 const DEPLOYMENTS = ['private', 'public'] as const;
@@ -61,11 +64,16 @@ export interface ReleaseRegistry {
 
 export interface CorpusEntry { key: string; code: string; file: string }
 
-/** Starter examples, learn cases and probes, in a fixed order. */
-export function frozenCorpus(probes: Record<string, string>): CorpusEntry[] {
+/**
+ * Starter examples, learn cases and probes, in a fixed order — the examples as they shipped with `engine`: a digest
+ * freezes what a release answered for its own text, so an example that changes later keeps its earlier copy.
+ */
+export function frozenCorpus(probes: Record<string, string>, engine: string): CorpusEntry[] {
   const out: CorpusEntry[] = [];
   for (const name of readdirSync(STARTERS).filter((n) => /\.(abap|txt)$/.test(n)).sort()) {
-    out.push({ key: `starter:${name}`, code: readFileSync(join(STARTERS, name), 'utf8'), file: name });
+    const before = join(STARTERS_BEFORE_380, name);
+    const path = !engineReads380Apply(engine) && existsSync(before) ? before : join(STARTERS, name);
+    out.push({ key: `starter:${name}`, code: readFileSync(path, 'utf8'), file: name });
   }
   const split = JSON.parse(readFileSync(join(BENCH, 'split.json'), 'utf8')) as { learn: string[]; w3_learn: string[] };
   for (const id of [...split.learn, ...split.w3_learn].sort()) {
@@ -117,7 +125,7 @@ export function readFrozen(name: string): FrozenFile {
 /** The keys whose digest moved, and how many were compared. */
 export function checkFrozen(name: string): { compared: number; moved: string[]; missing: string[] } {
   const frozen = readFrozen(name);
-  const corpus = new Map(frozenCorpus(frozen.probes).map((e) => [e.key, e]));
+  const corpus = new Map(frozenCorpus(frozen.probes, frozen.engine).map((e) => [e.key, e]));
   const moved: string[] = [];
   const missing: string[] = [];
   let compared = 0;
@@ -145,7 +153,7 @@ function capture(engine: string, commit: string): void {
   const probes = (JSON.parse(readFileSync(join(FIXTURES, 'engine-v3.0.12-frozen.json'), 'utf8')) as { probes: Record<string, string> }).probes;
   const engineDigest = currentEngineDigest();
   const digests: Record<string, string> = {};
-  for (const e of frozenCorpus(probes)) {
+  for (const e of frozenCorpus(probes, engine)) {
     for (const d of DEPLOYMENTS) digests[`${e.key}:${d}`] = digestOf(e.code, e.file, d, engine);
     digests[`${e.key}:skeleton`] = skeletonDigestOf(e.code, engine);
     digests[`${e.key}:business`] = businessDigestOf(e.code);
