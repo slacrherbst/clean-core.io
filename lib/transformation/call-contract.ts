@@ -32,6 +32,44 @@ export interface ContractModel {
   fields: Record<string, string | null>;
   /** Obligatory fields with no valid base value known from the original — the base request lacks them. */
   missingBaseValues: string[];
+  /** Every check of the original the plan knows (engine 3.9.0) — see `contractGuardsOf`. */
+  guards?: ContractGuards;
+}
+
+/** `CONTRACT.guards`: the checks the package answers for, and those it leaves out with the reason. */
+export interface ContractGuards {
+  carried: string[];
+  notApplicable: Record<string, string>;
+}
+
+/**
+ * The checks of a plan as the contract declares them (improvement plan of 29.12.2026, item 4.1). Read from the same
+ * `plan.guards` the predicates are written from: a check in neither list was read from another source or by another
+ * engine, and the runtime ends the run on it (`unknownGuardsOf`, scripts/acceptance/child/engine-cases-core.mjs).
+ */
+export function contractGuardsOf(plan: Pick<UnitPlan, 'guards' | 'notCarried'>): ContractGuards {
+  const out: ContractGuards = { carried: [], notApplicable: {} };
+  for (const g of plan.guards) {
+    if (g.carried) {
+      out.carried.push(g.id);
+      continue;
+    }
+    const at = plan.notCarried.find((n) => g.line >= n.lineStart && g.line <= n.lineEnd);
+    const where = at ? `${at.routine} (L${at.lineStart}–L${at.lineEnd})` : '';
+    out.notApplicable[g.id] =
+      g.decision === 'drop'
+        ? `${g.rule} was decided "not carried over", so the package has no check at L${g.line}`
+        : at?.reason === 'unreachable'
+          ? `${where} is reached by no call of the original, so the package does not carry it`
+          : at?.reason === 'fixture'
+            ? `${where} builds demo data of the original, so the package does not carry it`
+            : at?.reason === 'key-user'
+              ? `${where} is configured by a key user, not written in this package`
+              : at
+                ? `every rule of ${where} was decided "not carried over", so the package does not carry it`
+                : `the package does not carry the routine the check at L${g.line} stands in`;
+  }
+  return out;
 }
 
 /**
@@ -181,6 +219,11 @@ export function engineCaseScope(cases: readonly Pick<EngineTestCase, 'id' | 'eng
   const scaffold: string[] = [];
   const logic: string[] = [];
   for (const c of cases) {
+    // A rule's branch or a failing call (engine 3.9.0) is in a written function, never in the engine's own code.
+    if (c.engineCase.family === 'rule' || c.engineCase.family === 'dependency') {
+      logic.push(c.id);
+      continue;
+    }
     const calls = c.engineCase.examples.map((e) => e.call).filter((x): x is NonNullable<typeof x> => Boolean(x));
     const needsLogic = calls.some(
       (call) =>

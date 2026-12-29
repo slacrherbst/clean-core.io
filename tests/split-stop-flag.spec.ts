@@ -324,5 +324,8 @@ test('a program that is not split generates exactly as before the stop flag, on 
   expect(rap.scaffold.files.filter((f) => f.content.includes(block))).toHaveLength(1);
   for (const f of rap.scaffold.files) f.content = f.content.replace(`${block}\n`, '');
   expect(digestOf(rap)).toBe('6304fc02c0493fa5a23fe44414debc917be15816462873a11daebda573088902');
-  expect(digestOf(prep('node', smallSource()))).toBe('f146362ac8b94346d66fc5bdc80502851dd5fbdb21c2e1b6916520fce04f863a');
+  // Re-pinned for 3.9.0's testing part: the package ships the engine-case runtime (test/engine-runtime.mjs), whose text
+  // gained the check of `CONTRACT.guards`. With the runtime of 3.8.0 in its place the digest was still
+  // f146362ac8b94346d66fc5bdc80502851dd5fbdb21c2e1b6916520fce04f863a, so nothing else of the package moved.
+  expect(digestOf(prep('node', smallSource()))).toBe('33c7ad48bac509079444811b3bb1d8fa84362b77ea1fd4b4affbafab204c9a77');
 });

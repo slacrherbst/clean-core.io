@@ -35,7 +35,8 @@ import { runMutationProbe, MUTANT_CALL_TIMEOUT_MS } from '@/lib/testing-mutation
 import { engineCaseGuard, engineCaseScope } from '@/lib/transformation/call-contract';
 import type { SandboxFile } from '@/lib/test-sandbox/files';
 import { engineRunInputs } from '@/lib/test-sandbox/engine-suite';
-import { engineVerdicts, mergeEngineVerdicts, planEngineRun, type EngineRunPlan } from '@/lib/engine-case-run';
+import { engineCasesWithoutVerdict, engineVerdicts, mergeEngineVerdicts, planEngineRun, unknownGuardError, type EngineRunPlan } from '@/lib/engine-case-run';
+import { engineReads390Apply } from '@/lib/abap/engine-reads-390-gate';
 import { isGenerationDraft } from '@/lib/repair-draft';
 import { probeRunInputs, probeVerdicts } from '@/lib/test-sandbox/probe-suite';
 import { NOT_RUN_NO_CONTRACT } from '@/lib/engine-call-contract';
@@ -529,6 +530,15 @@ export async function POST(req: Request) {
     Array.isArray(selectedTestIds) ? selectedTestIds.map((id: unknown) => String(id)) : null,
   );
   const enginePlan: EngineRunPlan | null = enginePlanOutcome.kind === 'planned' ? enginePlanOutcome.plan : null;
+  // Improvement plan 4.1: a case that asks a check the package does not know ends the run here — before the run slot,
+  // the runner, the receipt and the verdicts. It never becomes a case left out.
+  if (enginePlanOutcome.kind === 'unknown-guard') {
+    logger.error('run-tests: the call contract does not know a check the engine cases ask', { projectId: sanitizedProjectId, guards: enginePlanOutcome.guards });
+    return NextResponse.json(
+      { output: '', error: enginePlanOutcome.reason, exitCode: 1, testResults: [], unknownGuards: enginePlanOutcome.guards },
+      { status: 422 },
+    );
+  }
   if (patterns === null) {
     return NextResponse.json(
       { output: '', error: 'A selected test id holds characters the runner cannot filter on (letters, digits, "_", "." and "-" only).', exitCode: 1, testResults: [] },
@@ -691,14 +701,19 @@ ${execution.buildError}`, exitCode: 1, testResults: [], buildError: true, runner
     // contract's verdict; the model's test for it stays an extra check. The
     // engine pass reports answers, not verdicts: they are judged here, against
     // the cases this route planned (`engineVerdicts`).
-    const engineMerge =
-      execution.engine && execution.engine.ran && enginePlan
-        ? mergeEngineVerdicts(parseTapOutput(stdout), engineVerdicts(execution.engine.stdout, enginePlan.cases, enginePlan.patterns))
-        : null;
+    const engineResults = execution.engine && execution.engine.ran && enginePlan ? engineVerdicts(execution.engine.stdout, enginePlan.cases, enginePlan.patterns) : null;
+    // The same stop for a package that declares no list of its checks and answered that it does not know one
+    // (engine 3.9.0 on; an older run keeps its cases, and what they reported). Nothing has been written yet.
+    const unknownGuard = engineResults && enginePlan && engineReads390Apply(engineVersionOfProject(projectData)) ? unknownGuardError(engineResults, enginePlan.cases) : null;
+    if (unknownGuard) {
+      logger.error('run-tests: the call contract answered that it does not know a check', { projectId: sanitizedProjectId });
+      return NextResponse.json({ output: '', error: unknownGuard, exitCode: 1, testResults: [], runner: runnerInfo }, { status: 422 });
+    }
+    const engineMerge = engineResults ? mergeEngineVerdicts(parseTapOutput(stdout), engineResults) : null;
     const testResults = engineMerge ? engineMerge.results : parseTapOutput(stdout);
     const engineSummary = execution.engine
       ? execution.engine.ran
-        ? { ran: true, viaContract: engineMerge?.viaContract ?? [] }
+        ? { ran: true, viaContract: engineMerge?.viaContract ?? [], notRun: engineCasesWithoutVerdict(testResults) }
         : { ran: false, reason: execution.engine.reason }
       : enginePlanOutcome.kind === 'no-contract'
         ? { ran: false, reason: `Not run — the code does not export the call contract (${enginePlanOutcome.reason})` }
@@ -1182,6 +1197,7 @@ async function verifyCandidateResponse(input: {
   let engineNotRun: string | null = null;
   let caseInfo: Array<{ id: string; ruleId: string | null; scope: 'engine-code' | 'fills'; guard: string | null }> = [];
   let enginePlan: EngineRunPlan | null = null;
+  let suiteOnly: string[] = [];
   const signedSource = signedSourceOf(projectData as unknown as HandoverProject)?.source ?? null;
   if (!signedSource || !signedSource.trim()) engineNotRun = 'Engine cases not run: the project holds no signed source to derive them from.';
   else if (Buffer.byteLength(signedSource, 'utf8') > MAX_CONTRACT_SOURCE_BYTES) engineNotRun = 'Engine cases not run: the source is larger than the engine derives cases from in one request.';
@@ -1191,12 +1207,18 @@ async function verifyCandidateResponse(input: {
       logger.error('run-tests: engine cases could not be derived for a verify run', { route: 'api/run-tests', projectId });
       engineNotRun = 'Engine cases not run: they could not be derived from the source.';
     } else {
-      const verified = engineCaseProvenance(derivation.cases as unknown as Array<Record<string, unknown>>, derivation).verified;
+      const derived = engineCaseProvenance(derivation.cases as unknown as Array<Record<string, unknown>>, derivation).verified;
+      // A case only the test suite can assert (a rule's boundary, a failing call: the contract has no predicate for
+      // them) is not asked of a generation, which has no suite yet: it is named as such, never counted as open.
+      const forSuite = new Set(derived.filter((c) => (c.engineCase.family === 'rule' || c.engineCase.family === 'dependency') && !c.engineCase.examples.some((e) => e.call)).map((c) => c.id));
+      suiteOnly = [...forSuite];
+      const verified = derived.filter((c) => !forSuite.has(c.id));
       // Who decides each case (step E): the scaffold's own code, or the written functions.
       const fills = new Set(engineCaseScope(verified).logic);
       caseInfo = verified.map((c) => ({ id: c.id, ruleId: c.engineCase.trace.ruleId ?? null, scope: fills.has(c.id) ? 'fills' : 'engine-code', guard: engineCaseGuard(c) }));
       const planned = planEngineRun(verified, files, null);
       if (planned.kind === 'planned') enginePlan = planned.plan;
+      else if (planned.kind === 'unknown-guard') engineNotRun = planned.reason;
       else if (planned.kind === 'no-contract') engineNotRun = `${NOT_RUN_NO_CONTRACT} (${planned.reason})`;
       else engineNotRun = 'Engine cases not run: the engine derives no case from this source.';
     }
@@ -1291,9 +1313,11 @@ async function verifyCandidateResponse(input: {
     probe.ok && probeStdout !== null ? probeVerdicts(probeStdout, probe.probes).map((r) => ({ id: r.id, status: r.status, message: r.message })) : [];
   // Judged here from the outcome lines against the cases this route planned
   // (`engineVerdicts`), as a recorded run is — never from TAP the code printed.
+  const judged = engineStdout !== null && enginePlan ? engineVerdicts(engineStdout, enginePlan.cases, enginePlan.patterns) : [];
+  const unknownGuard = enginePlan && engineReads390Apply(engineVersionOfProject(projectData)) ? unknownGuardError(judged, enginePlan.cases) : null;
   const engineResults =
     engineStdout !== null && enginePlan
-      ? engineVerdicts(engineStdout, enginePlan.cases, enginePlan.patterns).map((r) => ({ id: r.id, status: r.status, message: r.message, ...(r.cause ? { cause: r.cause } : {}) }))
+      ? judged.map((r) => ({ id: r.id, status: r.status, message: r.message, ...(r.cause ? { cause: r.cause } : {}) }))
       : [];
   return NextResponse.json({
     mode: 'verify',
@@ -1301,7 +1325,7 @@ async function verifyCandidateResponse(input: {
     runner,
     buildError,
     types,
-    engine: engineStdout !== null ? { ran: true, results: engineResults, cases: caseInfo } : { ran: false, reason: engineReason ?? 'Engine cases not run.' },
+    engine: unknownGuard ? { ran: false, reason: unknownGuard } : engineStdout !== null ? { ran: true, results: engineResults, cases: caseInfo, ...(suiteOnly.length > 0 ? { suiteOnly } : {}) } : { ran: false, reason: engineReason ?? 'Engine cases not run.' },
     probes:
       probe.ok && !buildError && probeStdout !== null
         ? { ran: true, results: probeResults, skipped: probe.skipped }

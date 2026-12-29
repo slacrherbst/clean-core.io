@@ -18,7 +18,7 @@ import { ORIGIN_FAILED, originEngineFor, signedForOrigin } from './useScenarioOr
 import { materialRules, materialTables, ruleTracePromptSection, withRuleTrace, type MaterialRule, type MaterialTable } from '@/lib/testing-rule-trace';
 import { withInvariants } from '@/lib/testing-invariants';
 import { TESTING_PROMPT_LIMIT, TESTING_PROMPT_MARGIN, codeForTestingPrompt, testingCodeNote } from '@/lib/testing-prompt-code';
-import { deriveEngineCases, engineCasePromptSection, withEngineCases, type EngineTestCase } from '@/lib/testing-engine-cases';
+import { engineCasePromptSection, withEngineCases, type EngineTestCase } from '@/lib/testing-engine-cases';
 import { abapTestProblemsSentence, accessSeamOf, accessSeamPromptRule, checkAbapTestClass, inputContractPromptRule, shortenLongAbapMethodNames, withAccessDouble } from '@/lib/testing-abap-unit';
 import { sandboxFilesFromStoredCode } from '@/lib/test-sandbox/files';
 import { packageDigest, TEST_SUITE_BASIS_FIELD } from '@/lib/test-suite-basis';
@@ -146,7 +146,9 @@ export const useTestGeneration = (
           rulesForTrace = materialRules(set);
           tablesForTrace = materialTables(set);
           try {
-            engineCases = deriveEngineCases(signed.source, set.rules).cases;
+            // The same derivation the package and the check of stored cases use, for the engine that signed the source.
+            const { deriveEngineCasesFor } = await import('@/lib/engine-case-provenance');
+            engineCases = deriveEngineCasesFor(signed.source, set.rules, engineVersionOfProject(project)).cases;
           } catch (engineCaseErr) {
             console.error('The engine cases could not be derived from the signed source:', engineCaseErr);
           }
