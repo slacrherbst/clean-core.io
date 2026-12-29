@@ -775,6 +775,9 @@ function readCondition(
   if (reader.reads380) nameUnreadConstants(reader, context, tokens);
 }
 
+/** An ordering comparison read from its other side; every other operator reads the same both ways. */
+const TURNED: Record<string, string> = { '<': '>', '>': '<', '<=': '>=', '>=': '<=', LT: 'GT', GT: 'LT', LE: 'GE', GE: 'LE' };
+
 const ARITHMETIC = /^(?:[-+*/]|\*\*|DIV|MOD)$/i;
 
 /**
@@ -808,13 +811,16 @@ function nameUnreadConstants(
     // `gc_dun_max >= 3`: the constant is what is tested, the literal what it is tested against.
     const againstLiteral = other?.literal && !(at === op + 1 && ARITHMETIC.test(tokens[op - 2]?.text ?? ''));
     const subject = againstLiteral ? token.text : other && !other.literal && other.kind === 'word' ? other.text : null;
+    // `3 < gc_limit` says `gc_limit > 3`: with the subject on the right, the operator turns with it.
+    const operator = comparison.text.toUpperCase();
+    const subjectRight = subject !== null && (againstLiteral ? at === op + 1 : at === op - 1);
     reader.unread.push({
       origin: context.origin,
       branchId: context.branchId,
       container: context.container,
       conditionText: context.conditionText,
       valueOffset: againstLiteral ? other.start : token.start,
-      operator: comparison.text.toUpperCase(),
+      operator: subjectRight ? TURNED[operator] ?? operator : operator,
       literal: againstLiteral ? other.text : valued.literal,
       values: againstLiteral ? [unquote(other)] : valued.values,
       subject,

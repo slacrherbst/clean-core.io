@@ -62,6 +62,16 @@ ENDFORM.
     });
   }
 
+  test('a comparison keeps its sense when the constant stands on the right of the literal', () => {
+    const read = (condition: string) => deriveBusinessRules(program(condition), NEW).rules
+      .filter((r) => r.typeBasis.some((t) => t.basis !== 'declaration-only')).flatMap((r) => r.parameters)
+      .filter((p) => p.subject?.toUpperCase() === 'GC_MAX' && p.operator !== 'VALUE').map((p) => p.operator);
+    for (const [written, turned] of [['<', '>'], ['>', '<'], ['<=', '>='], ['>=', '<='], ['=', '='], ['<>', '<>'], ['LT', 'GT'], ['GE', 'LE']]) {
+      expect(read(`3 ${written} gc_max`), `3 ${written} gc_max`).toEqual([turned]);
+      expect(read(`gc_max ${written} 3`), `gc_max ${written} 3`).toEqual([written]);
+    }
+  });
+
   test('two rules are not joined by a constant one of them only calculates with', () => {
     const source = program('gv_net > gc_max').replace('  ENDIF.', '  ELSEIF ( gv_net - gc_max ) / gc_max * 100 > gc_tol.\n    PERFORM block.\n  ENDIF.');
     const rules = deriveBusinessRules(source, NEW).rules.filter((r) => r.typeBasis.some((t) => t.basis !== 'declaration-only'));
@@ -129,6 +139,9 @@ ENDFORM.
     const hero = scoreHeroModel(now, findings, [], scoreRuleFor('private', NEW));
     expect(hero.deductions[0]).toMatchObject({ count: 1, lines: [4], unreachable: null });
     expect(hero.unreached).toMatchObject([{ objects: ['KNA1'], lines: [7] }]);
+    // The router signs the same figures the breakdown explains.
+    expect(routeOf(program(), NEW).cleanCoreScore).toBe(now.score);
+    expect(routeOf(program(), OLD).cleanCoreScore).toBe(was.score);
     expect(routeOf(program(), NEW).rationale).toContain('1 finding(s) stand in code no run reaches (from line 7)');
   });
   test('a dynamic PERFORM keeps it certain only where the source closes the target', () => {

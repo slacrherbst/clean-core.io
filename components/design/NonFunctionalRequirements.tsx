@@ -118,6 +118,8 @@ function tileLines(c: NfrCategorySummary): [string, string] {
 
 export default function NonFunctionalRequirements({ projectName, fileName, source, missingReason, proposals, levels, engineVersion }: NonFunctionalRequirementsProps) {
   const [set, setSet] = useState<NfrSet | null>(null);
+  /** The engine `set` was read with: a changed engine reads the same source again. */
+  const [setEngine, setSetEngine] = useState<string | null>(null);
   const [state, setState] = useState<'idle' | 'deriving' | 'ready' | 'failed'>('idle');
   const [tab, setTab] = useState<'list' | 'questions'>('list');
   const [category, setCategory] = useState<'all' | NfrCategory>('all');
@@ -133,6 +135,7 @@ export default function NonFunctionalRequirements({ projectName, fileName, sourc
       // Let the "reading" state paint before the engine takes the thread.
       await new Promise((resolve) => setTimeout(resolve, 0));
       setSet(lib.buildNfrSet({ source, engineVersion }));
+      setSetEngine(engineVersion ?? null);
       setState('ready');
     } catch (err) {
       console.error('[Design] Non-functional requirements could not be read:', err);
@@ -149,19 +152,20 @@ export default function NonFunctionalRequirements({ projectName, fileName, sourc
     return () => clearTimeout(timer);
   }, [source, state, derive]);
 
-  // A changed source is read again; the shown set never describes another text.
+  // A changed source or engine is read again; the shown set never describes another text.
   useEffect(() => {
     if (state !== 'ready' || !source || !set) return;
     let cancelled = false;
     (async () => {
       const [lib, digest] = await Promise.all([import('@/lib/non-functional-requirements'), import('@/lib/artefact-digest')]);
-      if (cancelled || digest.sha256Hex(source.replace(/^﻿/, '').replace(/\r\n?/g, '\n')) === set.sourceSha256) return;
+      if (cancelled || (setEngine === (engineVersion ?? null) && digest.sha256Hex(source.replace(/^﻿/, '').replace(/\r\n?/g, '\n')) === set.sourceSha256)) return;
       setSet(lib.buildNfrSet({ source, engineVersion }));
+      setSetEngine(engineVersion ?? null);
     })().catch(() => undefined);
     return () => {
       cancelled = true;
     };
-  }, [state, source, set, engineVersion]);
+  }, [state, source, set, setEngine, engineVersion]);
 
   /** The model's text per category, with what of this program it names. */
   const modelProposals = useMemo(() => {
