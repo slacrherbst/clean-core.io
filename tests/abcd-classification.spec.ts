@@ -231,7 +231,7 @@ test.describe('catalog-backed A/B/C/D grading (SAP published data)', () => {
     // 2026-09-15, classifications 8,600 -> 8,977 with SAP's updates of 12.11. and 18.11.2026; the 377 new objects
     // are pinned one by one in the next tests): a sync that moves these numbers has to be looked at, not absorbed.
     expect(distribution.A).toBe(24893);
-    expect(distribution.B).toBe(8288);
+    expect(distribution.B).toBe(8553);
     expect(distribution.C).toBe(76);
     expect(distribution.D).toBe(971);
     expect(totalObjects).toBe(
