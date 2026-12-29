@@ -10,6 +10,7 @@ import { engineReads3021Apply } from './engine-reads-3021-gate';
 import { engineReads340Apply } from './engine-reads-340-gate';
 import { engineReads359Apply } from './engine-reads-359-gate';
 import { engineReads380Apply } from './engine-reads-380-gate';
+import { engineReads390Apply } from './engine-reads-390-gate';
 import { MATERIAL_COVERAGE_GAPS } from './coverage';
 import type { KeyUserBlockerCode, KeyUserReading, KeyUserScope, KeyUserTool } from './key-user-candidates';
 
@@ -201,6 +202,9 @@ const KIND_LABELS: Record<string, string> = {
   'unreleased-class': 'SAP classes and interfaces not released for ABAP Cloud',
   // The kind of 3.5.8 (`ENGINE_READS_358_FROM`, `evidence-model.ts`): information, never rework.
   'deprecated-api': 'SAP objects SAP lists as deprecated',
+  // The kinds of 3.9.0 (`ENGINE_READS_390_FROM`, `construct-findings.ts`); a runtime risk is never rework.
+  'classic-statement': 'statements ABAP Cloud does not have',
+  'runtime-risk': 'risks at run time',
 };
 
 const labelFor = (kind: string) => KIND_LABELS[kind] ?? kind;
@@ -727,6 +731,7 @@ export function routeExtensibility(
   // From 3.0.21 an outbound call no run reaches is said as local rework would be: it chooses nothing.
   const reachedOnly = engineReads3021Apply(engineVersion);
   const reads380 = engineReads380Apply(engineVersion);
+  const reads390 = engineReads390Apply(engineVersion);
   const outboundRfc = reads380 ? [] : legacyRule ? rfcCalls : rfcCalls.filter((f) => rfcCallTarget(f) === 'outbound' && !(reachedOnly && findingNotReached(f)));
   // From 3.8.0: the calls to another system, said as an integration to externalize, never as a reason to split.
   const integrationRfc = reads380 ? rfcCalls.filter((f) => rfcCallTarget(f) === 'outbound' && !findingNotReached(f)) : [];
@@ -763,7 +768,9 @@ export function routeExtensibility(
   const recommendedRoute = routeBtp ? SIDE_BY_SIDE_ROUTE : IN_APP_ROUTE;
 
   const btpTriggerList = drivers.map((d) => d.label).join(', ');
-  const presentCategories = [...new Set(findings.map((f) => f.kind))].map(labelFor).join(', ');
+  const presentCategories = [...new Set(findings.map((f) => f.kind))]
+    .map((k) => (k === 'commit-work' && reads390 && findings.some((f) => f.kind === k && !f.title.endsWith('(COMMIT WORK)')) ? 'explicit transaction control' : labelFor(k)))
+    .join(', ');
 
   // A direct write to SAP's rows is not a side-by-side trigger in Private
   // Edition, and it is not compatible with ABAP Cloud either: it stays on-stack
@@ -833,6 +840,8 @@ export function routeExtensibility(
     // replaced on-stack like an unreleased function module; it forces no
     // side-by-side split.
     ...(engineReads340Apply(engineVersion) ? ['unreleased-class'] : []),
+    // From 3.9.0: list output, selection screens, ABAP and SAP memory and their like are rebuilt on-stack.
+    ...(reads390 ? ['classic-statement'] : []),
     ...(localRfc.length > 0 || integrationRfc.length > 0 ? ['rfc-call'] : []),
   ]);
   const reworkKinds = [...new Set([
@@ -846,7 +855,12 @@ export function routeExtensibility(
   // the commit gets its own sentence.
   const explicitCommits = findings.filter((f) => f.kind === 'commit-work');
   const replacedList = reworkKinds.filter((k) => k !== 'commit-work').map(labelFor).join(', ');
-  const commitCore = `the explicit COMMIT WORK (${explicitCommits.length}×) conflicts with the RAP transaction lifecycle: it has to be removed and the transaction boundary left to the RAP save sequence before the code runs on ABAP Cloud.`;
+  // From 3.9.0 a rollback, a BAPI commit and SET UPDATE TASK LOCAL are findings of this kind too: each is named.
+  const transactionWords = [...new Set(explicitCommits.map((f) => /\(([^)]+)\)$/.exec(f.title)?.[1] ?? 'COMMIT WORK'))];
+  const otherThanCommit = reads390 && transactionWords.some((w) => w !== 'COMMIT WORK');
+  const commitCore = otherThanCommit
+    ? `the explicit transaction control (${transactionWords.join(', ')}; ${explicitCommits.length}×) conflicts with the RAP transaction lifecycle: it has to be removed and the transaction boundary left to the RAP save sequence before the code runs on ABAP Cloud.`
+    : `the explicit COMMIT WORK (${explicitCommits.length}×) conflicts with the RAP transaction lifecycle: it has to be removed and the transaction boundary left to the RAP save sequence before the code runs on ABAP Cloud.`;
   const commitSentence = explicitCommits.length > 0 ? ` T${commitCore.slice(1)}` : '';
   const REPLACED_BY = 'released APIs, a released BAdI or a Fiori/RAP equivalent';
   // Without a commit both sentences read exactly as they did before.
@@ -1037,6 +1051,14 @@ export function routeExtensibility(
       const names = [...new Set(classes.map((f) => f.objectName).filter(Boolean))];
       const shown = names.length > 5 ? `${names.slice(0, 5).join(', ')} and ${names.length - 5} more` : names.join(', ');
       rationale = `${rationale} The program uses ${names.length} SAP ${names.length === 1 ? 'class or interface' : 'classes and interfaces'} SAP does not release for ABAP Cloud (${shown}): each use is replaced by a released class or interface for the same purpose${noWrapper ? `; ${NO_WRAPPER_PUBLIC}.` : ', or wrapped in classic ABAP behind a released interface.'}`;
+    }
+  }
+  // From 3.9.0 (`ENGINE_READS_390_FROM`): the statements ABAP Cloud does not have, by name.
+  if (reads390) {
+    const statements = findings.filter((f) => f.kind === 'classic-statement');
+    if (statements.length > 0) {
+      const subjects = [...new Set(statements.map((f) => f.title))];
+      rationale = `${rationale} The program uses statements ABAP for Cloud Development does not have: ${subjects.join('; ')}. Each is rebuilt on this route; its finding names what replaces it.`;
     }
   }
   // From 3.0.13 (`PRECISION_FIXES_FROM`, roadmap 3.0.13 rule 2): how much of
