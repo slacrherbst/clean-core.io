@@ -1,3 +1,6 @@
+import { enhancementOf } from '../business-language/activities';
+import { wordsOfRoutine } from '../business-language/resolver';
+import { engineReads390Apply } from './engine-reads-390-gate';
 import { maskLiterals, readStatements } from './statement-reader';
 
 /**
@@ -27,7 +30,17 @@ export interface ProgramShape {
   lines: number[];
 }
 
-export function readProgramShape(source: string): ProgramShape | null {
+/** 3.9.0: the enhancement by what SAP does there, without its technical name (its line stays the anchor). */
+function enhancementText(name: string, kind: string): string {
+  const where = enhancementOf(name) ?? enhancementOf(`BADI_${name}`);
+  if (where) return `An enhancement of SAP’s ${where} (${kind}).`;
+  const step = /^USEREXIT_/.test(name) ? wordsOfRoutine(name.replace(/^USEREXIT_/, '')) : null;
+  return step ? `An enhancement SAP calls at its own step “${step}” (${kind}).` : `An enhancement SAP calls during its own processing (${kind}).`;
+}
+
+/** `engineVersion`: from 3.9.0 the purpose names what SAP does there instead of the enhancement's code. */
+export function readProgramShape(source: string, engineVersion?: string | null): ProgramShape | null {
+  const words = engineReads390Apply(engineVersion);
   let statements;
   try {
     // A name inside a text literal (`WRITE 'idoc_contrl idoc_data'`) is no construct: shapes are read off the code only.
@@ -40,17 +53,17 @@ export function readProgramShape(source: string): ProgramShape | null {
   const badi = find(/^INTERFACES\s+(?:\/\w+\/)?if_ex_\w+/i) ?? find(/^METHOD\s+(?:\/\w+\/)?if_ex_\w+~/i);
   if (badi) {
     const name = /if_ex_(\w+?)(?:~|\s|$)/i.exec(badi.text)?.[1]?.toUpperCase() ?? '';
-    return { kind: 'badi', text: `An enhancement SAP calls during its own processing (BAdI ${name}).`, lines: [badi.lineStart] };
+    return { kind: 'badi', text: words ? enhancementText(name, 'BAdI') : `An enhancement SAP calls during its own processing (BAdI ${name}).`, lines: [badi.lineStart] };
   }
   const exit = find(/^FUNCTION\s+exit_\w+/i);
   if (exit) {
     const name = /^FUNCTION\s+(exit_\w+)/i.exec(exit.text)?.[1]?.toUpperCase() ?? '';
-    return { kind: 'customer-exit', text: `An enhancement SAP calls during its own processing (customer exit ${name}).`, lines: [exit.lineStart] };
+    return { kind: 'customer-exit', text: words ? enhancementText(name, 'customer exit') : `An enhancement SAP calls during its own processing (customer exit ${name}).`, lines: [exit.lineStart] };
   }
   const userExit = find(/^FORM\s+userexit_\w+/i);
   if (userExit) {
     const name = /^FORM\s+(userexit_\w+)/i.exec(userExit.text)?.[1]?.toUpperCase() ?? '';
-    return { kind: 'user-exit', text: `An enhancement SAP calls during its own processing (user exit ${name}).`, lines: [userExit.lineStart] };
+    return { kind: 'user-exit', text: words ? enhancementText(name, 'user exit') : `An enhancement SAP calls during its own processing (user exit ${name}).`, lines: [userExit.lineStart] };
   }
   const entry = find(/^FORM\s+\w+\s+USING\s+(?:VALUE\()?\s*\w*return_code\b[\s\S]*\bus_screen\b/i);
   const nast = find(/^TABLES\b[\s\S]*\bnast\b/i);

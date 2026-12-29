@@ -34,6 +34,7 @@ import { codeCardLabel, codeCardLines, tokenizeAbapLine } from '@/lib/process-ma
 import { plainWordingFor } from '@/lib/business-card';
 import { catalogLookupTargetOf } from '@/lib/assessment-target';
 import { engineVersionOfProject } from '@/lib/run-engine-version';
+import { wordingEngine } from '@/lib/abap/plain-language';
 import { revealedRules } from '@/lib/first-look';
 import { editorRules } from '@/lib/rules-editor';
 import { myWorkspaceHref, stageHref, WORKSPACE_RETURN } from '@/lib/workspace-back-href';
@@ -156,8 +157,8 @@ export default function DemoAnalyzeBusiness({ data }: { data: DemoWorkspaceData 
   const reading = around.reading;
   const rules = useMemo(() => (reading ? revealedRules(reading.ruleSet) : []), [reading]);
   const ruleRows = useMemo(
-    () => (reading ? editorRules(reading.ruleSet, plainWordingFor(source, reading.skeleton)) : []),
-    [reading, source],
+    () => (reading ? editorRules(reading.ruleSet, plainWordingFor(source, reading.skeleton, wordingEngine(engineVersion))) : []),
+    [reading, source, engineVersion],
   );
   const open = useMemo(() => notDetermined(project), [project]);
   // The demo's open questions (ADR-081): read-only, nothing to write to.

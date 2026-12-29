@@ -1,0 +1,292 @@
+import { hasGermanWord, isUntranslatable, translateGermanText, translateGermanWords, type WordSources } from '../abap/german-terms';
+import { ACRONYMS, FIELD_TERMS_EN, TABLE_TERMS_EN, type PlainTerm } from '../abap/plain-glossary';
+import { SAP_FIELDS, SAP_TABLES } from '../abap/sap-dictionary';
+import { BUSINESS_FIELDS, businessFieldOf } from './fields';
+import { BUSINESS_OBJECTS, businessObjectOf } from './objects';
+import { ENGLISH_NAME_WORDS, ENGLISH_VERBS, MODULE_PREFIXES, NAME_STEMS, ROUTINE_STEMS, TECHNICAL_PREFIXES } from './words';
+
+/**
+ * From a name in the code to business words — the naming resolver of engine 3.9.0 (ADR-151).
+ *
+ * Order of evidence, first hit wins; every label can say which one it used (`PlainLabels.evidence`):
+ *
+ *   text     the program's own words: a message text, a selection text, a dictionary text the customer uploaded
+ *   library  what SAP's field, table, function or transaction holds (`plain-glossary`, `sap-dictionary`, this folder)
+ *   value    what a constant holds — its value, never its name
+ *   name     the name itself, when **every** part of it is a known word
+ *   comment  the comment that stands directly on the declaration or the routine, when the name says nothing
+ *   unknown  none of these: said as unknown, with the technical name in the element's detail — never a dressed-up name
+ *
+ * A comment stands behind the name on purpose: it is the author's word and can be old (owner decision E2, 06.11.2026).
+ * Pure and deterministic: no model, no network, the source is the only input.
+ */
+export type WordOrigin = 'text' | 'library' | 'value' | 'name' | 'comment' | 'unknown';
+
+const own = <T,>(table: Readonly<Record<string, T>>, key: string): T | undefined =>
+  (Object.prototype.hasOwnProperty.call(table, key) ? table[key] : undefined);
+
+/** What a value without a known meaning is called; a flag is an indicator. */
+export const UNKNOWN_VALUE = 'Unexplained value';
+export const UNKNOWN_FLAG = 'Unexplained indicator';
+
+/** A field's or data element's word: the glossaries every engine reads, then the library. */
+export function libraryFieldTerm(field: string): PlainTerm | undefined {
+  const key = field.trim().toLowerCase();
+  return own(FIELD_TERMS_EN, key) ?? own(SAP_FIELDS, key) ?? sentenceTerm(businessFieldOf(key));
+}
+
+/** A database table's word: the glossaries every engine reads, then the library. */
+export function libraryTableTerm(table: string): PlainTerm | undefined {
+  const key = table.trim().toLowerCase();
+  return own(TABLE_TERMS_EN, key) ?? own(SAP_TABLES, key) ?? sentenceTerm(businessObjectOf(key));
+}
+
+function sentenceTerm(term: { singular: string; plural: string } | undefined): PlainTerm | undefined {
+  return term ? { singular: capital(term.singular), plural: capital(term.plural) } : undefined;
+}
+
+export function capital(text: string): string {
+  return text ? text[0].toUpperCase() + text.slice(1) : text;
+}
+
+let words: Set<string> | null = null;
+
+/** Every English word a name may carry: the word list and the words of the library itself. */
+export function businessWords(): ReadonlySet<string> {
+  if (words) return words;
+  const all = new Set<string>([...ENGLISH_NAME_WORDS, ...ENGLISH_VERBS]);
+  const add = (text: string) => { for (const w of text.toLowerCase().match(/[a-z]{4,}/g) ?? []) all.add(w); };
+  for (const t of [...Object.values(BUSINESS_FIELDS), ...Object.values(BUSINESS_OBJECTS)]) add(`${t.singular} ${t.plural}`);
+  for (const t of [...Object.values(FIELD_TERMS_EN), ...Object.values(TABLE_TERMS_EN), ...Object.values(SAP_FIELDS), ...Object.values(SAP_TABLES)]) add(`${t.singular} ${t.plural}`);
+  words = all;
+  return all;
+}
+
+/** SAP field names that are also everyday words in a name (`name`, `text`): read as the word. */
+const PLAIN_KEYS = new Set(['where', 'form', 'case', 'func', 'rows', 'keys', 'text', 'type', 'name', 'land', 'kind', 'mode', 'menu', 'data']);
+
+/** One part of a name in English, or null. `routine`: the part stands in a routine's name. */
+function partWord(part: string, routine: boolean): string | null {
+  const stem = (routine ? own(ROUTINE_STEMS, part) : undefined) ?? own(NAME_STEMS, part);
+  if (stem) return stem;
+  if (ACRONYMS.has(part)) return part.toUpperCase();
+  if (part.length >= 4 && !PLAIN_KEYS.has(part) && !hasGermanWord(part, { reads310: true })) {
+    const term = libraryFieldTerm(part) ?? libraryTableTerm(part);
+    if (term && !isEnglish(part)) return lower(term.singular);
+  }
+  return isEnglish(part) ? part : null;
+}
+
+/** An English word of the vocabulary, or a regular form of one (`heads`, `reminded`, `packing`). */
+export function isEnglish(word: string): boolean {
+  const all = businessWords();
+  if (all.has(word)) return true;
+  if (word.length < 5) return false;
+  const base = /ies$/.test(word) ? `${word.slice(0, -3)}y` : /[^s]s$/.test(word) ? word.slice(0, -1) : /ed$/.test(word) ? word.slice(0, -2) : /ing$/.test(word) ? word.slice(0, -3) : '';
+  return base.length >= 3 && (all.has(base) || all.has(`${base}e`));
+}
+
+function lower(text: string): string {
+  return /^[A-Z0-9]{2,}\b/.test(text) ? text : text.charAt(0).toLowerCase() + text.slice(1);
+}
+
+/** `maxqty` → max|qty: an unknown part made of exactly two known ones, each at least three letters. */
+function twoParts(part: string, routine: boolean): string[] | null {
+  if (!/^[a-z]{6,}$/.test(part)) return null;
+  const known = (p: string) => !!(own(NAME_STEMS, p) ?? (routine ? own(ROUTINE_STEMS, p) : undefined)) || (p.length >= 4 && businessWords().has(p));
+  for (let cut = part.length - 3; cut >= 3; cut--) {
+    const [a, b] = [part.slice(0, cut), part.slice(cut)];
+    if (known(a) && known(b)) return [a, b];
+  }
+  return null;
+}
+
+const VERBS: ReadonlySet<string> = new Set([
+  ...ENGLISH_VERBS, ...Object.values(ROUTINE_STEMS).filter((v) => !/^(?:status|simulated entry|record|log)$/.test(v)).map((v) => v.split(' ')[0]),
+]);
+
+/** Verbs that are as often a noun in a name: `ORDER_CREATE` creates an order, `RELEASE_CHECK` checks a release. */
+const NOUN_VERBS: ReadonlySet<string> = new Set(
+  ('order block release report count number level price value rate charge flag list index project label transport score load place view query trace '
+    + 'stamp group net claim test work record total plan park book process write run schedule match split copy change update display show print approve '
+    + 'invoice bill document supply offer stage').split(' '),
+);
+
+/**
+ * The words of a name (prefix already gone), or null when one part is not known. `field`: a variable; `item`: one row of
+ * a table; `routine`: a routine, a method or a function module — its verb comes first.
+ */
+export function wordsOfName(name: string, mode: 'field' | 'item' | 'routine'): string | null {
+  const routine = mode === 'routine';
+  const parts = name.toLowerCase().split(/[_\s-]+/).filter(Boolean).flatMap((p) => {
+    if (/^\d+$/.test(p)) return [p];
+    if (partWord(p, routine) !== null) return [p];
+    const numbered = /^([a-z]{3,}?)(\d{1,2})$/.exec(p);
+    if (numbered && partWord(numbered[1], routine) !== null) return [numbered[1], numbered[2]];
+    return twoParts(p, routine) ?? [p];
+  });
+  if (!parts.length || parts.every((p) => /^\d+$/.test(p))) return null;
+  const known = parts.map((p) => (/^\d+$/.test(p) ? p : partWord(p, routine)));
+  if (known.every((w): w is string => w !== null)) return joinWords(known, routine);
+  // One part is no English word and no stem: German, read as German — or not read at all.
+  const sources: WordSources = {
+    abbreviations: { ...NAME_STEMS, ...(routine ? ROUTINE_STEMS : {}) }, acronyms: ACRONYMS, reads310: true,
+    known: (w) => partWord(w, routine),
+  };
+  // A two-letter token the German reading would pass through as an abbreviation is unknown here.
+  if (parts.some((p, i) => known[i] === null && p.length <= 3 && !hasGermanWord(p, { reads310: true }))) return null;
+  const german = translateGermanWords(parts, mode, sources);
+  if (!german || isUntranslatable(german)) return null;
+  // The words of a stem carry no part of speech for the German reading: a verb it left at the end is said first.
+  return routine ? joinWords(german.english.toLowerCase().split(' '), true) : collapse(german.english);
+}
+
+function joinWords(list: readonly string[], routine: boolean): string {
+  const out = [...list];
+  // `price_calc`, `order_create`: the verb stands last and is said first; a first word that is also a noun is no verb there.
+  const [first, last] = [out[0].split(' ')[0], out[out.length - 1].split(' ')[0]];
+  if (routine && out.length > 1 && !out.includes('and') && !out.includes('or') && VERBS.has(last) && (!VERBS.has(first) || (NOUN_VERBS.has(first) && !NOUN_VERBS.has(last)))) out.unshift(out.pop() as string);
+  // `cnt_items`, `anz_tage`: a number of them.
+  if (!routine && out.length === 2 && out[0] === 'number' && /[^s]s$/.test(out[1])) out.splice(0, 1, 'number of');
+  return collapse(out.join(' '));
+}
+
+/** "order order number" → "order number"; sentence case. */
+function collapse(text: string): string {
+  return capital(text.replace(/\s+/g, ' ').trim().replace(/\b([a-z]+(?: [a-z]+)?) \1\b/gi, '$1'));
+}
+
+/** Does a routine's wording start with what it does? */
+export function startsWithVerb(text: string): boolean {
+  return VERBS.has(text.trim().toLowerCase().split(' ')[0]);
+}
+
+/**
+ * A variable's name without what only says its technical kind: `lv_`, `gt_`, `w_`, `pv_`. A short unknown first part of a
+ * longer name is a prefix as well when the rest is words. The words, or null.
+ */
+export function wordsOfVariable(name: string, mode: 'field' | 'item' = 'field'): string | null {
+  let parts = name.toLowerCase().split('_').filter(Boolean);
+  if (parts.length > 1 && (TECHNICAL_PREFIXES.has(parts[0]) || /^[zy]{1,2}$/.test(parts[0]))) parts = parts.slice(1);
+  else if (parts.length === 1) parts = [parts[0].replace(/^zz(?=[a-z]{3})/, '')];
+  const whole = libraryFieldTerm(parts.join('_'));
+  if (whole && !PLAIN_KEYS.has(parts.join('_'))) return whole.singular;
+  const said = wordsOfName(parts.join('_'), mode);
+  if (said) return said;
+  if (parts.length > 1 && parts[0].length <= 3 && partWord(parts[0], false) === null && !hasGermanWord(parts[0], { reads310: true })) {
+    return wordsOfName(parts.slice(1).join('_'), mode);
+  }
+  return null;
+}
+
+/**
+ * A routine's name in words. The customer's namespace and an application prefix (`ZFI_`, `Z_SD_`) say where it belongs
+ * and are dropped, and so are short unknown tokens at the end (`_V2`, `_01`). Null when a part in between is unknown.
+ */
+export function wordsOfRoutine(name: string): string | null {
+  let parts = name.trim().toLowerCase().replace(/^\/\w+\//, '').split(/[_\s-]+/).filter(Boolean);
+  if (parts.length > 1 && /^[zy]{1,2}$/.test(parts[0])) parts = parts.slice(1);
+  else if (parts.length > 1 && /^[zy][a-z]{1,4}$/.test(parts[0]) && (MODULE_PREFIXES.has(parts[0].slice(1)) || partWord(parts[0], true) === null)) parts = parts.slice(1);
+  if (parts.length > 1 && (MODULE_PREFIXES.has(parts[0]) || /^(?:f|frm|sub|lcl|lif|zcl|zif|cl|if|do|execute|run|perform|sr|fm)$/.test(parts[0]))) parts = parts.slice(1);
+  while (parts.length > 1 && /^(?:v?\d+|new|neu|old|alt|durchfuehren|ausfuehren)$/.test(parts[parts.length - 1])) parts = parts.slice(0, -1);
+  // `A`, `P1`: a letter is no name.
+  return parts.join('').replace(/\d/g, '').length < 2 ? null : wordsOfName(parts.join('_'), 'routine');
+}
+
+/** A customer table (`ZFI_ABGRENZ`, `ZMM_INV_HEAD`) by the words of its own name, or null. */
+export function wordsOfCustomerTable(name: string): PlainTerm | null {
+  let parts = name.trim().toLowerCase().replace(/^\/\w+\//, '').split('_').filter(Boolean);
+  if (!parts.length || !/^[zy]/.test(name.trim().toLowerCase())) return null;
+  const head = parts[0].replace(/^[zy]/, '');
+  if (!head || MODULE_PREFIXES.has(head) || MODULE_PREFIXES.has(head.slice(0, -1)) || (parts.length > 1 && head.length <= 4 && partWord(head, false) === null)) parts = parts.slice(1);
+  else parts[0] = head;
+  parts = parts.filter((p, i) => !(i > 0 && /^\d+$/.test(p)));
+  if (parts.length > 1 && /^t|tab|tbl|tabelle$/.test(parts[0]) && parts[0].length <= 3) parts = parts.slice(1);
+  if (!parts.length) return null;
+  // `T001_EXT`, `EKKO_ADD`: the standard table's object, said as the company's own addition to it.
+  const said = wordsOfName(parts.join('_'), 'item');
+  if (!said) return null;
+  const singular = singularPhrase(lower(said));
+  return { singular: capital(singular), plural: capital(pluralPhrase(singular)) };
+}
+
+export function singularPhrase(phrase: string): string {
+  if (/(?:status|data|analysis|news|series|ss|us|is|terms|details|goods|receivables|payables|figures|settings|days|hours|times|statistics)$/.test(phrase)) return phrase;
+  if (/ies$/.test(phrase)) return `${phrase.slice(0, -3)}y`;
+  if (/(?:ch|sh|x)es$/.test(phrase)) return phrase.slice(0, -2);
+  return /[^s]s$/.test(phrase) ? phrase.slice(0, -1) : phrase;
+}
+
+export function pluralPhrase(phrase: string): string {
+  if (/(?:data|stock|status|equipment|information|history|staff|personnel|inventory|availability|terms|details|goods|receivables|payables|figures|settings|days|hours|statistics)$/.test(phrase)) return phrase;
+  if (/(?:ss|sh|ch|x)$/.test(phrase)) return `${phrase}es`;
+  if (/s$/.test(phrase)) return phrase;
+  return /[^aeiou]y$/.test(phrase) ? `${phrase.slice(0, -1)}ies` : `${phrase}s`;
+}
+
+/**
+ * The author's comment as a short name, or null: only a real phrase — one to eight words, no code, no name of a variable,
+ * English or German this vocabulary reads in full. It names; it never says what the code does (the caller marks it).
+ */
+export function phraseOfComment(comment: string | null | undefined): string | null {
+  const text = String(comment ?? '').replace(/\s+/g, ' ').trim().replace(/[.:;,!]+$/, '');
+  if (!text || text.length > 60 || /[_=<>{}[\]|&@#$%]|->|\*|'|"|\bsy-|\b(?:abap|bapi|hardcoded|hard-coded|obsolete|legacy|old|wrong|bug|fix|test|temp|dummy|local|global|variable|structure|internal table|work ?area|flag|type|counter)\b/i.test(text)) return null;
+  const list = text.split(' ');
+  if (list.length > 8 || /\b[A-Z][A-Z0-9]{3,}\b/.test(text) || /[?]/.test(text)) return null;
+  const sources: WordSources = { abbreviations: NAME_STEMS, acronyms: ACRONYMS, reads310: true };
+  if (hasGermanWord(text, sources) || /[äöüß]/i.test(text)) return translateGermanText(text, sources)?.english ?? null;
+  const known = list.filter((w) => {
+    const bare = w.toLowerCase().replace(/[^a-z]/g, '');
+    return !bare || isEnglish(bare);
+  }).length;
+  // Every word but one: a comment may carry a name ("Contoso rebate limit"); more unknown words are no English.
+  return known >= list.length - (list.length > 3 ? 1 : 0) ? capital(text.replace(/^(?:the|a|an) /i, '')) : null;
+}
+
+/** Verb → participle, for "Purchase order created?". */
+const PARTICIPLES: Readonly<Record<string, string>> = Object.freeze({
+  send: 'sent', find: 'found', read: 'read', get: 'read', set: 'set', run: 'run', write: 'written', split: 'split', put: 'put', pay: 'paid',
+  submit: 'submitted', stop: 'stopped', plan: 'planned', withdraw: 'withdrawn', park: 'parked', cancel: 'cancelled', hold: 'held', show: 'shown',
+});
+
+/**
+ * What a step did, from its name: "Create the delivery" → { object: "delivery", done: "created" }. Null for a wording
+ * without a plain verb and object. Used for "Delivery created?" after a call that reports its result.
+ */
+export function outcomeOfStep(step: string): { object: string; done: string } | null {
+  const m = /^([A-Z][a-z]+) (?:the |an? )?([a-zA-Z][\w /-]+)$/.exec(step.trim());
+  if (!m || /\b(?:by|with|from|to|for|and|or|in|as|per|of|on|into|if|whether)\b/.test(m[2])) return null;
+  const verb = m[1].toLowerCase();
+  if (!VERBS.has(verb) && !own(PARTICIPLES, verb)) return null;
+  const done = own(PARTICIPLES, verb) ?? (/e$/.test(verb) ? `${verb}d` : /[^aeiou]y$/.test(verb) ? `${verb.slice(0, -1)}ied` : `${verb}ed`);
+  return { object: m[2], done };
+}
+
+const CURRENCIES = new Set(['eur', 'usd', 'gbp', 'chf', 'jpy', 'cny', 'sek', 'nok', 'dkk', 'pln', 'czk', 'huf', 'cad', 'aud', 'inr', 'brl', 'mxn', 'try', 'zar']);
+
+/**
+ * The unit a limit's own name states — `gc_tol_eur` → EUR, `gc_max_days` → days, `gc_lim_pct` → % — and what is left of
+ * the name. No unit in the name, no unit in the words.
+ */
+export function limitOfName(name: string): { unit: string | null; rest: string } {
+  const parts = name.toLowerCase().replace(/^(?:\w+(?:=>|->|-))/, '').split('_').filter(Boolean);
+  const kept: string[] = [];
+  let unit: string | null = null;
+  parts.forEach((p, i) => {
+    if (i > 0 && CURRENCIES.has(p)) unit = p.toUpperCase();
+    else if (i > 0 && /^(?:days|day|tage|tg)$/.test(p)) unit = 'days';
+    else if (i > 0 && /^(?:pct|perc|percent|proz|prozent)$/.test(p)) unit = '%';
+    else if (i > 0 && /^(?:hours|hrs|stunden|std)$/.test(p)) unit = 'hours';
+    else if (i > 0 && /^(?:months|monate)$/.test(p)) unit = 'months';
+    else if (i > 0 && /^(?:kg|ton|km)$/.test(p)) unit = p;
+    else kept.push(p);
+  });
+  return { unit, rest: kept.join('_') };
+}
+
+/** A value with its unit: "EUR 100", "30 days", "5 %". */
+export function withUnit(value: string, unit: string | null): string {
+  if (!unit) return value;
+  if (/^[A-Z]{3}$/.test(unit)) return `${unit} ${value}`;
+  return unit === '%' ? `${value} %` : `${value} ${value === '1' ? unit.replace(/s$/, '') : unit}`;
+}

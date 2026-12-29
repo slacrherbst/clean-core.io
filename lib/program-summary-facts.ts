@@ -2,7 +2,7 @@ import { readCallGraph, type CallGraphReport } from '@/lib/abap/call-graph';
 import { readTableDependencies, type TableDependencyReport } from '@/lib/abap/table-dependencies';
 import { buildProcessSkeleton, type ProcessSkeleton } from '@/lib/abap/process-skeleton';
 import { deriveBusinessRules, type BusinessRuleSet } from '@/lib/abap/business-rule-set';
-import { businessCallWord, businessTableTerm, humaniseField, plainContext, type PlainContext } from '@/lib/abap/plain-language';
+import { businessCallWord, businessTableTerm, humaniseField, plainContext, wordingEngine, type PlainContext } from '@/lib/abap/plain-language';
 import { FUNCTION_TERMS_EN, TABLE_TERMS_EN, TRANSACTION_TERMS_EN } from '@/lib/abap/plain-glossary';
 import { capabilityFactsOf } from '@/lib/documentation-facts';
 import { capabilityPresence } from '@/lib/documentation-capabilities';
@@ -194,6 +194,15 @@ function fixedListsOf(calls: CallGraphReport, ctx: PlainContext): SummaryFixedLi
     });
   }
   return out.sort((a, b) => a.lineStart - b.lineStart);
+}
+
+/** 3.9.0: the change a call makes in business words; a call that only opens or fills a batch input session is none of its own. */
+function wordedChanges(changes: ReturnType<typeof reachedChangesOf>, engineVersion: string | null): ReturnType<typeof reachedChangesOf> {
+  if (!wordingEngine(engineVersion)) return changes;
+  return {
+    ...changes,
+    unworded: changes.unworded.map((u) => ({ ...u, word: /^BDC_/.test(u.object) ? null : businessCallWord(u.object, u.kind === 'batch-input' ? 'transaction' : 'function', { engineVersion }) })),
+  };
 }
 
 function sentenceWordOf(name: string, kind: 'function' | 'transaction' | 'bapi', engineVersion?: string | null): string | null {
@@ -539,8 +548,8 @@ function customerWordsOf(texts: CustomerTexts, tables: readonly string[], select
 }
 
 /** 3.1.0 (H8): the program's shape, when the constructs give it one. */
-function shapeFacts(text: string): Pick<ProgramSummaryFacts, 'shape'> {
-  const shape = readProgramShape(text);
+function shapeFacts(text: string, engineVersion?: string | null): Pick<ProgramSummaryFacts, 'shape'> {
+  const shape = readProgramShape(text, engineVersion);
   return shape ? { shape: { text: shape.text, lines: shape.lines, kind: shape.kind } } : {};
 }
 
@@ -598,7 +607,7 @@ export function programSummaryFactsOf(source: string, readers: ProgramSummaryRea
   const text = String(source ?? '').replace(/\r\n?/g, '\n');
   const texts310 = engineReads310Apply(readers.engineVersion === undefined ? APP_VERSION : readers.engineVersion) && isCustomerTexts(readers.customerTexts) ? readers.customerTexts : null;
   // 3.1.0 (H5b): with customer texts the context is read for the engine (the selection texts name the inputs).
-  const ctx = texts310 ? plainContext(text, { engineVersion: readers.engineVersion, customerTexts: texts310 }) : plainContext(text);
+  const ctx = texts310 ? plainContext(text, { engineVersion: readers.engineVersion, customerTexts: texts310 }) : plainContext(text, { engineVersion: wordingEngine(readers.engineVersion) });
   const calls = readers.calls ?? readCallGraph(text);
   const tables = readers.tables ?? readTableDependencies(text);
   const skeleton = readers.skeleton ?? buildProcessSkeleton(text, { engineVersion: readers.engineVersion });
@@ -615,7 +624,7 @@ export function programSummaryFactsOf(source: string, readers: ProgramSummaryRea
   }
   const capability = capabilityFactsOf(text, skeleton, { calls, tables });
   const presence = capabilityPresence(capability);
-  const changesOf310 = engineReads310Apply(engineVersion) ? reachedChangesOf(text, calls) : null;
+  const changesOf310 = engineReads310Apply(engineVersion) ? wordedChanges(reachedChangesOf(text, calls), engineVersion) : null;
 
   const head = /^\s*(REPORT|PROGRAM|FUNCTION-POOL|CLASS-POOL|FUNCTION|CLASS)\s+([\w/]+)/im.exec(text);
   const keyword = head?.[1].toUpperCase() ?? null;
@@ -764,7 +773,7 @@ export function programSummaryFactsOf(source: string, readers: ProgramSummaryRea
     // Roadmap 3.0.21 — the purpose the names support stands whenever it exists; present only from that engine.
     ...(reads3021 ? { purposeAlways: true as const } : {}),
     // 3.1.0 (H8) — present only from that engine and only for a program of one of the shapes `readProgramShape` knows.
-    ...(reads310 ? shapeFacts(text) : {}),
+    ...(reads310 ? shapeFacts(text, engineVersion) : {}),
     // 3.1.0 (AB-15a) — the status workflow, present only from that engine and only where the code holds one.
     ...(reads310 ? workflowFacts(text) : {}),
     // 3.1.0 (H5b) — the customer's words the facts use, so each line that says one carries its provenance.

@@ -104,7 +104,7 @@ export interface ProgramSummaryFacts {
      * From engine 3.1.0: what a run reaches that changes data and has no business word of its own — a transaction run
      * with prepared entries (batch input), a posting call, `MODIFY ENTITIES` (`reachable-writes.ts`). Absent before.
      */
-    unworded?: Array<{ kind: 'batch-input' | 'posting-call' | 'entity-modify'; object: string; line: number }>;
+    unworded?: Array<{ kind: 'batch-input' | 'posting-call' | 'entity-modify'; object: string; line: number; /** 3.9.0: the call in business words, null when unknown. */ word?: string | null }>;
     /** From engine 3.1.0: the reports it starts (`SUBMIT`), whose changes this code does not show. Absent before. */
     submits?: Array<{ name: string; line: number }>;
   };
@@ -240,6 +240,17 @@ export function actionPhrase(word: string): string {
   // "Save the changes", "Post document": an article or a plural stays as written.
   const object = /^(?:the|a|an)$/i.test(rest[0]) ? rest.join(' ') : [...rest.slice(0, -1), many].join(' ');
   return `${lcFirst(third)} ${object.toLowerCase()}`;
+}
+
+/** 3.9.0: the changes made by calls, in business words: "creates supplier invoices by prepared entries". */
+function wordedCalls(calls: NonNullable<ProgramSummaryFacts['changes']['unworded']>): string[] {
+  const out = new Set<string>();
+  for (const c of calls) {
+    const how = c.kind === 'batch-input' ? ' by prepared entries' : '';
+    if (c.word) out.add(`${actionPhrase(c.word)}${how}`);
+  }
+  if (!out.size) out.add(calls.some((c) => c.kind === 'batch-input') ? 'enters data through prepared entries in an SAP transaction' : 'posts data through a company-specific function');
+  return [...out].slice(0, 3);
 }
 
 /** "Change sales order" → "change sales orders" — the form after "can" (SD review, 12.10.2026). */
@@ -427,6 +438,7 @@ function purposeLine(f: ProgramSummaryFacts): SummaryLine {
         : custom.length ? `records entries in ${custom.length === 1 ? `a custom table (${custom[0].name})` : `${countWord(custom.length)} custom tables (${custom.map((c) => c.name).join(', ')})`}` : '',
     ].filter(Boolean);
     // 3.1.0: a change with no business word is said by how it is made — never as "changes data" alone.
+    if (!parts.length && f.changes.unworded?.some((u) => u.word !== undefined)) parts.push(...wordedCalls(f.changes.unworded));
     if (!parts.length && f.changes.unworded?.length) {
       const batch = [...new Set(f.changes.unworded.filter((u) => u.kind === 'batch-input').map((u) => u.object))];
       const posting = [...new Set(f.changes.unworded.filter((u) => u.kind !== 'batch-input').map((u) => u.object))];
@@ -516,7 +528,7 @@ function changesLine(f: ProgramSummaryFacts): SummaryLine {
   if (f.changes.state === 'changes' && unworded.length && f.changes.actions.length === 0 && f.writes.length === 0) {
     const batch = [...new Set(unworded.filter((u) => u.kind === 'batch-input').map((u) => u.object))];
     const posting = [...new Set(unworded.filter((u) => u.kind !== 'batch-input').map((u) => u.object))];
-    const parts = [
+    const parts = unworded.some((u) => u.word !== undefined) ? wordedCalls(unworded) : [
       ...(batch.length ? [`runs ${batch.length === 1 ? `transaction ${batch[0]}` : `transactions ${joinAnd(batch)}`} with prepared entries, so ${batch.length === 1 ? 'that transaction decides' : 'those transactions decide'} what is posted`] : []),
       ...(posting.length ? [`calls ${joinAnd(posting)} to post data`] : []),
     ];

@@ -1,5 +1,5 @@
 import type { ProcessSkeleton, SkeletonNode } from './abap/process-skeleton';
-import { plainLabels } from './abap/plain-language';
+import { plainLabels, wordingEngine } from './abap/plain-language';
 import { anchorLabel } from './first-look';
 
 /**
@@ -33,11 +33,11 @@ const SKIPPED = new Set(['start', 'end']);
 const DECISIONS = new Set(['gateway']);
 const OUTCOMES = new Set(['end-error']);
 
-export function processStepList(skeleton: ProcessSkeleton, source: string): ProcessStep[] {
+export function processStepList(skeleton: ProcessSkeleton, source: string, engineVersion?: string | null): ProcessStep[] {
   const nodes = Array.isArray(skeleton?.nodes) ? skeleton.nodes : [];
   const edges = Array.isArray(skeleton?.edges) ? skeleton.edges : [];
   if (nodes.length === 0) return [];
-  const labels = plainLabels(skeleton, source);
+  const labels = plainLabels(skeleton, source, { engineVersion: wordingEngine(engineVersion) });
   const byId = new Map(nodes.map((n) => [n.id, n]));
   const outs = new Map<string, typeof edges>();
   for (const e of edges) {

@@ -3,7 +3,7 @@ import type { Block, BlockStructure } from './block-structure';
 import type { Branch, BranchArm, ControlFlowReport } from './control-flow';
 import type { BusinessRule, BusinessRuleSet, RuleParameter } from './business-rule-set';
 import { enclosingBranches, type EnclosingBranch } from './enclosing-branches';
-import { conditionToPhrase, humaniseField, humaniseRoutine, plainContext, ruleConditionText, type PlainContext } from './plain-language';
+import { conditionToPhrase, humaniseField, humaniseRoutine, plainContext, stepWords, ruleConditionText, type PlainContext } from './plain-language';
 import { ruleStandardHint } from '../rule-standard-hints';
 import { hasDemoCases, readDemoSwitches } from './demo-switches';
 import { APP_VERSION } from '../version';
@@ -246,6 +246,9 @@ const lineWord = (r: SourceRange): string => (r.lineEnd > r.lineStart ? `lines $
 
 const lcFirst = (text: string): string => (/^[A-Z][a-z]/.test(text) ? text.charAt(0).toLowerCase() + text.slice(1) : text);
 
+/** 3.9.0: a value that is the name of an object in the system (`ZFI_FORM_01`), not a business value. */
+const isObjectName = (value: string): boolean => /^[A-Z0-9/]+(?:_[A-Z0-9]+)+$/i.test(value) && /[A-Z]/i.test(value);
+
 const ucFirst = (text: string): string => (text ? text.charAt(0).toUpperCase() + text.slice(1) : text);
 
 const unquote = (literal: string): string => {
@@ -400,15 +403,16 @@ function effectOf(statement: AbapStatement, facts: ExplainFacts, ctx: PlainConte
   switch (keyword) {
     case 'PERFORM': {
       const name = /^PERFORM\s+([\w/]+)/i.exec(text)?.[1];
-      return name ? `goes on to “${humaniseRoutine(name)}”` : null;
+      return name ? `goes on to “${stepWords(name, ctx)}”` : null;
     }
     case 'CALL': {
       const fm = /^CALL\s+FUNCTION\s+'([^']+)'/i.exec(text)?.[1];
-      if (fm) return `calls “${humaniseRoutine(fm)}”`;
+      if (fm) return ctx.words ? `goes on to “${stepWords(fm, ctx, 'function')}”` : `calls “${humaniseRoutine(fm)}”`;
       const tx = /^CALL\s+TRANSACTION\s+'([^']+)'/i.exec(text)?.[1];
+      if (tx && ctx.words) return `opens “${stepWords(tx, ctx, 'transaction')}”`;
       if (tx) return `opens transaction ${tx.toUpperCase()}`;
       const method = /^CALL\s+METHOD\s+\S*?(?:->|=>)?(\w+)\s*(?:EXPORTING|IMPORTING|$|\()/i.exec(text)?.[1];
-      return method ? `goes on to “${humaniseRoutine(method)}”` : null;
+      return method ? `goes on to “${stepWords(method, ctx)}”` : null;
     }
     case 'MESSAGE': {
       const type = (/^MESSAGE\s+([AEIWSX])\d{3}/i.exec(text)?.[1] ?? /\bTYPE\s+'([AEIWSX])'/i.exec(text)?.[1] ?? '').toUpperCase();
@@ -695,12 +699,20 @@ function constantWhat(uses: readonly ConstantUse[]): string {
 const usesAnchors = (uses: readonly ConstantUse[]): SourceRange[] => uses.slice(0, 8).map((u) => range(u.lineStart, u.lineEnd));
 
 /** What a constant that filters or sets does, in one sentence for a business reader (3.0.21). */
-function constantDoes(rc: RuleContext): ExplainedSentence {
+function constantDoes(rc: RuleContext, ctx: PlainContext): ExplainedSentence {
   const decl = rc.rule.parameters[0];
+  const fixed = ctx.words && isObjectName(valuesOf(decl)[0] ?? '');
   const value = valueWords(valuesOf(decl)[0] ?? '');
   const filters = rc.uses.filter((u) => u.kind === 'filter');
   const sets = rc.uses.filter((u) => u.kind === 'sets');
   const parts: string[] = [];
+  if (fixed) {
+    // 3.9.0: the value is the name of a form, a group, a program — the evidence keeps it, a business reader needs what it is.
+    const what = /^unexplained/i.test(rc.subject) ? 'a fixed technical name' : `one fixed ${rc.subject}`;
+    if (filters.length) parts.push(`The program reads only data with ${what} (${usesLines(filters)}); other data is never read, so it is never processed.`);
+    if (sets.length) parts.push(`${filters.length ? 'It also writes' : 'The program writes'} ${what} into what it creates or changes (${usesLines(sets)}).`);
+    return { text: parts.join(' '), anchors: usesAnchors(rc.uses) };
+  }
   if (filters.length) parts.push(`The program reads only data with ${rc.subject} ${value} (${usesLines(filters)}); data with any other ${rc.subject} is never read, so it is never processed.`);
   if (sets.length) parts.push(`${filters.length ? 'It also writes' : 'The program writes'} ${rc.subject} ${value} into what it creates or changes (${usesLines(sets)}).`);
   return { text: parts.join(' '), anchors: usesAnchors(rc.uses) };
@@ -779,7 +791,7 @@ function firstTestOf(rc: RuleContext, ctx: PlainContext): FirstTest | null {
 function protectsOf(rc: RuleContext, sidesHolds: string[], sidesOtherwise: string[], ctx: PlainContext): ExplainedSentence {
   const { rule, subject } = rc;
   const anchors = [rc.anchor];
-  if (rc.uses.length > 0) return constantDoes(rc);
+  if (rc.uses.length > 0) return constantDoes(rc, ctx);
   if (rc.declarationOnly) {
     const decl = rule.parameters[0];
     const fixed = decl ? valuesOf(decl).map(valueWords).join(', ') : '';
@@ -1005,6 +1017,11 @@ function headlineOf(rc: RuleContext, technical: boolean, ctx: PlainContext, hold
   if (!decl || operatorOf(decl) !== 'VALUE') return null;
   const value = valuesOf(decl)[0] ?? '';
   const name = ucFirst(subjectWords(decl, ctx));
+  if (ctx.words && isObjectName(value)) {
+    const what = /^unexplained/i.test(name) ? 'Fixed technical name' : name;
+    if (rc.declarationOnly) return `${what} — declared, not used`;
+    if (rc.uses.length > 0 && !technical) return rc.uses.some((u) => u.kind === 'filter') ? `Only one fixed ${lcFirst(what)}` : `${what} — set by the program`;
+  }
   if (rc.declarationOnly) return `${name} ${valueWords(value)} — declared, not used`;
   if (rc.uses.length > 0 && !technical) {
     return rc.uses.some((u) => u.kind === 'filter') ? `Only ${lcFirst(name)} ${valueWords(value)}` : `${name} ${valueWords(value)} — set by the program`;
@@ -1024,7 +1041,7 @@ function whereOf(rc: RuleContext, facts: ExplainFacts, ctx: PlainContext): { whe
   const { rule } = rc;
   if (rc.uses.length > 0) {
     const steps = [...new Set(rc.uses.map((u) => u.routine).filter((r): r is string => !!r))];
-    const inSteps = steps.length ? ` — in the step${steps.length === 1 ? '' : 's'} ${joinWords(steps.slice(0, 3).map((r) => `“${humaniseRoutine(r)}”`))}${steps.length > 3 ? ` and ${steps.length - 3} more` : ''}` : '';
+    const inSteps = steps.length ? ` — in the step${steps.length === 1 ? '' : 's'} ${joinWords(steps.slice(0, 3).map((r) => `“${stepWords(r, ctx)}”`))}${steps.length > 3 ? ` and ${steps.length - 3} more` : ''}` : '';
     return { where: { text: `Where the program uses it: ${usesLines(rc.uses)}${inSteps}.`, anchors: usesAnchors(rc.uses) }, parents: [] };
   }
   const routines = [...new Set(rule.sources.map((s) => s.routine).filter((r): r is string => !!r))];
@@ -1036,7 +1053,7 @@ function whereOf(rc: RuleContext, facts: ExplainFacts, ctx: PlainContext): { whe
     }))
     : [];
   const step = routines.length
-    ? `In the step “${humaniseRoutine(routines[0])}”${routines.length > 1 ? ` and ${routines.length - 1} more` : ''}`
+    ? `In the step “${stepWords(routines[0], ctx)}”${routines.length > 1 ? ` and ${routines.length - 1} more` : ''}`
     : 'At the top of the program';
   const count = places > 1 ? `, at ${places} places` : '';
   const within = parents.length ? `, and only when ${parents.map((p) => p.text).join(' and ')}` : '';
@@ -1560,7 +1577,7 @@ function questionOf(group: QuestionInput[], ctx: PlainContext): RuleQuestion {
     return {
       ...base,
       shape: 'values',
-      statement: constantDoes(first.rc),
+      statement: constantDoes(first.rc, ctx),
       ask: filter ? `Only ${first.rc.subject} ${value} — is that still right?` : 'Is that still right?',
     };
   }

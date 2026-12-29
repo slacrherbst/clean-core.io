@@ -46,7 +46,7 @@
 
 import { rulesForElement, type BusinessRule, type BusinessRuleSet } from './abap/business-rule-set';
 import type { ProcessSkeleton, SkeletonEdge, SkeletonNode } from './abap/process-skeleton';
-import { plainLabels } from './abap/plain-language';
+import { plainLabels, wordingEngine } from './abap/plain-language';
 import { plainWordingFor } from './business-card';
 import { anchorLabel } from './first-look';
 
@@ -156,6 +156,8 @@ export function preAnsweredQuestion(
    * code's alone, as before.
    */
   source?: string,
+  /** The engine of the run the case belongs to; its wording (`wordingEngine`). */
+  engineVersion?: string | null,
 ): PreAnswered {
   const gateways = skeleton.nodes.filter((n) => n.kind === 'gateway');
 
@@ -167,8 +169,8 @@ export function preAnsweredQuestion(
     };
   }
 
-  const labels = source !== undefined ? plainLabels(skeleton, source) : null;
-  const wording = source !== undefined ? plainWordingFor(source, skeleton) : null;
+  const labels = source !== undefined ? plainLabels(skeleton, source, { engineVersion: wordingEngine(engineVersion) }) : null;
+  const wording = source !== undefined ? plainWordingFor(source, skeleton, wordingEngine(engineVersion)) : null;
   const endsSomewhere = (g: SkeletonNode) => outgoing(skeleton, g).some((e) => endsFlow(skeleton, e));
 
   const chosen =

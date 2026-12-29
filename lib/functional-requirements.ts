@@ -17,6 +17,7 @@ import {
   ruleToSentence,
   type PlainContext,
   type PlainLabels,
+  wordingEngine,
 } from '@/lib/abap/plain-language';
 import { sha256Hex } from '@/lib/artefact-digest';
 import { constantUsesOf } from '@/lib/abap/business-rule-set-explain';
@@ -1061,8 +1062,8 @@ export function buildRequirementSet(input: RequirementInput): RequirementSet {
   const facts = buildProcessFactsFor(source, input.engineVersion);
   const skeleton = buildProcessSkeletonFrom(facts, { engineVersion: input.engineVersion });
   const ruleSet = deriveBusinessRulesFrom(source, facts, skeleton, input.engineVersion);
-  const plain = plainContext(source);
-  const labels = plainLabels(skeleton, source);
+  const plain = plainContext(source, { engineVersion: wordingEngine(input.engineVersion) });
+  const labels = plainLabels(skeleton, source, { engineVersion: wordingEngine(input.engineVersion) });
 
   const byId = new Map(skeleton.nodes.map((n) => [n.id, n]));
   const outs = new Map<string, SkeletonEdge[]>();

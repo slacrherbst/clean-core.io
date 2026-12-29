@@ -31,7 +31,8 @@ import type { SkeletonNode } from './abap/process-skeleton';
 import type { BusinessRule } from './abap/business-rule-set';
 import { GLOSSARY_ITEMS, glossarySourceText, type GlossarySourceOrigin } from './glossary';
 import { glossaryAnswerText } from './glossary-lookup';
-import { plainLabels } from './abap/plain-language';
+import { plainLabels, wordingEngine } from './abap/plain-language';
+import { engineVersionOfProject } from './run-engine-version';
 import { plainWordingFor } from './business-card';
 
 export type SearchResultKind = 'element' | 'rule' | 'finding' | 'source-line' | 'glossary';
@@ -224,8 +225,9 @@ export function buildWorkspaceSearchIndex({ projectId, project, reading }: Works
   // Business card and the map use — deterministic, no model. Where it has
   // nothing better than "Condition met?", the code's own name stays the title.
   const source = typeof project?.legacyCode === 'string' ? project.legacyCode : '';
-  const labels = reading ? plainLabels(reading.skeleton, source) : null;
-  const wording = reading ? plainWordingFor(source, reading.skeleton) : null;
+  const wordedFor = wordingEngine(engineVersionOfProject(project));
+  const labels = reading ? plainLabels(reading.skeleton, source, { engineVersion: wordedFor }) : null;
+  const wording = reading ? plainWordingFor(source, reading.skeleton, wordedFor) : null;
   const plainNode = (node: SkeletonNode): string | null => {
     const label = labels?.nodes.get(node.id)?.trim() ?? '';
     return label.length >= 3 && !/^condition met\??$/i.test(label) ? label : null;

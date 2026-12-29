@@ -1,6 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { buildProcessSkeleton } from '../../lib/abap/process-skeleton';
+import { wordingEngine } from '../../lib/abap/plain-language';
 import { FIELD_TERMS_EN, TABLE_TERMS_EN, FUNCTION_TERMS_EN, TRANSACTION_TERMS_EN } from '../../lib/abap/plain-glossary';
 import { dictionaryWords } from '../../lib/abap/sap-dictionary';
 import { buildExportModel, type ExportContainer, type ExportNode } from '../../lib/bpmn/model';
@@ -241,7 +242,7 @@ export function readBusiness(source: string, file: string, engineVersion: string
   const sf = programSummaryFactsOf(source, { skeleton, ruleSet, engineVersion });
   const inShort = businessInShort(programSummary(sf), { codes: false }).map((l) => l.text).filter(Boolean);
   const ex = explainBusinessRules(source, ruleSet, facts, engineVersion);
-  const titled = new Map(editorRules(ruleSet, plainWordingFor(source, skeleton)).map((r) => [r.id, r.title]));
+  const titled = new Map(editorRules(ruleSet, plainWordingFor(source, skeleton, wordingEngine(engineVersion))).map((r) => [r.id, r.title]));
   const rules = ex.baskets.business.map((id) => ex.rules.find((r) => r.id === id)?.headline ?? titled.get(id) ?? id);
   const questions = ex.questions.map((q) => q.statement.text);
   const writes = reachableWrites({ source, statements: facts.statements, graph: facts.calls }).length;

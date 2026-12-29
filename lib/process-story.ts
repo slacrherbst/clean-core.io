@@ -168,7 +168,7 @@ export function processStory(
   const reading: FirstLookReading | null = engineReads3020Apply(engineVersion)
     ? firstLookReadingOf(source, readDemoSwitches(source, engineVersion), engineVersion)
     : null;
-  const plain: BranchReading | null = engineReads3021Apply(engineVersion) ? branchReadingOf(source) : null;
+  const plain: BranchReading | null = engineReads3021Apply(engineVersion) ? branchReadingOf(source, engineVersion) : null;
   let testData: ProcessStory['testData'] = null;
   /** A decision point the reader need not decide on (3.0.20). */
   const technicalCheck = (node: SkeletonNode): boolean => !!reading && !!node.anchor && technicalCheckAt(reading, node.anchor.lineStart);

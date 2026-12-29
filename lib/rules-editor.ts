@@ -25,7 +25,7 @@
  */
 import type { BusinessRuleSet } from './abap/business-rule-set';
 import type { ProcessSkeleton, SkeletonNode } from './abap/process-skeleton';
-import { plainLabels } from './abap/plain-language';
+import { plainLabels, wordingEngine } from './abap/plain-language';
 import type { PlainWording } from './business-card';
 import { anchorLabel } from './first-look';
 import { capabilityKeyOf } from './abap/standard-coverage';
@@ -408,10 +408,11 @@ export function stepStrip(
   skeleton: ProcessSkeleton,
   source: string,
   max = 5,
+  engineVersion?: string | null,
 ): { steps: StepChip[]; more: boolean } {
   const entry = skeleton.entries[0];
   if (!entry) return { steps: [], more: false };
-  const labels = plainLabels(skeleton, source);
+  const labels = plainLabels(skeleton, source, { engineVersion: wordingEngine(engineVersion) });
   const inEntry = skeleton.nodes.filter((n) => n.region === entry && STRIP_KINDS.has(n.kind));
   const steps = inEntry.slice(0, max).map((n) => ({
     id: n.id,

@@ -6,7 +6,7 @@ import { readLuwStates } from '@/lib/abap/luw-states';
 import { engineReads352FixesApply } from '@/lib/abap/engine-reads-352-fixes-gate';
 import { APP_VERSION } from '@/lib/version';
 import { readTableDependencies } from '@/lib/abap/table-dependencies';
-import { conditionToPhrase, humaniseRoutine, plainContext, type PlainContext } from '@/lib/abap/plain-language';
+import { conditionToPhrase, humaniseRoutine, plainContext, wordingEngine, type PlainContext } from '@/lib/abap/plain-language';
 import {
   anchorHolds,
   anchorList,
@@ -1351,7 +1351,7 @@ export function buildNfrSet(input: { source: string; /** The engine of the signe
   const ctx: Ctx = {
     lines,
     facts,
-    plain: plainContext(source),
+    plain: plainContext(source, { engineVersion: wordingEngine(input.engineVersion) }),
     statements: facts.statements,
     unreachable: new Set(facts.calls.unreachable.map((n) => n.toUpperCase())),
     constants: readConstants(facts.statements),

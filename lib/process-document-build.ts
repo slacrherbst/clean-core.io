@@ -13,7 +13,7 @@ import { tableTerm, termFor } from '@/lib/abap/business-glossary';
 import { decisionTableViews } from '@/lib/decision-tables';
 import { anchorNarrative, engineLineAnchors } from '@/lib/abap/narrative-anchors';
 import { TABLE_TERMS_EN, TRANSACTION_TERMS_EN } from '@/lib/abap/plain-glossary';
-import { humaniseField, plainContext } from '@/lib/abap/plain-language';
+import { humaniseField, plainContext, wordingEngine } from '@/lib/abap/plain-language';
 import { callWord, plainOf, plainStepLine, readerQuestions, tablesPhrase, tableWord, thirdPerson, type RawQuestion } from '@/lib/process-document-words';
 import { isCustomerObject } from '@/lib/abap/abcd-classification';
 import { buildRequirementSet, type RequirementSet } from '@/lib/functional-requirements';
@@ -760,7 +760,7 @@ export function buildProcessDocument(input: ProcessDocumentInput): ProcessDocume
     const set = scope.defaults.filter((d) => d.from === 'initialization' && d.name.toUpperCase() === name.toUpperCase() && d.value);
     return set.length ? set.map((d) => `${d.part === 'value' ? '' : `${d.part} `}${d.value}`).join(', ') : null;
   };
-  const inputs: PdInput[] = selectionInputs(source).map((field) => {
+  const inputs: PdInput[] = selectionInputs(source, input.engineVersion).map((field) => {
     const text = lines[field.line - 1] ?? '';
     const statementTail = lines.slice(field.line - 1, field.line + 1).join(' ');
     const own = new RegExp(`${field.name.replace(/[^\w/]/g, '')}\\b([^,.]*)`, 'i').exec(statementTail)?.[1] ?? text;
@@ -866,7 +866,7 @@ export function buildProcessDocument(input: ProcessDocumentInput): ProcessDocume
   // the variable names as the source column.
   const plainCtx = (() => {
     try {
-      return plainContext(source);
+      return plainContext(source, { engineVersion: wordingEngine(input.engineVersion) });
     } catch {
       return undefined;
     }

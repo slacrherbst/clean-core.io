@@ -1,5 +1,5 @@
 import type { BusinessRule, BusinessRuleSet, NoProcessElementReason } from '@/lib/abap/business-rule-set';
-import { humaniseField, plainContext, ruleToSentence, type PlainContext } from '@/lib/abap/plain-language';
+import { humaniseField, plainContext, ruleToSentence, wordingEngine, type PlainContext } from '@/lib/abap/plain-language';
 import { TABLE_TERMS_EN } from '@/lib/abap/plain-glossary';
 import { isEventTag, type ProcessMapElement, type ProcessMapModel } from '@/lib/process-map';
 import type { ProcessNavigation } from '@/lib/process-navigation';
@@ -214,8 +214,8 @@ function subtree(nav: ProcessNavigation, id: string): string[] {
 }
 
 /** The fields of the selection screen, with the line each is declared on. */
-export function selectionInputs(source: string): HandbookInput[] {
-  const ctx = plainContext(source);
+export function selectionInputs(source: string, engineVersion?: string | null): HandbookInput[] {
+  const ctx = plainContext(source, { engineVersion: wordingEngine(engineVersion) });
   const out: HandbookInput[] = [];
   const seen = new Set<string>();
   for (const statement of ctx.statements) {
