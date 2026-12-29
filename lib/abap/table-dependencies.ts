@@ -1,8 +1,10 @@
 import { tokenize, type TokenizeOptions } from './declaration-parser';
 import { createLiteralScanner, maskNonCode } from './statement-reader';
-import { databaseOnlyWriteForm, databaseWriteIn, isDatasetDeletion, isEntityManipulation, isInternalTableOperation, writesDatabaseOnly } from './open-sql-discrimination';
+import { clusterAccessIn, databaseOnlyWriteForm, databaseWriteIn, isDatasetDeletion, isEntityManipulation, isInternalTableOperation, writesDatabaseOnly } from './open-sql-discrimination';
 import { readConstantDeclarations } from './business-rules';
 import { containerAt, type Container } from './block-structure';
+import { closedNames, type ClosedNames } from './closed-names';
+import { foreignSchema } from './input-hygiene';
 
 /**
  * Which tables a program depends on, and how — read once, for both engines.
@@ -70,6 +72,8 @@ export type DependencyRoute =
   | 'open-sql'
   /** Named in a dynamic token — `FROM (lc_tab)` — whose value the source closes (R07). */
   | 'dynamic-sql'
+  /** The cluster table of `EXPORT … TO DATABASE dbtab(ar)` and its counterparts (from engine 3.9.0). */
+  | 'data-cluster'
   /** Named in a macro body and effective at the call site (R27). */
   | 'macro'
   /** Named in SQL text executed through ADBC (`CL_SQL_STATEMENT`, R13b a). */
@@ -100,6 +104,11 @@ export interface TableDependency {
   possibleTargetOf?: string;
   /** For `program-global`: the program whose data object is read. */
   program?: string;
+  /**
+   * From engine 3.9.0: the database schema native SQL names in front of the table, unless it is one of SAP's own
+   * (`SAPSR3`, `SAPHANADB`). A table there is not in SAP's dictionary, so it is no SAP standard table.
+   */
+  schema?: string;
   /** For `macro`: the macro expanded at this call site. */
   macro?: string;
 }
@@ -398,6 +407,9 @@ interface Context {
   databaseWriteForms: boolean;
   /** From engine 3.5.0 (`declaringDefinition`): a method's parameters are read in the definition that declares it. */
   declaringDefinition: boolean;
+  /** From engine 3.9.0 (`builtNames`): the texts a name can hold, read where a dynamic target asks. */
+  closedNames: ClosedNames | null;
+  schemas: ReadonlyMap<string, string> | null;
   /** The class and interface definitions of the source, read once when `declaringDefinition` asks (`definitionsOf`). */
   definitions?: Map<string, TypeDefinition>;
 }
@@ -431,6 +443,19 @@ export interface TableDependencyOptions extends TokenizeOptions {
    * across every `METHODS` of that name in the source, so a same-named parameter of another class hid the constant.
    */
   declaringDefinition?: boolean;
+  /**
+   * From engine 3.9.0 (`ENGINE_READS_390_FROM`, ADR-151): three readings of which table a statement means.
+   *   - A dynamic target and the SQL text of an ADBC call are read from the writes that reach the statement
+   *     (`closed-names.ts`): `lv_tab = 'BSID'` in one branch and `'BSIK'` in the other reads both tables, and a text
+   *     whose table is written out names it although a comparison value behind it is open.
+   *   - `EXPORT … TO DATABASE dbtab(ar)` writes a data cluster into dbtab, `IMPORT … FROM DATABASE` reads one,
+   *     `DELETE FROM DATABASE` deletes one; the MEMORY and SHARED forms touch no table.
+   *   - Every parameter of a FORM is a local data object, `TABLES` parameters included: `MODIFY pt_item.` changes the
+   *     internal table.
+   */
+  builtNames?: boolean;
+  /** From engine 3.9.0: table → schema of the `EXEC SQL` blocks (`nativeSchemas`), read before the schemas are blanked. */
+  schemas?: ReadonlyMap<string, string>;
 }
 
 /**
@@ -527,6 +552,7 @@ function buildContext(source: string, options: TableDependencyOptions): Context 
   });
 
   const local = collectLocalDataObjects(source);
+  if (options.builtNames) for (const name of formParameterNames(code)) local.add(name);
   // A TABLES or NODES name is a table with a work area of the same name, not a
   // variable — `SELECT * FROM kna1 INTO kna1` reads KNA1.
   for (const name of tablesNames) local.delete(name);
@@ -550,7 +576,29 @@ function buildContext(source: string, options: TableDependencyOptions): Context 
     declaredLocally: new Map(),
     databaseWriteForms: options.databaseWriteForms === true,
     declaringDefinition: options.declaringDefinition === true,
+    closedNames: options.builtNames ? closedNames(source) : null,
+    schemas: options.schemas ?? null,
   };
+}
+
+/** The parameters of every `FORM` statement: the names after TABLES, USING and CHANGING, without their types. */
+function formParameterNames(code: readonly string[]): Set<string> {
+  const names = new Set<string>();
+  for (const statement of code) {
+    const signature = /^\s*FORM\s+[\w/-]+\s+([\s\S]*)$/i.exec(statement)?.[1];
+    if (!signature) continue;
+    let skip = false;
+    for (const word of signature.replace(/\bVALUE\(\s*([\w/]+)\s*\)/gi, '$1').split(/\s+/).filter(Boolean)) {
+      const w = word.toUpperCase();
+      if (w === 'RAISING') break;
+      if (['TABLES', 'USING', 'CHANGING'].includes(w)) { skip = false; continue; }
+      // `p TYPE REF TO x`, `p LIKE LINE OF t`, `p STRUCTURE s`: the words of the type, the last of them its name.
+      if (['TYPE', 'LIKE', 'STRUCTURE', 'REF', 'TO', 'LINE', 'OF', 'STANDARD', 'SORTED', 'HASHED', 'INDEX', 'ANY', 'TABLE'].includes(w)) { skip = !['ANY', 'TABLE'].includes(w); continue; }
+      if (!skip && /^[\w/]+$/.test(w)) names.add(w);
+      skip = false;
+    }
+  }
+  return names;
 }
 
 /* ----------------------------------------------------------- resolution */
@@ -820,6 +868,17 @@ function resolveValue(expression: string, ctx: Context, line?: number): Resoluti
   };
 }
 
+/** The tables of a source list held in a text (`BSID AS p INNER JOIN T001 AS c ON …`); none when a name in it is open. */
+function sourceListTables(text: string): string[] {
+  const out: string[] = [];
+  for (const m of text.matchAll(/(?:^|\bJOIN\s)\s*([^\s]*)/gi)) {
+    const name = nameIn(m[1]);
+    if (!name) return [];
+    out.push(name);
+  }
+  return out;
+}
+
 /** A value as a table or type name — the part before a component selector — or null. */
 function nameIn(value: string): string | null {
   const name = value.trim().toUpperCase().split('-')[0];
@@ -839,8 +898,10 @@ class Sink {
   readonly buckets: TableDependency[][];
   readonly unresolved: UnresolvedTarget[] = [];
   readonly adbc: AdbcExecution[] = [];
+  readonly readsSchemas: boolean;
 
   constructor(private readonly ctx: Context) {
+    this.readsSchemas = ctx.closedNames !== null;
     this.buckets = ctx.statements.map(() => []);
   }
 
@@ -849,7 +910,7 @@ class Sink {
     raw: string,
     access: DependencyAccess,
     route: DependencyRoute,
-    extra: Partial<Pick<TableDependency, 'possibleTargetOf' | 'program'>> = {},
+    extra: Partial<Pick<TableDependency, 'possibleTargetOf' | 'program' | 'schema'>> = {},
     /**
      * The name stands bare in an ABAP SQL source list. ABAP has no such form
      * for an internal table — that one is written `FROM @itab` — so the name is
@@ -865,6 +926,7 @@ class Sink {
     if (!table || table.length < 2 || FAKE_TABLES.has(table) || /^\d/.test(table)) return;
     // A name declared in this source is a variable, not a database table.
     if (!bareSqlSource && this.ctx.local.has(table)) return;
+    const schema = extra.schema ?? this.ctx.schemas?.get(table);
     this.buckets[at.statement].push({
       table,
       access,
@@ -874,12 +936,21 @@ class Sink {
       snippet: at.snippet,
       ...(at.macro ? { macro: at.macro } : {}),
       ...extra,
+      ...(schema ? { schema } : {}),
     });
   }
 
   /** A dynamic target: a table when the source closes it, a statement plus possible targets when it does not. */
   target(at: Anchor, expression: string, access: DependencyAccess, route: DependencyRoute): void {
     const resolution = resolveValue(expression, this.ctx, at.line);
+    if (!resolution.closed && access !== 'reference' && this.ctx.closedNames && /^[\w/]+$/.test(expression.trim())) {
+      const texts = this.ctx.closedNames.textsOf(expression.trim(), at.line);
+      const tables = texts.map(sourceListTables);
+      if (tables.length && tables.every((t) => t.length > 0)) {
+        for (const name of new Set(tables.flat())) this.table(at, name, access, route === 'open-sql' ? 'dynamic-sql' : route);
+        return;
+      }
+    }
     const names = [...new Set(resolution.values.map(nameIn).filter((n): n is string => n !== null))];
     if (resolution.closed && names.length > 0) {
       for (const name of names) this.table(at, name, access, route === 'open-sql' ? 'dynamic-sql' : route);
@@ -1018,7 +1089,8 @@ function readSqlText(sql: string, at: Anchor, sink: Sink, possibleTargetOf?: str
       });
       continue;
     }
-    sink.table(at, name, access, 'adbc', possibleTargetOf ? { possibleTargetOf } : {});
+    const schema = sink.readsSchemas ? foreignSchema(raw) : null;
+    sink.table(at, name, access, 'adbc', { ...(possibleTargetOf ? { possibleTargetOf } : {}), ...(schema ? { schema } : {}) });
   }
 }
 
@@ -1036,9 +1108,18 @@ function readAdbc(text: string, code: string, at: Anchor, sink: Sink, ctx: Conte
   const access: DependencyAccess = method === 'EXECUTE_QUERY' ? 'read' : 'write';
 
   const direct = literalChainText(expression);
-  if (direct !== null) {
+  if (direct !== null && expression) {
     readSqlText(direct, at, sink);
     return;
+  }
+  if (ctx.closedNames) {
+    // `lo_prep->execute_update( )` runs the text its `prepare_statement` was given.
+    const object = /([\w/]+)\s*->\s*EXECUTE_/i.exec(code)?.[1] ?? '';
+    const texts = expression ? (/^[\w/-]+$/.test(expression) ? ctx.closedNames.textsOf(expression, at.line) : []) : ctx.closedNames.preparedFor(object, at.line);
+    if (texts.length && !texts.some((t) => t.startsWith(EMBEDDED))) {
+      for (const sql of texts) readSqlText(sql, at, sink);
+      return;
+    }
   }
   // The SQL text is in a variable: read what the source assigns to it. One
   // literal assignment is the statement; several are each a possible one; any
@@ -1117,7 +1198,9 @@ function readStatement(text: string, at: Anchor, sink: Sink, ctx: Context, depth
   // EML is a write through the business object and DELETE DATASET removes a
   // file: neither touches a table, so neither is a dependency on one called
   // ENTITIES or DATASET.
-  const write = isEntityManipulation(text) || isDatasetDeletion(text) ? null : databaseWriteIn(text.trim());
+  const cluster = ctx.closedNames ? clusterAccessIn(text) : null;
+  if (cluster?.table) sink.table(at, cluster.table, cluster.access, 'data-cluster', {}, true);
+  const write = cluster || isEntityManipulation(text) || isDatasetDeletion(text) ? null : databaseWriteIn(text.trim());
   // UPDATE has no internal-table form: its target is a table even when a local
   // data object shares the name, so the local-name suppression does not apply.
   // From 3.5.0 (`databaseWriteForms`) the same holds for every write form that
