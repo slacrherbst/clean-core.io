@@ -260,6 +260,10 @@ test.describe('the RAP route: a body without its final period (3.0.17 criterion 
     return u;
   };
 
+  /** The stub's body for a unit, asked as the real request asks: with its types, which since scaffold version 27 name the effects the body must account for. */
+  const stubBodyOf = (prep: EngineLedPrepared, unitId: string) =>
+    JSON.parse(geminiTestStubFillText(`REQUEST (JSON):\n${JSON.stringify({ track: 'rap', units: [{ unitId, types: prep.scaffold.rap!.unitTypes[unitId] }] })}`)).units[0].body as string;
+
   /** The stub's answer with one unit's body changed by `edit`. */
   const editing = (unitId: string, edit: (body: string) => string): FillModel => async (prompt) => {
     const answer = JSON.parse(geminiTestStubFillText(prompt)) as { units: Array<{ unitId: string; body: string }> };
@@ -270,7 +274,7 @@ test.describe('the RAP route: a body without its final period (3.0.17 criterion 
   test('the only defect a missing final period: the engine adds it, the same checks pass, TRACE.md says so', async () => {
     const prep = prepared(poDemo(), 'rap');
     const target = plainUnit(prep);
-    const body = JSON.parse(geminiTestStubFillText(`REQUEST (JSON):\n${JSON.stringify({ track: 'rap', units: [{ unitId: target.unitId }] })}`)).units[0].body as string;
+    const body = stubBodyOf(prep, target.unitId);
     const cut = body.replace(/\.(\s*)$/, '$1');
     expect(cut).not.toBe(body);
     // The checks alone refuse it for exactly that reason; the repair gives back the body with its period.
@@ -291,7 +295,7 @@ test.describe('the RAP route: a body without its final period (3.0.17 criterion 
   test('a double quote inside a literal is no comment: a body that ends with its period is not refused for one', () => {
     const prep = prepared(poDemo(), 'rap');
     const target = plainUnit(prep);
-    const body = JSON.parse(geminiTestStubFillText(`REQUEST (JSON):\n${JSON.stringify({ track: 'rap', units: [{ unitId: target.unitId }] })}`)).units[0].body as string;
+    const body = stubBodyOf(prep, target.unitId);
     const quoting = `${body.replace(/\s+$/, '')}\nDATA(lv_q) = |a"b|.\nREPLACE ALL OCCURRENCES OF '"' IN lv_q WITH '""'.`;
     expect(guardBodyOf(prep)(target.unitId, quoting, [])).not.toBe(FINAL_PERIOD_REASON);
     // And a real end comment after the period is still read as one.

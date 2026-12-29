@@ -20,7 +20,7 @@ import { inputReadsIn } from './input-lists';
 import { displaysIn } from './display-node';
 import { capAuthorizationIn, capAuthorizationWords } from './cap-shell';
 import { rapNoInputIn, rapNoInputWords, rapSaveIn, rapUnresolvedTypesIn, rapUnresolvedTypesWords } from './rap-save';
-import { RAP_OPEN_DECISIONS_LEAD, rapOpenDecisionsIn } from './rap-decisions';
+import { RAP_OMISSIONS_LEAD, RAP_OPEN_DECISIONS_LEAD, rapOmissionsIn, rapOpenDecisionsIn } from './rap-decisions';
 import { INITIAL_ASSUMPTION, initialAssumptionsIn } from './initial-node';
 import { ABAP_UNIT_EVIDENCE_LINE, goldenMasterInInclude } from '../testing-abap-unit';
 import { SCAFFOLD_VERSION, type FillOutcome, type FilledBy, type Scaffold, type ScaffoldFile, type Trace, type UnitPlan } from './types';
@@ -78,6 +78,7 @@ export function traceOf(plan: UnitPlan, scaffold: Pick<Scaffold, 'files' | 'regi
   const bdef = scaffold.files.find((f) => f.path.endsWith('.bdef.asbdef'));
   const rapSave = bdef ? rapSaveIn(bdef.content) : null;
   const openDecisions = rapOpenDecisionsIn(scaffold.files);
+  const omissions = rapOmissionsIn(scaffold.files);
   const noInput = rapNoInputIn(scaffold.files);
   const unresolvedTypes = rapUnresolvedTypesIn(scaffold.files);
   const displays = scaffold.files.filter((f) => f.path.startsWith('srv/') && f.path.endsWith('.ts')).flatMap((f) => displaysIn(f.content));
@@ -166,6 +167,7 @@ export function traceOf(plan: UnitPlan, scaffold: Pick<Scaffold, 'files' | 'regi
     ...(capAuthorization ? { capAuthorization } : {}),
     ...(rapSave ? { rapSave } : {}),
     ...(openDecisions.length ? { openDecisions } : {}),
+    ...(omissions.length ? { omissions } : {}),
     ...(noInput.length ? { noInput } : {}),
     ...(unresolvedTypes.length ? { unresolvedTypes } : {}),
     ...(lookupLists.length ? { lookupLists } : {}),
@@ -243,6 +245,10 @@ export function traceMarkdown(trace: Trace): string {
   if (trace.openDecisions?.length) {
     lines.push(`- ${RAP_OPEN_DECISIONS_LEAD}:`);
     for (const d of trace.openDecisions) lines.push(`  - ${d}`);
+  }
+  if (trace.omissions?.length) {
+    lines.push(`- ${RAP_OMISSIONS_LEAD}:`);
+    for (const o of trace.omissions) lines.push(`  - ${o}`);
   }
   if (trace.noInput?.length) lines.push(`- ${rapNoInputWords(trace.noInput)}`);
   if (trace.unresolvedTypes?.length) lines.push(`- ${rapUnresolvedTypesWords(trace.unresolvedTypes)}`);

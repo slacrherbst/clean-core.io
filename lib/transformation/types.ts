@@ -276,8 +276,17 @@ export const PLAN_VERSION = 2;
  * record table holds what the original persists and reports, the status of the run and the administrative fields, the
  * action takes the date ranges as from and to and writes the records, and `save_modified` calls the access layer's
  * writing methods (rap-persistence.ts). CAP and Node are unchanged. Nothing signed changes (§12.3).
+ * 27 (30.12.2026, the same two programs measured again): RAP — a row type holds only the fields a SELECT names
+ * (`select-clauses.ts`; before, `INTO CORRESPONDING FIELDS OF TABLE gt_pay` behind WHERE gave it `of`, `table` and
+ * `gt_pay`); a background job, a customer exit and a transformation have a method; the end of the transaction, the
+ * session's state, screens and list output are said at their place (`@cc-omitted`, `@cc-decision`) and in TRACE.md; each
+ * unit has a checklist of its effects, and a body that neither does nor marks one is refused (`unit-checklist.ts`);
+ * listed rows become records of the run; a value has one column; a range of any elementary type is a from and a to of
+ * the action; a global's VALUE is its start value; the projection has a behavior definition, so the service offers
+ * the action, and the application job runs the action, so a job leaves records. CAP and Node are unchanged. Nothing
+ * signed changes (§12.3).
  */
-export const SCAFFOLD_VERSION = 26;
+export const SCAFFOLD_VERSION = 27;
 
 /* -------------------------------------------------------------- budgets */
 
@@ -739,6 +748,25 @@ export interface AbapRegionNames {
    * its first demo-data routine; `never` — any other body; absent — the class has no input.
    */
   loadInput?: 'once' | 'never';
+  /**
+   * Every effect of the original in the unit's lines that the body has to do or to mark with a reason (scaffold
+   * version 27, `unit-checklist.ts`). A body that does neither for one of them is refused.
+   */
+  checklist?: ChecklistItem[];
+}
+
+/** One effect of the original a body accounts for. */
+export interface ChecklistItem {
+  line: number;
+  /** The statement as the original writes it, shortened. */
+  what: string;
+  /** The routine folded into the unit it stands in; null in the unit's own lines. */
+  routine: string | null;
+  /** How a body does it: a method of the access layer, `CALL TRANSFORMATION id`, or a line in mt_messages. */
+  by: 'method' | 'transformation' | 'message';
+  method: string | null;
+  /** The object it touches, as the original names it. */
+  object: string;
 }
 
 /**
@@ -792,7 +820,8 @@ export type BodyRefusalCode =
   | 'customer-write'
   | 'sap-type'
   | 'part-exit'
-  | 'empty-catch';
+  | 'empty-catch'
+  | 'effect-missing';
 
 export interface BodyRefusal {
   code: BodyRefusalCode;
@@ -1004,6 +1033,8 @@ export interface Trace {
   noInput?: string[];
   /** Scaffold version 26, RAP: the effects of the original no released API is known for (`rap-decisions.ts`); absent when none. */
   openDecisions?: string[];
+  /** What the package leaves out on purpose, each with its place and reason (`@cc-omitted`, scaffold version 27). */
+  omissions?: string[];
   /**
    * Since scaffold version 22 (owner decision 22.10.2026): the custom entity's fields whose type the engine did not
    * resolve from the original, each carried as text with its declaration and line (`rapUnresolvedTypesIn`). Absent when none.

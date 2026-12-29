@@ -16,9 +16,15 @@
  *   - native SQL (`EXEC SQL`, ADBC) and Open SQL inside a macro → `read_<table>` / `write_<table>`, the same method as
  *     for Open SQL on that table; a database procedure or a text that cannot be read → `call_<procedure>`,
  *     `run_native_sql`; a table named at run time → `read_<variable>` / `write_<variable>`;
+ *   - a background job (JOB_OPEN, JOB_SUBMIT, JOB_CLOSE, `SUBMIT … VIA JOB`) → one `schedule_job`; `CALL
+ *     CUSTOMER-FUNCTION` → `exit_<name>`; `CALL TRANSFORMATION` of anything but `id` → `transform_<name>`;
  *   - HTTP (`CL_HTTP_CLIENT`), mail (`CL_BCS`) and the SAP GUI's PC files (`CL_GUI_FRONTEND_SERVICES`).
  * Left out: what no run reaches (the lines the plan does not carry), `MODIFY ENTITIES` (EML is ABAP Cloud language and
- * stays in the body), the commit, job, popup and ALV modules (`access-layer.ts`), a `SUBMIT` or `PERFORM` of itself.
+ * stays in the body), the popup and ALV modules (`access-layer.ts`), a `SUBMIT` or `PERFORM` of itself.
+ *
+ * What gets no method because there is nothing to call in its place is read as well (`notes`, scaffold version 27): the
+ * end of the transaction (RAP's save sequence owns it), the state of the user's session, and screens. Each is said at
+ * its place in the package, as an omission with its reason or as an open decision (`unit-checklist.ts`).
  *
  * Pure: the engine's facts in, no network, no model.
  */
@@ -45,7 +51,7 @@ export interface EffectPair {
   optional?: boolean;
 }
 
-export type EffectKind = 'post' | 'start' | 'call' | 'remote' | 'submit' | 'perform' | 'sql' | 'service';
+export type EffectKind = 'post' | 'start' | 'call' | 'remote' | 'submit' | 'perform' | 'sql' | 'service' | 'job' | 'exit' | 'transform';
 
 export interface ExternalEffect {
   kind: EffectKind;
@@ -61,6 +67,16 @@ export interface ExternalEffect {
   open?: boolean;
 }
 
+/** An effect with no method in the access layer: what it is and what becomes of it (scaffold version 27). */
+export interface EffectNote {
+  /** `omitted`: the framework does it, or it has no meaning there; `decision`: somebody has to say what replaces it. */
+  kind: 'omitted' | 'decision';
+  /** The statement as a reader knows it: `COMMIT WORK`, `GET PARAMETER ID 'BLS'`. */
+  what: string;
+  line: number;
+  why: string;
+}
+
 export interface EffectView {
   /** The program's statements (indexes unchanged), then the ones a macro call or native SQL stands for, at the line where they take effect. */
   statements: AbapStatement[];
@@ -69,6 +85,8 @@ export interface EffectView {
   databaseWrites: DatabaseWrite[];
   tableReads: Array<{ table: string; line: number }>;
   effects: ExternalEffect[];
+  /** What has no method: the transaction's end, the session's state, screens. */
+  notes: EffectNote[];
 }
 
 export interface EffectFacts {
@@ -85,7 +103,7 @@ interface Range {
 /** The `formal = actual` pairs of a CALL FUNCTION or CALL METHOD statement, by section. */
 export function callPairs(text: string): Array<Omit<EffectPair, 'line'>> {
   const out: Array<Omit<EffectPair, 'line'>> = [];
-  const rest = text.replace(/^(?:CALL\s+FUNCTION|RECEIVE\s+RESULTS\s+FROM\s+FUNCTION)\s+\S+/i, '');
+  const rest = text.replace(/^(?:CALL\s+(?:FUNCTION|CUSTOMER-FUNCTION)|RECEIVE\s+RESULTS\s+FROM\s+FUNCTION)\s+\S+/i, '');
   let section: EffectPair['section'] | 'other' = 'other';
   const tokens = rest.match(/'(?:[^']|'')*'|`[^`]*`|\S+/g) ?? [];
   for (let i = 0; i < tokens.length; i++) {
@@ -318,13 +336,27 @@ export function readExternalEffects(facts: EffectFacts, options: { notCarried?: 
     const t = s.text;
     let m: RegExpExecArray | null;
     if ((m = /^CALL\s+FUNCTION\s+(?:'([^']+)'|`([^`]+)`|([\w/<>-]+))/i.exec(t))) {
-      const literal = m[1] ?? m[2] ?? resolved.get(s.index) ?? null;
+      const literal = m[1] ?? m[2] ?? resolved.get(s.index) ?? closed(s, m[3]);
       const name = (literal ?? m[3]).trim().toUpperCase();
       if (/^BDC_/.test(name) && sessionLines.size > 0) continue;
+      if (/^BAPI_TRANSACTION_(?:COMMIT|ROLLBACK)$/.test(name) || /^POPUP_/.test(name)) continue; // a note, below
       const pairs = callPairs(t).map((p) => ({ ...p, formal: formalName(p.formal), line: s.lineStart }));
+      if (/^JOB_(?:OPEN|SUBMIT|CLOSE)$/.test(name)) {
+        effects.push({ kind: 'job', verb: 'schedule', name: 'job', object: 'the background job', line: s.lineStart, pairs });
+        continue;
+      }
       if (!literal) pairs.unshift({ section: 'exporting', formal: 'iv_function', actual: m[3], line: s.lineStart, phrase: 'TYPE csequence' } as EffectPair & { line: number });
       const remote = leavesTheSystem(t);
       effects.push({ kind: remote ? 'remote' : 'call', verb: remote ? 'remote' : 'call', name, object: literal ? name : `the function module in ${name}`, line: s.lineStart, pairs, ...(literal ? {} : { open: true }) });
+    } else if ((m = /^CALL\s+CUSTOMER-FUNCTION\s+'([^']+)'/i.exec(t))) {
+      const name = m[1].trim().toUpperCase();
+      effects.push({ kind: 'exit', verb: 'exit', name, object: `CUSTOMER-FUNCTION ${name}`, line: s.lineStart, pairs: callPairs(t).map((p) => ({ ...p, formal: formalName(p.formal), line: s.lineStart })) });
+    } else if ((m = /^CALL\s+TRANSFORMATION\s+(?:\(\s*([\w/]+)\s*\)|([\w/]+))/i.exec(t))) {
+      const name = m[2] ?? closed(s, m[1]);
+      if (name && /^id$/i.test(name)) continue; // the identity transformation is ABAP Cloud language: the body calls it
+      const pairs = transformationPairs(t.slice(m[0].length), s.lineStart);
+      if (!name) pairs.unshift({ section: 'exporting', formal: 'iv_transformation', actual: m[1], line: s.lineStart, phrase: 'TYPE csequence' });
+      effects.push({ kind: 'transform', verb: 'transform', name: name ?? m[1], object: (name ?? `the transformation in ${m[1]}`).toUpperCase(), line: s.lineStart, pairs, ...(name ? {} : { open: true }) });
     } else if ((m = /^CALL\s+TRANSACTION\s+(?:'([^']+)'|([\w/<>-]+))/i.exec(t)) || (m = /^LEAVE\s+TO\s+TRANSACTION\s+(?:'([^']+)'|([\w/<>-]+))/i.exec(t))) {
       if (/\bUSING\s+/i.test(t)) {
         // In a macro, or rows the reader could not follow: the transaction still gets its method.
@@ -347,8 +379,18 @@ export function readExternalEffects(facts: EffectFacts, options: { notCarried?: 
       for (const w of t.matchAll(/\bWITH\s+(?!SELECTION-TABLE\b|FREE\b)([\w/]+)\s+(=|EQ|IN|NE|GE|LE|GT|LT|CP|NP|INCL)\s+('(?:[^']|'')*'|[\w/<>-]+)/gi)) {
         pairs.push({ section: /^IN$/i.test(w[2]) ? 'tables' : 'exporting', formal: formalName(w[1]), actual: w[3], line: s.lineStart, ...(/^IN$/i.test(w[2]) ? { phrase: 'TYPE STANDARD TABLE' } : {}) });
       }
+      const variant = /\bUSING\s+SELECTION-SET\s+('(?:[^']|'')*'|[\w/<>-]+)/i.exec(t);
+      if (variant) pairs.push({ section: 'exporting', formal: 'iv_variant', actual: variant[1], line: s.lineStart });
       const table = /\bWITH\s+SELECTION-TABLE\s+([\w/<>]+)/i.exec(t);
       if (table) pairs.push({ section: 'tables', formal: 'it_selection', actual: table[1], line: s.lineStart, phrase: 'TYPE STANDARD TABLE' });
+      const job = /\bVIA\s+JOB\s+('(?:[^']|'')*'|[\w/<>-]+)(?:\s+NUMBER\s+([\w/<>-]+))?/i.exec(t);
+      if (job) {
+        // A step of a background job, not a run in this one: the same method as JOB_OPEN and JOB_CLOSE.
+        pairs.push({ section: 'exporting', formal: 'jobname', actual: job[1], line: s.lineStart }, ...(job[2] ? [{ section: 'exporting' as const, formal: 'jobcount', actual: job[2], line: s.lineStart }] : []));
+        if (name) pairs.push({ section: 'exporting', formal: 'report', actual: `'${name}'`, line: s.lineStart });
+        effects.push({ kind: 'job', verb: 'schedule', name: 'job', object: 'the background job', line: s.lineStart, pairs });
+        continue;
+      }
       effects.push({ kind: 'submit', verb: 'submit', name: name ?? variable!, object: name ?? `the program in ${variable!.toUpperCase()}`, line: s.lineStart, pairs, ...(name ? {} : { open: true }) });
     } else if ((m = /^PERFORM\s+(?:\(\s*([\w/]+)\s*\)|([\w/]+))(?:\(\s*([\w/]+)\s*\))?/i.exec(t))) {
       const inside = /\b(?:IN|OF)\s+PROGRAM(?:\s+(?:\(\s*([\w/<>-]+)\s*\)|([\w/<>-]+)))?/i.exec(t);
@@ -394,7 +436,62 @@ export function readExternalEffects(facts: EffectFacts, options: { notCarried?: 
     const call = m ? effects.find((e) => (e.kind === 'remote' || e.kind === 'call') && e.name === m[1].toUpperCase()) : undefined;
     if (call) call.pairs.push(...callPairs(s.text).filter((p) => !call.pairs.some((x) => x.formal === p.formal)).map((p) => ({ ...p, line: s.lineStart })));
   }
-  return { statements, live, databaseWrites, tableReads, effects };
+  return { statements, live, databaseWrites, tableReads, effects, notes: notesOf(live, resolved) };
+}
+
+/** SOURCE goes in, RESULT comes back; `XML x` is the document, `name = x` a data object under its own name. */
+function transformationPairs(tail: string, line: number): EffectPair[] {
+  const out: EffectPair[] = [];
+  for (const part of tail.matchAll(/\b(SOURCE|RESULT|PARAMETERS)\s+([\s\S]*?)(?=\b(?:SOURCE|RESULT|PARAMETERS|OPTIONS|OBJECTS)\s|$)/gi)) {
+    const back = /^RESULT$/i.test(part[1]);
+    const xml = /^XML\s+(\S+)/i.exec(part[2]);
+    const pairs = xml ? [[back ? 'cv_xml' : 'iv_xml', xml[1]]] : [...part[2].matchAll(/([\w/]+)\s*=\s*('(?:[^']|'')*'|[\w/<>-]+)/g)].map((m) => [formalName(m[1]), m[2]]);
+    for (const [formal, actual] of pairs) if (!out.some((p) => p.formal === formal)) out.push({ section: back ? 'changing' : 'exporting', formal, actual, line });
+  }
+  return out;
+}
+
+const OWNS_LUW = "RAP's save sequence owns the transaction";
+
+/** The effects with no method: the end of the transaction, the state of the user's session, screens. In source order. */
+function notesOf(live: readonly AbapStatement[], resolved: ReadonlyMap<number, string>): EffectNote[] {
+  const out: EffectNote[] = [];
+  const memory = (t: string) => {
+    const m = /^(EXPORT|IMPORT)\b([\s\S]*?)\b(?:TO|FROM)\s+(MEMORY|SHARED\s+(?:MEMORY|BUFFER)|DATABASE)\b([\s\S]*)$/i.exec(t);
+    if (!m) return null;
+    const id = /\bID\s+('(?:[^']|'')*'|[\w/<>-]+)/i.exec(m[4])?.[1] ?? '';
+    const names = m[2].replace(/\b[\w/]+\s*=\s*/g, '').trim().split(/\s+/).filter((n) => /^[\w/<>-]+$/.test(n) && !/^(?:FROM|TO)$/i.test(n)).map((n) => n.toUpperCase());
+    return { out: /^EXPORT$/i.test(m[1]), store: m[3].toUpperCase().replace(/\s+/g, ' '), id, names };
+  };
+  const stored = live.flatMap((s) => { const m = memory(s.text); return m ? [{ ...m, line: s.lineStart }] : []; });
+  for (const s of live) {
+    const t = s.text;
+    const add = (kind: EffectNote['kind'], what: string, why: string) => out.push({ kind, what: what.replace(/\s+/g, ' ').toUpperCase(), line: s.lineStart, why });
+    let m: RegExpExecArray | null;
+    const called = /^CALL\s+FUNCTION\s+(?:'([^']+)'|`([^`]+)`|\S)/i.exec(t);
+    const fm = called ? (called[1] ?? called[2] ?? resolved.get(s.index) ?? '').toUpperCase() : '';
+    if ((m = /^(?:COMMIT\s+WORK|SET\s+UPDATE\s+TASK\s+LOCAL)\b/i.exec(t)) || fm === 'BAPI_TRANSACTION_COMMIT') {
+      add('omitted', m?.[0] ?? fm, /^SET/i.test(t) ? `${OWNS_LUW}: there is no update task to switch.` : `${OWNS_LUW}: it commits what the run wrote, once, after the run.`);
+    } else if (/^ROLLBACK\s+WORK\b/i.test(t) || fm === 'BAPI_TRANSACTION_ROLLBACK') {
+      add('omitted', fm || 'ROLLBACK WORK', `${OWNS_LUW}: a run that raises the refusal exception saves nothing. That holds for the whole run, not only for what the original had written before this line.`);
+    } else if (/^POPUP_/.test(fm)) {
+      add('decision', fm, 'a dialog in the middle of the run. The app asks before it starts the run - decide what it asks and which parameter carries the answer.');
+    } else if ((m = /^(?:SET|GET)\s+PARAMETER\s+ID\s+('(?:[^']|'')*'|[\w/<>-]+)/i.exec(t))) {
+      add('decision', m[0], /^GET/i.test(t)
+        ? "the value comes from the user's session, which ABAP Cloud does not read. It becomes a parameter of the run - decide who hands it in; until then it is initial."
+        : "the value goes to the user's session for another transaction. ABAP Cloud does not write it - decide whether the app hands it on in its navigation.");
+    } else {
+      const mem = memory(t);
+      if (mem) {
+        const other = stored.find((x) => x.out !== mem.out && x.id.toUpperCase() === mem.id.toUpperCase() && x.store === mem.store);
+        const what = `${mem.out ? 'EXPORT' : 'IMPORT'} ${mem.names.slice(0, 4).join(' ')} ${mem.out ? 'TO' : 'FROM'} ${mem.store} ${mem.id ? `ID ${mem.id}` : ''}`.trim();
+        add('decision', what, `${other ? `the same run ${mem.out ? 'reads it back' : 'stored it'} at L${other.line}: the body keeps the value in a variable of its own. Decide` : mem.out ? 'the value is left for another program. Decide' : 'the value was left by another program. It becomes a parameter of the run - decide'} ${other ? 'whether another program reads it too' : mem.out ? 'whether that program is still there and how it gets the value' : 'who hands it in; until then it is initial'}.`);
+      } else if ((m = /^(?:CALL\s+(?:SCREEN|SELECTION-SCREEN|DIALOG)(?:\s+['\w/]+)?|SET\s+SCREEN(?:\s+\w+)?|LEAVE\s+(?:SCREEN|TO\s+SCREEN(?:\s+\w+)?|TO\s+LIST-PROCESSING))/i.exec(t))) {
+        add('decision', m[0], 'screens and the way between them belong to the app, not to the run - decide whether the step stays, as a page of the app.');
+      }
+    }
+  }
+  return out;
 }
 
 const service = (formal: string): Omit<EffectPair, 'line'> => ({ section: 'exporting', formal, actual: formal, phrase: 'TYPE string', optional: true });

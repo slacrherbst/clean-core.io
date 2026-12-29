@@ -32,6 +32,7 @@ import { readBlocks } from '../abap/block-structure';
 import { createLiteralScanner, readStatements } from '../abap/statement-reader';
 import { codeMask } from '../ts-source-scan';
 import { abapStopFlagRefusals, nodeStopFlagRefusals } from './part-exit';
+import { unaccounted } from './unit-checklist';
 // The class names SAP releases for ABAP Cloud (~1,400, 9 kB gzip; written by the catalog sync) — never the catalog itself.
 import releasedClassList from '../abap/generated/released-classes.latest.json';
 import releasedInterfaceList from '../abap/generated/released-interfaces.latest.json';
@@ -611,6 +612,16 @@ function rapBodyGuards(body: string, ctx: BodyGuardContext): BodyRefusal[] {
   out.push(...abapEmptyCatchRefusals(statements));
   if (ctx.abap?.localComponents) out.push(...localStateRefusals(statements, ctx.abap));
   if (ctx.abap?.loadInput) out.push(...loadInputRefusals(statements, ctx.abap.loadInput));
+  // Scaffold version 27: an effect of the original the body neither does nor marks would be gone without a word.
+  const gone = ctx.abap?.checklist ? unaccounted(body, ctx.abap.checklist, statements) : [];
+  if (gone.length > 0) {
+    out.push(
+      refusal(
+        'effect-missing',
+        `effects of the original the body neither does nor marks: ${gone.slice(0, 8).map((i) => `L${i.line} ${i.what}${i.routine ? ` (in ${i.routine})` : ''}${i.method ? ` -> mo_access->${i.method}( )` : i.by === 'message' ? ' -> a line in mt_messages' : ''}`).join('; ')}${gone.length > 8 ? `; and ${gone.length - 8} more` : ''} — do each at its place, or say there why not: " @cc-omitted L${gone[0].line} <reason> or " @cc-decision L${gone[0].line} <question>`,
+      ),
+    );
+  }
   if (ctx.abap?.sapTypes) out.push(...sapTypeRefusals(statements, ctx.abap));
   if (ctx.abap) out.push(...unknownAbapNames(body, statements, ctx.abap));
   return out;
@@ -744,7 +755,7 @@ function sapTypeRefusals(statements: ReturnType<typeof readStatements>, names: A
 
 /** Statements ABAP Cloud does not have (the SD review: 81 WRITE, 19 MESSAGE, 4 ULINE, 2 DESCRIBE in one class). */
 const ABAP_NOT_CLOUD =
-  /^(?:WRITE|ULINE|SKIP|NEW-LINE|NEW-PAGE|FORMAT|MESSAGE|DESCRIBE|PRINT-CONTROL|TOP-OF-PAGE|END-OF-PAGE|TABLES|RANGES|REFRESH|SUPPRESS|SET\s+(?:PF-STATUS|TITLEBAR|SCREEN|CURSOR)|CALL\s+(?:SCREEN|SELECTION-SCREEN|DIALOG)|LEAVE\s+(?:TO\s+SCREEN|TO\s+TRANSACTION|PROGRAM|LIST-PROCESSING|SCREEN)|STOP|ON\s+CHANGE\s+OF|LOOP\s+AT\s+SCREEN|MODIFY\s+SCREEN)\b/i;
+  /^(?:WRITE|ULINE|SKIP|NEW-LINE|NEW-PAGE|FORMAT|MESSAGE|DESCRIBE|PRINT-CONTROL|TOP-OF-PAGE|END-OF-PAGE|TABLES|RANGES|REFRESH|SUPPRESS|SET\s+(?:PF-STATUS|TITLEBAR|SCREEN|CURSOR)|CALL\s+(?:SCREEN|SELECTION-SCREEN|DIALOG)|LEAVE\s+(?:TO\s+SCREEN|TO\s+TRANSACTION|PROGRAM|LIST-PROCESSING|SCREEN)|STOP|ON\s+CHANGE\s+OF|LOOP\s+AT\s+SCREEN|MODIFY\s+SCREEN|(?:SET|GET)\s+PARAMETER\s+ID|(?:COMMIT|ROLLBACK)\s+WORK|SET\s+UPDATE\s+TASK|CALL\s+CUSTOMER-FUNCTION|(?:EXPORT|IMPORT)\b[\s\S]*\b(?:TO|FROM)\s+(?:MEMORY|SHARED|DATABASE))\b/i;
 /** Declarations ABAP Cloud does not have: header lines and OCCURS. */
 const ABAP_NOT_CLOUD_DECL = /^(?:DATA|STATICS|TYPES)\b[\s\S]*\b(?:OCCURS\s+\d+|WITH\s+HEADER\s+LINE)\b/i;
 
