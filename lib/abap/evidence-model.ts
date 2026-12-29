@@ -26,6 +26,7 @@ import { engineReads380Apply } from './engine-reads-380-gate';
 import { engineReads390Apply } from './engine-reads-390-gate';
 import { closedNames, OPEN } from './closed-names';
 import { readReachability } from './reachability';
+import { reachedFindings } from './reached-findings';
 import { dynamicPerformsLeaveUnreached } from './dynamic-call-resolution';
 import { calledFromOutside } from './outside-callers';
 import { engineReads320Apply } from './engine-reads-320-gate';
@@ -881,8 +882,8 @@ function buildAbapEvidenceRead(
   if (resolvedCalls && names390) {
     statements.forEach((s, i) => {
       const name = resolvedCalls.has(i) ? undefined : /^\s*CALL\s+FUNCTION\s+([A-Za-z_][\w/]*)(?![\w/-])/i.exec(s.text)?.[1];
-      const module = closedAt(name, s.line);
-      if (module && /^[A-Z0-9_/]+$/.test(module)) resolvedCalls.set(i, module);
+      const target = closedAt(name, s.line);
+      if (target && /^[A-Z0-9_/]+$/.test(target)) resolvedCalls.set(i, target);
     });
   }
   // From 3.0.18 (`ENGINE_READS_FROM`): a constant names a module only where a call uses it.
@@ -2624,7 +2625,7 @@ function buildAbapEvidenceRead(
   // From 3.0.19 (`KEY_USER_FROM`): the key-user candidates, beside the
   // findings and read from them; a run of an earlier engine has none.
   const keyUser = keyUserApplies(engineVersion === undefined ? APP_VERSION : engineVersion)
-    ? readKeyUserCandidates({ code, fileName, findings, coverageGaps: coverage.gaps.map((g) => g.gap) })
+    ? readKeyUserCandidates({ code: reachability?.reached ?? code, fileName, findings: reachedFindings(findings, engine), coverageGaps: coverage.gaps.map((g) => g.gap) })
     : null;
   return {
     findings,

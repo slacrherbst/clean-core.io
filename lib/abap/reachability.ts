@@ -1,5 +1,6 @@
 import { reach, type DeadCause, type UnreachedRoutine } from '../engine4/reach';
 import { engineReads390Apply } from './engine-reads-390-gate';
+import { sourceForEngine } from './input-hygiene';
 import { calledFromOutside, conventionForms } from './outside-callers';
 import { assessCoverage } from './coverage';
 import { parsedSourceOf, withParsedSource, type AbapStatement } from './statement-reader';
@@ -163,5 +164,5 @@ export function readReachability(source: string): Reachability {
  * is. `engineVersion` as everywhere: null and an unreadable version read as an old engine.
  */
 export function reachedSource(source: string, engineVersion: string | null | undefined): string {
-  return engineReads390Apply(engineVersion) ? readReachability(source).reached : source;
+  return engineReads390Apply(engineVersion) ? readReachability(sourceForEngine(source, engineVersion ?? null)).reached : source;
 }

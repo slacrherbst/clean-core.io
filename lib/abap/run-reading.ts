@@ -16,14 +16,26 @@ import { readTableDependencies, type TableDependencyReport } from './table-depen
  * Pure.
  */
 
+/** From 3.9.0 only: keep what no run reaches, for a reader that marks it itself. */
+export interface RunReadingOptions {
+  unreachedToo?: boolean;
+}
+
+/** Whether a run of the engine `engineVersion` comes to a line: from 3.9.0 the shared reading, before `earlier`. */
+export function reachedLineOf(source: string, engineVersion: string | null | undefined, earlier: (line: number) => boolean): (line: number) => boolean {
+  if (!engineReads390Apply(engineVersion)) return earlier;
+  const { at } = readReachability(sourceForEngine(source, engineVersion ?? null));
+  return (line) => at(line) === null;
+}
+
 /** The table accesses a run of `source` makes, as the engine of the run reads them. */
-export function tablesOfRun(source: string, engineVersion: string | null | undefined): TableDependencyReport {
+export function tablesOfRun(source: string, engineVersion: string | null | undefined, options: RunReadingOptions = {}): TableDependencyReport {
   if (!engineReads390Apply(engineVersion)) return readTableDependencies(source);
   const clean = sourceForEngine(source, engineVersion ?? null);
   return withParsedSource(() => {
     const read = readTableDependencies(clean, { ...TABLE_READINGS_390, schemas: nativeSchemas(source) });
     const { at } = readReachability(clean);
-    const reached = <T extends { line: number }>(items: T[]) => items.filter((d) => at(d.line) === null);
+    const reached = <T extends { line: number }>(items: T[]) => options.unreachedToo ? items : items.filter((d) => at(d.line) === null);
     return { dependencies: reached(read.dependencies), unresolved: reached(read.unresolved), adbc: reached(read.adbc) };
   });
 }
@@ -34,14 +46,14 @@ export const TABLE_READINGS_390 = {
 } as const;
 
 /** The calls a run of `source` makes, and the FORMs no run reaches, as the engine of the run reads them. */
-export function callsOfRun(source: string, engineVersion: string | null | undefined): CallGraphReport {
+export function callsOfRun(source: string, engineVersion: string | null | undefined, options: RunReadingOptions = {}): CallGraphReport {
   if (!engineReads390Apply(engineVersion)) return readCallGraph(source);
   const clean = sourceForEngine(source, engineVersion ?? null);
   return withParsedSource(() => {
     const read = readCallGraph(clean);
     const reach = readReachability(clean);
     const names = closedNames(clean);
-    const reached = <T extends { lineStart: number }>(items: T[]) => items.filter((c) => reach.at(c.lineStart) === null);
+    const reached = <T extends { lineStart: number }>(items: T[]) => options.unreachedToo ? items : items.filter((c) => reach.at(c.lineStart) === null);
     const closed = (name: string | undefined, line: number): string | null => {
       const texts = name && /^[A-Za-z_][\w/-]*$/.test(name) ? names.textsOf(name, line) : [];
       return texts.length === 1 && !texts[0].includes(OPEN) ? texts[0].trim() : null;

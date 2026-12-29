@@ -6,7 +6,6 @@ import {
   type SkeletonNode,
 } from '@/lib/abap/process-skeleton';
 import { deriveBusinessRulesFrom, type BusinessRule } from '@/lib/abap/business-rule-set';
-import { readTableDependencies } from '@/lib/abap/table-dependencies';
 import { enclosingBranches, negateCondition, type EnclosingBranch } from '@/lib/abap/enclosing-branches';
 import {
   conditionToPhrase,
@@ -19,8 +18,10 @@ import {
   type PlainLabels,
 } from '@/lib/abap/plain-language';
 import { sha256Hex } from '@/lib/artefact-digest';
-import { constantUsesOf } from '@/lib/abap/business-rule-set-explain';
+import { constantUsesOf, runFactsOf, type RunFacts } from '@/lib/abap/business-rule-set-explain';
 import { engineReads3021Apply } from '@/lib/abap/engine-reads-3021-gate';
+import { engineReads390Apply } from '@/lib/abap/engine-reads-390-gate';
+import { callsOfRun, tablesOfRun } from '@/lib/abap/run-reading';
 import { APP_VERSION } from '@/lib/version';
 
 /**
@@ -299,6 +300,8 @@ interface Ctx {
   consumed: Set<string>;
   /** From engine 3.0.21: a constant no condition tests is read for where it filters or sets (`constantUsesOf`). */
   reads3021: boolean;
+  /** From engine 3.9.0: what a run reaches and changes; null before. */
+  run: RunFacts | null;
 }
 
 function anchorOf(ctx: Ctx, range: { lineStart: number; lineEnd: number } | null | undefined): RequirementAnchor | null {
@@ -518,7 +521,7 @@ function ruleDraft(ctx: Ctx, rule: BusinessRule): Draft | null {
       : `The system shall keep the fixed value ${p?.literal ?? ''} for ${lcFirst(humaniseField(name, ctx.plain))}.`;
     // 3.0.21 (owner decision 22.10.2026): where the constant filters what is read, the requirement says so with the
     // lines, as the rule baskets do — Design and Documentation agree; "to be confirmed" only where nothing is found.
-    const filters = ctx.reads3021 && p?.subject ? constantUsesOf(ctx.facts.statements, p.subject, p.lineStart).filter((u) => u.kind === 'filter') : [];
+    const filters = ctx.reads3021 && p?.subject ? constantUsesOf(ctx.facts.statements, p.subject, p.lineStart, ctx.run).filter((u) => u.kind === 'filter') : [];
     if (filters.length > 0) {
       const at = filters.slice(0, 4).map((u) => `L${u.lineStart}`).join(', ');
       const filterAnchors = distinctAnchors(filters.slice(0, 8).map((u) => anchorOf(ctx, u)));
@@ -993,7 +996,7 @@ function openItems(ctx: Ctx, rules: BusinessRule[], unreachable: string[], formR
       out.push({
         topic: 'unreached-rule',
         question: `Is ${rule.id} (${rule.label}) still a requirement?`,
-        why: `It stands in ${routine ?? 'a routine'}, which no entry point of the program reaches.`,
+        why: ctx.run && /^No run comes here/.test(rule.withoutProcessElement.detail) ? rule.withoutProcessElement.detail : `It stands in ${routine ?? 'a routine'}, which no entry point of the program reaches.`,
         anchors: distinctAnchors(rule.sentences.flatMap((s) => s.anchors.map((a) => anchorOf(ctx, a)))).slice(0, 3),
       });
     }
@@ -1010,7 +1013,7 @@ function openItems(ctx: Ctx, rules: BusinessRule[], unreachable: string[], formR
     const listed = (names: string[]) => `${names.slice(0, 4).join(', ')}${names.length > 4 ? ', …' : ''}`;
     const parts = [
       never.length ? `${listed(never)} — never performed` : '',
-      onlyFrom.length ? `${listed(onlyFrom)} — performed only from ${never.length ? 'those' : 'routines no entry point reaches'}` : '',
+      onlyFrom.length ? `${listed(onlyFrom)} — performed only ${ctx.run ? 'in code no run reaches' : `from ${never.length ? 'those' : 'routines no entry point reaches'}`}` : '',
     ].filter(Boolean);
     out.push({
       topic: 'unreached-code',
@@ -1058,8 +1061,12 @@ function openItems(ctx: Ctx, rules: BusinessRule[], unreachable: string[], formR
 export function buildRequirementSet(input: RequirementInput): RequirementSet {
   const source = input.source.replace(/^﻿/, '').replace(/\r\n?/g, '\n');
   const lines = sourceLines(source);
-  const facts = buildProcessFactsFor(source, input.engineVersion);
-  const skeleton = buildProcessSkeletonFrom(facts, { engineVersion: input.engineVersion });
+  const engineVersion = input.engineVersion === undefined ? APP_VERSION : input.engineVersion;
+  const reads390 = engineReads390Apply(engineVersion);
+  const read = buildProcessFactsFor(source, input.engineVersion);
+  const skeleton = buildProcessSkeletonFrom(read, { engineVersion: input.engineVersion });
+  // From 3.9.0 a requirement stands on what a run reaches (`reachability.ts`); the rest is one open question.
+  const facts = reads390 ? { ...read, calls: callsOfRun(source, engineVersion) } : read;
   const ruleSet = deriveBusinessRulesFrom(source, facts, skeleton, input.engineVersion);
   const plain = plainContext(source);
   const labels = plainLabels(skeleton, source);
@@ -1166,7 +1173,7 @@ export function buildRequirementSet(input: RequirementInput): RequirementSet {
     return level === 'A' || level === 'B' || level === 'C' || level === 'D' ? level : null;
   };
   const allObjects: RequirementObject[] = [];
-  const tables = readTableDependencies(source);
+  const tables = tablesOfRun(source, engineVersion);
   for (const d of tables.dependencies) {
     // A `TYPE` reference names a structure, not data the process touches.
     if (d.possibleTargetOf || d.access === 'reference') continue;
@@ -1201,7 +1208,7 @@ export function buildRequirementSet(input: RequirementInput): RequirementSet {
   }
   for (const s of steps) s.objects = objectsByStep.get(s.id) ?? [];
 
-  const ctx: Ctx = { source, facts, lines, plain, labels, skeleton, byId, outs, ins, stepOfRegion, steps, stepOfLine, objectsByStep, consumed: new Set(), reads3021: engineReads3021Apply(input.engineVersion === undefined ? APP_VERSION : input.engineVersion) };
+  const ctx: Ctx = { source, facts, lines, plain, labels, skeleton, byId, outs, ins, stepOfRegion, steps, stepOfLine, objectsByStep, consumed: new Set(), reads3021: engineReads3021Apply(engineVersion), run: runFactsOf(source, engineVersion) };
 
   const drafts: Draft[] = [];
   const coveredGateways = new Set<string>();

@@ -32,6 +32,9 @@ import { sha256Hex } from '../artefact-digest';
 import { abapDeliveryOf } from './abap-delivery';
 import { deriveBusinessRules, type BusinessRule, type BusinessRuleSet } from '../abap/business-rule-set';
 import { APP_VERSION } from '../version';
+import { engineReads390Apply } from '../abap/engine-reads-390-gate';
+import { readReachability } from '../abap/reachability';
+import { callsOfRun } from '../abap/run-reading';
 import { readCallGraphFrom, type CallGraphReport, type FormDefinition } from '../abap/call-graph';
 import { containerAt, readBlocks, type BlockStructure, type Container } from '../abap/block-structure';
 import { procedureLines, readGuardsFrom, readOriginalContract, type OriginalContract } from '../abap/original-contract';
@@ -85,12 +88,29 @@ export interface EngineFacts {
   engineVersion?: string | null;
 }
 
+/**
+ * The statements and calls a target is built from. From engine 3.9.0 (`reachability.ts`) without the effects no run
+ * reaches: no access method, no save sequence and no write for them. An unreached statement keeps its place and loses its
+ * text; the frame of a FORM stays, the plan names it as not carried.
+ */
+function reachedEffects(text: string, read: AbapStatement[], blocks: BlockStructure, engineVersion: string | null): Pick<EngineFacts, 'statements' | 'graph'> {
+  const graph = readCallGraphFrom(read, blocks);
+  if (!engineReads390Apply(engineVersion)) return { statements: read, graph };
+  const run = callsOfRun(text, engineVersion);
+  const dead = readReachability(text).statements;
+  return {
+    statements: dead.size ? read.map((s) => (dead.has(s.index) && !/^(?:END)?FORM\b/i.test(s.text) ? { ...s, keyword: '', text: '' } : s)) : read,
+    // A source without an entry point: the FORMs called from outside are read off the unreached ones (`calledFromOutsideOf`).
+    graph: calledFromOutsideOf({ statements: read, blocks, graph }).length ? { ...run, unreachable: graph.unreachable } : run,
+  };
+}
+
 /** `engineVersion`: the engine the rules are read for (3.0.20 demo switches) — the project's run's. */
 export function readEngineFacts(source: string, engineVersion: string | null = APP_VERSION): EngineFacts {
   const text = source.replace(/\r\n?/g, '\n');
-  const statements = readStatements(text);
-  const blocks = readBlocks(statements);
-  const graph = readCallGraphFrom(statements, blocks);
+  const read = readStatements(text);
+  const blocks = readBlocks(read);
+  const { statements, graph } = reachedEffects(text, read, blocks, engineVersion);
   const contract = readOriginalContract(text);
   const ruleSet = deriveBusinessRules(text, engineVersion);
   return { source: text, lines: text.split('\n'), statements, blocks, graph, contract, ruleSet, material: materialRules(ruleSet), engineVersion };

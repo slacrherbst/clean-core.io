@@ -1,7 +1,7 @@
 import { deriveBusinessRules, type BusinessRule, type BusinessRuleSet } from './business-rule-set';
 import { readStatements } from './statement-reader';
 import { readBlocks, containerAt } from './block-structure';
-import { readTableDependencies } from './table-dependencies';
+import { tablesOfRun } from './run-reading';
 import {
   fitOfLevel,
   levelFromEvidence,
@@ -262,7 +262,7 @@ export function deriveStandardCoverage(
       catalogConsulted: Boolean(options.catalog),
     };
   }
-  return coverageFrom(deriveBusinessRules(source, engineVersion), objectsByRoutine(source), options);
+  return coverageFrom(deriveBusinessRules(source, engineVersion), objectsByRoutine(source, engineVersion), options);
 }
 
 /**
@@ -273,8 +273,9 @@ export function deriveStandardCoverageFrom(
   source: string,
   ruleSet: BusinessRuleSet,
   options: CoverageOptions = {},
+  engineVersion: string | null = APP_VERSION,
 ): StandardCoverage {
-  return coverageFrom(ruleSet, objectsByRoutine(source), options);
+  return coverageFrom(ruleSet, objectsByRoutine(source, engineVersion), options);
 }
 
 /* ------------------------------------------------------------- the pieces */
@@ -293,12 +294,12 @@ const PROGRAM_LEVEL: RoutineKey = '(program)';
  * block at program level, and counting those would give the three program-level
  * constants a standard candidate each, drawn from data they never read.
  */
-function objectsByRoutine(source: string): Map<RoutineKey, CapabilityObject[]> {
+function objectsByRoutine(source: string, engineVersion: string | null): Map<RoutineKey, CapabilityObject[]> {
   const out = new Map<RoutineKey, CapabilityObject[]>();
   if (typeof source !== 'string' || !source.trim()) return out;
 
   const containers = readBlocks(readStatements(source)).containers;
-  for (const dep of readTableDependencies(source).dependencies) {
+  for (const dep of tablesOfRun(source, engineVersion).dependencies) {
     if (dep.access !== 'read' && dep.access !== 'write') continue;
     const routine = containerAt(containers, dep.line)?.name ?? null;
     const key = routine ? routine.toUpperCase() : PROGRAM_LEVEL;

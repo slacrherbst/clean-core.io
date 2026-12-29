@@ -68,6 +68,7 @@ import { readBatchInputFrom, type BatchInputCall } from './batch-input';
 import { containerAt, readBlocks, type Block as NestingBlock } from './block-structure';
 import { enclosingBranches, negateCondition, type EnclosingBranch } from './enclosing-branches';
 import { sourceForEngine } from './input-hygiene';
+import { reachedSource } from './reachability';
 
 /**
  * A caveat **on** a statement — never in its place.
@@ -3239,7 +3240,8 @@ export function buildBusinessStatements(source: string, options: { engineVersion
   // With an engine named, the source is read as that engine reads it (3.4.0 input hygiene, `sourceForEngine`), so a
   // CR-only file gives the same lines here as in the skeleton and the evidence. Without one the
   // source is read as given, as every release before 3.4.0 and the frozen business digests read it.
-  const read = options.engineVersion === undefined ? source : sourceForEngine(source, options.engineVersion);
+  // From 3.9.0 a sentence is formed only from code a run reaches (`reachability.ts`).
+  const read = options.engineVersion === undefined ? source : reachedSource(sourceForEngine(source, options.engineVersion), options.engineVersion);
   // Parse once (3.5.0, ADR-133): one reading of `source` for the statements and the facts below.
   // Engine 3.5.2 (`engine-reads-352-fixes-gate.ts`): the unit-of-work reading of the skeleton of that engine.
   const reads352Fixes = options.engineVersion !== undefined && engineReads352FixesApply(options.engineVersion);

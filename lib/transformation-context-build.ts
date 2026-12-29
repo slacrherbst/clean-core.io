@@ -1,6 +1,7 @@
 import type { Firestore } from 'firebase-admin/firestore';
 import { deriveBusinessRules, type BusinessRuleSet } from '@/lib/abap/business-rule-set';
 import type { AbapEvidenceReport } from '@/lib/abap/evidence-model';
+import { reachedFindings } from '@/lib/abap/reached-findings';
 import { keyUserContextOf } from '@/lib/key-user-route';
 import { gradeSapObject } from '@/lib/abap/catalog-service';
 import { catalogSnapshotKeyForProject } from '@/lib/abap/catalog-snapshots';
@@ -380,7 +381,7 @@ export function assembleTransformationContext(args: AssembleArgs): { context: Tr
     rules,
     decision: decisionOf(args.project, args.contract),
     summary,
-    objects: contextObjectsOf(args.evidence, grade),
+    objects: contextObjectsOf({ findings: reachedFindings(args.evidence.findings, engineVersion) }, grade),
     nfr: nfrOf(args.project),
     accepted: args.accepted ?? null,
     // No run records a data mode today (`lib/delivery-package.ts`, dataMode).

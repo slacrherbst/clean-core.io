@@ -5,7 +5,11 @@ import type { Branch } from '@/lib/abap/control-flow';
 import { readLuwStates } from '@/lib/abap/luw-states';
 import { engineReads352FixesApply } from '@/lib/abap/engine-reads-352-fixes-gate';
 import { APP_VERSION } from '@/lib/version';
-import { readTableDependencies } from '@/lib/abap/table-dependencies';
+import type { TableDependencyReport } from '@/lib/abap/table-dependencies';
+import { engineReads390Apply } from '@/lib/abap/engine-reads-390-gate';
+import { sourceForEngine } from '@/lib/abap/input-hygiene';
+import { readReachability, type Unreached } from '@/lib/abap/reachability';
+import { callsOfRun, tablesOfRun } from '@/lib/abap/run-reading';
 import { conditionToPhrase, humaniseRoutine, plainContext, type PlainContext } from '@/lib/abap/plain-language';
 import {
   anchorHolds,
@@ -288,6 +292,9 @@ interface Ctx {
   plain: PlainContext;
   statements: AbapStatement[];
   unreachable: Set<string>;
+  /** From engine 3.9.0: why no run reaches a line (`reachability.ts`); null before. */
+  unreachedAt: ((line: number) => Unreached | null) | null;
+  tables: TableDependencyReport;
   constants: Map<string, string>;
   messageClass: string | null;
   unreached: NfrUnreached[];
@@ -324,10 +331,9 @@ function routineAt(ctx: Ctx, line: number): string | null {
  * reaches describes no current behaviour; it is recorded as not counted.
  */
 function reached(ctx: Ctx, line: number, category: NfrCategory, what: string): boolean {
-  const c = containerAt(ctx.facts.structure.containers, line);
-  if (c && c.kind === 'form' && ctx.unreachable.has(c.name.toUpperCase())) {
+  if (unreachedAt(ctx, line)) {
     if (!ctx.unreached.some((u) => u.category === category && u.line === line)) {
-      ctx.unreached.push({ category, routine: c.name.toUpperCase(), line, what });
+      ctx.unreached.push({ category, routine: containerAt(ctx.facts.structure.containers, line)?.name.toUpperCase() ?? 'the program', line, what });
     }
     return false;
   }
@@ -335,6 +341,7 @@ function reached(ctx: Ctx, line: number, category: NfrCategory, what: string): b
 }
 
 function unreachedAt(ctx: Ctx, line: number): boolean {
+  if (ctx.unreachedAt) return ctx.unreachedAt(line) !== null;
   const c = containerAt(ctx.facts.structure.containers, line);
   return Boolean(c && c.kind === 'form' && ctx.unreachable.has(c.name.toUpperCase()));
 }
@@ -918,7 +925,7 @@ function errors(ctx: Ctx, out: Out, claimed: Claimed, messages: MessageUse[]): v
 }
 
 function migration(ctx: Ctx, out: Out, changes: Change[]): void {
-  const deps = readTableDependencies(ctx.lines.join('\n')).dependencies;
+  const deps = ctx.tables.dependencies;
   const reads = new Map<string, number[]>();
   for (const d of deps) {
     if (d.access !== 'read' || d.possibleTargetOf || !isCustom(d.table)) continue;
@@ -978,7 +985,7 @@ function migration(ctx: Ctx, out: Out, changes: Change[]): void {
       anchors: anchors(ctx, list.map((w) => w.range)),
     });
   }
-  for (const u of readTableDependencies(ctx.lines.join('\n')).unresolved) {
+  for (const u of ctx.tables.unresolved) {
     if (u.access !== 'write' || !reached(ctx, u.line, 'migration', `write to (${u.expression})`)) continue;
     out.questions.push({
       category: 'migration',
@@ -1346,7 +1353,10 @@ export function nfrSetIsCurrent(
 export function buildNfrSet(input: { source: string; /** The engine of the signed run; left out, no gated reading applies. */ engineVersion?: string | null }): NfrSet {
   const source = input.source.replace(/^﻿/, '').replace(/\r\n?/g, '\n');
   const lines = sourceLines(source);
-  const facts = buildProcessFactsFor(source, input.engineVersion);
+  const engineVersion = input.engineVersion ?? null;
+  const reads390 = engineReads390Apply(engineVersion);
+  const read = buildProcessFactsFor(source, input.engineVersion);
+  const facts = reads390 ? { ...read, calls: callsOfRun(source, engineVersion, { unreachedToo: true }) } : read;
   const report = facts.statements.find((s) => s.keyword === 'REPORT' || s.keyword === 'PROGRAM' || s.keyword === 'FUNCTION-POOL');
   const ctx: Ctx = {
     lines,
@@ -1354,6 +1364,8 @@ export function buildNfrSet(input: { source: string; /** The engine of the signe
     plain: plainContext(source),
     statements: facts.statements,
     unreachable: new Set(facts.calls.unreachable.map((n) => n.toUpperCase())),
+    unreachedAt: reads390 ? readReachability(sourceForEngine(source, engineVersion)).at : null,
+    tables: tablesOfRun(source, engineVersion, { unreachedToo: true }),
     constants: readConstants(facts.statements),
     messageClass: report ? /\bMESSAGE-ID\s+([\w/]+)/i.exec(report.text)?.[1]?.toUpperCase() ?? null : null,
     unreached: [],

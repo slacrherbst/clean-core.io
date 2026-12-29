@@ -105,6 +105,7 @@ import { PUBLIC_TARGET_ASSUMPTION, PUBLIC_TARGET_RULE_ASSUMPTION, routeDrivers, 
 import { APP_VERSION } from './version';
 import { engineReads359Apply } from './abap/engine-reads-359-gate';
 import { engineReads380Apply } from './abap/engine-reads-380-gate';
+import { reachedFindings } from './abap/reached-findings';
 import { EDITION_CATALOG_KEY } from './assessment-profile';
 import {
   FINGERPRINTED_PLATFORM_NAME as FORMER_NAME,
@@ -678,7 +679,7 @@ export function buildArchitectureContract(args: {
   }
   const chosen: TargetRoute = deviation ? deviation.chosen : recommended;
 
-  const findings = evidence.findings || [];
+  const findings = reachedFindings(evidence.findings || [], args.engineVersion === undefined ? APP_VERSION : args.engineVersion);
   const byKind = (kind: string) => findings.filter((f) => f.kind === kind);
   const modifications = byKind('modification');
   const customWrites = byKind('custom-table-write');

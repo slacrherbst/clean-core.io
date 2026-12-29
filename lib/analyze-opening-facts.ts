@@ -151,7 +151,7 @@ export async function readOpeningFacts(input: {
     ruleSet = null;
   }
   try {
-    tables = tablesOf(readTableAccess(input.source)).size;
+    tables = tablesOf(readTableAccess(input.source, engineVersion)).size;
   } catch {
     tables = null;
   }
