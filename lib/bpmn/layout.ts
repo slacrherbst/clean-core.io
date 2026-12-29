@@ -1,6 +1,6 @@
 import type { BpmnTag, ExportContainer, ExportFlow, ExportModel, ExportNode } from './model';
 import { measureDrawing, ZERO_METRICS, type Drawing, type DrawnShape, type QualityReport, type ShapeKind } from './layout-quality';
-import { Router, ROUTING_BUDGET, type PortChoice, type RoutingBudget, type Side } from './router';
+import { GRID_CELLS, gridCells, Router, ROUTING_BUDGET, type PortChoice, type RoutingBudget, type Side } from './router';
 import { blockWidth, lineHeight, textWidth, wrapText } from './text-metrics';
 
 /**
@@ -944,16 +944,28 @@ function attemptPlane(
     xs.push(b.x + b.width / 2);
     ys.push(b.y + b.height / 2);
   }
-  // Tracks every 10 px through all free space, and a margin all round.
-  for (let x = Math.floor((minX - 60) / 10) * 10; x <= maxX + 60; x += 10) xs.push(x);
-  for (let y = Math.floor((minY - 60) / 10) * 10; y <= maxY + 60; y += 10) ys.push(y);
-
   const ports = new PortBook(plane, byId, direction, sp.clear);
   for (const p of ports.allLines()) {
     xs.push(p.x);
     ys.push(p.y);
   }
-  const router = new Router(xs, ys, obstacles, budget);
+  // Tracks every 10 px through all free space, and a margin all round — wider apart on a drawing whose grid would
+  // not fit in memory (`GRID_CELLS`).
+  const tracks = (min: number, max: number, step: number): number[] => {
+    const out: number[] = [];
+    for (let v = Math.floor((min - 60) / 10) * 10; v <= max + 60; v += step) out.push(v);
+    return out;
+  };
+  let step = 10;
+  let gridX = xs.concat(tracks(minX, maxX, step));
+  let gridY = ys.concat(tracks(minY, maxY, step));
+  while (gridCells(gridX, gridY) > GRID_CELLS && step < 10_000) {
+    step *= 2;
+    gridX = xs.concat(tracks(minX, maxX, step));
+    gridY = ys.concat(tracks(minY, maxY, step));
+  }
+  // Too large even with the shape lines alone: no grid, so every connection is drawn and counted as unrouted.
+  const router = gridCells(gridX, gridY) > GRID_CELLS ? new Router([], [], [], budget) : new Router(gridX, gridY, obstacles, budget);
 
   // ---- a branch label, on the first leg of its flow, placed as soon as the
   // flow is drawn — and from then on an obstacle every later line goes around ----
