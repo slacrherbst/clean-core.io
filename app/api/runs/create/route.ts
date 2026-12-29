@@ -46,6 +46,7 @@ import {
 import { catalogSnapshotRefFor } from '@/lib/abap/catalog-snapshots';
 import { readBoundedBody, ResponseLimitError } from '@/lib/url-validation';
 import { countSourceLines } from '@/lib/source-lines';
+import { mainObjectTypeOf } from '@/lib/source-files';
 import { isTargetChange, projectTarget } from '@/lib/target-change';
 import { portfolioStepFor } from '@/lib/portfolio/run-context';
 
@@ -275,7 +276,7 @@ export async function POST(req: NextRequest) {
     // `looksLikeAbap` existed and ran only in the browser, so the check that
     // stops a pasted e-mail becoming a signed ABAP analysis was on the side that
     // does not decide. Posting prose straight here passed the truthiness test
-    // above, fell through `detectObjectType` to the catch-all `ABAP Source`, cost
+    // above, fell through `mainObjectTypeOf` to the catch-all `ABAP Source`, cost
     // a unit of the community quota and produced a run with `status: 'completed'`
     // — a completed analysis of something that contains no ABAP construct.
     //
@@ -402,15 +403,6 @@ export async function POST(req: NextRequest) {
       }
       throw quotaErr;
     }
-
-    const detectObjectType = (code: string): string => {
-      if (/^\s*CLASS\s+/im.test(code)) return 'Class';
-      if (/^\s*INTERFACE\s+/im.test(code)) return 'Interface';
-      if (/^\s*FUNCTION\s+/im.test(code)) return 'Function Module';
-      if (/^\s*REPORT\s+/im.test(code)) return 'Report';
-      if (/^\s*FORM\s+/im.test(code)) return 'Form Routine';
-      return 'ABAP Source';
-    };
 
     const targetFileName = uploadedFileName || 'unknown_file.abap';
 
@@ -695,7 +687,7 @@ export async function POST(req: NextRequest) {
         // with a source — so an old run and its audit pack still verify.
         lineCount: countSourceLines(legacyCode),
         byteSize: encoder.encode(legacyCode).byteLength,
-        objectType: detectObjectType(legacyCode),
+        objectType: mainObjectTypeOf(legacyCode),
       },
       analyzerVersion: APP_VERSION,
       rulesetVersion,
@@ -991,7 +983,7 @@ export async function POST(req: NextRequest) {
                 lineCount: countSourceLines(legacyCode),
                 byteSize: encoder.encode(legacyCode).byteLength,
                 uploadedAt: new Date().toISOString(),
-                objectType: detectObjectType(legacyCode),
+                objectType: mainObjectTypeOf(legacyCode),
               },
               modelCard: {
                 // Mirrors the run's own answer: a card that named a provider and
