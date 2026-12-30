@@ -78,6 +78,12 @@ for (const [width, height] of [[1440, 900], [390, 844]] as const) {
   test(`${width} px: the whole walk, nothing covered, nothing stored, and the end`, async ({ page }) => {
     test.setTimeout(300_000);
     await page.setViewportSize({ width, height });
+    // Every address the walk passes: a step just opened was once taken back to the one before.
+    const steps: number[] = [];
+    page.on('framenavigated', (frame) => {
+      const at = Number(new URL(frame.url()).searchParams.get('step') ?? 0);
+      if (frame === page.mainFrame() && at) steps.push(at);
+    });
     await page.goto('/demo', { waitUntil: 'load' });
     for (let n = 1; n <= DEMO_STEPS; n++) {
       await expect(bar(page, n)).toBeVisible({ timeout: 90_000 });
@@ -103,6 +109,8 @@ for (const [width, height] of [[1440, 900], [390, 844]] as const) {
     await expect(page).toHaveURL(new RegExp(`${DEMO_END_ROUTE}$`));
     await expect(page.locator('[data-demo-end-signup]')).toHaveAttribute('href', /auth=signup&next=/);
     await expect(bar(page)).toHaveCount(0);
+    expect(steps.length).toBeGreaterThanOrEqual(DEMO_STEPS - 1);
+    expect(steps, 'the walk went back by itself').toEqual([...steps].sort((x, y) => x - y));
     expect(await stored(page)).toEqual([]);
   });
 }
@@ -160,4 +168,21 @@ test('what needs an account carries a lock and gets one answer', async ({ page }
   await expect(dialog.getByRole('link').first()).toHaveAttribute('href', /auth=sign(up|in)&next=%2Fdashboard/);
   await page.keyboard.press('Escape');
   await expect(dialog).toHaveCount(0);
+});
+
+test('a phone: the map never paints over the bar', async ({ page }) => {
+  test.setTimeout(240_000);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto('/demo?step=2', { waitUntil: 'load' });
+  const logo = page.locator('[data-analyze-map] .bjs-powered-by').first();
+  await expect(logo).toBeAttached({ timeout: 90_000 });
+  await expect(bar(page, 2)).toBeVisible();
+  // The library's own logo is brought behind the bar; what the reader meets there is the bar.
+  const top = await logo.evaluate((el) => {
+    const foot = document.querySelector('[data-demo-guide]')!.getBoundingClientRect();
+    window.scrollBy({ top: el.getBoundingClientRect().top - foot.top - 40, behavior: 'instant' });
+    const r = el.getBoundingClientRect();
+    return !!document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2)?.closest('[data-demo-guide]');
+  });
+  expect(top).toBe(true);
 });
