@@ -339,7 +339,8 @@ test.describe('the "On this page" bar stands in the same place on every tool', (
     await page.setViewportSize({ width: 1440, height: 1000 });
     await signInThroughForm(page, { email: seeded.email, password: seeded.password });
 
-    const WITH_BAR = ['analyze', 'design', 'transformation', 'testing', 'tco', 'delivery'];
+    // Since 3.9.3 (ADR-153) Analyze, Transformation, Testing and Delivery carry none: the opening card's buttons lead on.
+    const WITH_BAR = ['design', 'tco'];
     const offSpec: string[] = [];
     for (const stage of STAGES) {
       await page.goto(`/project/${seeded.projectId}/${stage}${stage === 'analyze' ? '?view=it' : ''}`, { waitUntil: 'domcontentloaded', timeout: 120_000 });

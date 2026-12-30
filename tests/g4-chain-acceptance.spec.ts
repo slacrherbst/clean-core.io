@@ -865,10 +865,12 @@ test.describe('G4 path 2 — targeted extension (CC-031: side-by-side CAP, sandb
   test('delivery page: the receipt reads "Demonstrated · mock", the decision confirmed', async ({ page }) => {
     test.setTimeout(240_000);
     await openDelivery(page, owner, projectId);
-    // ADR-132: the Tests facet says where the run happened — against mocks, a simulation — never a proof.
-    const receipt = page.locator('[data-facet="tests"]');
-    await expect(receipt).toContainText('Ran against mocks');
-    await expect(receipt.locator('[data-family-chip="simulation"]')).toHaveCount(1);
+    // The Tests folder says where the run happened: against mocks, a simulation, never a proof. The question whether
+    // it works in SAP stays open on the first page (3.9.3).
+    await expect(page.locator('[data-handover-step="testing"]')).toHaveAttribute('data-handover-step-mark', 'open');
+    const receipt = page.locator('[data-package-part="tests"]');
+    await expect(receipt).toContainText('against SAP mocks, not in your SAP system');
+    await expect(page.locator('[data-folder="tests"] .u3-pill')).toHaveText('Ran against mocks');
     await expect(receipt).not.toContainText('Proven');
     await expect(page.locator('[data-handover-step="decision"]')).toContainText('Confirmed');
   });

@@ -904,6 +904,7 @@ export default function TestingSandboxPage() {
       onClick={onClick}
       disabled={isGenerating || generateBlocked || reader || !modelAvailability.enabled('testing')}
       busy={isGenerating}
+      describedBy={generateBlocked ? 'testing-generate-why' : undefined}
       data-generate-scenarios=""
       icon={<ListChecks size={20} aria-hidden={true} />}
     >

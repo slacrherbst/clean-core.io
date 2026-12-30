@@ -48,8 +48,8 @@ test('the Testing page shows the passed-in-SAP count for a current result, and n
   await page.setViewportSize({ width: 1440, height: 900 });
   await signInThroughForm(page, acct);
   await page.goto(`/project/${acct.projectId}/testing`, { waitUntil: 'domcontentloaded' });
-  // The ABAP Unit evidence stands in "For developers", folded (ADR-131 S8).
-  const openDevelopers = () => page.locator('#testing-developers [data-cc-disclosure-trigger]').click({ timeout: 90_000 });
+  // The ABAP Unit evidence stands in the fold of the test code (3.9.3).
+  const openDevelopers = () => page.locator('#testing-developers > summary').click({ timeout: 90_000 });
   await openDevelopers();
   const block = page.locator('#testing-developers [data-test-evidence-abap-unit]');
   await expect(block).toBeVisible({ timeout: 90_000 });

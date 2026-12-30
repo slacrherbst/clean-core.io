@@ -351,10 +351,10 @@ test.describe('dashboard, stepper and delivery agree on a test draft', () => {
 
     // Delivery
     await page.goto(`/project/${PROJECT_ID}/delivery`, { waitUntil: 'domcontentloaded' });
-    // The nine links sit one level deeper, behind "Link by link" (proposal A).
-    await page.locator('[data-chain-detail] [data-cc-disclosure-trigger]').click({ timeout: 30000 });
+    // The nine links sit one level deeper, behind "From the program to the decision" (3.9.3).
+    await page.locator('[data-chain-detail] > summary').click({ timeout: 30000 });
     const deliveryTesting = page.locator('[data-delivery-testing]');
-    await deliveryTesting.waitFor({ timeout: 30000 });
+    await deliveryTesting.waitFor({ state: 'attached', timeout: 30000 });
     await expect(deliveryTesting).toContainText('Test draft');
     const body = page.locator('body');
     await expect(body).not.toContainText('lifecycle is complete');

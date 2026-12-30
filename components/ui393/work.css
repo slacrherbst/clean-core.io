@@ -3,6 +3,13 @@
  * a page never writes these classes itself.
  * ------------------------------------------------------------- */
 @layer components {
+  /* Inside a bold title a browser makes `b` 900 and `small` 0.8 of the text around it: neither is on the scale. */
+  :where([class^='u3-']) b {
+    font-weight: 700;
+  }
+  :where([class^='u3-']) small {
+    font-size: 13px;
+  }
   /* The strip belongs to the opening above it, one step apart. */
   .u3-open + .u3-play {
     margin-top: 14px;
@@ -644,7 +651,7 @@
     display: none;
   }
   .u3-card .u3-folder > div > h3 {
-    font-size: 26px;
+    font-size: 24px;
     font-weight: 800;
     line-height: 1.15;
     letter-spacing: -0.03em;
@@ -807,7 +814,7 @@
     background: var(--cc-accent-wash);
   }
   .u3-foldtable-head b {
-    font-size: 19px;
+    font-size: 18px;
     font-weight: 800;
     letter-spacing: -0.02em;
   }
@@ -1129,7 +1136,7 @@
       justify-content: flex-start;
     }
     .u3-card .u3-case h3 {
-      font-size: 23px;
+      font-size: 20px;
     }
     .u3-case ul > li {
       grid-template-columns: minmax(0, 1fr);

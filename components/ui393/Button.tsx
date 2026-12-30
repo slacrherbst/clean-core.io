@@ -24,6 +24,8 @@ export interface UiButtonProps extends Data {
   busy?: boolean;
   type?: 'button' | 'submit';
   label?: string;
+  /** Id of the text that says why the button is off. */
+  describedBy?: string;
   children: React.ReactNode;
 }
 
@@ -43,7 +45,7 @@ export function jumpTo(id: string): void {
 }
 
 export default function UiButton(props: UiButtonProps) {
-  const { variant = 'ghost', icon, iconEnd, href, jump, onClick, account = false, disabled = false, busy = false, type = 'button', label, children } = props;
+  const { variant = 'ghost', icon, iconEnd, href, jump, onClick, account = false, disabled = false, busy = false, type = 'button', label, describedBy, children } = props;
   const data: Record<string, string | undefined> = {};
   for (const [k, v] of Object.entries(props)) if (k.startsWith('data-')) data[k] = v as string | undefined;
   const held = useIsDemo() && account;
@@ -72,7 +74,7 @@ export default function UiButton(props: UiButtonProps) {
     );
   }
   return (
-    <button {...data} type={type} onClick={click} disabled={disabled} aria-busy={busy || undefined} aria-label={label} data-cc-button={variant} data-variant={variant} className="u3-btn">
+    <button {...data} type={type} onClick={click} disabled={disabled} aria-busy={busy || undefined} aria-label={label} aria-describedby={describedBy} data-cc-button={variant} data-variant={variant} className="u3-btn">
       {inner}
     </button>
   );

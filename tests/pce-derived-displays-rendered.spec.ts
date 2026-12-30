@@ -148,10 +148,8 @@ test.describe('a PCE project shows the core result on Analyze, Transformation an
     const figures = transformationFigures(core.findings);
     const places = page.locator('[data-transformation-places]');
     await expect(places).toHaveAttribute('data-transformation-places', String(figures.places), { timeout: 60000 });
-    // The answer card's "Released target" facet counts the same findings (3.5.0, ADR-129 (2)).
-    await expect(page.locator('[data-facet="released"]')).toContainText(
-      `of ${figures.findings} ${figures.findings === 1 ? 'finding' : 'findings'}`,
-    );
+    // The line that opens them counts the same findings (3.9.3).
+    await expect(page.locator('#tf-flow > summary')).toContainText(`each of the ${figures.findings} findings`);
     await expect(page.locator('[data-transformation-object-page]')).not.toContainText(PCE_ONLY);
   });
 

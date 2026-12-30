@@ -216,7 +216,9 @@ test.describe('every demo screen says what it is', () => {
       await expect(page.getByTestId('demo-unsigned')).toContainText('never signed');
 
       // The title is never mistakable for a project of the reader's own.
-      await expect(page.locator('[data-stage-title]')).toContainText(DEMO_TITLE_PREFIX.trim());
+      // Transformation, Testing and Delivery say it in the line above the title of the opening card (3.9.3).
+      const head = page.locator('[data-u3-opening]').or(page.locator('[data-stage-title]')).first();
+      await expect(head).toContainText(DEMO_TITLE_PREFIX.trim());
 
       // `DESIGN.md` §6.1.2: at most one invitation per screen, and never
       // blocking — a link the reader can ignore, not something to dismiss.
@@ -236,13 +238,10 @@ test.describe('every demo screen says what it is', () => {
     await expect(page.getByTestId('demo-no-pack')).toContainText('no download here');
 
     const stage = page.getByTestId('demo-stage-delivery');
-    // The "On this page" bar (ADR-091) names the sections it jumps to — "Audit
-    // pack" among them — with in-page links; a jump is not an offer. Every other
-    // link and button counts.
-    // The bar's links only ever jump within the page …
-    await expect(stage.locator('[data-page-anchors] a:not([href^="#"]), [data-page-anchors] button')).toHaveCount(0);
-    // … and outside it there is nothing to download, export or sign.
-    const actions = stage.locator('a:not([data-page-anchors] a), button:not([data-page-anchors] button)');
+    // Since 3.9.3 the page has no "On this page" bar, and the folders one picks to look inside are views, not offers:
+    // every other link and button counts.
+    await expect(stage.locator('[data-folder]')).toHaveCount(8);
+    const actions = stage.locator('a, button:not([data-folder])');
     await expect(actions.filter({ hasText: /download|audit pack|export|sign off|signature/i })).toHaveCount(0);
     await expect(stage.locator('a[download]')).toHaveCount(0);
   });

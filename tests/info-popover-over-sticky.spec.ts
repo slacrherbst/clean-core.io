@@ -14,8 +14,8 @@ import { createGalleryAdmin, openGallery, type GalleryAdmin } from './helpers/cc
 // The tools whose "On this page" bar starts right under the tool bar (Analyze's starts under its hero).
 // Since 3.5.0 the family's tool row (ADR-140) carries no "What the tools do" panel any more — what each tool is for
 // is each link's accessible description — so the panel that the bar once cut through is not on a tool page; what is
-// left to hold is that the sticky bar never stands over the tool row at rest.
-for (const stage of ['documentation', 'testing']) {
+// left to hold is that the sticky bar never stands over the tool row at rest. Testing has no bar since 3.9.3.
+for (const stage of ['documentation']) {
   test(`${stage}: the "On this page" bar stands under the tool row, and the row has no panel to cover`, async ({ page }) => {
     test.setTimeout(180_000);
     await page.setViewportSize({ width: 1440, height: 900 });

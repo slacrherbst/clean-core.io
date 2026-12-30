@@ -1,15 +1,19 @@
 'use client';
 
-import React, { useRef } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { ChevronRight } from 'lucide-react';
 import { useRevealOnHash } from '@/hooks/useRevealOnHash';
 
 /**
  * One folded line that opens in place. `note` stands at the right end (a count). Several in one card: `FoldList`.
- * Its content is always in the page, so a link to a place inside it opens it (`useRevealOnHash`).
+ * `open` opens it, also later; it never closes what the reader has opened. Its content is always in the page, so a link to a place inside it opens it (`useRevealOnHash`).
  */
 export default function Fold({ title, note, open, id, children, ...data }: { title: React.ReactNode; note?: React.ReactNode; open?: boolean; id?: string; children: React.ReactNode } & { [data: `data-${string}`]: string | undefined }) {
   const ref = useRef<HTMLDetailsElement>(null);
+  const [atFirst] = useState(open);
+  useEffect(() => {
+    if (open && ref.current) ref.current.open = true;
+  }, [open]);
   useRevealOnHash(
     (place) => {
       const at = document.getElementById(place);
@@ -20,7 +24,7 @@ export default function Fold({ title, note, open, id, children, ...data }: { tit
     },
   );
   return (
-    <details {...data} ref={ref} id={id} open={open} className="u3-fold">
+    <details {...data} ref={ref} id={id} open={atFirst} className="u3-fold">
       <summary>
         <ChevronRight size={16} aria-hidden={true} />
         <span>{title}</span>

@@ -310,7 +310,7 @@ test.describe('Clean-Core.io End-to-End Pipeline & Safe Examples Verification', 
     await page.waitForURL(new RegExp(`/project/${projectId}/analyze\\?first=1`), { timeout: 180000 });
     // Since AB-2 the first run continues in Analyze, Business view (the map); the report is IT's, one view switch away.
     await expect(page.locator('[data-analyze-business="ready"]')).toBeVisible({ timeout: 90000 });
-    await page.locator('[data-stage-view-switch] [role="radio"]', { hasText: 'IT' }).click({ timeout: 60000 });
+    await page.locator('[data-stage-view-switch] [data-u3-view="it"]').click({ timeout: 60000 });
     await page.waitForURL(new RegExp(`/project/${projectId}/analyze\\?.*view=it`), { timeout: 60000 });
     // The stage answers first since the tool-page rebuild (ADR-029, ADR-050).
     await expect(page.locator('[data-analysis-answer]')).toBeVisible({ timeout: 90000 });
@@ -400,11 +400,11 @@ test.describe('Clean-Core.io End-to-End Pipeline & Safe Examples Verification', 
     // --- STAGE 5: TESTING SANDBOX ---
     console.log('Navigating to Stage 5: Testing Sandbox...');
     await openTool(page, 'testing');
-    // The answer first (ADR-131): with no scenario its one action is "Write the scenarios", beside the answer.
+    // With no scenario the part for developers stands open on its one action, "Write the scenarios" (3.9.3).
     await page.waitForSelector('[data-testing-flow]', { timeout: 60000 });
     if ((await page.locator('[data-testing-answer="not-started"]').count()) > 0) {
       console.log('Test suite not preloaded. Clicking Write the scenarios...');
-      await page.locator('[data-answer-card]').getByRole('button', { name: 'Write the scenarios' }).click();
+      await page.locator('[data-testing-console]').getByRole('button', { name: 'Write the scenarios' }).click();
       await expect(page.locator('[data-testing-answer="not-started"]')).toHaveCount(0, { timeout: 60000 });
     } else {
       console.log('Test suite preloaded.');
@@ -427,7 +427,8 @@ test.describe('Clean-Core.io End-to-End Pipeline & Safe Examples Verification', 
       if (r.url().includes('/api/run-tests')) runTestsRequests.push(r.method());
     });
     // "Where it ran" marks your SAP system and offers no run here (ADR-131 S3, S5).
-    const ran = page.locator('[data-testing-ran]');
+    const ran = page.locator('details#testing-ran');
+    if (!(await ran.evaluate((el) => (el as HTMLDetailsElement).open))) await ran.locator('> summary').click();
     await expect(ran.locator('[data-test-place="your-system"][data-test-place-active]')).toBeVisible();
     await expect(ran.locator('[data-test-place="here"]')).toContainText('cannot run an ABAP Unit class');
     await expect(page.getByRole('button', { name: /against SAP mocks$/ })).toHaveCount(0);

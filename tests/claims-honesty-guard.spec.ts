@@ -149,7 +149,7 @@ test.describe('a signed-in account reading its own project', () => {
 
   test('UX-037 · the Transformation stage names the track it generates for', async ({ page }) => {
     await page.goto(`/project/${RAP}/transformation`, { waitUntil: 'domcontentloaded' });
-    await page.waitForSelector('[data-track-lead]', { timeout: 60000 });
+    await page.waitForSelector('[data-track-lead]', { state: 'attached', timeout: 60000 });
     await expect(page.locator('[data-track-lead]')).toHaveText('Legacy ABAP to ABAP Cloud (RAP) Conversion');
     // The code panes stand in the "All code side by side" drawer since ADR-129 (4): open it, then read the pane.
     await page.locator('[data-open-all-code]').click({ timeout: 60000 });
@@ -160,7 +160,7 @@ test.describe('a signed-in account reading its own project', () => {
     expect(rapText, 'the RAP track must not be promised Node.js anywhere on the stage').not.toContain('Node.js');
 
     await page.goto(`/project/${BTP}/transformation`, { waitUntil: 'domcontentloaded' });
-    await page.waitForSelector('[data-track-lead]', { timeout: 60000 });
+    await page.waitForSelector('[data-track-lead]', { state: 'attached', timeout: 60000 });
     await expect(page.locator('[data-track-lead]')).toHaveText('Legacy ABAP to Modern Node.js (TypeScript) Conversion');
     await page.locator('[data-open-all-code]').click({ timeout: 60000 });
     await expect(page.locator('[data-track-pane]')).toHaveText('Modernized Target (Node.js/TS)');
@@ -168,7 +168,7 @@ test.describe('a signed-in account reading its own project', () => {
 
   test('UX-038 · no control offers to switch code that never changes', async ({ page }) => {
     await page.goto(`/project/${BTP}/transformation`, { waitUntil: 'domcontentloaded' });
-    await page.waitForSelector('[data-track-lead]', { timeout: 60000 });
+    await page.waitForSelector('[data-track-lead]', { state: 'attached', timeout: 60000 });
     // The toggle lived in the compliance drawer beside the code. Since ADR-129 (4) the code stands in the "All code side
     // by side" drawer, so that drawer is opened first: asserting against a closed drawer would pass on an empty DOM.
     // The grounding audit opens only from the checks table's "hand" row, which this fixture has none of, so its source
@@ -192,7 +192,7 @@ test.describe('a signed-in account reading its own project', () => {
 
   test('UX-040 · no static insight card claims to describe this code', async ({ page }) => {
     await page.goto(`/project/${BTP}/transformation`, { waitUntil: 'domcontentloaded' });
-    await page.waitForSelector('[data-track-lead]', { timeout: 60000 });
+    await page.waitForSelector('[data-track-lead]', { state: 'attached', timeout: 60000 });
     const text = await page.locator('body').innerText();
     for (const gone of [
       'Transformation Insights',
@@ -206,13 +206,9 @@ test.describe('a signed-in account reading its own project', () => {
 
   test('UX-027 · generated code is reported, not celebrated', async ({ page }) => {
     await page.goto(`/project/${BTP}/delivery`, { waitUntil: 'domcontentloaded' });
-    // Since ADR-132 each line stands in its part of "In the package", folded: open the code part and the
-    // documentation part, then read the lines a reader sees.
-    const part = (id: string) => page.locator(`[data-package-part="${id}"]:visible`).first();
-    await part('code').locator('summary').click({ timeout: 60000 });
-    await part('documentation').locator('summary').click();
-    const icon = page.locator('[data-integrity-icon="present"]:visible');
-    await expect(icon).toHaveCount(1, { timeout: 60000 });
+    // Since 3.9.3 each part of the package is a folder one picks, with its state as a pill in the list.
+    const pill = (folder: string) => page.locator(`[data-folder="${folder}"] .u3-pill`);
+    await expect(pill('code')).toHaveText('Draft', { timeout: 60000 });
     // Computed colour, not a class name: the point is what a reader sees beside
     // "not compiled or tested". Green is what a passed check earns. Tailwind v4
     // reports `oklch(...)`, so the browser resolves it to sRGB for us rather
@@ -226,20 +222,15 @@ test.describe('a signed-in account reading its own project', () => {
       return { colour, r, g, b };
     };
     const readsAsSuccess = (p: { r: number; g: number; b: number }) => p.g > p.r + 24 && p.g > p.b + 24;
-    const paint = await icon.evaluate(rgb);
-    expect(
-      readsAsSuccess(paint),
-      `the unverified-code row is drawn in ${paint.colour}, which reads as success`,
-    ).toBe(false);
-    // The same reading for the other rows that only say "present": a blueprint nobody verified was still drawn in
-    // the green of a passed check beside the neutral code row (UX review of b88c77b, fc15ffd1018a). One vocabulary
-    // for the whole list. The coverage figure the generator estimated is not shown on Delivery at all since ADR-132:
+    // The code nobody ran, and the description nobody verified (UX review of b88c77b, fc15ffd1018a): one vocabulary for
+    // the whole list. The coverage figure the generator estimated is not shown on Delivery at all since ADR-132:
     // the estimate (73 % in this fixture) must not come back as a figure.
-    const blueprint = page.locator('[data-integrity-icon="blueprint"]:visible');
-    await expect(blueprint, 'the blueprint row is not on the page').toHaveCount(1);
-    const p = await blueprint.evaluate(rgb);
-    expect(readsAsSuccess(p), `the blueprint row is drawn in ${p.colour}, which reads as success`).toBe(false);
+    for (const folder of ['code', 'description', 'tests']) {
+      const paint = await pill(folder).evaluate(rgb);
+      expect(readsAsSuccess(paint), `the ${folder} folder's state is drawn in ${paint.colour}, which reads as success`).toBe(false);
+    }
     expect(await page.locator('main').innerText(), 'the estimated coverage is shown as a figure').not.toMatch(/73\s*%/);
+    await page.locator('[data-folder="code"]').click();
     // The sentence that states the limit stays where it was.
     await expect(page.locator('text=not compiled or tested').first()).toBeVisible();
   });

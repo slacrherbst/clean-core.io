@@ -126,19 +126,20 @@ test.describe('the demo Transformation renders the Object Page', () => {
     await page.goto('/demo/transformation', { waitUntil: 'domcontentloaded' });
     const tool = page.getByTestId('demo-stage-transformation');
     await expect(tool.locator('[data-transformation-object-page]')).toBeVisible({ timeout: 90000 });
+    await expect(page.locator('[data-demo-ready="true"]')).toBeAttached({ timeout: 90000 });
+    // The findings one by one stand in the part for developers, folded (3.9.3).
+    await tool.locator('#tf-flow > summary').click();
     await expect(tool.locator('[data-transformation-flow]')).toBeVisible();
     // One count under one word: findings are the 25 Analyze lists; the 31 are places in the code.
     const { distinctFindings, findings: places } = DEMO_RELEASE.figures;
     // ADR-129 (T3): the answer counts released targets, not target options.
-    const released = tool.locator('[data-facet="released"]');
-    await expect(released).toContainText(`of ${distinctFindings} findings`);
-    await expect(tool.locator('[data-answer]')).toContainText('The demo stops where the model begins');
+    const opening = tool.locator('[data-transformation-opening]');
+    await expect(opening).toContainText(`of ${distinctFindings} findings`);
     await expect(tool.locator('[data-transformation-flow] svg[role="img"]')).toContainText(`YOUR CODE · ${distinctFindings} FINDINGS`);
-    await expect(tool.locator('[data-code-status]')).toContainText(`${distinctFindings} findings at ${places} places in the code`);
-    // The anchor bar's count chip (PageAnchorBar, ADR-091) — the number alone, no parentheses.
-    await expect(tool.locator('a[href="#tf-flow"] [data-tf-anchor-count]')).toHaveText(String(distinctFindings));
+    await expect(tool.locator('#tf-flow > summary')).toContainText(`Where each of the ${distinctFindings} findings`);
+    await expect(tool.locator('#tf-flow > summary')).toContainText(`at ${places} places`);
     await expect(tool).not.toContainText(`${places} findings`);
-    await expect(tool.locator('[data-demo-package]')).toContainText('The demo stops where the model begins');
+    await expect(tool.locator('[data-demo-package]')).toContainText('The demo stops where the language model begins');
     // No generated file is shown in a demo.
     await expect(tool.locator('[data-package-file]')).toHaveCount(0);
     // The trace, folded: every finding with its own target, among them a released successor (ADR-129, T9).

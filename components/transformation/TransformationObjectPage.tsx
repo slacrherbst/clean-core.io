@@ -598,7 +598,7 @@ export default function TransformationObjectPage(p: TransformationObjectPageProp
 
       <Section id="tf-developers" title="For developers" sub="Every finding, every file, and how the draft was made." data-transformation-section="tf-developers">
         <FoldList>
-          <Fold id="tf-flow" title={`Where each of the ${figures.findings} findings ${state === 'stored' ? 'went' : 'goes'}`} note={figures.places !== figures.findings ? `at ${figures.places} places` : undefined} data-transformation-places={String(figures.places)}>
+          <Fold id="tf-flow" title={`${figures.findings === 1 ? 'Where the one finding' : `Where each of the ${figures.findings} findings`} ${state === 'stored' ? 'went' : 'goes'}`} note={figures.places !== figures.findings ? `at ${figures.places} places` : undefined} data-transformation-places={String(figures.places)}>
             <p>Left what the old code does that does not fit a clean core, in the middle its target, on the right the object of the draft that carries it. The width of a band is the number of findings. Choose a target to see its findings.</p>
             <TransformationFlowChart
               flow={flow}
