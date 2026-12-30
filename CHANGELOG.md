@@ -5,6 +5,23 @@ All notable changes to the Clean-Core.io platform are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased] — 3.9.3
+
+New screens. Only the interface changes: runs, signatures, scores and the engine's readings stay as they are.
+
+### Changed — Analyze in its three views (ADR-153)
+
+- **Business** answers what the program does for the department: the process map with its walk-through, a rule to try out, what is worth talking about, what stops the work, what the program leaves behind and the limits built into it. Every statement opens its lines.
+- **IT** shows the score with the points that would raise it, the code routine by routine with its findings beside it, what to solve first, the objects with what replaces them, and what could not be read.
+- **Management** starts with *Could SAP standard do this?*, then what the four ways cost, what happens if nothing changes, and what is needed from the reader. No code.
+- The view switch stands under the tools, as large as they are, and says what each view answers. The tools and the switch stay visible while scrolling.
+- *Decide* stands in the tool row between Analyze and Economics.
+
+### Changed — the opening screen before Analyze (ADR-146, ADR-153)
+
+- Every line of the program is read, flies to the step of the process it belongs to, and the rules are counted where they stand. The run's fingerprint closes it.
+- The page loads behind it from the first second. At the end there is one short handover; when a piece of the page still takes longer, the screen says which one.
+
 ## [v3.9.0] — 2026-12-30
 
 Engine 5: every ABAP statement has an answer, the rule register holds the conditions that decide, and tests, transformation and delivery package follow it. New runs only — a signed run of an earlier engine keeps its findings, score, rules, route and contract.
