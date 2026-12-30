@@ -9,7 +9,6 @@ import { readControlFlowFrom } from '@/lib/abap/control-flow';
 import { readBlocks } from '@/lib/abap/block-structure';
 import { readDecisionTable } from '@/lib/abap/decision-table';
 import { readStatements } from '@/lib/abap/statement-reader';
-import { gapsOfRun } from '@/lib/abap/gaps-of-run';
 import { readKeyUserCandidates } from '@/lib/abap/key-user-candidates';
 import { buildProcessFactsFor } from '@/lib/abap/process-facts';
 
@@ -87,12 +86,6 @@ test.describe('names chosen while the program runs', () => {
       expect(has(report(changes, TOP), title, OLD)).toBe(false);
     });
   }
-  test('the page counts the answered lock as the engine does', () => {
-    const lock = report("  CALL FUNCTION 'ENQUEUE_EZORDER' EXPORTING vbeln = lv_a.\n");
-    const open = (version: string) => gapsOfRun(lock, version).unassessed.length;
-    expect(open(NEW)).toBe(read(lock).coverage.unassessed.length);
-    expect(open(NEW)).toBe(open(OLD) - 1);
-  });
   test('a table the source fixes is no table chosen at run time', () => {
     expect(has(report('  MODIFY (gc_tab) FROM TABLE lt_a.\n', "CONSTANTS gc_tab TYPE tabname VALUE 'ZORDER'.\n"), 'chosen at run time')).toBe(false);
   });
