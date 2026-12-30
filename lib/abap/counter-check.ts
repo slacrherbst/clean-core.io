@@ -578,6 +578,7 @@ const OUTCOME: Readonly<Record<TypeBasisKind, readonly [string, string]>> = Obje
   'skips-iteration': ['the loop pass goes on', 'the rest of this loop pass is skipped'],
   'loop-condition': ['the body of the loop runs again', 'the loop ends'],
   'sets-value': ['the value of this arm is taken', 'the value of this arm is not taken'],
+  'assert-ends': ['processing goes on', 'the program ends with a runtime error (an ASSERT with a checkpoint group only while that group is switched on)'],
   'selects-records': ['the statement takes the record', 'the statement leaves the record out'],
   // Unreachable from here: a rule whose only place is a declaration produces no
   // scenario at all and is listed under `withoutScenario`. Present so the table

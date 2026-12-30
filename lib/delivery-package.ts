@@ -82,11 +82,12 @@ import { blockerLine, incompleteGenerationOf, type IncompleteGeneration } from '
 import { abaplintCoverageOf, abaplintWords, authorshipRows, functionLines, incompleteTag, whoWroteWhatLines, type AbaplintCoverage } from './delivery-truth';
 import { engineReads391Apply } from './abap/engine-reads-391-gate';
 import { engineReads392Apply } from './abap/engine-reads-392-gate';
+import { engineReads393Apply } from './abap/engine-reads-393-gate';
 import type { StandardAnswer } from './abap/standard-answer';
 import { glanceLines, readGlance } from './delivery-glance';
 import { standardAnswerBlocks } from './fit-check';
 import { blocksMarkdown } from './requirements-export';
-import { threeReadingsParagraph, type unchargedFindings } from './run-readings';
+import { threeReadingsParagraph, type UnchargedRow, type unchargedFindings } from './run-readings';
 import { linesWithFiles, sourceFilesTable, uploadWords, withFileLines, type SourceFile } from './source-files';
 
 /* ------------------------------------------------------------------ types */
@@ -348,6 +349,8 @@ export interface ScoreFacts {
   unread: string | null;
   /** 3.9.1: the findings the table does not charge (`unchargedFindings`); absent on facts built before it. */
   uncharged?: ReturnType<typeof unchargedFindings>;
+  /** 3.9.3: the same findings one by one, with the reason; absent on facts built before it. */
+  unchargedRows?: readonly UnchargedRow[];
 }
 
 export interface DeliveryFacts {
@@ -2187,6 +2190,14 @@ export function buildDecisionRecord(facts: DeliveryFacts): string {
   if (m.unreached) {
     lines.push('', 'Findings in code no run reaches cost nothing under this rule. If that code were called again, they would cost:');
     for (const u of m.unreached) lines.push(`- ${u.label}: ${plural(u.count, 'finding')}${u.objects.length ? ` (${u.objects.join(', ')})` : ''}, ${plural(u.points, 'point')} more, ${u.lines.length === 1 ? 'line' : 'lines'} ${u.lines.join(', ')}`);
+  }
+  if (s.unchargedRows?.length && engineReads393Apply(s.engineVersion)) {
+    const cell = (t: string) => t.replace(/\|/g, '\\|').replace(/\s+/g, ' ').trim();
+    lines.push('', 'Findings in code a run reaches that carry no points. The score says nothing about them, so read them here:', '');
+    lines.push('| Finding | Object | Severity | Lines | Why it costs no points |', '|---|---|---|---|---|');
+    for (const r of s.unchargedRows) {
+      lines.push(`| ${cell(r.what)}${r.lines.length > 1 ? ` (${r.lines.length} findings)` : ''} | ${r.object ? cell(r.object) : '—'} | ${r.severity} | ${linesWithFiles([...new Set(r.lines)], facts.source.files)} | ${cell(r.why)} |`);
+    }
   }
   lines.push('', `The lines refer to the signed source (SHA-256 in \`STATUS.md\`)${facts.source.files?.length ? ', the joined text; the file and its own line stand in brackets' : ''}.`);
   return `${lines.join('\n').trimEnd()}\n`;

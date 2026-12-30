@@ -194,6 +194,13 @@ const cell = (s: string) => s.replace(/\|/g, '\\|').replace(/\r?\n/g, ' ');
 /** Model-written text shown as text: Markdown and HTML syntax escaped, one line, pipes escaped. */
 export const inertText = (s: string) => cell(s.replace(/[\\`*_[\]<>#!~&]/g, (c) => `\\${c}`));
 
+/** The lines of a unit; a routine folded into it is named with its own lines ("L20–L23, L55–L58 (WRITE_LOG)"). */
+function linesOf(ranges: Trace['units'][number]['abap']): string {
+  const own = ranges[0]?.routine;
+  const event = (name: string) => /^(?:AT |INITIALIZATION|START-OF-|END-OF-|TOP-OF-|LOAD-OF-)/i.test(name);
+  return ranges.map((r) => `${rangeWords([r])}${r.routine && r.routine !== own && !event(r.routine) ? ` (${cell(r.routine)})` : ''}`).join(', ') || '—';
+}
+
 /** TRACE.md — the "How this code was built" table STATUS.md links to (§12.1). */
 export function traceMarkdown(trace: Trace): string {
   const lines: string[] = [];
@@ -299,7 +306,7 @@ export function traceMarkdown(trace: Trace): string {
   lines.push('|---|---|---|---|---|---|');
   for (const u of trace.units) {
     const rules = u.rules.map((r) => `${r.id} (${r.decision})`).join(', ') || '—';
-    lines.push(`| ${u.unitId} | \`${cell(u.fn)}\` (${cell(u.file)}) | ${rangeWords(u.abap) || '—'} | ${cell(rules)} | ${u.guards.join(', ') || '—'} | ${FILLED_WORD[u.filledBy]}${u.note ? ` — ${inertText(u.note)}` : ''} |`);
+    lines.push(`| ${u.unitId} | \`${cell(u.fn)}\` (${cell(u.file)}) | ${linesOf(u.abap)} | ${cell(rules)} | ${u.guards.join(', ') || '—'} | ${FILLED_WORD[u.filledBy]}${u.note ? ` — ${inertText(u.note)}` : ''} |`);
   }
   lines.push('');
   return lines.join('\n');

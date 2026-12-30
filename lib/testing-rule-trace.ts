@@ -118,12 +118,13 @@ export const RULE_TRACE_DROPPED_KEY = 'ruleTraceDropped';
  * reads, a routine no entry point reaches, and a technical helper folded into
  * its callers (CSV escaping, buffer probes). Controls stay: a validation that
  * refuses a selection is behaviour the target must keep or change on purpose.
+ * With `helpers` the rules of a technical helper are listed too: the unit plan names every rule of the lines it carries.
  */
-export function materialRules(set: Pick<BusinessRuleSet, 'rules'>): MaterialRule[] {
+export function materialRules(set: Pick<BusinessRuleSet, 'rules'>, options: { helpers?: boolean } = {}): MaterialRule[] {
   const out: MaterialRule[] = [];
   for (const rule of set.rules) {
     const reason = rule.withoutProcessElement?.reason;
-    if (reason === 'declaration-only' || reason === 'unreached' || reason === 'technical-helper') continue;
+    if (reason === 'declaration-only' || reason === 'unreached' || (reason === 'technical-helper' && !options.helpers)) continue;
     const ranges: Array<{ lineStart: number; lineEnd: number }> = [];
     for (const s of rule.sentences) {
       for (const a of s.anchors) {

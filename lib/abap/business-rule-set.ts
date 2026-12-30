@@ -8,11 +8,12 @@ import { APP_VERSION } from '../version';
 import { engineReads390Apply } from './engine-reads-390-gate';
 import { engineReads391Apply } from './engine-reads-391-gate';
 import { engineReads392Apply } from './engine-reads-392-gate';
+import { engineReads393Apply } from './engine-reads-393-gate';
 import { onlyPassedOn, runFactsOf, type RunFacts } from './constant-uses';
 import { sourceForEngine } from './input-hygiene';
 import { readReachability, type Unreached } from './reachability';
 import { readHeaderRules, type HeaderRuleCandidate } from './header-rules';
-import { meaningKey, type ValueFlow } from './deciding-conditions';
+import { meaningKey, type TableRow, type ValueFlow } from './deciding-conditions';
 import {
   buildProcessSkeletonFrom,
   type ProcessSkeleton,
@@ -20,12 +21,14 @@ import {
   type SkeletonNodeKind,
 } from './process-skeleton';
 import {
+  CURRENCY_CAVEAT,
   readBusinessRulesFrom,
   statementsByKind,
   type DeclaredConstant,
   type RuleCandidate,
   type RuleClass,
   type RuleOrigin,
+  type StatedCurrency,
   type SubjectKind,
 } from './business-rules';
 
@@ -70,6 +73,10 @@ import {
  * limits, so two rules with a decision each. A constant several rules read is
  * declared in each of them. Two things stay one rule: the filters (`WHERE`) that
  * read one constant, and the arms of one `COND` or `SWITCH`, which fill one field.
+ *
+ * From engine 3.9.3 the arms stay one rule only where they are one table: every arm asks one test of the same field. An
+ * expression whose arms ask different fields, or join several tests, is a rule per arm. Two expressions that ask the same
+ * (`waers = 'EUR'`) no longer become one rule unless they are written alike, and a constant an arm gives belongs to that arm.
  *
  * **Rule or control, read off the code.** A test is a *control* when the code
  * ends the flow on it: the branch where it holds leaves the routine (`RETURN`,
@@ -120,6 +127,7 @@ export type BusinessRuleType = 'rule' | 'control';
  *   - `skips-iteration`: a `CHECK` inside a loop skips one pass and goes on.
  *   - `loop-condition`: a `WHILE` bounds a loop and goes on after it.
  *   - `sets-value`: an arm of a `COND` or `SWITCH`, which gives a value (3.9.0).
+ *   - `assert-ends`: an `ASSERT` ends the program with a runtime error where it does not hold (3.9.3).
  *   - `selects-records`: a `WHERE` that says which records are processed (3.9.0).
  *   - `declaration-only`: a constant no condition reads.
  */
@@ -132,6 +140,7 @@ export type TypeBasisKind =
   | 'loop-condition'
   | 'selects-records'
   | 'sets-value'
+  | 'assert-ends'
   | 'declaration-only';
 
 export interface RuleAnchor extends SourceRange {
@@ -158,6 +167,12 @@ export type SentenceKey =
   | 'range-filled'
   /** 3.9.0: an arm of a `COND` or `SWITCH` and the value it gives. */
   | 'condition-expression'
+  /** 3.9.3: what a `COND` or `SWITCH` gives where none of its arms holds. */
+  | 'expression-otherwise'
+  /** 3.9.3: an `ASSERT`. */
+  | 'condition-assert'
+  /** 3.9.3: the row a table expression picks. */
+  | 'condition-row'
   | 'repeated'
   | 'repeated-copies'
   | 'branch-body'
@@ -170,6 +185,8 @@ export type SentenceKey =
   | 'ends-flow'
   | 'else-ends-flow'
   | 'currency-not-stated'
+  /** 3.9.3: the currency an amount is meant in, and what in the code says so. */
+  | 'currency-stated'
   | 'unit-not-stated'
   | 'caveat'
   | 'subject-not-named';
@@ -217,8 +234,16 @@ export interface RuleParameter extends SourceRange {
   viaConstant?: string;
   /** 2.8's caveat, verbatim. */
   caveat?: string;
+  /** 3.9.3: the currency the code states for an amount; then there is no caveat. */
+  currency?: StatedCurrency;
   /** 3.9.0: what an arm of a `COND` or `SWITCH` gives, and to which field; a null value is the truth value of an `xsdbool`. */
   gives?: { target: string; value: string | null };
+  /** 3.9.3: the arm of a `COND`, `SWITCH` or `xsdbool` with the arms before it and what is given where none holds. */
+  arm?: { value: string | null; earlier: string[]; otherwise: string | null; last: boolean };
+  /** 3.9.3: the table a table expression picks a row of, and what happens without such a row. */
+  row?: TableRow;
+  /** 3.9.3: the checkpoint group an `ASSERT` is switched on by. */
+  checkpoint?: string;
 }
 
 export type ProcessRelation =
@@ -378,6 +403,7 @@ export function deriveBusinessRulesFrom(
   const demo = readDemoSwitches(source, engineVersion);
   let before = engineReads391Apply(engineVersion) ? new RuleSetBuilder(source, facts, skeleton, demo, '3.9.0').numbers() : null;
   if (engineReads392Apply(engineVersion)) before = new RuleSetBuilder(source, facts, skeleton, demo, '3.9.1', before).numbers();
+  if (engineReads393Apply(engineVersion)) before = new RuleSetBuilder(source, facts, skeleton, demo, '3.9.2', before).numbers();
   return new RuleSetBuilder(source, facts, skeleton, demo, engineVersion, before).build();
 }
 
@@ -414,7 +440,6 @@ const RECORDS_VERB: Readonly<Record<string, string>> = {
   LOOP: 'the loop goes through', DELETE: 'the code deletes', UPDATE: 'the code changes', MODIFY: 'the code changes',
 };
 
-const CURRENCY_CAVEAT = 'the currency of the amount';
 const UNIT_CAVEAT = 'the unit of the quantity';
 
 type EndKind = 'return' | 'exit' | 'stop' | 'leave-program' | 'raise' | 'error-message';
@@ -639,6 +664,8 @@ class RuleSetBuilder {
   private valuesApart: boolean;
   /** From engine 3.9.2 (`engine-reads-392-gate.ts`). */
   private reads392: boolean;
+  /** From engine 3.9.3 (`engine-reads-393-gate.ts`). */
+  private reads393: boolean;
   private runFacts: RunFacts | null = null;
   private cloneOf = new Map<string, number>();
   private index: RuleSetIndex;
@@ -667,6 +694,7 @@ class RuleSetBuilder {
     this.unreachedAt = engineReads390Apply(engineVersion) ? readReachability(sourceForEngine(source, engineVersion)).at : null;
     this.valuesApart = engineReads391Apply(engineVersion);
     this.reads392 = engineReads392Apply(engineVersion);
+    this.reads393 = engineReads393Apply(engineVersion);
     this.helpers = new Set(skeleton.notDrawn.technicalHelpers.map((h) => h.name));
     skeleton.notDrawn.clones.forEach((group, i) => {
       for (const name of group.names) this.cloneOf.set(name, i);
@@ -815,6 +843,8 @@ class RuleSetBuilder {
       const key = [
         candidate.origin, candidate.branchId ?? '', candidate.lineStart, candidate.lineEnd,
         candidate.conditionText,
+        // 3.9.3: two expressions on one line may ask the same.
+        ...(this.reads393 && candidate.arm ? [candidate.arm.expression] : []),
       ].join('|');
       const known = byPlace.get(key);
       if (known) {
@@ -847,6 +877,10 @@ class RuleSetBuilder {
         occurrence.statement = guards.get(
           guardKey(keyword, candidate.lineStart, candidate.conditionText),
         );
+      } else if (candidate.origin === 'assert') {
+        occurrence.statement = this.facts.statements.find((st) => st.keyword === 'ASSERT' && st.lineStart === candidate.lineStart);
+      } else if (candidate.origin === 'where' && candidate.row) {
+        occurrence.statement = this.facts.statements.find((st) => st.lineStart <= candidate.lineStart && candidate.lineStart <= st.lineEnd && /\[\s/.test(st.text));
       } else if (candidate.origin === 'where') {
         // 3.9.0: two statements with a WHERE on one line — the one that has this condition.
         const bare = (t: string) => t.replace(/\s+/g, '').toUpperCase();
@@ -990,6 +1024,14 @@ class RuleSetBuilder {
     return groups.filter((entry) => {
       if (entry.group.some((o) => o.origin !== 'constant')) return true;
       const flows = this.flows.filter((f) => entry.group.some((o) => this.declares(o, f)));
+      if (this.reads393) {
+        // The value of an arm goes to the rule of that arm; a constant several rules give is said in each of them.
+        const own = flows.flatMap((f) => (f.arm === undefined || f.readers.some((r) => at.has(r)) ? [] : groups.find((g) => g.group.some((o) => o.origin === 'expression' && o.lineStart === f.under[0] && o.conditionText === f.arm)) ?? []));
+        if (own.length) {
+          for (const rule of new Set(own)) rule.reached.push(...entry.group);
+          return false;
+        }
+      }
       const rowOf = (of: ValueFlow[]) => [...of.flatMap((f) => f.readers), ...of.flatMap((f) => f.under)].find((r) => at.has(r));
       const row = rowOf(flows);
       // From 3.9.1 constants of one name in several routines each go to the rule their own value reaches.
@@ -1039,6 +1081,7 @@ class RuleSetBuilder {
     };
 
     occurrences.forEach((occurrence, o) => {
+      const inTable = this.reads393 && valuesApart && this.isTable(occurrence, occurrences);
       // 1. one condition — already one occurrence.
       for (const member of occurrence.members) {
         const candidate = this.candidates[member];
@@ -1048,13 +1091,16 @@ class RuleSetBuilder {
         // 3. one constant: the declaration and every reader.
         if (candidate.origin === 'constant' && candidate.subject) linkConstant(candidate.subject, occurrence, o);
         // 3.9.0: the arms of one COND or SWITCH.
-        if (candidate.arm) link(`expression:${candidate.arm.expression}`, o);
-        if (candidate.viaConstant) linkConstant(candidate.viaConstant.name, occurrence, o);
+        if (candidate.arm && (inTable || !(this.reads393 && valuesApart))) link(`expression:${candidate.arm.expression}`, o);
+        if (candidate.viaConstant && !inTable) linkConstant(candidate.viaConstant.name, occurrence, o);
       }
       // 4. the same test written again.
       // From 3.9.1 the arms of one COND or SWITCH stay one rule without drawing the branches that test one arm's value into it.
       const inExpression = valuesApart && occurrence.members.some((m) => this.candidates[m].arm);
-      if (occurrence.sameTestKey) link(`test:${inExpression ? 'arm|' : ''}${occurrence.sameTestKey}`, o);
+      const alike = this.reads393 && inExpression ? `${this.candidates[occurrence.members[0]].arm?.chain?.signature ?? ''}|` : '';
+      // 3.9.3: a row picked from one table is not the same test on another.
+      const table = this.candidates[occurrence.members[0]].row?.table.toUpperCase();
+      if (occurrence.sameTestKey) link(`test:${inExpression ? 'arm|' : ''}${alike}${table ? `${table}|` : ''}${occurrence.sameTestKey}`, o);
     });
 
     const groups = new Map<number, Occurrence[]>();
@@ -1067,6 +1113,19 @@ class RuleSetBuilder {
     return [...groups.values()]
       .map((group) => group.sort((a, b) => Math.min(...a.members) - Math.min(...b.members)))
       .sort((a, b) => firstMember(a) - firstMember(b));
+  }
+
+  /**
+   * From engine 3.9.3: several arms of one `COND` or `SWITCH` that each ask one test of the same field are one table, read
+   * row by row. Arms that ask different fields, or several tests at once, are decisions of their own.
+   */
+  private isTable(occurrence: Occurrence, occurrences: readonly Occurrence[]): boolean {
+    const expression = this.candidates[occurrence.members[0]].arm?.expression;
+    if (expression === undefined) return false;
+    const arms = occurrences.filter((o) => this.candidates[o.members[0]].arm?.expression === expression);
+    if (arms.length < 2) return false;
+    const subjects = new Set(arms.flatMap((o) => o.members.map((m) => (this.candidates[m].subject ?? `?${m}`).toUpperCase())));
+    return subjects.size === 1 && arms.every((o) => !/\bAND\b/i.test(o.conditionText.replace(/'(?:[^']|'')*'/g, "''")));
   }
 
   /* ---------------- one rule ---------------- */
@@ -1248,6 +1307,9 @@ class RuleSetBuilder {
     for (const flow of this.flows) {
       const own = reached.some((o) => this.declares(o, flow));
       if (!own && !(flow.target && flow.readers.some((r) => rows.has(r)))) continue;
+      // 3.9.3: the value of another arm is said in that arm's rule.
+      if (this.reads393 && flow.arm !== undefined && !flow.readers.some((r) => rows.has(r))
+        && !conditions.some((o) => o.origin === 'expression' && o.lineStart === flow.under[0] && o.conditionText === flow.arm)) continue;
       const constant = flow.declaredAt !== null ? this.constants.find((c) => c.lineStart === flow.declaredAt && flow.value.toUpperCase().endsWith(c.name)) : undefined;
       const key = (flow.target ?? '').toUpperCase();
       const entry = said.get(key) ?? said.set(key, { target: flow.target, values: new Map(), anchors: [] }).get(key)!;
@@ -1291,7 +1353,11 @@ class RuleSetBuilder {
       ruleClass: candidate.ruleClass,
       ...(candidate.viaConstant ? { viaConstant: candidate.viaConstant.name } : {}),
       ...(candidate.caveat ? { caveat: candidate.caveat } : {}),
+      ...(candidate.currency ? { currency: candidate.currency } : {}),
       ...(candidate.arm?.target ? { gives: { target: candidate.arm.target, value: candidate.arm.value } } : {}),
+      ...(candidate.arm?.chain ? { arm: { value: candidate.arm.value, earlier: candidate.arm.chain.earlier, otherwise: candidate.arm.chain.otherwise, last: candidate.arm.chain.last } } : {}),
+      ...(candidate.row ? { row: candidate.row } : {}),
+      ...(candidate.checkpoint ? { checkpoint: candidate.checkpoint } : {}),
       lineStart: candidate.lineStart,
       lineEnd: candidate.lineEnd,
     };
@@ -1365,6 +1431,10 @@ class RuleSetBuilder {
       return this.inLoop(statement.index)
         ? { basis: 'skips-iteration', control: false, anchor: statement }
         : { basis: 'check-leaves', control: true, anchor: statement };
+    }
+    if (occurrence.origin === 'assert') {
+      // With a checkpoint group it ends the program only while the group is switched on: no control in every run.
+      return { basis: 'assert-ends', control: !this.candidates[occurrence.members[0]].checkpoint, anchor: statement ?? occurrence };
     }
     if (occurrence.origin === 'where') {
       return { basis: 'selects-records', control: false, anchor: occurrence };
@@ -1470,20 +1540,48 @@ class RuleSetBuilder {
         sentences.add('condition-while', [...where, text('a loop repeats while '), condition, text(' holds.')], at);
         this.writeLoopBody(sentences, occurrence);
         return;
-      case 'where':
+      case 'assert': {
+        const group = this.candidates[occurrence.members[0]].checkpoint;
+        sentences.add('condition-assert', [
+          ...where, code('ASSERT'), text(' '), condition,
+          ...(group === undefined
+            ? [text(' lets processing go on only if the test holds. If it does not, the program ends with a runtime error.')]
+            : [text(' is checked only while the checkpoint group '), code(group), text(' is switched on.')]),
+        ], at);
+        return;
+      }
+      case 'where': {
+        const row = this.candidates[occurrence.members[0]].row;
+        if (row) {
+          sentences.add('condition-row', [
+            ...where, text(row.missing === 'exists' ? 'the code asks whether ' : 'the code picks the row of '), code(row.table),
+            text(row.missing === 'exists' ? ' has a row for which ' : ' for which '), condition, text(' holds.'),
+          ], at);
+          return;
+        }
         sentences.add('condition-where', [
           ...where, text(`${RECORDS_VERB[occurrence.statement?.keyword.toUpperCase() ?? ''] ?? 'the code reads'} only the records for which `),
           condition, text(' holds.'),
         ], at);
         this.writeRanges(sentences, occurrence);
         return;
+      }
       case 'expression': {
         const arm = this.candidates[occurrence.members[0]].arm;
+        const raises = arm?.chain && /^THROW\b/i.test(arm.value ?? '');
         sentences.add('condition-expression', [
-          ...where, arm?.target ? code(arm.target) : text('a value'),
-          ...(arm?.value ? [text(' is '), code(arm.value), text(' where ')] : [text(' says whether ')]),
+          ...where, ...(raises ? [] : [arm?.target ? code(arm.target) : text('a value')]),
+          ...(raises ? [text('the expression raises an exception where ')] : arm?.value ? [text(' is '), code(arm.value), text(' where ')] : [text(' says whether ')]),
+          ...(arm?.chain?.earlier.length && !this.sameField(occurrence) ? [text('no earlier condition of the expression holds and ')] : []),
           condition, text(' holds.'),
         ], at);
+        if (arm?.chain?.last && arm.value) {
+          sentences.add('expression-otherwise', [
+            text(arm.chain.earlier.length ? 'If none of the conditions of the expression holds, ' : 'If it does not hold, '),
+            arm.target ? code(arm.target) : text('the value'),
+            ...(!arm.chain.otherwise ? [text(' is initial.')] : /^THROW\b/i.test(arm.chain.otherwise) ? [text(' is not set: the expression raises an exception.')] : [text(' is '), code(arm.chain.otherwise), text('.')]),
+          ], at);
+        }
         return;
       }
       default:
@@ -1495,6 +1593,14 @@ class RuleSetBuilder {
       const body = this.bodyRange(branch, armIndex);
       if (body) sentences.add('branch-body', [text('If it holds, the code of this branch runs.')], [this.anchor(body)]);
     }
+  }
+
+  /** Does this arm ask for one value of the field every earlier arm asks for another value of? Then no earlier arm can hold with it. */
+  private sameField(occurrence: Occurrence): boolean {
+    const [own, ...more] = occurrence.members.map((m) => this.candidates[m]);
+    if (more.length || !own.subject || own.operator !== '=' || own.values.length !== 1) return false;
+    const start = `${own.subject} = `.toUpperCase();
+    return own.arm?.chain?.earlier.every((e) => e.toUpperCase().startsWith(start) && !/\s(?:AND|OR)\s/i.test(e) && !e.includes(own.literal)) ?? false;
   }
 
   /** From 3.9.1: the lines that write the fixed values of a range table into it. */
@@ -1624,7 +1730,12 @@ class RuleSetBuilder {
     for (const member of members) {
       const candidate = this.candidates[member];
       const notes: Array<{ key: SentenceKey; parts: SentencePart[] }> = [];
-      if (candidate.caveat === CURRENCY_CAVEAT) {
+      if (candidate.currency) {
+        const { code: currency, by, from } = candidate.currency;
+        notes.push({ key: 'currency-stated', parts: by === 'name'
+          ? [text('Only the name '), code(from), text(' says that the amount '), code(candidate.literal), text(` is in ${currency}.`)]
+          : [text('The same condition asks that '), code(from), text(` is ${currency}; nothing else in the code states the currency of the amount `), code(candidate.literal), text('.')] });
+      } else if (candidate.caveat === CURRENCY_CAVEAT && !members.some((m) => this.candidates[m].currency && this.candidates[m].viaConstant?.name.toUpperCase() === candidate.subject?.toUpperCase())) {
         notes.push({ key: 'currency-not-stated', parts: [
           text('The code does not state the currency of the amount '), code(candidate.literal), text('.'),
         ] });
@@ -1632,7 +1743,7 @@ class RuleSetBuilder {
         notes.push({ key: 'unit-not-stated', parts: [
           text('The code does not state the unit of the quantity '), code(candidate.literal), text('.'),
         ] });
-      } else if (candidate.caveat) {
+      } else if (candidate.caveat && candidate.caveat !== CURRENCY_CAVEAT) {
         notes.push({ key: 'caveat', parts: [text('Not stated in the code: '), text(candidate.caveat), text('.')] });
       }
       // A comparison of two calculations names no value to say it about.
