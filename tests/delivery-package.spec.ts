@@ -567,12 +567,14 @@ test.describe('the build and test files agree with each other and with the suite
     expect(docker).not.toMatch(/node_modules/);
     expect(docker).toContain('COPY --from=build /app/srv ./srv');
     expect(docker).not.toContain('erp-triggers');
-    expect(docker).toContain('npm install --omit=dev');
+    expect(docker).toContain('npm install --omit=dev --ignore-scripts');
+    // Nothing is installed or run as root (SEC-2026-1265).
+    for (const stage of docker.split(/^FROM /m).slice(1)) expect(stage.indexOf('USER node')).toBeLessThan(stage.indexOf('npm '));
     expect(docker).toContain('CMD ["node", "--import", "tsx", "srv/service.ts"]');
     expect(docker).not.toMatch(/production container/i);
     const ci = pkg.file('.github/workflows/ci.yml')!;
     expect(ci).toContain(`node-version: '${PACKAGE_NODE_MAJOR}'`);
-    expect(ci).toContain('if [ -f package-lock.json ]; then npm ci; else npm install; fi');
+    expect(ci).toContain('if [ -f package-lock.json ]; then npm ci --ignore-scripts; else npm install --ignore-scripts; fi');
     expect(ci).toContain('- run: npm test');
     expect(pkg.names).not.toContain('package-lock.json');
   });
