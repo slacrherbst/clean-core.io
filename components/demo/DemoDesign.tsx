@@ -1,107 +1,45 @@
 'use client';
 
-import { useMemo } from 'react';
-import CcMessageStrip from '@/components/cc/MessageStrip';
-import CcSkeleton from '@/components/cc/Skeleton';
-import DesignCanvasStage, { type DesignDocSection } from '@/components/design/DesignCanvasStage';
-import CcLinkButton from '@/components/cc/LinkButton';
-import { demoRedesignHref } from '@/lib/redesign';
-import {
-  DesignCard,
-  DesignDecisionBox,
-  DesignObjectTable,
-  DesignSection,
-  DesignTargetBoardView,
-} from '@/components/design/DesignViewParts';
-import AnswerCard from '@/components/family/AnswerCard';
-import FamilyChip from '@/components/family/FamilyChip';
-import PageAnchorBar from '@/components/PageAnchorBar';
-import { useAroundTheMap } from '@/hooks/useAroundTheMap';
-import { stageViewOf, useLocationSearch } from '@/lib/location-search';
-import { PAGE_ANCHOR_LABELS } from '@/lib/page-anchors';
-import { NO_BUSINESS_QUESTIONS } from '@/lib/design-business-answers';
-import { NO_DESIGN_DECISION, designAnchors, designObjects, designTargetBoard } from '@/lib/design-views';
-import type { Project } from '@/lib/types';
+import { useMemo, useState } from 'react';
+import DesignView from '@/components/design/DesignView';
+import type { DesignScreen } from '@/components/design/design-screen';
 import RoutingRationale from '@/components/design/RoutingRationale';
-import RequirementsEntryCard from '@/components/requirements/RequirementsEntryCard';
 import SectionBoundary from '@/components/SectionBoundary';
-import { architectureOptionLabel } from '@/components/ArchitectSignOff';
-import { architectureCanvasModel } from '@/lib/architecture-canvas';
-import { APP_VERSION } from '@/lib/version';
-import { TARGET_EDITION_NAMES } from '@/lib/sap-naming';
-import { ARCHITECTURE_OF_ROUTE } from '@/lib/design-recommendation';
+import { Honest, SourceDialog, UiButton } from '@/components/ui393';
+import { FileText, Sparkles } from 'lucide-react';
+import type { SupportFinding } from '@/lib/abap/class-model';
 import { buildClassModel } from '@/lib/abap/class-model-resolver';
 import { detectFindings } from '@/lib/abap/findings-detector';
-import type { SupportFinding } from '@/lib/abap/class-model';
-import type { DesignEvidence } from '@/hooks/useDesignEvidence';
-import type { DemoProject } from '@/lib/demo-project';
 import type { DemoDesignData } from '@/lib/demo-design';
+import type { DemoProject } from '@/lib/demo-project';
+import { ARCHITECTURE_OF_ROUTE } from '@/lib/design-recommendation';
+import { DEMO_SUBJECT } from '@/lib/demo-marks';
+import { managementMoney } from '@/lib/design-money';
+import type { CostAssumptions } from '@/lib/cost-assumptions';
+import { NO_DESIGN_DECISION } from '@/lib/design-views';
+import { stageViewOf, useLocationSearch } from '@/lib/location-search';
+import type { StateChoiceInput, StateEntry } from '@/lib/process-states';
+import { demoRedesignHref } from '@/lib/redesign';
+import { TARGET_EDITION_NAMES } from '@/lib/sap-naming';
 
 /**
- * The Design stage of the demo — the same tool as a real project's
- * (`app/(app)/project/[projectId]/design/page.tsx`), in its three views (ADR-130): Business today's process in
- * Analyze's phases (the demo answers no business question, so nothing is marked), IT the canvas drawn by
- * `architectureCanvasModel` with the contract, its alternatives and the object table, Management the decision it
- * works from, which the demo never takes (ADR-145: no "Confirm target" in Design). Fed from the server (`lib/demo-design.ts`) with the
- * answers a real page reads from its two routes, so the picture, the route and
- * the alternatives tell the one story the contract tells.
+ * Design in the demo: the same view a project opens (`components/design/DesignView.tsx`), filled from the server
+ * (`lib/demo-design.ts`). Two things differ, and both are said on the page:
  *
- * Two things differ, and both say so on screen:
- *
- *   - the design document is a model's work, and a demo makes no model call —
- *     its drawer says where the demo stops instead of showing a document;
- *   - the decision is never taken in the demo: Management leads to the demo's Decide page, which records nothing.
+ *   - an answer to a rule stays in this browser tab. It is kept in memory only, belongs to nobody and is gone on reload;
+ *   - the design document is a model's work. The demo calls none and shows none.
  */
+const DOCUMENT_PARTS = ['Architecture overview', 'Project blueprint', 'API endpoints', 'SAP standard API mapping', 'Cloud services', 'Data sync pattern', 'Security hardening', 'Roadmap', 'Non-functional requirements'];
 
-/** The nine sections a model writes on a real project, named so the reader knows what is missing. */
-const MODEL_SECTIONS = [
-  'Architecture overview',
-  'Project blueprint',
-  'API endpoints',
-  'SAP standard API mapping',
-  'Cloud services',
-  'Data sync pattern',
-  'Security hardening',
-  'Roadmap',
-  'Non-functional requirements',
-];
+/** An answer as the views read it. No account and no time: nobody recorded it. */
+const entryOf = (c: StateChoiceInput): StateEntry => ({ subject: c.subject, kind: c.kind, state: c.state, note: c.note ?? null, account: { uid: '', name: '' }, confirmedAt: '', revision: 0, valueSource: c.valueSource ?? null, appliesTo: c.appliesTo ?? [] }) as StateEntry;
 
-const NO_SECTIONS: DesignDocSection[] = [];
-
-const SIGN_OFF_WORDING = {
-  open: 'Not confirmed. In the demo, confirming is a switch in this browser — no name is recorded, nothing is stored, and it binds no run.',
-  confirmed: 'In this browser only: attributed to nobody, stored nowhere, bound to no run.',
-  dialogLead:
-    'On a real project this is a self-declaration by the signed-in account, bound to the signed run. In the demo it is a switch in this browser.',
-};
-
-export default function DemoDesign({
-  demo,
-  data,
-  confirmed,
-}: {
-  demo: DemoProject;
-  data: DemoDesignData | null;
-  confirmed: boolean;
-  /** Kept for the caller; since ADR-145 nothing in the demo's Design confirms a target. */
-  onConfirm?: (next: boolean) => void;
-}) {
-  // The view is the address's, never stored (ADR-105); the demo has no program decision (ADR-130 (2)).
+export default function DemoDesign({ demo, data, economics }: { demo: DemoProject; data: DemoDesignData | null; economics: CostAssumptions | null }) {
   const view = stageViewOf(useLocationSearch());
+  const [entries, setEntries] = useState<Record<string, StateEntry>>({});
+  const edition = TARGET_EDITION_NAMES[demo.deployment === 'private' ? 'private' : 'public'];
+  const code = data?.contract ? ARCHITECTURE_OF_ROUTE[data.contract.route.chosen] : null;
 
-  const evidence: DesignEvidence = data
-    ? { state: 'ready', contract: data.contract, contractSentence: null, findings: data.findings, findingsUnread: null }
-    : { state: 'absent', reason: 'The demo could not build its architecture contract. Reload the page to try again.' };
-
-  const model = useMemo(
-    () =>
-      data?.contract
-        ? architectureCanvasModel({ contract: data.contract, findings: data.findings, deployment: demo.deployment, engineVersion: APP_VERSION })
-        : null,
-    [data, demo.deployment],
-  );
-
-  // The same derivation the real page makes for its routing rationale.
   const findings = useMemo<SupportFinding[]>(() => {
     if (!data?.source) return [];
     const sources = [{ file: demo.sourceFile, content: data.source }];
@@ -112,162 +50,72 @@ export default function DemoDesign({
     }
   }, [data?.source, demo.sourceFile]);
 
-  // Today's steps, read by the engine alone (`model: false`) from the demo source, at the demo's engine.
-  const demoRun = useMemo(() => ({ activeRunId: 'demo', analyzerVersion: APP_VERSION }) as unknown as Project, []);
-  const around = useAroundTheMap({ project: demoRun, projectId: 'demo', owner: false, model: false, source: data?.source ?? null });
-  const board = designTargetBoard(around.text?.runs ?? [], [], NO_BUSINESS_QUESTIONS);
-  const objects = designObjects(data?.findings ?? []);
-  const sapObjects = objects.rows.length - objects.byLevel.none;
-
-  const code = data?.contract ? ARCHITECTURE_OF_ROUTE[data.contract.route.chosen] : null;
-  const label = (code && architectureOptionLabel(code)) ?? code ?? 'the recommended route';
-  const edition = TARGET_EDITION_NAMES[demo.deployment === 'private' ? 'private' : 'public'];
-  const targetLine = `${edition} assumed · the demo has no run to bind it`;
-  const anchors = designAnchors(view, 'none', { open: 0, objects: objects.rows.length, steps: board.steps }).filter(
-    (a) => a.key !== 'questions' && a.key !== 'next' && a.key !== 'requirements',
-  );
-  const decisionBox = <DesignDecisionBox decision={NO_DESIGN_DECISION} economicsHref="/demo/tco" managementHref={null} outside={false} />;
-
-  const documentFallback = (
-    <div data-testid="demo-design-document">
-      <CcMessageStrip state="neutral" headline="The demo stops where the model begins.">
-        On a real project a model writes the design document against this contract: {MODEL_SECTIONS.join(', ')}.
-        The demo calls none and never fakes one; the canvas, the contract and the alternatives are the engine&apos;s,
-        with their line numbers.
-      </CcMessageStrip>
-    </div>
-  );
-
-  const route = model?.route === 'side-by-side-cap' ? 'Side-by-side' : model ? 'In-app' : 'Not determined';
-  const card =
-    view === 'business'
-      ? {
-          question: 'What will the process look like after the change?',
-          answer: 'Not designed. On a real project the business answers the questions the code raises, and each answer marks the steps it changes. The demo answers none.',
-          condition: 'Today’s process, as Analyze reads it from the example.',
-          facets: [
-            { id: 'steps', label: 'Steps today', value: String(board.steps), note: 'Analyze’s map', href: '#design-board' },
-            { id: 'phases', label: 'Phases', value: String(board.phases.length), note: 'as Analyze groups them' },
-            { id: 'change', label: 'Change', value: '—', note: 'after the answers' },
-            { id: 'go', label: 'Go', value: '—', note: 'after the answers' },
-          ],
-        }
-      : view === 'it'
-        ? {
-            question: 'Where does it run, and on what?',
-            answer: code ? `${label}.` : evidence.state === 'absent' ? evidence.reason : 'Not determined.',
-            condition: `Target: ${targetLine}.`,
-            facets: [
-              {
-                id: 'levels',
-                label: 'Level D · C · B · none',
-                value: `${objects.byLevel.D} · ${objects.byLevel.C} · ${objects.byLevel.B} · ${objects.byLevel.none}`,
-                note: `of ${objects.rows.length} objects, SAP catalog`,
-                href: '#design-objects',
-              },
-              { id: 'successors', label: 'Released successors', value: String(objects.withSuccessor), note: `of ${sapObjects} SAP objects, catalog`, href: '#design-objects' },
-              { id: 'without', label: 'With no successor', value: String(objects.withoutSuccessor), note: 'wrapper or influence request', href: '#design-objects' },
-              { id: 'route', label: 'Route', value: route, note: 'architecture contract' },
-            ],
-          }
-        : {
-            question: 'No decision yet · what do we build?',
-            answer: 'Not decided in the demo. In your own project the decision is taken on the Decide page, route included.',
-            condition: `The demo designs a rebuild meanwhile: ${label}. ${targetLine}.`,
-            facets: [
-              { id: 'decision', label: 'Decision and cost', value: 'Not taken yet', note: 'decided on the Decide page' },
-              { id: 'target', label: 'Target', value: route, note: targetLine },
-              { id: 'fit', label: 'Fit to clean core', value: `${objects.withSuccessor} of ${sapObjects}`, note: 'SAP objects on a released path' },
-            ],
-          };
-
+  const screen: DesignScreen = {
+    name: DEMO_SUBJECT,
+    reading: data?.reading ?? null,
+    readingState: data ? 'ready' : { reason: 'The example could not be read. Reload the page to try again.' },
+    contract: data?.contract ?? null,
+    target: `${edition}, assumed`,
+    decision: NO_DESIGN_DECISION,
+    outside: false,
+    money: managementMoney(economics),
+    rules: {
+      state: data ? 'ready' : 'failed',
+      explanation: data?.explanation ?? null,
+      entries,
+      rules: data?.rules ?? [],
+      owner: true,
+      busy: false,
+      error: null,
+      onRecord: (choices) => setEntries((before) => ({ ...before, ...Object.fromEntries(choices.map((c) => [c.subject, entryOf(c)])) })),
+      say: (text) => ({ text, engine: text, worded: false }),
+      registerHref: '/demo/analyze?view=it',
+      note: 'In the demo your answers stay in this browser tab and are gone when you reload.',
+    },
+    hrefs: {
+      decide: demoRedesignHref(),
+      economics: '/demo/tco',
+      build: '/demo/transformation',
+      requirements: '/demo/design/requirements',
+      view: (v, hash = '') => `/demo/design?view=${v}${hash}`,
+    },
+    requirements: { state: 'read-only in the demo', wait: null },
+    document: {
+      note: 'not written in the demo',
+      open: false,
+      content: (
+        <div data-testid="demo-design-document">
+          <Honest
+            icon={<FileText aria-hidden={true} />}
+            title="The demo stops where the model begins"
+            text={`In a project of your own a language model writes this document from the facts on this page and your answers: ${DOCUMENT_PARTS.join(', ')}. It is a draft to be reviewed.`}
+            next="The demo calls no model and shows no made-up document."
+            actions={
+              <UiButton variant="secondary" account icon={<Sparkles aria-hidden={true} />}>
+                Write the design document
+              </UiButton>
+            }
+          />
+        </div>
+      ),
+    },
+    folds: [
+      {
+        key: 'rationale',
+        title: 'Why this route, in detail',
+        note: 'from the analysis',
+        content: (
+          <SectionBoundary name="Routing Rationale">
+            <RoutingRationale extensibilityRoute={demo.design.recommendedRoute} cleanCoreScore={demo.design.cleanCoreScore} s4Deployment={demo.deployment} findings={findings} targetArchitecture={code} />
+          </SectionBoundary>
+        ),
+      },
+    ],
+  };
   return (
-    <div data-testid="demo-design" data-design-view={view}>
-      {/* The bar names the answer as its first section (G12), so it stands above it, as on the project's page. */}
-      <PageAnchorBar anchors={anchors} label={PAGE_ANCHOR_LABELS.design} name="design-anchor" plural="design-anchors" />
-
-      <AnswerCard
-        id="design-answer"
-        question={card.question}
-        chips={<FamilyChip kind="engine" />}
-        answer={card.answer}
-        condition={card.condition}
-        action={
-          view === 'management' ? (
-            <CcLinkButton href={demoRedesignHref()} variant="primary" data-design-decide="">
-              Decide
-            </CcLinkButton>
-          ) : (
-            decisionBox
-          )
-        }
-        actionNote={view === 'management' ? 'One page: cost, the four options, one confirmation. The demo records none.' : undefined}
-        facets={card.facets}
-      />
-
-      {view === 'business' ? (
-        <DesignSection id="design-board" title="Today’s process" lead="As Analyze reads it. Nothing is marked: the demo answers no business question.">
-          {around.state === 'reading' ? (
-            <DesignCard>
-              <CcSkeleton shape="text" label="today’s steps" count={4} />
-            </DesignCard>
-          ) : (
-            <DesignTargetBoardView board={board} mode="today" />
-          )}
-        </DesignSection>
-      ) : null}
-
-      {view === 'it' ? (
-        <>
-          <div id="design-canvas" className="mt-6 scroll-mt-32">
-            <DesignCanvasStage
-              layout="it"
-              evidence={evidence}
-              model={model}
-              // The demo has no run, so nothing is bound: the edition is the demo's
-              // assumption, said as one.
-              targetLine={targetLine}
-              targetKpi={{ value: 'Not determined', sub: `${edition} assumed` }}
-              confidence={demo.design.confidenceScore}
-              storedRoute={null}
-              confirmed={confirmed ? { label, by: null, at: null } : null}
-              stale={false}
-              hasDocument={false}
-              canSignOff={Boolean(code)}
-              signOffPanel={null}
-              locked={confirmed}
-              onRegenerate={() => undefined}
-              regenerateDisabled
-              regenerating={false}
-              legacyCode={data?.source ?? ''}
-              sections={NO_SECTIONS}
-              documentFallback={documentFallback}
-              documentNotice={null}
-              routingRationale={
-                <SectionBoundary name="Routing Rationale">
-                  <RoutingRationale
-                    extensibilityRoute={demo.design.recommendedRoute}
-                    cleanCoreScore={demo.design.cleanCoreScore}
-                    s4Deployment={demo.deployment}
-                    findings={findings}
-                    targetArchitecture={code}
-                  />
-                </SectionBoundary>
-              }
-              signOffWording={SIGN_OFF_WORDING}
-            />
-          </div>
-          <DesignSection id="design-objects" title="Objects and Level" lead="Every object the example uses. Level and successor from the SAP catalog, never guessed.">
-            <DesignObjectTable caption="Objects and their Level" rows={objects.rows} />
-          </DesignSection>
-          {/* The requirements module (ADR-078): the demo opens its workspace read-only,
-              with the engine's draft of the example and no model call. */}
-          <div className="mt-6">
-            <RequirementsEntryCard href="/demo/design/requirements" state={{ kind: 'not-started' }} demo />
-          </div>
-        </>
-      ) : null}
-
+    <div data-testid="demo-design">
+      <DesignView view={view} screen={screen} />
+      <SourceDialog source={data?.source} fileName={demo.sourceFile} />
     </div>
   );
 }

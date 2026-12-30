@@ -3,6 +3,8 @@ import type { Metadata } from 'next';
 import DemoWorkspace from '@/components/demo/DemoWorkspace';
 import { buildDemoProject, demoSource } from '@/lib/demo-project';
 import { buildDemoDesign } from '@/lib/demo-design';
+import { readDocumentation } from '@/lib/documentation-reading';
+import { APP_VERSION } from '@/lib/version';
 import { PHASES, type PhaseKey } from '@/lib/workflow-steps';
 import { DEMO_PROJECT_TITLE, DEMO_STRIP_NOTICE } from '@/lib/demo-marks';
 
@@ -26,9 +28,12 @@ import { DEMO_PROJECT_TITLE, DEMO_STRIP_NOTICE } from '@/lib/demo-marks';
 export const revalidate = 300;
 
 // `analyze` has its own page since 3.1.0 (`app/(app)/demo/analyze/page.tsx`):
-// the demo opens there, in the Business view, like a project (plan AB-2, O10).
+// the demo opens there, in the Business view, like a project (plan AB-2, O10). `tco` has its own since 3.9.3
+// (`app/(app)/demo/tco/page.tsx`): it feeds the product's own view.
+const OWN_PAGE: ReadonlySet<PhaseKey> = new Set(['analyze', 'tco']);
+
 export function generateStaticParams() {
-  return PHASES.filter((p) => p.key !== 'analyze').map((p) => ({ stage: p.key }));
+  return PHASES.filter((p) => !OWN_PAGE.has(p.key)).map((p) => ({ stage: p.key }));
 }
 
 export const metadata: Metadata = {
@@ -48,5 +53,7 @@ export default async function DemoStagePage({ params }: { params: Promise<{ stag
   // The source for the Documentation map's phone layout, outside the demo
   // object (whose digest the release record holds) and for that stage only.
   const source = phase.key === 'documentation' ? demoSource() : null;
-  return <DemoWorkspace demo={demo} stage={phase.key as PhaseKey} design={design} source={source} />;
+  const document = demo.documentation.process?.document ?? null;
+  const documentation = source && document ? readDocumentation({ source, engineVersion: APP_VERSION, document }) : null;
+  return <DemoWorkspace demo={demo} stage={phase.key as PhaseKey} design={design} source={source} documentation={documentation} />;
 }

@@ -1,5 +1,6 @@
 import React from 'react';
 import { cn } from '@/lib/utils';
+import SignInToDo from '@/components/ui393/SignInToDo';
 
 /**
  * The frame of a workflow stage. There is exactly one (ADR-063).
@@ -35,8 +36,9 @@ export default function StageFrame({
   children?: React.ReactNode;
 } & Omit<React.HTMLAttributes<HTMLDivElement>, 'className' | 'children'>) {
   return (
-    <div {...rest} data-stage-frame={stage} className={cn('w-full min-w-0', className)}>
+    <div {...rest} data-stage-frame={stage} className={cn('u3 w-full min-w-0', className)}>
       {children}
+      <SignInToDo />
     </div>
   );
 }

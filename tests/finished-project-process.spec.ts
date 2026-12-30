@@ -95,9 +95,12 @@ test.describe('a finished project reopens on its process', () => {
     expect(page).toContain("if (!legacyCode.trim() && !signed) return <>{fallback}</>;");
     expect(page).toMatch(/<div id=\{BUSINESS_MAP_ID\} data-analyze-map=""/);
     // The text around the map (AB-6, 3.2.0, where the first insights stood), likewise, whatever the phase or the next step.
-    expect(page).toContain('<WhatThisProgramDoes');
-    expect(page).toContain('<AroundTheMap');
-    expect(page).not.toMatch(/nextOpenPoint\([^)]*\)[^\n]*(?:AroundTheMap|WhatThisProgramDoes)|workflowSteps\(project\)[^\n]*(?:AroundTheMap|WhatThisProgramDoes)/);
+    // Since 3.9.3 (ADR-153) both are the one view `BusinessView`, handed the reading and the map, never a phase.
+    const call = page.slice(page.indexOf('<BusinessView'), page.indexOf('<SourceDialog'));
+    expect(call).toContain('reading={around.view}');
+    expect(call).toContain('<WorkspaceProcess');
+    expect(call).not.toMatch(/nextOpenPoint|workflowSteps|steps=|\.status\b/);
+    expect(read('components/analyze/view/BusinessView.tsx')).not.toMatch(/nextOpenPoint|workflowSteps|workflowSummary/);
     // Every visit gets the text, not nothing: its state is the reading's alone — reading, ready or failed.
     const hook = read('hooks/useAroundTheMap.ts');
     expect(hook).toContain("state: !source.trim() ? 'failed' : current ? (current.failed ? 'failed' : 'ready') : 'reading',");

@@ -21,8 +21,11 @@
  *
  * Which tools carry one, and why the others do not, is ADR-091: Design is a
  * canvas with its own tabs, and the Management view has none (ADR-087).
- * Economics carries one since it leads with its answer (ADR-128, mock-up E6,
- * amending ADR-091's exemption of the old guided four-step flow).
+ * Economics and Decide have none since 3.9.3: their opening card links to the
+ * places a reader needs.
+ * Transformation, Testing and Delivery carry none since 3.9.3: their opening
+ * card jumps to the two places that matter. Their section ids stay here, the
+ * choice addresses and links from other tools land on them.
  */
 
 /** One in-page jump of the bar: where it goes, what it is called, what is in it. */
@@ -80,14 +83,6 @@ export const PAGE_ANCHOR_IDS = {
     sapResult: 'testing-sap-result',
     hand: 'testing-hand',
   },
-  economics: {
-    range: 'economics-range',
-    options: 'economics-compare',
-    firm: 'economics-firm',
-    effort: 'economics-effort',
-    how: 'economics-how',
-    model: 'economics-model',
-  },
   delivery: {
     open: 'before-go-live',
     package: 'in-the-package',
@@ -96,32 +91,11 @@ export const PAGE_ANCHOR_IDS = {
     import: 'import-into-sap',
     timeline: 'timeline',
   },
-  /**
-   * Design (ADR-130, G12): each view and decision case names its own sections (`designAnchors` in
-   * `lib/design-views.ts`), in this order, at most six.
-   */
-  design: {
-    answer: 'design-answer',
-    board: 'design-board',
-    questions: 'design-questions',
-    next: 'design-next',
-    canvas: 'design-canvas',
-    contract: 'design-contract',
-    objects: 'design-objects',
-    dependencies: 'design-dependencies',
-    notRead: 'design-not-read',
-    requirements: 'design-requirements',
-  },
 } as const;
 
 /** The accessible name of each tool's bar — what a screen reader announces before the links. */
 export const PAGE_ANCHOR_LABELS = {
   analyze: 'Sections of Analyze',
-  transformation: 'Sections of Transformation',
-  testing: 'Sections of Testing',
-  economics: 'Sections of Economics',
-  delivery: 'Sections of Delivery',
-  design: 'Sections of Design',
 } as const;
 
 const n = (count: number) => String(count);
@@ -151,133 +125,6 @@ export function analyzeAnchors(content: {
   out.push({ key: 'kinds', target: ids.kinds, label: 'Findings by kind', count: content.findings > 0 ? n(content.findings) : 'none', title: 'Every finding, grouped' });
   if (content.summary) out.push({ key: 'summary', target: ids.summary, label: 'Model summary', title: 'What the analysis model wrote — a proposal' });
   out.push({ key: 'detail', target: ids.detail, label: 'Technical detail', title: 'Constructs, inventory, data access and imports' });
-  return out;
-}
-
-/* ----------------------------------------------------------- Transformation */
-
-/**
- * Transformation (ADR-129, mock-up T10): Findings · Open · Package · Checks · Trace — the page's five sections in their
- * order. Open counts in amber (it asks the reader for something), and so does a failed check; the package counts its
- * objects once one is stored. The code is in a drawer, not a section, and has no anchor.
- */
-export function transformationAnchors(content: {
-  findings: number;
-  /** Items of "Still open"; 0 says "none". */
-  open: number;
-  /** Objects of the stored package; null where none is stored (nothing yet, being written, the demo). */
-  objects: number | null;
-  /** Checks that failed on the stored package. */
-  checksFailed: number;
-}): PageAnchor[] {
-  const ids = PAGE_ANCHOR_IDS.transformation;
-  return [
-    { key: 'flow', target: ids.flow, label: 'Findings', count: content.findings > 0 ? n(content.findings) : 'none', title: 'Where each finding went' },
-    { key: 'open', target: ids.open, label: 'Open', count: content.open > 0 ? n(content.open) : 'none', title: 'What is still open', ...(content.open > 0 ? { tone: 'open' as const } : {}) },
-    { key: 'package', target: ids.package, label: 'Package', count: content.objects ? n(content.objects) : null, title: 'The generated package, by object' },
-    {
-      key: 'checks',
-      target: ids.checks,
-      label: 'Checks',
-      count: content.checksFailed > 0 ? `${content.checksFailed} failed` : null,
-      title: 'Every check, who ran it, and its outcome',
-      ...(content.checksFailed > 0 ? { tone: 'open' as const } : {}),
-    },
-    { key: 'trace', target: ids.trace, label: 'Trace', count: content.findings > 0 ? n(content.findings) : null, title: 'Finding by finding, old lines to new code' },
-  ];
-}
-
-/* ------------------------------------------------------------------ Testing */
-
-export function testingAnchors(content: {
-  /** Business rules the page lists under "What was tested"; null while none are read. */
-  rules: number | null;
-  /** "Where it ran" is drawn (not in the demo). */
-  ran: boolean;
-  /** Points of the *Not proven* list — amber, an open count. */
-  notProven: number;
-  /** Rules with acceptance checks; 0 or null hides the anchor. */
-  acceptance: number | null;
-  /** "For developers" is drawn (not in the demo). */
-  developers: boolean;
-}): PageAnchor[] {
-  const ids = PAGE_ANCHOR_IDS.testing;
-  const out: PageAnchor[] = [
-    { key: 'tested', target: ids.tested, label: 'What was tested', count: content.rules && content.rules > 0 ? n(content.rules) : null, title: 'Every business rule with the scenarios that test it' },
-  ];
-  if (content.ran) out.push({ key: 'ran', target: ids.ran, label: 'Where it ran', title: 'Here against SAP mocks, or in your SAP system' });
-  out.push({
-    key: 'open',
-    target: ids.open,
-    label: 'Not proven',
-    count: content.notProven > 0 ? n(content.notProven) : null,
-    tone: content.notProven > 0 ? 'open' : undefined,
-    title: 'What no result on this page proves',
-  });
-  if (content.acceptance && content.acceptance > 0) {
-    out.push({ key: 'acceptance', target: ids.acceptance, label: 'Acceptance checks', count: n(content.acceptance), title: 'How a business tester checks each rule, without ABAP' });
-  }
-  if (content.developers) out.push({ key: 'developers', target: ids.developers, label: 'For developers', title: 'Test code, run output and the checks of the suite' });
-  return out;
-}
-
-/* ---------------------------------------------------------------- Economics */
-
-/**
- * Economics (ADR-128, mock-up E6): the range chart, the options, *How firm is the answer?*, the effort in days, how
- * it is calculated, and the model's view — the last only where the analysis wrote one.
- */
-export function economicsAnchors(content: {
-  /** The model's business value and action plan is on record. */
-  model: boolean;
-}): PageAnchor[] {
-  const ids = PAGE_ANCHOR_IDS.economics;
-  const out: PageAnchor[] = [
-    { key: 'range', target: ids.range, label: 'Cost range', title: 'What each choice costs, as a range' },
-    { key: 'options', target: ids.options, label: 'Options', title: 'The four answers, with the difference to keeping' },
-    { key: 'firm', target: ids.firm, label: 'How firm', title: 'Which of your figures could change the order' },
-    { key: 'effort', target: ids.effort, label: 'Effort', title: 'The days behind every amount' },
-    { key: 'how', target: ids.how, label: 'Method', title: 'How it is calculated' },
-  ];
-  if (content.model) out.push({ key: 'model', target: ids.model, label: "Model's view", title: 'Business value and action plan, AI-generated' });
-  return out;
-}
-
-/* ----------------------------------------------------------------- Delivery */
-
-/**
- * Delivery (ADR-132 L13, the mock-up of 15.11.2026): Before go-live (an amber count while something blocks the
- * handover) · Package · Proof · Audit pack · Import · Timeline. The demo has no import and no timeline: nothing leaves
- * a demo and nothing is recorded in one (L12).
- */
-export function deliveryAnchors(content: {
-  /** What blocks the handover — the amber count; 0 draws none. */
-  blocking: number;
-  /** Parts of the package that exist (of six); null in the demo, which makes none. */
-  parts: number | null;
-  /** The audit pack's state when it needs attention ("check failed", "blocked"); null otherwise. */
-  packNote?: string | null;
-  /** Dated events in the timeline; null hides Import and Timeline (the demo). */
-  events: number | null;
-}): PageAnchor[] {
-  const ids = PAGE_ANCHOR_IDS.delivery;
-  const out: PageAnchor[] = [
-    {
-      key: 'open',
-      target: ids.open,
-      label: 'Before go-live',
-      count: content.blocking > 0 ? n(content.blocking) : null,
-      tone: content.blocking > 0 ? 'open' : undefined,
-      title: 'What blocks the handover, what travels open, what stays yours',
-    },
-    { key: 'package', target: ids.package, label: 'Package', count: content.parts === null ? null : content.parts > 0 ? n(content.parts) : 'none', title: 'The six parts of the package — not signed' },
-    { key: 'proof', target: ids.proof, label: 'Proof', title: 'What is proven, and what is not' },
-    { key: 'pack', target: ids.pack, label: 'Audit pack', count: content.packNote ?? null, tone: content.packNote ? 'open' : undefined, title: 'The one file the server signs' },
-  ];
-  if (content.events !== null) {
-    out.push({ key: 'import', target: ids.import, label: 'Import', title: 'Import into SAP with abapGit' });
-    out.push({ key: 'timeline', target: ids.timeline, label: 'Timeline', count: content.events > 0 ? n(content.events) : null, title: 'Who did what, when' });
-  }
   return out;
 }
 

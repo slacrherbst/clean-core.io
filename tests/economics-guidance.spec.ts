@@ -19,7 +19,7 @@ import {
   pendingProposals,
   takeOverPatch,
   type OptionProposals,
-} from '../components/tco/OptionComparison';
+} from '../lib/cost-options';
 import { formatDays, formatMoney, formatPercentValue, formatRatio, roundDays } from '../lib/format';
 
 /**
@@ -29,9 +29,8 @@ import { formatDays, formatMoney, formatPercentValue, formatRatio, roundDays } f
  * 0.065999999."
  *
  *   1. No number on the stage carries more than two decimals — text or input.
- *   2. The next step is above the fold, and taking over the proposal is one
- *      action away from it.
- *   3. Taking over turns the proposal into the reader's own figure, and says so.
+ *   2. The answer is above the fold, on typical figures nobody has to take over first (3.9.3).
+ *   3. A figure typed over becomes the reader's own; the rest stays marked as typical.
  *   4. Nothing scrolls sideways on a phone.
  *
  * 668 lines on purpose: 0.668 × 5 days came out as 3.3400000000000003 in the
@@ -227,115 +226,56 @@ test.describe('the stage, answer first (ADR-128)', () => {
     await fillEconomics(page, '[data-cost-field="test-day-rate"]', '640');
     await fillEconomics(page, '[data-cost-field="horizon-years"]', '5');
     await fillEconomics(page, '[data-cost-field="release-cadence"]', '2');
-    await page.check('[data-cost-field="release-cadence-confirmed"] input[type="checkbox"]');
   }
 
-  /** Opens "Effort in days", where the option cards are. */
-  async function openEffort(page: Page) {
-    const fold = page.locator('#economics-effort');
-    if ((await fold.getAttribute('data-economics-fold')) !== 'open') await fold.locator('[data-economics-fold-toggle]').click();
-    await expect(fold).toHaveAttribute('data-economics-fold', 'open');
-  }
-
-  test('the answer and the next step are above the fold, and the proposal is one action away', async ({ page }) => {
+  test('the answer is above the fold on typical figures, and the figures are one action away', async ({ page }) => {
     test.setTimeout(180 * 1000);
     await open(page, 1440, 900);
-    // ADR-128 (1): the page opens on the answer, not on a form.
-    await expect(page.locator('[data-answer-card]')).toBeInViewport();
-    await expect(page.locator('[data-economics-page]')).toHaveAttribute('data-economics-page', 'first-visit');
-    await expect(page.locator('[data-economics-next-action]').first()).toBeInViewport();
-    // 3.5.1 (ADR-144): with nothing stated, the one primary action fills typical values; your own figures are one click away.
-    await expect(page.locator('[data-answer-next] [data-economics-use-typical]')).toBeInViewport();
-    await expect(page.locator('[data-answer-next] [data-economics-own-figures]')).toBeVisible();
-
-    // Once the shared figures are in, taking the proposals over is the next step itself.
-    await fillRates(page);
-    await page.evaluate(() => window.scrollTo(0, 0));
-    const next = page.locator('[data-answer-next] [data-economics-take-over-all]').first();
-    await expect(next).toHaveText(/Take over all 4 proposals/);
-    await expect(next).toBeInViewport();
+    // The page opens on the answer, not on a form: nothing has to be taken over first (3.9.3).
+    await expect(page.locator('[data-economics-answer]')).toBeInViewport();
+    await expect(page.locator('[data-economics-page]')).toHaveAttribute('data-economics-page', 'priced');
+    await expect(page.locator('[data-economics-page]')).toHaveAttribute('data-economics-typical', 'all');
+    await page.getByRole('button', { name: 'See the cost over time' }).click();
+    await expect(page.locator('[data-economics-figure="devDayRate"]')).toBeInViewport();
+    await expect(page.locator('[data-economics-cost]').first()).toBeInViewport();
     expect(await rawNumbers(page), 'a raw float on the stage').toEqual([]);
   });
 
-  test('taking over makes the proposal the reader’s own figure, and says so', async ({ page }) => {
+  test('the proposed days stand in their fields; typing over one makes it the reader’s own, and only that one', async ({ page }) => {
     test.setTimeout(180 * 1000);
     await open(page, 1440, 900);
-    await openEffort(page);
-    const options = page.locator('[data-cost-option]');
-    await expect(options).toHaveCount(4);
-    for (const id of ['do-nothing', 'rebuild', 'standard', 'retire']) {
-      await expect(page.locator(`[data-cost-option="${id}"]`)).toHaveAttribute('data-effort-provenance', 'proposal');
-      await expect(page.locator(`[data-cost-option="${id}"] [data-effort-chip="proposal"]`)).toContainText('From the engine');
-    }
-
-    // The maintenance baseline is proposed for Keep (stored as `do-nothing`), and for nothing else.
+    await expect(page.locator('[data-cost-option]')).toHaveCount(4);
+    // The proposal, rounded: 668 lines x 3 days per 1,000 (SAP standard's own high factor) = 2.004, shown as 2;
+    // Rebuild's 0.668 x 5 = 3.3400000000000003 shows as 3.3 (hotfix 3.0.22, HF-e).
     const baseline = proposeMaintenanceBaseline(LOC, 62)!;
-    for (const id of ['do-nothing']) {
-      const card = page.locator(`[data-cost-option="${id}"]`);
-      await expect(card).toHaveAttribute('data-baseline-provenance', 'proposal');
-      await expect(card.locator('[data-baseline-chip="proposal"]')).toContainText('From the engine');
-      await expect(card.locator(`[data-cost-baseline-proposal="${id}"]`)).toHaveText(
-        `${formatDays(baseline.perYear.devDays)} developer and ${formatDays(baseline.perYear.testDays)} key-user days of maintenance per year.`,
-      );
-    }
-    await expect(page.locator('[data-cost-option="standard"]')).not.toHaveAttribute('data-baseline-provenance', /.*/);
-    await expect(page.locator('[data-cost-baseline-proposal]')).toHaveCount(1);
-    // Not in the model before it is taken over: the field is empty, the option unpriced.
-    await page.click('[data-cost-option-edit="do-nothing"]');
-    await expect(page.locator('[data-cost-field="do-nothing-baseline-dev"]')).toHaveValue('');
-    await page.click('[data-cost-option-edit="do-nothing"]');
-
-    // One option, by its own button — its effort and its baseline in one action.
-    await page.click('[data-cost-apply-proposal="do-nothing"]');
-    const keep = page.locator('[data-cost-option="do-nothing"]');
-    await expect(keep).toHaveAttribute('data-effort-provenance', 'from-proposal');
-    await expect(keep).toHaveAttribute('data-baseline-provenance', 'from-proposal');
-    await expect(keep.locator('[data-effort-chip="from-proposal"]')).toContainText('from the proposal');
-    await expect(keep.locator('[data-baseline-chip="from-proposal"]')).toContainText('from the proposal');
-    await expect(keep.locator('[data-cost-apply-proposal]')).toHaveCount(0);
-
-    // The rest in one action.
-    await page.locator('#economics-effort [data-economics-take-over-all]').click();
-    for (const id of ['rebuild', 'standard', 'retire']) {
-      await expect(page.locator(`[data-cost-option="${id}"]`)).toHaveAttribute('data-effort-provenance', 'from-proposal');
-    }
-    await expect(page.locator('[data-cost-option="do-nothing"]')).toHaveAttribute('data-baseline-provenance', 'from-proposal');
-    await expect(page.locator('[data-economics-take-over-all]')).toHaveCount(0);
-
-    // The taken-over baseline is in the input, rounded; typing over it makes it the reader's own.
-    await page.click('[data-cost-option-edit="do-nothing"]');
-    const baselineDev = page.locator('[data-cost-field="do-nothing-baseline-dev"]');
-    await expect(baselineDev).toHaveValue(String(baseline.perYear.devDays));
-    await baselineDev.fill('3');
-    await expect(page.locator('[data-cost-option="do-nothing"]')).toHaveAttribute('data-baseline-provenance', 'stated');
-    await expect(page.locator('[data-cost-option="do-nothing"]')).toHaveAttribute('data-effort-provenance', 'from-proposal');
-
-    // 668 lines × 3 days per 1,000 (Move to SAP standard's own high factor) = 2.004, shown as 2; Rebuild's
-    // 0.668 × 5 = 3.3400000000000003 shows as 3.3 (hotfix 3.0.22, HF-e).
-    await page.click('[data-cost-option-edit="standard"]');
+    const care = page.locator('[data-cost-field="do-nothing-baseline-dev"]');
+    await expect(care).toHaveValue(String(baseline.perYear.devDays));
     await expect(page.locator('[data-cost-field="standard-oneoff-high-dev"]')).toHaveValue('2');
-    await page.click('[data-cost-option-edit="standard"]');
-    await page.click('[data-cost-option-edit="rebuild"]');
     const high = page.locator('[data-cost-field="rebuild-oneoff-high-dev"]');
     await expect(high).toHaveValue('3.3');
-    await high.fill('4');
-    await expect(page.locator('[data-cost-option="rebuild"]')).toHaveAttribute('data-effort-provenance', 'stated');
-    await expect(page.locator('[data-cost-option="rebuild"] [data-effort-chip="stated"]')).toContainText('Yours');
+    // Yearly care belongs to the old program only.
+    await expect(page.locator('[data-cost-field$="-baseline-dev"]')).toHaveCount(1);
+
+    await fillEconomics(page, '[data-cost-field="rebuild-oneoff-high-dev"]', '4');
+    await expect(high).toHaveValue('4');
+    await expect(page.locator('[data-economics-page]')).toHaveAttribute('data-economics-typical', 'some');
+    await expect(care).toHaveValue(String(baseline.perYear.devDays));
+    // Emptied, it goes back to the proposal, never to nothing.
+    await fillEconomics(page, '[data-cost-field="rebuild-oneoff-high-dev"]', '');
+    await expect(high).toHaveValue('3.3');
     expect(await rawNumbers(page), 'a raw float on the stage').toEqual([]);
   });
 
-  test('a complete scenario answers first and shows no raw float, folded parts included', async ({ page }) => {
+  test('a scenario of the reader’s own shows no raw float, folded parts included', async ({ page }) => {
     test.setTimeout(180 * 1000);
     await open(page, 1440, 900);
     await fillRates(page);
-    await page.locator('[data-answer-next] [data-economics-take-over-all]').first().click();
     await fillEconomics(page, '[data-cost-field="do-nothing-upgrade-delay"]', '2');
     await expect(page.locator('[data-economics-page]')).toHaveAttribute('data-economics-page', 'priced');
-    await expect(page.locator('[data-cost-winner], [data-cost-no-winner]')).toBeVisible();
-    await expect(page.locator('[data-economics-answer]')).toContainText(/Keeping it costs (about )?EUR/);
+    await expect(page.locator('[data-economics-cost="rebuild"]')).toContainText('EUR');
     // ADR-128 (2): no demonstration forecast, no budget to type.
     await expect(page.getByText('Annual Net Savings')).toHaveCount(0);
-    await page.locator('#economics-how [data-economics-fold-toggle]').click();
+    for (const fold of await page.locator('[data-economics-page] details:not([open]) > summary').all()) await fold.click();
     expect(await rawNumbers(page), 'a raw float on the stage').toEqual([]);
   });
 
@@ -344,13 +284,10 @@ test.describe('the stage, answer first (ADR-128)', () => {
     await open(page, 390, 844);
     const overflow = () =>
       page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
-    expect(await overflow(), 'empty stage').toBeLessThanOrEqual(0);
-    await expect(page.locator('[data-economics-next-action]').first()).toBeVisible();
+    expect(await overflow(), 'as it opens').toBeLessThanOrEqual(0);
     await fillRates(page);
-    await page.locator('[data-answer-next] [data-economics-take-over-all]').first().click();
-    await openEffort(page);
-    await page.click('[data-cost-option-edit="do-nothing"]');
-    expect(await overflow(), 'filled stage').toBeLessThanOrEqual(0);
+    for (const fold of await page.locator('[data-economics-page] details:not([open]) > summary').all()) await fold.click();
+    expect(await overflow(), 'every fold open').toBeLessThanOrEqual(0);
     expect(await rawNumbers(page)).toEqual([]);
   });
 });
@@ -360,17 +297,12 @@ test.describe('the demo stage', () => {
     test.setTimeout(180 * 1000);
     await page.setViewportSize({ width: 390, height: 844 });
     await page.goto('/demo/tco', { waitUntil: 'domcontentloaded' });
-    await expect(page.locator('[data-demo-ready="true"]')).toBeAttached({ timeout: 60000 });
-    await expect(page.locator('[data-demo-economics] [data-economics-page]')).toHaveAttribute('data-economics-page', 'first-visit');
-    await fillEconomics(page, '[data-cost-field="currency"]', 'EUR');
-    await fillEconomics(page, '[data-cost-field="dev-day-rate"]', '800');
-    await fillEconomics(page, '[data-cost-field="test-day-rate"]', '600');
-    await fillEconomics(page, '[data-cost-field="horizon-years"]', '5');
-    await fillEconomics(page, '[data-cost-field="release-cadence"]', '2');
-    await page.check('[data-cost-field="release-cadence-confirmed"] input[type="checkbox"]');
-    await page.locator('[data-answer-next] [data-economics-take-over-all]').first().click();
+    const economics = page.locator('[data-demo-economics] [data-economics-page]');
+    await expect(economics).toHaveAttribute('data-economics-page', 'priced');
+    await expect(economics).toHaveAttribute('data-economics-typical', 'all');
+    await fillEconomics(page, '[data-cost-field="dev-day-rate"]', '815');
     await fillEconomics(page, '[data-cost-field="do-nothing-upgrade-delay"]', '2');
-    await expect(page.locator('[data-demo-economics] [data-economics-page]')).toHaveAttribute('data-economics-page', 'priced');
+    await expect(economics).toHaveAttribute('data-economics-typical', 'some');
     const text = await page.locator('[data-demo-economics]').innerText();
     expect(text.match(RAW_FLOAT) ?? []).toEqual([]);
     expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);

@@ -64,9 +64,8 @@ export function markAnalysisRead(key: string): void {
   }
 }
 
-/** The key a stage's tool bar reads, from its base: `/demo` or `/project/<id>`. */
+/** The key a stage's tool bar reads, from its base `/project/<id>`; the demo stores nothing and has none. */
 export function analysisKeyOfBase(base: string): string | null {
-  if (base === '/demo') return DEMO_ANALYSIS_KEY;
   const m = /^\/project\/([^/?#]+)$/.exec(base);
   if (!m) return null;
   try {

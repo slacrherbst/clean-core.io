@@ -147,9 +147,9 @@ test.describe('there is no switch any more (roadmap 3.0.1, ADR-061)', () => {
     // The workspace page is a redirect into Analyze since 3.5.0 (AB-11); it reads no account at all.
     const page = fs.readFileSync(path.join(root, 'app', '(app)', 'project', '[projectId]', 'page.tsx'), 'utf8');
     expect(page, 'the workspace page reads an admin flag again').not.toMatch(/isAdmin/);
-    const demo = fs.readFileSync(path.join(root, 'components', 'demo', 'DemoWorkspaceShell.tsx'), 'utf8');
-    expect(demo).toContain('const enabled = profile != null;');
-    expect(demo, 'the workspace demo reads an admin flag again').not.toMatch(/isAdmin/);
+    // The demo asks for no account at all since 3.9.3 (ADR-154).
+    const demo = fs.readFileSync(path.join(root, 'components', 'demo', 'DemoAnalyze.tsx'), 'utf8');
+    expect(demo, 'the demo reads who is signed in').not.toMatch(/useUserProfile|isAdmin/);
     for (const rel of ['components/workspace/NewProject.tsx', 'components/workspace/OwnCodeImport.tsx']) {
       const src = fs.readFileSync(path.join(root, rel), 'utf8');
       expect(src, `${rel}: "New project" is the list's own action, and the list is every account's`).not.toMatch(/isAdmin/);

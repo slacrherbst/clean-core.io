@@ -7,7 +7,7 @@ import type { PhaseKey } from '@/lib/workflow-steps';
 /**
  * Which tools keep the Business | IT | Management switch: those whose views show different content — Design
  * (ADR-126 (2), ADR-130) and Analyze (ADR-140). Every other tool is one page for every reader (ADR-126 (1): Economics,
- * Documentation, Transformation; ADR-131: Testing; ADR-132: Delivery) and shows the note instead. The view a reader
+ * Documentation, Transformation; ADR-131: Testing; ADR-132: Delivery). The view a reader
  * came with stays in the address on every tool, so the way back and the next tool open in it.
  */
 export const VIEW_SWITCH_TOOLS: readonly PhaseKey[] = Object.freeze(['analyze', 'design']);
@@ -17,17 +17,20 @@ export function familyViewMode(tool: PhaseKey | null | undefined): 'switch' | 'o
   return VIEW_SWITCH_TOOLS.includes(tool) ? 'switch' : 'one-page';
 }
 
-/** The quiet note in the switch's place (ADR-126 (1)), as the mock-ups word it. */
-export const ONE_PAGE_NOTE = 'One page for all three views';
+/** What each view answers, under its name in the switch (mock-ups of 30.12.2026). */
+export const VIEW_ASKS: Readonly<Record<'analyze' | 'design', Readonly<Record<'business' | 'it' | 'management', string>>>> = Object.freeze({
+  analyze: { business: 'What does it do for us?', it: 'How is it built, and what is in the way?', management: 'What should we decide?' },
+  design: { business: 'What changes?', it: 'What is it built from?', management: 'Can we go ahead?' },
+});
 
 /**
- * Content widths (ADR-140 W1, UX review Q9): tools 1536 px, lists and reading pages 1280 px, both with the same
- * gutter (16 / 24 / 32 px). The shell bar and the footer stand at the tools' width on every page, so the logo, the path
- * and the account menu never move sideways between a list and a tool.
+ * One content width since 3.9.3: shell bar, lists, tools and footer stand in the same 1360 px column with the same
+ * gutter (16 px, 3 % of the window from 640 px up), so nothing moves sideways between a list and a tool.
  */
-export const SHELL_WIDTH_CLASS = 'max-w-screen-2xl';
-export const TOOL_WIDTH_CLASS = 'max-w-screen-2xl';
-export const LIST_WIDTH_CLASS = 'max-w-7xl';
+export const SHELL_WIDTH_CLASS = 'max-w-[1360px]';
+export const TOOL_WIDTH_CLASS = SHELL_WIDTH_CLASS;
+export const LIST_WIDTH_CLASS = SHELL_WIDTH_CLASS;
+export const GUTTER_CLASS = 'px-4 sm:px-[max(16px,3vw)] min-[1360px]:px-[41px]';
 
 /**
  * The lead under the title of each tool (release 3.5.4, Q2): one sentence that says what the tool is for, on every

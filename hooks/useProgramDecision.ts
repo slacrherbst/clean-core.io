@@ -84,6 +84,9 @@ function acceptDecision(j: unknown): DecisionRead | null {
     : null;
 }
 
+/** The decision on record, read now: after a choice was taken back, the next one is bound to what stands then. */
+export const readProgramDecision = (projectId: string): Promise<Loaded<DecisionRead>> => readRoute<DecisionRead>(projectId, 'decision', acceptDecision, 'the decision');
+
 export function useProgramDecision(project: Project | null, projectId: string, revision = 0): ProgramDecision {
   const hasRun = Boolean(project?.activeRunId);
   // Both reads are bound to the project and its active run: another project, or a new run of this one, reads
@@ -169,9 +172,10 @@ export function useProgramDecision(project: Project | null, projectId: string, r
   }, [decision, subject, hasRun, fit, project]);
 
   const read = decision.state === 'ready' ? decision.value : null;
-  const choice = read
-    ? { projectId, runId: read.runId ?? null, evidenceDigest: read.evidenceDigest ?? null, canDecide: read.canDecide === true }
-    : null;
+  const choice = useMemo(
+    () => (read ? { projectId, runId: read.runId ?? null, evidenceDigest: read.evidenceDigest ?? null, canDecide: read.canDecide === true } : null),
+    [read, projectId],
+  );
 
   const state = useMemo<RedesignDecision>(
     () => ({
@@ -184,5 +188,6 @@ export function useProgramDecision(project: Project | null, projectId: string, r
     [decision, options],
   );
 
-  return { findings: findingsNow, decision, fit, options, choice, conditions, state };
+  // One object as long as nothing in it moved, so a page can hold the last reading while the next one loads.
+  return useMemo(() => ({ findings: findingsNow, decision, fit, options, choice, conditions, state }), [findingsNow, decision, fit, options, choice, conditions, state]);
 }

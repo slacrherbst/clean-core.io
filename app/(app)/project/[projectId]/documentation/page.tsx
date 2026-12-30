@@ -37,7 +37,9 @@ import { formatTextDate } from '@/lib/format';
 import { useProcessDocument } from '@/hooks/useProcessDocument';
 import { useOpenQuestions } from '@/hooks/useOpenQuestions';
 import { ProcessDocumentAppendix } from '@/components/documentation/DocAppendix';
-import DocumentationOnePage, { DocFold, type DocExportKind } from '@/components/documentation/DocumentationOnePage';
+import DocumentationView, { DocFold, type DocExportKind } from '@/components/documentation/DocumentationView';
+import { Appendix, SourceDialog } from '@/components/ui393';
+import { useDocumentationReading } from '@/hooks/useDocumentationReading';
 import FamilyChip from '@/components/family/FamilyChip';
 import { useAroundTheMap } from '@/hooks/useAroundTheMap';
 import { documentationPage } from '@/lib/documentation-page';
@@ -608,7 +610,8 @@ export default function DocumentationPage() {
    * same hook every view reads; answered in the workspace.
    */
   const openQuestionsOfProject = useOpenQuestions(project, projectIdStr ?? '');
-  const questionsHref = projectIdStr ? `/project/${encodeURIComponent(projectIdStr)}?view=it#not-determined` : null;
+  // Design asks these questions, in the same words, and holds the answers.
+  const questionsHref = projectIdStr ? `/project/${encodeURIComponent(projectIdStr)}/design?view=business#design-questions` : null;
 
   /**
    * The owner's RACI (owner request 10.10.2026, ADR-084 amended). Read from
@@ -676,6 +679,7 @@ export default function DocumentationPage() {
    * ADR-127 — the page in the order of the Word file, from the description, the map and Analyze's text
    * (`lib/documentation-page.ts`). Analyze's text arrives after the first paint; until it does, one phase holds the steps.
    */
+  const docReading = useDocumentationReading({ source: signedSource?.source ?? null, engineVersion: engineVersionOfProject(project), document: processDocument.document, customerTexts });
   const docPage = useMemo(
     () => (processDocument.document && processMap.model
       ? documentationPage({ document: processDocument.document, model: processMap.model, around: around.text })
@@ -1358,8 +1362,8 @@ export default function DocumentationPage() {
   const sentencesShown = engineDoc && (isOwner || statementProposal.view?.state === 'proposed');
 
   /**
-   * Chapter 6's fold (ADR-127 (5)): the model's SOP and RACI proposal, read-only, and the owner's way to ask for one.
-   * The roles above it are the code's; only the letters are the model's proposal. The business sentences a model may
+   * The appendix's fold (ADR-127 (5)): the model's SOP and RACI proposal, read-only, and the owner's way to ask for one.
+   * The roles of chapter 6 are the code's; only the letters are the model's proposal. The business sentences a model may
    * word over the engine's stand here too — every model proposal of this tool in one place, with one cost line.
    */
   const proposalsCard = (
@@ -1453,7 +1457,6 @@ export default function DocumentationPage() {
     ? {
         label: nextPhase.label,
         href: `/project/${encodeURIComponent(idStr)}/${nextPhase.key}${search}`,
-        sentence: 'Prepares test cases that show the new version does the same job, from the same rules and early ends as chapters 2 and 3.',
       }
     : null;
   const analyzeHref = idStr ? `/project/${encodeURIComponent(idStr)}/analyze` : null;
@@ -1473,9 +1476,8 @@ export default function DocumentationPage() {
         ]}
       />
 
-      {/* The family frame (DESIGN.md §2.12): one page for every reader, so the head row shows the quiet note in
-          the switch's place (ADR-126 (1), ADR-127; `familyViewMode`). The exports stand beside the answer. */}
-      <StageHeader tools={{ steps: phases, current: 'documentation' }} stage="documentation" project={project} view="one-page">
+      {/* One page for every reader. Once the description stands, its opening card carries the page's title. */}
+      <StageHeader tools={{ steps: phases, current: 'documentation' }} stage="documentation" project={project} view="one-page" opening={hasDocument && !isGeneratingDoc && Boolean(docPage)}>
         The process description of this program, read from its code in plain words, and ready for your own standard.
       </StageHeader>
 
@@ -1528,34 +1530,33 @@ export default function DocumentationPage() {
         ) : hasDocument ? (
           docPage && processDocument.document ? (
             <div id="documentation-report" data-stage-output="documentation">
-              <DocumentationOnePage
+              <DocumentationView
                 page={docPage}
                 document={processDocument.document}
                 title={project?.name || processDocument.document.program}
+                reading={docReading}
+                rolesPending={around.state === 'reading'}
                 sourceLine={sourceLine}
                 exports={{
                   kinds: exportKinds,
                   onExport,
                   stale: documentationStale,
                   staleNoteId: 'confluence-export-stale',
-                  note: (
-                    <>
-                      {/* Roadmap 0.2 (UX-029): what the BPMN file is, and the part that is not established. */}
-                      {signedSource ? <p data-export-caveat="" className="m-0 cc-text-meta text-cc-ink-muted">{wt('doc.exportBpmnCaveat')}</p> : null}
-                      {documentationStale ? (
-                        <span id="confluence-export-stale" data-confluence-stale-note="">
-                          <CcStateText state="warning">{wt('doc.exportStale')}</CcStateText>
-                        </span>
-                      ) : null}
-                    </>
-                  ),
+                  // Roadmap 0.2 (UX-029): what the BPMN file is, and the part that is not established.
+                  bpmnNote: signedSource ? <span data-export-caveat="">{wt('doc.exportBpmnCaveat')} </span> : null,
+                  note: documentationStale ? (
+                    <span id="confluence-export-stale" data-confluence-stale-note="">
+                      <CcStateText state="warning">{wt('doc.exportStale')}</CcStateText>
+                    </span>
+                  ) : null,
                 }}
                 analyzeHref={analyzeHref}
                 questionsHref={questionsHref}
                 next={next}
-                roles={proposalsCard}
+                proposals={proposalsCard}
                 appendix={appendixFolds}
               />
+              <SourceDialog source={signedSource?.source} fileName={signedSource?.fileName} />
             </div>
           ) : processDocument.status === 'failed' || processMap.status === 'failed' ? (
             <CcMessageStrip state="warning">
@@ -1662,7 +1663,7 @@ export default function DocumentationPage() {
 
       {/* Before the description stands (or when it cannot), the appendix's folds stay in reach: the revisions, the
           Level D register. With the description they are its appendix. */}
-      {signedSource && !(hasDocument && docPage) ? <div data-doc-appendix-early="" className="mb-8 flex flex-col gap-2">{appendixFolds}</div> : null}
+      {signedSource && !(hasDocument && docPage) ? <div data-doc-appendix-early="" className="mb-8"><Appendix>{appendixFolds}</Appendix></div> : null}
 
       <div className="cc-no-print">
         <StageFooter />

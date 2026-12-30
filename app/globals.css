@@ -1,4 +1,10 @@
 @import "tailwindcss";
+@import "../components/ui393/ui393.css";
+@import "../components/ui393/public.css";
+@import "../components/ui393/weigh.css";
+@import "../components/ui393/work.css";
+@import "../components/ui393/tour.css";
+@import "../components/ui393/design-docs.css";
 
 /* -------------------------------------------------------------
  * Every half-step shade this codebase uses, declared in one place.
@@ -145,6 +151,15 @@
   --cc-ink: #0b1c30;
   --cc-ink-muted: #4b5563;
   --cc-line: #e5e7eb;
+  /* Running text beside a bold line (3.9.3): between ink and muted, 10.4:1 on white. */
+  --cc-ink-body: #334155;
+  /* The one accent, indigo in steps (3.9.3, DESIGN.md 2.13): wash and soft are surfaces, line joins and frames, the
+     two strong ones are marks and text (6.3:1 and 10:1 on white; accent on wash 5.6:1). */
+  --cc-accent-wash: #eef2ff;
+  --cc-accent-soft: #e0e7ff;
+  --cc-accent-line: #a5b4fc;
+  --cc-accent: #4f46e5;
+  --cc-accent-deep: #3730a3;
   --cc-field-border: #6b7280;
 
   /* Brand. `--cc-brand` is 3.3:1 on white — a logo and an accent, never a
@@ -286,6 +301,12 @@
   --color-cc-ink: var(--cc-ink);
   --color-cc-ink-muted: var(--cc-ink-muted);
   --color-cc-line: var(--cc-line);
+  --color-cc-ink-body: var(--cc-ink-body);
+  --color-cc-accent-wash: var(--cc-accent-wash);
+  --color-cc-accent-soft: var(--cc-accent-soft);
+  --color-cc-accent-line: var(--cc-accent-line);
+  --color-cc-accent: var(--cc-accent);
+  --color-cc-accent-deep: var(--cc-accent-deep);
   --color-cc-field-border: var(--cc-field-border);
   --color-cc-brand: var(--cc-brand);
   --color-cc-brand-strong: var(--cc-brand-strong);
@@ -1613,16 +1634,10 @@ html:has([data-stage-head-pin]) {
 html:has([data-stage-head-pin]):has([data-page-anchors]) {
   scroll-padding-top: calc(7.5rem + var(--cc-stage-pin, 0px));
 }
-[data-stage-toolbar][data-stuck] {
-  transition: box-shadow 150ms;
-}
 /* One step under the shell bar on the layer scale: the shell's menus (Ask this case, the account) open over the pinned
    rows and the bar under them, never beneath them. Still above the page's content and its popovers. */
 :root:has([data-stage-head-pin]) :is([data-stage-head-pin], [data-stage-toolbar], [data-page-anchors], [data-design-group-nav]) {
   z-index: calc(var(--cc-z-sticky) - 1);
-}
-[data-stage-toolbar][data-stuck='true'] {
-  box-shadow: 0 1px 0 var(--cc-line), var(--cc-shadow-strip);
 }
 :where(body:has([data-stage-frame])) :is([data-family-chip='engine'], [data-provenance='reconstructed']):not([data-chip-keep]):not(
     :where([data-cc-why-popover], [data-process-map-legend]) *

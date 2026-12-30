@@ -17,7 +17,7 @@ const APP = [
   'app/(app)/layout.tsx',
   'app/(app)/dashboard/page.tsx',
   'app/(app)/dashboard/LegacyDashboard.tsx',
-  'app/(app)/demo/workspace/page.tsx',
+  'app/(app)/demo/analyze/page.tsx',
   'app/(app)/demo/[stage]/page.tsx',
   'app/(app)/project/[projectId]/layout.tsx',
   'app/(app)/project/[projectId]/page.tsx',
@@ -34,8 +34,8 @@ const SPECS = new Map<string, string>([
   ['tests/tco-open.spec.ts', "test('x', async ({ page }) => { await page.goto(`/project/${id}/tco#costs`); });"],
   ['tests/runs-route.spec.ts', "test('x', async ({ request }) => { const r = await request.post('/api/runs/create', { data: {} }); });"],
   ['tests/states-fetch.spec.ts', "const BASE = 'http://localhost:3000';\nawait fetch(`${BASE}/api/projects/${id}/process-states`, { method: 'POST' });"],
-  ['tests/demo-literal.spec.ts', "test('x', async ({ page }) => { await page.goto('/demo/workspace'); });"],
-  ['tests/demo-stage.spec.ts', "test('x', async ({ page }) => { await page.goto('/demo/analyze'); });"],
+  ['tests/demo-literal.spec.ts', "test('x', async ({ page }) => { await page.goto('/demo/analyze'); });"],
+  ['tests/demo-stage.spec.ts', "test('x', async ({ page }) => { await page.goto('/demo/design'); });"],
   ['tests/docs-deep.spec.ts', "const DOCS_PATH = '/docs/a/b';\ntest('x', async ({ page }) => { await page.goto(DOCS_PATH); });"],
   ['tests/landing.spec.ts', "test('x', async ({ page }) => { await page.goto('/'); });"],
   ['tests/pure-unit.spec.ts', "import { f } from '../lib/f';\ntest('x', () => { expect(f('/project/a/analyze')).toBe(1); });"],
@@ -66,9 +66,9 @@ test('a changed page selects the specs that open it, by Next precedence, plus th
   // A core spec that no longer exists is not invented.
   expect(r[1].reasons).toEqual(['core list (run 39857130588)']);
 
-  // /demo/workspace is the static page, not demo/[stage]; /demo/analyze is demo/[stage].
+  // /demo/analyze is the static page, not demo/[stage]; /demo/design is demo/[stage].
   expect(names(await pick(['app/(app)/demo/[stage]/page.tsx']))).toEqual(['tests/core-one.spec.ts', 'tests/demo-stage.spec.ts']);
-  expect(names(await pick(['app/(app)/demo/workspace/page.tsx']))).toEqual(['tests/core-one.spec.ts', 'tests/demo-literal.spec.ts']);
+  expect(names(await pick(['app/(app)/demo/analyze/page.tsx']))).toEqual(['tests/core-one.spec.ts', 'tests/demo-literal.spec.ts']);
   // A catch-all takes the deeper path.
   expect(names(await pick(['app/docs/[...slug]/page.tsx']))).toEqual(['tests/core-one.spec.ts', 'tests/docs-deep.spec.ts']);
 });

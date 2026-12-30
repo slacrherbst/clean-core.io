@@ -129,7 +129,7 @@ test.describe('what a layer holds (roadmap 6.2)', () => {
     expect(page).not.toMatch(/location\.replace\(`#/);
     // The demo keeps its workspace and its layer rule.
     expect(read('lib/layer-redirect.ts')).toContain('MANAGEMENT_LAYER_ELSEWHERE[layer]');
-    expect(read('components/demo/DemoWorkspaceShell.tsx')).not.toMatch(/location\.replace\(`#/);
+    expect(read('components/demo/DemoAnalyze.tsx')).not.toMatch(/location\.replace\(`#/);
   });
 
   test('one answer for an old layer address in every view (3.0.7 follow-up)', () => {

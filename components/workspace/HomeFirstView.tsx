@@ -1,13 +1,11 @@
 'use client';
 
-import React, { useMemo, useRef, useSyncExternalStore } from 'react';
+import React, { useMemo, useRef } from 'react';
 import Link from 'next/link';
 import { ArrowRight } from 'lucide-react';
 import type { UserProfile } from '@/hooks/useUserProfile';
 import { runsLeftLabel, starterExampleIsFree } from '@/lib/run-quota-rule';
 import { exampleTiers } from '@/lib/example-catalog';
-import { DEMO_STORAGE_KEY } from '@/lib/demo-marks';
-import { TOUR_STORAGE_KEY } from '@/lib/demo-tour';
 import { useLocationSearch } from '@/lib/location-search';
 import {
   homeAnalyseCostLine,
@@ -63,14 +61,9 @@ export default function HomeFirstView({
 }) {
   const starter = useRef<HomeExampleStarter>(null);
   const recommended = useMemo(() => exampleTiers().startHere.name, []);
-  // The demo's keys, read hydration-safe: a server render (and its hydration) reads "not seen", every render in the
-  // browser after it reads the storage at once — no flash in the usual path, where the shell renders this view in the
-  // browser only, and no hydration mismatch if a server ever renders it (14.11.2026).
-  const seenInThisBrowser = useSyncExternalStore(noSubscription, seenTheDemo, notSeenOnTheServer);
-  // Arrived from the public demo showcase (`/dashboard?from=demo`, lib/return-path.ts): the same banner. The showcase
-  // stores nothing, so the address is its only trace; read here, never written.
-  const fromShowcase = new URLSearchParams(useLocationSearch()).get('from') === 'demo';
-  const fromDemo = seenInThisBrowser || fromShowcase;
+  // Arrived from the public demo (`/dashboard?from=demo`, lib/return-path.ts). The demo stores nothing, so the address
+  // is its only trace; read here, never written.
+  const fromDemo = new URLSearchParams(useLocationSearch()).get('from') === 'demo';
   const free = starterExampleIsFree(profile, recommended);
 
   return (
@@ -222,16 +215,4 @@ export default function HomeFirstView({
       </div>
     </div>
   );
-}
-
-const noSubscription = () => () => {};
-const notSeenOnTheServer = () => false;
-
-/** Whether this browser has opened the demo — its own two keys, read only. */
-function seenTheDemo(): boolean {
-  try {
-    return window.localStorage.getItem(DEMO_STORAGE_KEY) !== null || window.localStorage.getItem(TOUR_STORAGE_KEY) !== null;
-  } catch {
-    return false;
-  }
 }

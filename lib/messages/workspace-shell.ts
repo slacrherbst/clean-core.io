@@ -27,7 +27,6 @@ export const WORKSPACE_SHELL_MESSAGES = {
   'page.showProjectStatus': 'Show project status',
   'page.hideProjectStatus': 'Hide project status',
   'page.statusTapHint': 'Tap a status to see what it rests on and open the tool behind it.',
-  'page.showTipsAgain': 'Show tips again',
 
   // Search ⌘K — components/workspace/CommandSearch.tsx, roadmap 6.6.
   'search.title': 'Search this project',
@@ -99,16 +98,6 @@ export function searchSourceLineLabel(anchor: string): string {
 /** "About Analyze" — the accessible name of an information button. */
 export function infoAboutLabel(subject: string): string {
   return `About ${subject}`;
-}
-
-/** "2 of 7" — where the current tool stands in the phone tool strip (UX review 22.11.2026, L5). */
-export function toolsPosition(index: number, total: number): string {
-  return `${index} of ${total}`;
-}
-
-/** "Tool 2 of 7: Economics" — the same, for a screen reader. */
-export function toolsPositionLabel(index: number, total: number, tool: string): string {
-  return `Tool ${index} of ${total}: ${tool}`;
 }
 
 /** "Next: Analyze — Reads the code and signs a run." — the hint row under the tools. */

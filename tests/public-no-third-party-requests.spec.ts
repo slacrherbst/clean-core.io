@@ -1,7 +1,6 @@
-import fs from 'fs';
-import path from 'path';
 import { test, expect, devices, type Browser, type BrowserContext } from './helpers/test';
 import { PUBLIC_SHELL_ROUTES } from '../lib/shell-routes';
+import { DEMO_STEPS } from '../lib/demo-guide';
 import { PHASES } from '../lib/workflow-steps';
 import { SIGNED_IN_HINT_KEY } from '../lib/auth-hint';
 
@@ -27,19 +26,14 @@ import { SIGNED_IN_HINT_KEY } from '../lib/auth-hint';
  * component with sign-in), the public pages outside the signed-in shell, and
  * every public page inside it (`app/(app)/layout.tsx`: About, Knowledge, Trust,
  * the demo …) — read from lib/shell-routes.ts, so a new public page of the
- * shell is captured without an edit here. `/demo/workspace` needs an account
- * and sends a visitor without the hint to the sign-in dialog; so does
- * `/demo/analyze` in its Business view, where the demo opens since v3.1.0 (AB-2,
- * O10) — both have a test of their own below. `/demo` itself is the public
- * demo showcase since 3.5.0 (app/demo/page.tsx, outside the shell): captured on
- * load, at a step's address and at its end, and walked through all ten steps
- * by a test of its own below. The demo's Analyze stage in IT
- * (`/demo/analyze?view=it`) stays public and is captured with the rest.
+ * shell is captured without an edit here. The whole
+ * demo is public since 3.9.3 (ADR-154): every page of it is captured on load, and
+ * the guide is walked through its seven steps by a test of its own below.
  */
 
 /** A route of lib/shell-routes.ts as addresses to visit: a dynamic segment becomes every value the page renders. */
 function shellAddresses(route: string): string[] {
-  // `analyze` has its own page since v3.1.0 (app/(app)/demo/analyze/page.tsx), see SIGN_IN_FIRST.
+  // `analyze` and `tco` have pages of their own.
   if (route === '/demo/[stage]') return PHASES.filter((phase) => phase.key !== 'analyze').map((phase) => `/demo/${phase.key}`);
   // Only Design has a requirements page (app/(app)/demo/[stage]/requirements/page.tsx).
   if (route === '/demo/[stage]/requirements') return ['/demo/design/requirements'];
@@ -47,13 +41,7 @@ function shellAddresses(route: string): string[] {
   return [route];
 }
 
-/** Sends a visitor without the hint to sign in, which starts Auth by design; see its own test. */
-const SIGN_IN_FIRST = new Set(['/demo/workspace', '/demo/analyze']);
-
-/** A demo address, which a sign-in-first visit is counted on until it leaves for the sign-in. */
-const isDemoPath = (pathname: string) => pathname === '/demo' || pathname.startsWith('/demo/');
-
-const SHELL_PAGES = PUBLIC_SHELL_ROUTES.filter((route) => !SIGN_IN_FIRST.has(route)).flatMap(shellAddresses);
+const SHELL_PAGES = [...new Set(PUBLIC_SHELL_ROUTES.flatMap(shellAddresses))];
 
 const PAGES = [
   '/',
@@ -71,15 +59,14 @@ const PAGES = [
   '/catalog',
   '/reference-analysis',
   '/whitepaper',
-  // The public demo showcase (roadmap 3.5.0 item 8), outside the shell: its start, a step's address and its end.
-  '/demo',
+  // The guide of the demo at a step, and an address of the demo before 3.9.3.
+  '/demo?step=3',
   '/demo#step=5',
-  '/demo#step=end&lens=it',
   ...SHELL_PAGES,
   // Deep links into the shell: a query and a fragment change nothing.
   '/knowledge?q=clean-core#levels',
   '/how-to#first-run',
-  // The demo's Analyze stage in IT: public, as every demo stage (its Business view needs an account).
+  '/demo/analyze?view=management',
   '/demo/analyze?view=it',
 ];
 
@@ -169,15 +156,7 @@ async function foreignRequests(browser: Browser, profile: keyof typeof PROFILES,
   return foreign;
 }
 
-test("the demo's entry is the public showcase, outside the signed-in shell", () => {
-  // `/demo` is captured above as a page of its own; it is no longer the shell's
-  // redirect to the demo project's Analyze, which sent a visitor to sign in.
-  expect(fs.existsSync(path.resolve(__dirname, '..', 'app', 'demo', 'page.tsx'))).toBe(true);
-  expect(fs.existsSync(path.resolve(__dirname, '..', 'app', '(app)', 'demo', 'page.tsx'))).toBe(false);
-  expect(PUBLIC_SHELL_ROUTES).not.toContain('/demo');
-});
-
-test('walking the whole showcase, step by step to its end, contacts only its own origin', async ({ browser, baseURL }) => {
+test('walking the guide of the demo, step by step to its end, contacts only its own origin', async ({ browser, baseURL }) => {
   test.setTimeout(180000);
   for (const profile of Object.keys(PROFILES) as (keyof typeof PROFILES)[]) {
     const base = baseURL ?? 'http://localhost:3000';
@@ -192,16 +171,16 @@ test('walking the whole showcase, step by step to its end, contacts only its own
     try {
       const page = await context.newPage();
       await page.goto('/demo', { waitUntil: 'load' });
-      await expect(page.locator('[data-showcase-ready="true"]')).toBeAttached({ timeout: 60000 });
-      for (let step = 2; step <= 11; step++) {
-        await page.keyboard.press('ArrowRight');
-        await expect(page.locator('[data-showcase]')).toHaveAttribute('data-showcase-step', step === 11 ? 'end' : String(step));
+      for (let step = 1; step <= DEMO_STEPS; step++) {
+        await expect(page.locator(`[data-demo-guide="${step}"]`)).toBeVisible({ timeout: 60000 });
+        await page.locator('[data-demo-guide-next]').click();
       }
+      await expect(page.locator('[data-demo-end]')).toBeVisible({ timeout: 60000 });
       await page.waitForTimeout(1500);
     } finally {
       await context.close();
     }
-    expect(foreign, `the showcase asked someone other than its own origin (${profile})`).toEqual([]);
+    expect(foreign, `the demo asked someone other than its own origin (${profile})`).toEqual([]);
   }
 });
 
@@ -228,38 +207,6 @@ test.describe('a signed-out visit contacts only its own origin', () => {
     const foreign = await foreignRequests(browser, 'iphone', '/?auth=signin', baseURL ?? 'http://localhost:3000');
     expect(foreign.length, 'the sign-in dialog initialised Auth without a request').toBeGreaterThan(0);
   });
-
-  // `/demo/analyze` is the demo's Analyze, Business since v3.1.0 (components/demo/DemoAnalyzeBusiness.tsx), with
-  // the same gate as the demo workspace; both send the reader back to the demo workspace after the sign-in.
-  // `/demo` with them while its first stage is Analyze: the redirect is the same visit.
-  for (const address of [...SIGN_IN_FIRST]) {
-    test(`${address} sends a visitor without the hint to the public demo, and asks nobody on the way`, async ({ browser, baseURL }) => {
-      // It needs an account (components/demo/DemoWorkspaceShell.tsx, DemoAnalyzeBusiness.tsx). Without the
-      // hint the shell reports "signed out" without starting Auth, and the page
-      // moves on to the sign-in dialog — which starts Auth by design, so only
-      // the requests made while the address is still the demo's count here.
-      const base = baseURL ?? 'http://localhost:3000';
-      const context = await browser.newContext({ ...PROFILES.iphone, baseURL: base });
-      const own = new URL(base).origin;
-      const foreign: string[] = [];
-      try {
-        const page = await context.newPage();
-        context.on('request', (request) => {
-          const target = request.url();
-          if (/^(data|blob|about):/.test(target)) return;
-          if (new URL(target).origin === own) return;
-          if (isDemoPath(new URL(page.url()).pathname)) foreign.push(`${request.resourceType()} ${target.split('?')[0]}`);
-        });
-        await page.goto(address, { waitUntil: 'load' });
-        // Owner go 26.11.2026 (Q8): a visitor without an account lands on the public demo, never on sign-in.
-        await expect.poll(() => new URL(page.url()).pathname, { timeout: 20000 }).toBe('/demo');
-        expect(new URL(page.url()).searchParams.get('auth')).toBeNull();
-      } finally {
-        await context.close();
-      }
-      expect(foreign, `${address} asked someone other than its own origin before it sent the visitor to the public demo`).toEqual([]);
-    });
-  }
 
   test('a stale signed-in hint costs one Auth start, which removes it', async ({ browser, baseURL }) => {
     // The hint says "an account was signed in here", but there is no session:

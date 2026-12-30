@@ -1,3 +1,4 @@
+import { screenParts } from '../lib/transformation-screen';
 import { test, expect } from '@playwright/test';
 import { readFileSync } from 'node:fs';
 import { duplicatePaths } from '../app/(app)/project/[projectId]/transformation/duplicate-paths';
@@ -119,10 +120,12 @@ test('4aa2e074b134 · the package lead does not say an ABAP Cloud package runs a
   // The lead above the generated package said "runs it against mocks" for
   // every track. An ABAP package's tests do not run here at all — not even as
   // the simulation the Testing tool made up until 02.10.2026.
-  const page = readFileSync('components/transformation/TransformationObjectPage.tsx', 'utf8');
-  const lead = page.slice(page.indexOf('id="tf-package"'), page.indexOf('{files === null ? ('));
-  expect(lead).toMatch(/track === 'in-app'[\s\S]*run only in your own system[\s\S]*runs it against mocks/);
-  expect(lead.replace(/^\s*\/\/.*$/gm, ''), 'the lead says a run is simulated again').not.toMatch(/simulat/i);
+  // Since 3.9.3 the words stand at the part "The tests" (`screenParts`), per track.
+  const testsPart = (track: 'in-app' | 'side-by-side') => screenParts({ track, files: [], trace: null, findings: [], routines: [] }).find((p) => p.key === 'tests')!;
+  expect(testsPart('in-app').open).toBe('None has run. Only an SAP system can run them.');
+  expect(testsPart('side-by-side').open).toBe('Testing runs them against stand-ins for SAP.');
+  const page = readFileSync('components/transformation/TransformationObjectPage.tsx', 'utf8') + readFileSync('lib/transformation-screen.ts', 'utf8');
+  expect(page.replace(/^\s*\/\/.*$/gm, ''), 'a run is said to be simulated again').not.toMatch(/simulat/i);
 });
 
 test('7abe866543dd · the loading line names no track before the project has loaded', () => {

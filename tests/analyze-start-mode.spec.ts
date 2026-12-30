@@ -2,19 +2,19 @@ import { test, expect } from '@playwright/test';
 import fs from 'fs';
 import path from 'path';
 import {
-  FACTS_WAIT_MS,
   GUIDE_AFTER_KEY,
   GUIDE_DONE_KEY,
   GUIDE_ON_KEY,
   OPENED_PREFIX,
   REDUCED_MOTION_AUTO_MS,
   REPLAY,
-  VIEW_ANSWERS,
   closeGuideAfter,
-  codeLinesOf,
   countersAt,
   endGuide,
-  findingsBreakdown,
+  readingPace,
+  seriousFindings,
+  READ_HOLD,
+  SIGN_HOLD,
   findingsBySeverity,
   findingsTotal,
   guideAfter,
@@ -38,6 +38,9 @@ import {
 } from '../lib/analyze-opening';
 import { openingFactsFrom, openingModelOf, pathOf, ruleChipsOf, runFieldsOf } from '../lib/analyze-opening-facts';
 import { buildReadingExports } from '../lib/bpmn/export';
+import { VIEW_ASKS } from '../lib/family-frame';
+import { openingScene } from '../lib/analyze-opening-scene';
+import { readBusinessView } from '../lib/analyze-business-view';
 import { processSummaryOf } from '../lib/process-summary';
 import { readProcess, readRules, readTableAccess, tablesOf } from '../lib/first-look';
 import { examplePath } from './helpers/starter-example-files';
@@ -145,24 +148,34 @@ const FACTS: OpeningFacts = {
   ],
   findings: { Critical: 1, High: 3, Medium: 18, Low: 4, Info: 1 },
   signedAt: '13 Dec 2026, 09:41',
-  code: [
-    { line: 1, text: 'REPORT z.' },
-    { line: 95, text: 'x' },
-    { line: 552, text: 'ENDFORM.' },
-  ],
+  fingerprint: 'ab'.repeat(32),
+  places: [{ label: 'Plant 1000', line: 95 }],
 };
 
-test.describe('the replay: four phases, about five seconds (owner decision 1)', () => {
-  test('the phases run in order and the whole replay stays within six and a half seconds', () => {
+test.describe('the replay: four phases, then a handover of under a second (owner, 30.12.2026)', () => {
+  test('the phases run in order at the slower pace, and nothing is waited for at the end', () => {
     expect(phaseAt(0)).toBe('read');
     expect(phaseAt(REPLAY.process[0])).toBe('process');
     expect(phaseAt(REPLAY.rules[0])).toBe('rules');
     expect(phaseAt(REPLAY.sign[0])).toBe('sign');
     expect(phaseAt(REPLAY.ready)).toBe('ready');
-    expect(REPLAY.ready).toBeGreaterThanOrEqual(4500);
-    expect(REPLAY.ready).toBeLessThanOrEqual(5500);
-    expect(REPLAY.auto).toBeLessThanOrEqual(6500);
+    // Mockup start-screen.html: 10 s of picture at pace 1.35, the handover not slowed.
+    expect(REPLAY.ready).toBe(13_500);
+    expect(REPLAY.auto - REPLAY.ready).toBeLessThan(1000);
     expect(REDUCED_MOTION_AUTO_MS).toBe(3000);
+  });
+
+  test('the beam slows down while the engine still reads, never stops, and the holds stand inside their phases', () => {
+    expect(readingPace(0)).toBe(1);
+    let last = 1;
+    for (let t = 0; t <= READ_HOLD; t += 50) {
+      const p = readingPace(t);
+      expect(p).toBeLessThanOrEqual(last);
+      expect(p).toBeGreaterThan(0);
+      last = p;
+    }
+    expect(phaseAt(READ_HOLD)).toBe('read');
+    expect(phaseAt(SIGN_HOLD)).toBe('sign');
   });
 
   test('counters only rise, and never past the run’s figures', () => {
@@ -174,28 +187,18 @@ test.describe('the replay: four phases, about five seconds (owner decision 1)', 
       expect(now.lines).toBeLessThanOrEqual(552);
       expect(now.elements).toBeLessThanOrEqual(25);
       expect(now.rules).toBeLessThanOrEqual(12);
-      expect(now.findings).toBeLessThanOrEqual(27);
+      expect(now.findings).toBeLessThanOrEqual(4);
       last = now;
     }
     const end = countersAt(FACTS, REPLAY.end);
-    expect(end).toMatchObject({ lines: 552, elements: 25, rules: 12, findings: 27, pathShown: 14, rulesShown: 3 });
+    expect(end).toMatchObject({ lines: 552, elements: 25, rules: 12, findings: 4, pathShown: 14, rulesShown: 3 });
   });
 
-  test('the findings count and its breakdown rise together — never 0 beside "1 critical · 3 high" (the mockup nit)', () => {
-    for (let t = 0; t <= REPLAY.end; t += 10) {
-      const c = countersAt(FACTS, t);
-      if (!c.findings) expect(c.findingsBreakdown, `at ${t}`).toBe('');
-      else {
-        const named = c.findingsBreakdown.split(' · ').map((part) => Number(part.split(' ')[0]));
-        expect(named.reduce((a, b) => a + b, 0), `at ${t}`).toBeLessThanOrEqual(c.findings);
-        expect(c.findingsBreakdown.startsWith('1 critical'), `at ${t}`).toBe(true);
-      }
-    }
-    expect(findingsBreakdown(FACTS.findings, 0)).toBe('');
-    expect(findingsBreakdown(FACTS.findings, 1)).toBe('1 critical');
-    expect(findingsBreakdown(FACTS.findings, 3)).toBe('1 critical · 2 high');
-    expect(findingsBreakdown(FACTS.findings, 27)).toBe('1 critical · 3 high');
+  test('the findings counter names what it counts: serious ones, critical and high', () => {
+    expect(seriousFindings(FACTS.findings)).toBe(4);
+    expect(seriousFindings(null)).toBe(0);
     expect(findingsTotal(FACTS.findings)).toBe(27);
+    expect(read('components/analyze/AnalyzeOpening.tsx')).toContain("label: 'serious weak spots'");
   });
 
   test('before the run is signed the findings are no fact yet: no counter', () => {
@@ -205,23 +208,23 @@ test.describe('the replay: four phases, about five seconds (owner decision 1)', 
 
   test('a fact the run lacks leaves its clause out — never a filled-in number', () => {
     const bare: OpeningFacts = { ...FACTS, lines: null, tables: null, elements: null, decisions: null, rules: null };
-    expect(phaseHeadline(bare, 'read').sub).toBe('Z_MM_PO_APPROVAL');
+    expect(phaseHeadline(bare, 'read').sub).not.toMatch(/\d/);
     expect(phaseHeadline(bare, 'process').sub).not.toMatch(/\d/);
     expect(phaseHeadline(bare, 'rules').sub).not.toMatch(/\d/);
     expect(phaseAnnouncement(bare, 'read')).toBe('Reading the code.');
     expect(countersAt(bare, REPLAY.end)).toMatchObject({ lines: null, elements: null, rules: null });
-    expect(phaseHeadline(FACTS, 'read').sub).toBe('Z_MM_PO_APPROVAL · 552 lines · 20 SAP tables');
+    expect(phaseHeadline(FACTS, 'read').sub).toBe('All 552 lines, from the first to the last. The program is read, not run.');
     expect(phaseAnnouncement(FACTS, 'process')).toBe('Process rebuilt: 25 elements, 7 decision points.');
   });
 
   test('after a start the sign phase says the run is being signed, and "signed" only once it is', () => {
     expect(phaseAnnouncement(FACTS, 'sign', false)).toBe('Signing the run.');
-    expect(phaseHeadline(FACTS, 'sign', false).sub).not.toMatch(/is signed/);
+    expect(phaseHeadline(FACTS, 'sign', false).title).toBe('Signing the run');
     expect(phaseAnnouncement(FACTS, 'sign', true)).toBe('Run signed.');
-    expect(phaseHeadline(FACTS, 'sign', true).sub).toMatch(/The run is signed/);
+    expect(phaseHeadline(FACTS, 'sign', true).title).toBe('Signed and sealed');
     // A caller that omits the state never announces a signature (QA review of dc103d19e0d3).
     expect(phaseAnnouncement(FACTS, 'sign')).toBe('Signing the run.');
-    expect(phaseHeadline(FACTS, 'sign').sub).not.toMatch(/is signed/);
+    expect(phaseHeadline(FACTS, 'sign').title).toBe('Signing the run');
     const opening = read('components/analyze/AnalyzeOpening.tsx');
     expect(opening).toMatch(/phaseHeadline\(facts, phase, isSigned\)/);
     expect(opening).toMatch(/phaseAnnouncement\(facts, phase, isSigned\)/);
@@ -237,18 +240,10 @@ test.describe('the replay: four phases, about five seconds (owner decision 1)', 
       lineCount: 552,
       evidenceReport: [],
       signedAt: 'x-y-z-1234',
+      fingerprint: null,
     });
-  });
-
-  test('the code window holds lines of the source, verbatim, spread over the program', () => {
-    const src = Array.from({ length: 100 }, (_, i) => `line${i + 1}   `).join('\n');
-    const rows = codeLinesOf(src, [5, 5, 200, 0, 99, 50], 24);
-    expect(rows).toEqual([
-      { line: 5, text: 'line5' },
-      { line: 50, text: 'line50' },
-      { line: 99, text: 'line99' },
-    ]);
-    expect(codeLinesOf(src, Array.from({ length: 100 }, (_, i) => i + 1), 10)).toHaveLength(10);
+    expect(runFieldsOf({ inputFingerprint: { sha256: 'A'.repeat(64) } }).fingerprint).toBe('a'.repeat(64));
+    expect(runFieldsOf({ inputFingerprint: { sha256: 'short' } }).fingerprint).toBeNull();
   });
 });
 
@@ -261,8 +256,11 @@ test.describe('the facts, read from a shipped example the way the map reads it',
     const exports = buildReadingExports(source, { processName: 'Z_MM_PO_APPROVAL', sourceFileName: fileName, exporterVersion: null });
     const model = openingModelOf(source, exports, fileName, null);
     const ruleSet = readRules(source, readProcess(source), null);
+    const said = readBusinessView({ source, engineVersion: null }).rules.flatMap((r) => (r.lines ? [{ title: r.title, line: r.lines[0] }] : []));
+    const scene = openingScene(source, model, said.map((r) => r.line))!;
     const facts = openingFactsFrom({
-      source,
+      said,
+      scene,
       fileName,
       lineCount: 552,
       model,
@@ -290,7 +288,16 @@ test.describe('the facts, read from a shipped example the way the map reads it',
       expect(chip.line).toBeGreaterThanOrEqual(1);
       expect(chip.line).toBeLessThanOrEqual(lines.length);
     }
-    for (const row of facts.code) expect(row.text).toBe(lines[row.line - 1].replace(/\s+$/, ''));
+    // The picture: every step on the map, each line of the program at most on one of them, the rules where they stand.
+    expect(scene.mapped).toBe(true);
+    expect(scene.own).toHaveLength(lines.length);
+    for (const el of facts.path) expect(scene.nodes[scene.own[el.lineStart - 1]], el.label).toBeDefined();
+    const code = lines.map((l, i) => [l, i] as const).filter(([l]) => l.trim() && !/^\s*["*]/.test(l));
+    expect(code.filter(([, i]) => scene.own[i] < 0).length / code.length, 'code no step reaches').toBeLessThan(0.05);
+    expect(scene.rules.reduce((a, b) => a + b, 0)).toBeLessThanOrEqual(said.length);
+    expect(facts.places.length).toBeLessThanOrEqual(4);
+    for (const p of [...facts.places, ...facts.ruleChips]) expect(said.map((r) => r.title)).toContain(p.label);
+    expect(new Set(facts.ruleChips.map((r) => scene.own[r.line - 1])).size, 'each on another step').toBe(facts.ruleChips.length);
     // Before the run is signed there are no findings and no time on the screen.
     expect(facts.findings).toBeNull();
     expect(facts.signedAt).toBeNull();
@@ -299,7 +306,8 @@ test.describe('the facts, read from a shipped example the way the map reads it',
   });
 
   test('without a model the process is left out, not guessed', () => {
-    const facts = openingFactsFrom({ source: 'REPORT z.', fileName: 'z.abap', lineCount: 1, model: null, ruleSet: null, tables: null });
+    const facts = openingFactsFrom({ fileName: 'z.abap', lineCount: 1, model: null, ruleSet: null, tables: null });
+    expect(openingScene('REPORT z.', null, [])).toBeNull();
     expect(facts).toMatchObject({ program: 'z', elements: null, decisions: null, rules: null, path: [], ruleChips: [] });
   });
 });
@@ -313,14 +321,14 @@ test.describe('the guide: three stops, markers on the page’s own elements', ()
     expect(nextGuideView('management')).toBeNull();
     expect(previousGuideView('business')).toBeNull();
     expect(previousGuideView('management')).toBe('it');
-    expect(guideStop('management').next).toBe('Finish: start with the process');
+    expect(guideStop('management').next).toBe('Finish, back to Business');
   });
 
   test('each stop marks three real hooks of its view', () => {
     const files: Record<string, string> = {
-      business: read('components/analyze/AnalyzeBusiness.tsx') + read('components/analyze/AroundTheMap.tsx'),
-      it: read('components/analyze/AnalyzeIt.tsx') + read('components/analyze/EvidenceFindingsTable.tsx'),
-      management: read('components/analyze/AnalyzeManagement.tsx') + read('lib/analyze-management.ts'),
+      business: read('components/analyze/AnalyzeBusiness.tsx') + read('components/analyze/view/BusinessView.tsx'),
+      it: read('components/analyze/view/ItView.tsx') + read('lib/analyze-it.ts'),
+      management: read('components/analyze/view/ManagementView.tsx') + read('lib/analyze-management.ts'),
     };
     for (const view of ['business', 'it', 'management'] as const) {
       const stop = guideStop(view);
@@ -337,21 +345,16 @@ test.describe('the guide: three stops, markers on the page’s own elements', ()
       const text = JSON.stringify(guideStop(view));
       expect(text, view).not.toMatch(/\d/);
     }
-    expect(guideStop('it', { score: 40, findings: 27 }).points[0].text).toBe('40 of 100, and why');
-    expect(guideStop('it', { score: 40, findings: 27 }).points[2].text).toContain('27 findings');
+    expect(guideStop('it', { score: 40, findings: 27 }).points[0].text).toBe('40 of 100 today; tick a point and see the score move');
+    expect(guideStop('it', { score: 40, findings: 27 }).points[1].text).toContain('27 findings');
     expect(guideStop('business', { elements: 25 }).points[1].text).toContain('25 elements');
   });
 
-  test('the view switch says what each view answers only while the guide runs (owner decision 4)', () => {
-    expect(VIEW_ANSWERS).toEqual({ business: 'what it does', it: 'how it is built', management: 'what to decide' });
+  test('the view switch says what each view answers, guide or not (owner, 30.12.2026; it was only while the guide ran)', () => {
+    expect(Object.keys(VIEW_ASKS.analyze)).toEqual(['business', 'it', 'management']);
     const sw = read('components/StageViewSwitch.tsx');
-    expect(sw).toMatch(/hints \? \{ hint: VIEW_ANSWERS\[v\] \}/);
-    const seg = read('components/cc/SegmentedControl.tsx');
-    // Drawn, not spoken: the radio's name stays the view's.
-    expect(seg).toMatch(/aria-hidden=\{true\} data-cc-segment-hint=""/);
-    for (const rel of ['components/analyze/AnalyzeBusiness.tsx', 'components/analyze/AnalyzeManagement.tsx']) {
-      expect(read(rel), rel).toMatch(/viewHints=\{guide\.on\}/);
-    }
+    expect(sw).toMatch(/asks=\{tool === 'design' \? VIEW_ASKS\.design : VIEW_ASKS\.analyze\}/);
+    expect(read('components/ui393/ViewSwitch.tsx')).toMatch(/<small>\{asks\[v\]\}<\/small>/);
   });
 });
 
@@ -366,6 +369,8 @@ test.describe('what the opening screen may say (source guards)', () => {
     for (const [rel, text] of [
       ['AnalyzeOpening.tsx', opening],
       ['analyze-opening-facts.ts', facts],
+      ['analyze-opening-scene.ts', read('lib/analyze-opening-scene.ts')],
+      ['OpeningPicture.tsx', read('components/analyze/OpeningPicture.tsx') + read('components/analyze/opening-painter.ts')],
       ['analyze-opening.ts', logic],
     ] as const) {
       expect(text, rel).not.toMatch(/gemini|callModel|fetchProcessNaming|\.analysis\b|businessName/);
@@ -395,8 +400,8 @@ test.describe('what the opening screen may say (source guards)', () => {
   });
 
   test('reduced motion: the three-second close waits for the facts, so the ready frame stands first', () => {
-    // At reduced motion a signed run puts the clock at the ready phase at once; the facts can still be reading.
-    expect(REDUCED_MOTION_AUTO_MS).toBeLessThan(FACTS_WAIT_MS);
+    // At reduced motion a signed run puts the clock at the end once its facts are read, never before.
+    expect(opening).toMatch(/const at = reduced \? \(holdAt \?\? REPLAY\.end\) : t;/);
     // …and, since 14.12.2026, for the page behind to be complete (`steady`), so nothing loads after it opens.
     expect(opening).toMatch(/if \(!reduced \|\| !isReady \|\| !ready \|\| !steady\) return undefined;\s*const timer = window\.setTimeout\(\(\) => finish\('auto'\), REDUCED_MOTION_AUTO_MS\);[^]*?\}, \[reduced, isReady, ready, steady\]\);/);
   });
@@ -417,7 +422,7 @@ test.describe('what the opening screen may say (source guards)', () => {
 
   test('on a phone the two ways back stand at the foot of the Business view, after its content', () => {
     const business = read('components/analyze/AnalyzeBusiness.tsx');
-    expect(business).toMatch(/<TargetReferenceLine project=\{project\} \/>\s*<\/div>\s*(\{\/\*[^]*?\*\/\}\s*)?<AnalyzeGuidePhoneEntry \/>\s*<\/StageFrame>/);
+    expect(business).toMatch(/<BusinessView[^]*\/>\s*<SourceDialog [^>]*\/>\s*(\{\/\*[^]*?\*\/\}\s*)?<AnalyzeGuidePhoneEntry \/>\s*<\/StageFrame>/);
     expect(business.match(/<AnalyzeGuidePhoneEntry \/>/g)).toHaveLength(1);
   });
 

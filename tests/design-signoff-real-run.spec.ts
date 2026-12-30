@@ -79,11 +79,10 @@ test('a Rebuild recorded on the Decide page on a real run: Design shows it decid
   await signInThroughForm(page, seeded);
   await page.goto(`/project/${seeded.projectId}/redesign`, { waitUntil: 'domcontentloaded' });
   await expect(page.locator('[data-decide-state="choosing"]')).toBeVisible({ timeout: 120_000 });
-  await page.locator('[data-decide-option="rebuild"]').click();
+  await page.locator('[data-u3-way="rebuild"]').click();
   const record = page.locator('[data-decide-record]');
   await expect(record).toBeEnabled({ timeout: 120_000 });
   await record.click();
-  await page.getByRole('dialog').getByRole('button', { name: /^(Record only|Record the decision)$/ }).first().click();
   await expect(page.locator('[data-decide-state="decided"][data-decide-result-option="rebuild"]')).toBeVisible({ timeout: 120_000 });
   const stored = await adminGetDoc('projects', seeded.projectId);
   expect(stored?.approvedByArchitect).toBe(true);

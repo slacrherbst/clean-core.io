@@ -1,11 +1,11 @@
 import { buildProcessMapModel, isDecisionTag, isEventTag, type ProcessMapModel } from '@/lib/process-map';
 import { applyNaming, namingContextOf } from '@/lib/process-naming';
-import { readProcess, readRules, readTableAccess, tablesOf } from '@/lib/first-look';
 import { countSourceLines } from '@/lib/source-lines';
 import { engineVersionOfProject } from '@/lib/run-engine-version';
-import { codeLinesOf, findingsBySeverity, signedAtWords, type OpeningElement, type OpeningFacts, type OpeningRule } from '@/lib/analyze-opening';
+import { findingsBySeverity, signedAtWords, type OpeningElement, type OpeningFacts, type OpeningRule } from '@/lib/analyze-opening';
 import type { BusinessRuleSet } from '@/lib/abap/business-rule-set';
 import type { BpmnExport } from '@/lib/bpmn/export';
+import { openingScene, type OpeningScene } from '@/lib/analyze-opening-scene';
 
 /**
  * The facts the opening screen says (`lib/analyze-opening.ts`, ADR-146), read from the signed run and the source it
@@ -66,27 +66,67 @@ export function ruleChipsOf(ruleSet: BusinessRuleSet | null, max = 3): OpeningRu
   return out;
 }
 
+/** A rule in the words the Business view uses for it, with its first line. */
+export interface SaidRule {
+  title: string;
+  line: number;
+}
+
+/** A title worth a moment of the replay: short, and about a value rather than about what could not be read. */
+const tellable = (r: SaidRule) => r.line > 0 && r.title.length <= 64 && !/unexplained|compared value/i.test(r.title);
+
+/** The three rules the picture points at: the weightiest ones, each on another step where the program has as many. */
+export function calledRules(said: readonly SaidRule[], scene: OpeningScene | null, max = 3): OpeningRule[] {
+  const good = said.filter(tellable);
+  const out: SaidRule[] = [];
+  const nodes = new Set<number>();
+  for (const r of good) {
+    const node = scene?.own[r.line - 1] ?? -1;
+    if (node < 0 || nodes.has(node)) continue;
+    nodes.add(node);
+    out.push(r);
+    if (out.length === max) break;
+  }
+  for (const r of good) if (out.length < max && !out.includes(r) && (scene?.own[r.line - 1] ?? -1) >= 0) out.push(r);
+  return out.sort((a, b) => a.line - b.line).map((r) => ({ label: r.title, line: r.line }));
+}
+
+/** The places the reading stops at: up to four, spread over the program so each can be read. */
+export function readingPlaces(said: readonly SaidRule[], lineCount: number, max = 4): OpeningRule[] {
+  const gap = lineCount / (max + 1.5);
+  const out: SaidRule[] = [];
+  for (const r of said.filter(tellable)) {
+    if (out.length === max) break;
+    if (out.every((o) => Math.abs(o.line - r.line) >= gap) && r.line <= lineCount) out.push(r);
+  }
+  return out.sort((a, b) => a.line - b.line).map((r) => ({ label: r.title, line: r.line }));
+}
+
 export interface OpeningFactsInput {
-  source: string;
   fileName: string;
   /** The run's line count; the source's own when no run is signed yet (after a start). */
   lineCount: number | null;
   model: ProcessMapModel | null;
   ruleSet: BusinessRuleSet | null;
   tables: number | null;
+  /** The rules in plain words, weightiest first (`readBusinessView`); without them the rules' own conditions. */
+  said?: readonly SaidRule[];
+  scene?: OpeningScene | null;
   /** The signed run's `evidenceReport`; undefined before it is signed. */
   evidenceReport?: unknown;
   /** When the run was signed, as recorded. */
   signedAt?: unknown;
+  fingerprint?: string | null;
 }
 
 export function openingFactsFrom(input: OpeningFactsInput): OpeningFacts {
   const path = pathOf(input.model);
-  const ruleChips = ruleChipsOf(input.ruleSet);
+  const chips = ruleChipsOf(input.ruleSet, Infinity);
+  const said = input.said ?? chips.map((r) => ({ title: r.label, line: r.line }));
+  const ruleChips = input.scene ? calledRules(said, input.scene) : chips.slice(0, 3);
   const program = input.ruleSet?.program || input.fileName.replace(/\.(abap|txt)$/i, '') || input.fileName;
   const decisions = input.model ? input.model.elements.filter((e) => isDecisionTag(e.tag)).length : null;
   const elements = input.model ? input.model.traceability.flowNodes : null;
-  const placed = [...path.map((p) => p.lineStart), ...ruleChips.map((r) => r.line)];
   return {
     program,
     lines: input.lineCount,
@@ -98,7 +138,8 @@ export function openingFactsFrom(input: OpeningFactsInput): OpeningFacts {
     ruleChips,
     findings: input.evidenceReport === undefined ? null : findingsBySeverity(input.evidenceReport),
     signedAt: signedAtWords(input.signedAt),
-    code: codeLinesOf(input.source, placed),
+    fingerprint: input.fingerprint ?? null,
+    places: readingPlaces(said, input.lineCount ?? 0),
   };
 }
 
@@ -109,61 +150,57 @@ export function openingModelOf(source: string, exports: { bpmn: BpmnExport; tech
 }
 
 /** What a hydrated project says about its run, read as unknowns (`loadProjectAndHydrate` spreads the run over it). */
-export function runFieldsOf(project: object | null): { lineCount: number | null; evidenceReport: unknown; signedAt: unknown } {
+export function runFieldsOf(project: object | null): { lineCount: number | null; evidenceReport: unknown; signedAt: unknown; fingerprint: string | null } {
   const p = (project ?? {}) as {
-    inputFingerprint?: { lineCount?: unknown };
-    auditMetadata?: { inputFingerprint?: { lineCount?: unknown }; modelCard?: { analysisTimestamp?: unknown } };
+    inputFingerprint?: { lineCount?: unknown; sha256?: unknown };
+    auditMetadata?: { inputFingerprint?: { lineCount?: unknown; sha256?: unknown }; modelCard?: { analysisTimestamp?: unknown } };
     evidenceReport?: unknown;
     createdAt?: unknown;
   };
   const lc = p.inputFingerprint?.lineCount ?? p.auditMetadata?.inputFingerprint?.lineCount;
+  const sha = p.inputFingerprint?.sha256 ?? p.auditMetadata?.inputFingerprint?.sha256;
   return {
+    fingerprint: typeof sha === 'string' && /^[0-9a-f]{64}$/i.test(sha) ? sha.toLowerCase() : null,
     lineCount: typeof lc === 'number' && lc > 0 ? lc : null,
     evidenceReport: p.evidenceReport,
     signedAt: p.auditMetadata?.modelCard?.analysisTimestamp ?? (typeof p.createdAt === 'string' ? p.createdAt : undefined),
   };
 }
 
+/** What can be said from the first frame on, before anything is read: the lines are there. */
+export function firstFacts(source: string, fileName: string, lineCount: number | null): OpeningFacts {
+  return openingFactsFrom({ fileName, lineCount: lineCount ?? countSourceLines(source), model: null, ruleSet: null, tables: null });
+}
+
 /**
- * The facts in the browser: the process off the page's thread through the reading worker (the map's request, so a
- * cached reading is shared), the rules and the tables here. `signed`: the run signed exactly this source.
+ * The facts and the picture in the browser: the process and the rules off the page's thread through the reading worker
+ * (the map's own requests, so a reading is shared, never done twice), as an engine reads them and nothing more. The
+ * run's own fields (findings, time, fingerprint) are laid over them once it is signed.
  */
-export async function readOpeningFacts(input: {
-  project: object | null;
-  source: string;
-  fileName: string;
-  processName: string;
-  signed: boolean;
-}): Promise<OpeningFacts> {
+export async function readOpeningFacts(input: { project: object | null; source: string; fileName: string; processName: string }): Promise<{ facts: OpeningFacts; scene: OpeningScene | null }> {
   const engineVersion = engineVersionOfProject(input.project);
-  const { readingExportsOffThread } = await import('@/lib/bpmn/reading-exports-client');
-  const exports = await readingExportsOffThread(input.source, {
-    processName: input.processName || input.fileName,
-    sourceFileName: input.fileName,
-    exporterVersion: engineVersion,
-  });
+  const { readingExportsOffThread, businessViewOffThread } = await import('@/lib/bpmn/reading-exports-client');
+  const [exports, business] = await Promise.all([
+    readingExportsOffThread(input.source, {
+      processName: input.processName || input.fileName,
+      sourceFileName: input.fileName,
+      exporterVersion: engineVersion,
+    }),
+    businessViewOffThread(input.source, engineVersion, null, null).catch(() => null),
+  ]);
   const model = openingModelOf(input.source, exports, input.fileName, engineVersion);
-  let ruleSet: BusinessRuleSet | null = null;
-  let tables: number | null = null;
-  try {
-    ruleSet = readRules(input.source, readProcess(input.source), engineVersion);
-  } catch {
-    ruleSet = null;
-  }
-  try {
-    tables = tablesOf(readTableAccess(input.source, engineVersion)).size;
-  } catch {
-    tables = null;
-  }
-  const run = runFieldsOf(input.project);
-  return openingFactsFrom({
-    source: input.source,
-    fileName: input.fileName,
-    lineCount: input.signed ? run.lineCount ?? countSourceLines(input.source) : countSourceLines(input.source),
-    model,
-    ruleSet,
-    tables,
-    evidenceReport: input.signed ? run.evidenceReport : undefined,
-    signedAt: input.signed ? run.signedAt : undefined,
-  });
+  const said = business?.rules.flatMap((r) => (r.lines ? [{ title: r.title, line: r.lines[0] }] : [])) ?? [];
+  const scene = openingScene(input.source, model, said.map((r) => r.line));
+  return {
+    scene,
+    facts: openingFactsFrom({
+      fileName: input.fileName,
+      lineCount: countSourceLines(input.source),
+      model,
+      ruleSet: business?.reading.ruleSet ?? null,
+      tables: business?.reading.tables.size ?? null,
+      said,
+      scene,
+    }),
+  };
 }

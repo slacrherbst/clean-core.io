@@ -2,7 +2,7 @@
 
 import React, { useEffect, useId, useRef, useState } from 'react';
 import Link from 'next/link';
-import { Check, ChevronDown, ChevronRight, Wrench } from 'lucide-react';
+import { Check, ChevronDown, Wrench } from 'lucide-react';
 import CcButton from '@/components/cc/Button';
 import CcLinkButton from '@/components/cc/LinkButton';
 import { cn } from '@/lib/utils';
@@ -10,7 +10,8 @@ import { nextPhaseKey, PHASE_PURPOSE, phaseNeeds, type PhaseKey, type PhaseState
 import { toolMark, type WorkspaceView } from '@/lib/workspace-model';
 import { useWorkspaceLayer } from '@/hooks/useWorkspaceLayer';
 import { stageHref, WORKSPACE_RETURN, type WorkspaceReturnPoint } from '@/lib/workspace-back-href';
-import { toolsNextHint, toolsPosition, toolsPositionLabel, wt } from '@/lib/workspace-messages';
+import { toolsNextHint, wt } from '@/lib/workspace-messages';
+import { DECIDE_ICON as DecideIcon, TOOL_ICONS } from '@/components/ui393/tool-icons';
 import InfoPopover from './InfoPopover';
 import { useAnalysisRead } from '@/hooks/useAnalysisRead';
 import { analysisKeyOfBase, resultReadyTag } from '@/lib/analysis-read';
@@ -242,7 +243,10 @@ function ToolsNav({
   onTool,
   group = null,
   journeyNextKey,
+  end,
 }: {
+  /** What stands at the right end of a tool's row, before the legend (*Invite to view*). */
+  end?: React.ReactNode;
   /**
    * The journey's one next step (`useJourneyNext`, journey review 26.11.2026): when the header knows it, the "Next"
    * tag follows it — `null` marks no tool (the decision is next, or nothing) — instead of `nextPhaseKey`, which does
@@ -309,8 +313,8 @@ function ToolsNav({
   useEffect(() => {
     if (current && current !== 'analyze') markLaterToolOpened();
   }, [current, markLaterToolOpened]);
-  // The demo reads the way on as if its reading were signed, as its Re-design page does (`DemoRedesign`): otherwise
-  // the bar said "Analyze · Next" while Re-design said "Start with Economics" (owner 26.11.2026, journey review Q3).
+  // The demo reads the way on as if its reading were signed, as its Decide page does (`DemoDecide`): otherwise
+  // the bar said "Analyze · Next" while Decide said "Start with Economics" (owner 26.11.2026, journey review Q3).
   const wayTools = readKey === 'demo' ? tools.map((t) => (t.key === 'analyze' ? { ...t, state: 'done' as const } : t)) : tools;
   const phaseNext = nextPhaseKey(wayTools);
   // Never on the tool the reader is on: the page itself is that step.
@@ -339,6 +343,34 @@ function ToolsNav({
     const mark = toolMark(tool);
     const guide = toolGuide(tool, tools, next, ready(tool));
     const describedBy = `${panelId}-${place}-${tool.key}-guide`;
+    if (surface === 'stage') {
+      const Icon = TOOL_ICONS[tool.key];
+      return (
+        <React.Fragment key={tool.key}>
+          <Link
+            data-workspace-tool={tool.key}
+            data-phase-state={tool.state}
+            data-workspace-tool-mark-meaning={mark.meaning}
+            data-workspace-tool-mark-kind={mark.kind}
+            data-workspace-tool-next={tool.key === next ? '' : undefined}
+            data-workspace-tool-unread={ready(tool) ? '' : undefined}
+            aria-describedby={describedBy}
+            aria-current={tool.key === current ? 'page' : undefined}
+            href={stageHref({ ...link_, path: tool.path })}
+            className="u3-tool"
+          >
+            <Icon size={15} aria-hidden={true} />
+            {tool.label}
+            <ToolMark tool={tool} />
+            {tool.key === next ? <NextTag /> : null}
+            {ready(tool) ? <ResultReadyTag /> : null}
+          </Link>
+          <span id={describedBy} data-workspace-tool-guide="" className="sr-only">
+            {guide.join(' ')}
+          </span>
+        </React.Fragment>
+      );
+    }
     return (
       <React.Fragment key={tool.key}>
       <CcLinkButton
@@ -407,7 +439,7 @@ function ToolsNav({
   // The group's tag under the same rule as a tool's: an analysis-only reader sees none until a later tool was opened.
   const tagged = group ? { ...group, next: Boolean(group.next) && !group.current && nextTagShown(tools, 'decide', progress.laterToolOpened) } : null;
   if (surface === 'stage') {
-    return <FamilyToolStrip tools={tools} current={current} items={tagged ? groupedItems(tools, barItems, tagged) : barItems} />;
+    return <FamilyToolStrip current={current} items={tagged ? withDecide(tools, barItems, tagged) : barItems} end={end} />;
   }
 
   // Hidden by width, so the open bar and the menu are never both reachable at
@@ -481,36 +513,26 @@ function ToolsNav({
 }
 
 /**
- * Analyze first, then the six tools after it inside the "Re-design ›" group (ADR-143): the label opens the Re-design
- * page, and the tools stay one click away for a reader who knows where to go.
+ * Decide stands in the row as a tool of its own, right after Analyze (mock-ups of 30.12.2026): the decision comes
+ * before the tools that carry it out, and Economics before Design. Its page is not a phase, so it has no mark.
  */
-function groupedItems(tools: readonly WorkspaceTool[], items: readonly React.ReactNode[], group: ToolGroup): React.ReactNode {
-  const first = items.filter((_, i) => tools[i].key === 'analyze');
-  const rest = items.filter((_, i) => tools[i].key !== 'analyze');
+function withDecide(tools: readonly WorkspaceTool[], items: readonly React.ReactNode[], group: ToolGroup): React.ReactNode {
   return (
     <>
-      {first}
-      <span
-        data-stage-tools-group="redesign"
-        className={cn(
-          'inline-flex items-center gap-2 rounded-cc-card border py-1 pr-1 pl-2',
-          group.current ? 'border-cc-ink' : 'border-dashed border-cc-field-border',
-        )}
+      {items.filter((_, i) => tools[i].key === 'analyze')}
+      <Link
+        href={group.href}
+        data-stage-tools-group-open=""
+        data-stage-tools-group-next={group.next ? '' : undefined}
+        aria-current={group.current ? 'page' : undefined}
+        aria-label={group.next ? `${group.label}, ${wt('toolGuide.next')}` : undefined}
+        className="u3-tool"
       >
-        <Link
-          href={group.href}
-          data-stage-tools-group-open=""
-          data-stage-tools-group-next={group.next ? '' : undefined}
-          aria-current={group.current ? 'page' : undefined}
-          aria-label={group.next ? `${group.label}, ${wt('toolGuide.next')}` : undefined}
-          className="inline-flex min-h-8 items-center gap-1 rounded-cc-row px-1 cc-text-cell font-bold text-cc-ink no-underline hover:underline aria-[current=page]:px-2"
-        >
-          {group.label}
-          <ChevronRight size={14} aria-hidden={true} />
-          {group.next ? <NextTag /> : null}
-        </Link>
-        {rest}
-      </span>
+        <DecideIcon size={15} aria-hidden={true} />
+        {group.label}
+        {group.next ? <NextTag /> : null}
+      </Link>
+      {items.filter((_, i) => tools[i].key !== 'analyze')}
     </>
   );
 }
@@ -522,24 +544,22 @@ function groupedItems(tools: readonly WorkspaceTool[], items: readonly React.Rea
  *   - **One row.** "Tools", the seven tools with their marks, and at the end an "i" that opens the legend on request
  *     (release 3.5.4, Q4; `DESIGN.md` §2.12 "Legends only on demand"). When the row does not fit it scrolls sideways
  *     with a fade on the edge where more tools wait, the current tool scrolled into view.
- *   - **On a phone, "2 of 7"** (L5) stands where "Tools" stands: where the reader is in the seven, with the state marks
- *     on every tool in the strip — the old "Tools" menu hid both.
+ *   - **Decide stands in the row** right after Analyze (3.9.3); the row starts scrolled to the tool the reader is on.
  *   - **44 px touch targets** (Q12): every tool link is 44 px high on a touch screen and on a phone.
  *
  * What each tool is for stays each link's accessible description (`describedBy`), as on the workspace's bar.
  */
 function FamilyToolStrip({
-  tools,
   current,
   items,
+  end,
 }: {
-  tools: readonly WorkspaceTool[];
   current?: PhaseKey;
   items: React.ReactNode;
+  end?: React.ReactNode;
 }) {
   const rowRef = useRef<HTMLDivElement>(null);
   const [edges, setEdges] = useState<{ start: boolean; end: boolean }>({ start: false, end: false });
-  const at = current ? tools.findIndex((t) => t.key === current) : -1;
   useEffect(() => {
     const row = rowRef.current;
     if (!row || typeof window === 'undefined') return undefined;
@@ -548,8 +568,8 @@ function FamilyToolStrip({
       setEdges({ start: more && row.scrollLeft > 1, end: more && row.scrollLeft + row.clientWidth < row.scrollWidth - 1 });
     };
     // The current tool in view: on a phone the row starts scrolled to it, not to Analyze. The row's left edge lands on a
-    // clean boundary — the start of the row, of the "Re-design ›" group (its dashed border whole) or of a tool — the
-    // furthest left that still shows the current tool whole; never in the middle of a word next to "2 of 7". Placed
+    // clean boundary — the start of the row or of a tool — the
+    // furthest left that still shows the current tool whole; never in the middle of a word. Placed
     // again while the tools change size (the "Next" tag arrives once the way on is read, the fonts load), until the
     // reader moves the row themselves.
     let touched = false;
@@ -561,7 +581,7 @@ function FamilyToolStrip({
       const box = row.getBoundingClientRect();
       const x = (el: Element, side: 'left' | 'right') => el.getBoundingClientRect()[side] - box.left + row.scrollLeft;
       const right = x(here, 'right');
-      const starts = [0, ...Array.from(row.querySelectorAll('a, [data-stage-tools-group]')).map((el) => Math.max(0, x(el, 'left') - 4))].sort(
+      const starts = [0, ...Array.from(row.querySelectorAll('a')).map((el) => Math.max(0, x(el, 'left') - 4))].sort(
         (p, q) => p - q,
       );
       // Clear of the end fade (48 px, `cc-fade-end`) while tools follow the current one: a fade over it read as disabled.
@@ -577,7 +597,7 @@ function FamilyToolStrip({
     };
     place();
     const sizes = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(() => place());
-    row.querySelectorAll('a, [data-stage-tools-group]').forEach((el) => sizes?.observe(el));
+    row.querySelectorAll('a').forEach((el) => sizes?.observe(el));
     for (const kind of ['pointerdown', 'wheel', 'touchstart', 'keydown'] as const) row.addEventListener(kind, touch, { passive: true });
     read();
     row.addEventListener('scroll', read, { passive: true });
@@ -591,32 +611,23 @@ function FamilyToolStrip({
     };
   }, [current]);
   // The fade is a utility of `app/globals.css` (`cc-fade-*`): no colour or gradient literal in a component. Only at the
-  // end where more tools wait: the row starts on a clean boundary and "2 of 7" says where the reader is, and a fade at
+  // end where more tools wait: the row starts on a clean boundary, and a fade at
   // the start greyed out the tool beside the counter until it read as cut off (owner, 16.12.2026).
   const fade = edges.end ? 'cc-fade-end' : undefined;
   return (
     <nav data-stage-tools="open" aria-label={wt('tools.label')} className="cc-no-print flex min-w-0 items-center gap-2">
-      <span aria-hidden={true} className="shrink-0 cc-text-label text-cc-ink-muted max-sm:hidden">
+      <span aria-hidden={true} className="shrink-0 cc-text-meta text-cc-ink-muted max-sm:hidden">
         {wt('tools.label')}
       </span>
-      {at >= 0 ? (
-        <span data-stage-tools-position="" className="shrink-0 cc-text-meta whitespace-nowrap text-cc-ink-muted sm:hidden">
-          <span aria-hidden={true}>{toolsPosition(at + 1, tools.length)}</span>
-          <span className="sr-only">{toolsPositionLabel(at + 1, tools.length, tools[at].label)}</span>
-        </span>
-      ) : null}
       <div
         ref={rowRef}
         data-stage-tools-row=""
         className={cn(
           // `relative`: the links' `sr-only` descriptions (position: absolute) stay inside the scrolling row instead of
-          // widening the page on a phone.
-          'relative flex min-w-0 flex-1 flex-nowrap items-center gap-2 overflow-x-auto overscroll-x-contain py-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden [&>*]:shrink-0',
-          '[&_a]:whitespace-nowrap [&_a]:py-1 max-sm:[&_a]:min-h-11',
-          // The current tool filled in ink, as the family draws it; its marks in the light tints that read on ink.
-          '[&_a[aria-current=page]]:border-cc-ink [&_a[aria-current=page]]:bg-cc-ink [&_a[aria-current=page]]:text-cc-on-dark',
+          // widening the page on a phone. `py-1`: room for the focus ring.
+          'relative -my-1 flex min-w-0 flex-1 flex-nowrap items-center gap-2 overflow-x-auto overscroll-x-contain px-1 py-1 -mx-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden [&>*]:shrink-0',
+          // Marks on the current tool in the light tints that read on ink.
           '[&_a[aria-current=page]_[data-workspace-tool-mark=check]]:text-cc-success-border [&_a[aria-current=page]_[data-workspace-tool-mark=half]]:text-cc-information-border',
-          // The "Next" tag on the current tool reads on ink too (it was ink on ink).
           '[&_a[aria-current=page]_[data-workspace-tool-next-tag]]:border-cc-on-dark [&_a[aria-current=page]_[data-workspace-tool-next-tag]]:text-cc-on-dark',
           fade,
         )}
@@ -627,6 +638,7 @@ function FamilyToolStrip({
           only when asked for. Each mark keeps its words in the link's name for a screen reader. On a phone or a touch
           screen its 44 px target reaches 10 px past the 24 px "i" on each side; the padding (a whole step) keeps that inside the row,
           or it is the page that scrolls sideways. */}
+      {end}
       <span data-stage-tools-legend-toggle="" className="ml-auto inline-flex shrink-0 items-center max-[600px]:pr-3 pointer-coarse:pr-3">
         <InfoPopover subject={wt('tools.legend.subject')} hook="tools-legend" align="right">
           <ToolsLegend place="request" />
@@ -690,7 +702,10 @@ export function StageToolBar({
   onTool,
   group = null,
   journeyNextKey,
+  end,
 }: {
+  /** What stands at the right end of the row, before the legend. */
+  end?: React.ReactNode;
   /** The journey's one next step as a tool, `null` for none, or `undefined` when the page does not know it. */
   journeyNextKey?: PhaseKey | null;
   /** `workflowSteps(project)` — or the demo's rail, which is assignable to it. */
@@ -724,6 +739,7 @@ export function StageToolBar({
       onTool={onTool}
       group={group}
       journeyNextKey={journeyNextKey}
+      end={end}
       readKey={analysisKeyOfBase(base)}
       link={{ base, view: params.get('view'), from, layer: params.get('layer') }}
     />

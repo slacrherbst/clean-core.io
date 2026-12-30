@@ -3,6 +3,7 @@ import fs from 'fs';
 import os from 'os';
 import path from 'path';
 import { STORAGE_CLEANUPS, STORAGE_KEYS, policyName, type StorageKeyEntry } from '../lib/storage-keys';
+import { PRIVACY_POLICY_CURRENT } from '../lib/legal/privacy-versions';
 import { PRIVACY_DE } from '../lib/legal/texts/privacy.de';
 import { PRIVACY_EN } from '../lib/legal/texts/privacy.en';
 import { SCANNED_DIRS, SourceTree, scanWrites, type WriteSite } from './helpers/storage-key-scan';
@@ -198,18 +199,21 @@ test.describe('the register', () => {
   // the other way too — it kept naming two keys nothing wrote any more, because the check ran register → text only.
   test('every key section 7 names is in the register as a named entry, in both languages', () => {
     const asNamed = new Set(STORAGE_KEYS.filter((e) => e.namedInPolicy).map(policyName));
+    const stillNamed = new Set(STORAGE_CLEANUPS.filter((e) => e.namedUntilAfter === PRIVACY_POLICY_CURRENT.id).map(policyName));
     for (const [lang, text] of [['en', PRIVACY_EN], ['de', PRIVACY_DE]] as const) {
       const named = keysNamedInSection7(text);
       expect(named.length, `${lang}: the reading of section 7 found nothing (not vacuous)`).toBeGreaterThan(15);
-      const orphans = named.filter((k) => !asNamed.has(k));
+      const orphans = named.filter((k) => !asNamed.has(k) && !stillNamed.has(k));
       expect(orphans, `${lang}: section 7 names keys the register does not carry as named — nothing writes them, or the register misses them`).toEqual([]);
     }
   });
 
-  test('a clean-up is not named in section 7 (statement 22c, 1: a clean-up, not a named entry)', () => {
+  // 3.9.3: a key whose writer went between two versions of the policy stays named until the next one; the register says
+  // up to which version, and the moment a later one is current the name has to be gone.
+  test('a clean-up is not named in section 7 (statement 22c, 1: a clean-up, not a named entry), save in the one version it outlived', () => {
     for (const [lang, text] of [['en', PRIVACY_EN], ['de', PRIVACY_DE]] as const) {
       const named = keysNamedInSection7(text);
-      for (const e of STORAGE_CLEANUPS) expect(named, `${lang}: ${policyName(e)}`).not.toContain(policyName(e));
+      for (const e of STORAGE_CLEANUPS.filter((c) => c.namedUntilAfter !== PRIVACY_POLICY_CURRENT.id)) expect(named, `${lang}: ${policyName(e)}`).not.toContain(policyName(e));
     }
   });
 

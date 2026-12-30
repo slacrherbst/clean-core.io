@@ -1,6 +1,8 @@
 import type { Metadata } from 'next';
-import DemoRedesign from '@/components/demo/DemoRedesign';
-import { buildDemoProject } from '@/lib/demo-project';
+import DemoDecide from '@/components/decide/DemoDecide';
+import { demoDecideFacts } from '@/lib/demo-decide';
+import { buildDemoWorkspace } from '@/lib/demo-workspace';
+import { TARGET_EDITION_NAMES } from '@/lib/sap-naming';
 import { DEMO_PROJECT_TITLE, DEMO_STRIP_NOTICE } from '@/lib/demo-marks';
 
 /**
@@ -17,15 +19,19 @@ export const metadata: Metadata = {
   robots: { index: false, follow: false },
 };
 
-export default function DemoRedesignPage() {
-  const demo = buildDemoProject();
+export default function DemoDecidePage() {
+  const data = buildDemoWorkspace();
+  const { demo, source } = data;
   return (
-    <DemoRedesign
+    <DemoDecide
       title={demo.title}
+      programName={demo.title}
       rail={demo.rail}
-      recommendedRoute={demo.design.recommendedRoute ?? null}
+      source={source}
       loc={demo.economics.loc}
-      score={demo.analyze.cleanCoreScore}
+      score={demo.economics.scoreBefore}
+      edition={TARGET_EDITION_NAMES[demo.deployment]}
+      facts={demoDecideFacts(data)}
     />
   );
 }

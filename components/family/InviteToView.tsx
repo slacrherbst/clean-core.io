@@ -49,7 +49,7 @@ export default function InviteToView({
         icon={<Mail size={16} aria-hidden={true} />}
         data-family-invite=""
       >
-        {wt('biz.invite')}
+        <span className="max-xl:sr-only">{wt('biz.invite')}</span>
       </CcButton>
       {open ? <InviteReaderDialog projectId={projectId} projectName={projectName} onClose={() => setOpen(false)} /> : null}
     </>

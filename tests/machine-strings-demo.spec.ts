@@ -9,8 +9,7 @@ import { walkForMachineStrings, type WalkRoute } from './helpers/machine-strings
  * `tests/helpers/machine-strings.ts`). A file of its own since 13.12.2026 (Playwright review): the walk of both was
  * one 410 s test in one file, which the shard plan places whole on one shard; two files run on two.
  *
- * The demo's Business view and its workspace views need an account (`DemoAnalyzeBusiness`, `DemoWorkspaceShell`),
- * so the walk signs in; the demo's stages are public.
+ * Every page of the demo is public since 3.9.3; the walk signs in to read it with the account's own menu.
  */
 test.describe('machine strings — rendered, the demo', () => {
   test.describe.configure({ mode: 'serial' });
@@ -26,7 +25,7 @@ test.describe('machine strings — rendered, the demo', () => {
       // The demo opens like a project since v3.1.0 (O10): its Business view is `/demo/analyze`.
       { url: '/demo/analyze', ready: '[data-analyze-business="ready"][data-demo-ready="true"] h1' },
       ...(['it', 'management'] as const).map((v) => ({
-        url: `/demo/workspace?view=${v}`,
+        url: `/demo/analyze?view=${v}`,
         ready: '[data-demo-ready="true"] h1',
       })),
       ...STAGES.map((s) => ({ url: `/demo/${s}`, ready: 'h1' })),

@@ -340,9 +340,9 @@ test.describe('where it stands and what it writes', () => {
 
   test('the demo gets the same tour, and calls no model', () => {
     // The demo's Business view is its Analyze page since v3.1.0 (AB-2, O10).
-    const business = read('components/demo/DemoAnalyzeBusiness.tsx');
+    const business = read('components/demo/DemoAnalyze.tsx');
     expect(business.indexOf('<DemoWalkThrough')).toBeGreaterThan(-1);
-    expect(business.indexOf('<DemoWalkThrough')).toBeLessThan(business.indexOf('<ProcessMap'));
+    expect(business.indexOf('<DemoWalkThrough')).toBeLessThan(business.indexOf('<DemoMap'));
     const demo = read('components/demo/DemoWalkThrough.tsx');
     expect(demo).toMatch(/<ProcessTour\s/);
     expect(demo).toContain('demo={true}');

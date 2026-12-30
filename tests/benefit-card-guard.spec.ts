@@ -67,7 +67,7 @@ test.describe('the reference run is read, not typed', () => {
       expect(buckets).toContain(String(b.count));
       expect(buckets).toContain(b.label);
     }
-    const quote = browser.locator('[data-landing-rollcall-card] p.honest');
+    const quote = browser.locator('[data-landing-rollcall-card] [data-landing-quote]');
     const first = r.businessDecisions[0];
     if (!first) {
       await expect(quote).toHaveCount(0);

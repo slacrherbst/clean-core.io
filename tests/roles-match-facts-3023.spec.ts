@@ -152,11 +152,12 @@ test.describe('the handbook\'s roles block (3.0.23 d)', () => {
       .toBe('The stored AI-generated draft names no role for this chapter.');
   });
 
-  test('chapter 6 holds the RACI on record beside the roles from the code; the screens say gaps through the reading', () => {
-    // ADR-127: chapter 6 takes its roles from the code (Analyze's "Who is involved") and the RACI on record beside them.
+  test('chapter 6 holds the roles from the code, the appendix the RACI on record; the screens say gaps through the reading', () => {
+    // ADR-127: chapter 6 takes its roles from the code (Analyze's "Who is involved"); the RACI on record is a fold of the
+    // appendix since 3.9.3.
     expect(fs.existsSync(path.join(__dirname, '..', 'components', 'documentation', 'HandbookStage.tsx'))).toBe(false);
     const page = read('app/(app)/project/[projectId]/documentation/page.tsx');
-    expect(page).toContain('roles={proposalsCard}');
+    expect(page).toContain('proposals={proposalsCard}');
     expect(page).not.toContain('The code names authorizations, not people.');
     expect(read('components/documentation/ProcessDocumentationView.tsx')).toContain('notDeterminedOf(doc).map(');
   });

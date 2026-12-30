@@ -124,7 +124,7 @@ export default async function ArchivedTermsPage({
             (Terms 1.3), so this page is also the address of the version in
             force — and must not call it superseded then. */}
         {entry.version === TERMS_VERSION ? (
-          <div className="p-4 bg-cc-brand-surface border border-cc-line rounded-2xl mb-10" data-archived-current>
+          <div className="p-4 bg-cc-brand-surface border border-cc-line rounded-cc-card mb-10" data-archived-current>
             <p className="text-sm text-cc-ink-muted">
               <strong>This is the version in force.</strong> This address shows its archived wording unchanged and
               stays reachable after a later version replaces it. The same Terms, with the list of every published
@@ -136,7 +136,7 @@ export default async function ArchivedTermsPage({
             </p>
           </div>
         ) : (
-          <div className="p-4 bg-cc-warning-bg border border-cc-warning-border rounded-2xl mb-10">
+          <div className="p-4 bg-cc-warning-bg border border-cc-warning-border rounded-cc-card mb-10">
             <p className="text-sm text-cc-warning">
               <strong>This version is no longer current.</strong> It is reproduced here unchanged because it
               was in force from {entry.effectiveOn}, and because an account that accepted it is entitled to

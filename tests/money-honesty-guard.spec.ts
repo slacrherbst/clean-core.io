@@ -202,10 +202,13 @@ test('an analysis type carries no money field', () => {
 });
 
 test('the Analyze stage and its export say "not determined" instead of an amount', () => {
-  const audit = read('components/analyze/BusinessValueAudit.tsx');
-  expect((audit.match(/data-money-not-determined/g) || []).length).toBe(2);
-  expect(audit).not.toMatch(/style: 'currency'|toLocaleString\(/);
-  expect(audit).not.toMatch(/Estimated Cloud ROI|ROI Calculator/);
+  // The model's own view stands on Economics (3.9.3): it carries no amount and says that it prices nothing.
+  const plan = read('lib/economics-plan.ts');
+  expect(plan).not.toMatch(/estimatedMaintenanceCost|cloudRoiSummary/);
+  const view = read('components/economics/EconomicsView.tsx');
+  expect(view).toContain('It puts no money on it.');
+  expect(view).toContain('It prices nothing.');
+  expect(view).not.toMatch(/style: 'currency'|toLocaleString\(|Cloud ROI|ROI Calculator/);
   const page = read(ANALYZE);
   expect(page).not.toMatch(/Expected Cloud ROI|bizFallback\.cloudRoiSummary|bizFallback\.estimatedMaintenanceCost/);
   const exported = read(ANALYSIS_EXPORT);

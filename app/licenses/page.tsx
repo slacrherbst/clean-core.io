@@ -266,7 +266,7 @@ export default function LicensesPage() {
                 {SAP_REFERENCES.map((s) => {
                   const r = SAP_REFERENCE_REVIEWED[s.key];
                   return (
-                    <li key={s.key} className="rounded-2xl border border-cc-line bg-cc-surface p-4 space-y-2">
+                    <li key={s.key} className="rounded-cc-card border border-cc-line bg-cc-surface p-4 space-y-2">
                       <p>
                         <strong>{s.title}</strong> —{' '}
                         <a href={`https://github.com/${r.repo}/tree/${r.commit}`} className={LINK} target="_blank" rel="noopener noreferrer">github.com/{r.repo}</a>{' '}
@@ -308,7 +308,7 @@ export default function LicensesPage() {
             </p>
             <div className="space-y-4">
               {COMPONENTS.map((group) => (
-                <div key={group.license} className="rounded-2xl border border-cc-line bg-cc-surface p-4">
+                <div key={group.license} className="rounded-cc-card border border-cc-line bg-cc-surface p-4">
                   <div className="cc-text-label text-cc-ink-muted mb-2">{group.license}</div>
                   <div className="flex flex-wrap gap-2">
                     {group.packages.map((pkg) => (
@@ -330,7 +330,7 @@ export default function LicensesPage() {
               dependency tree, the license inventory breaks down approximately as follows. This is a generated
               inventory (which may include dual-licensed or undeclared entries), not a legal certification:
             </p>
-            <div className="rounded-2xl border border-cc-line bg-cc-surface p-3">
+            <div className="rounded-cc-card border border-cc-line bg-cc-surface p-3">
               <CcTable
                 caption="License inventory of the production dependency tree"
                 columns={[
@@ -360,7 +360,7 @@ export default function LicensesPage() {
           </section>
 
           {/* Trademarks */}
-          <div className="p-5 bg-cc-surface-muted border border-cc-line rounded-2xl">
+          <div className="p-5 bg-cc-surface-muted border border-cc-line rounded-cc-card">
             <p className="text-xs font-medium text-cc-ink-muted leading-relaxed">
               <strong className="text-cc-ink">Trademark Notice:</strong> SAP, S/4HANA, ABAP and other SAP product
               names are trademarks of SAP SE, used for identification and reference only. Clean-Core.io is an independent

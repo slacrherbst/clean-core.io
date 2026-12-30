@@ -273,7 +273,10 @@ test.describe('automatic model steps with an own key are a switch, off by defaul
   });
 
   test('every automatic step reads the switch, and offers a click instead', () => {
-    for (const f of ['components/workspace/WorkspaceProcess.tsx', 'components/workspace/RuleDecisionFlow.tsx', 'components/design/RuleQuestions.tsx']) {
+    // The questions of Design ask through one hook since 3.9.3; the Decide page and the Design page both offer the click.
+    expect(read('hooks/useRuleQuestions.ts')).toContain('autoAllowed: availability.autoSteps,');
+    for (const f of ['components/design/RuleQuestions.tsx', 'app/(app)/project/[projectId]/design/page.tsx']) expect(read(f), f).toContain('<AskOnClick askNow=');
+    for (const f of ['components/workspace/WorkspaceProcess.tsx', 'components/workspace/RuleDecisionFlow.tsx']) {
       const src = read(f);
       expect(src, f).toContain('autoAllowed: availability.autoSteps,');
       expect(src, f).toContain('<AskOnClick askNow=');

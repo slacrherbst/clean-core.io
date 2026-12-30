@@ -170,7 +170,7 @@ test.describe('Transformation: a key-user decision generates no code — no scaf
     expect(page).toContain('if (!canStart) return;');
     const early = page.slice(page.indexOf('if (keyUserWhole) return ('), page.indexOf('/** The legacy source beside the generated code'));
     expect(early).toContain('<KeyUserSteps list={keyUserList} mode="whole" view="steps" />');
-    expect(early).toContain('<StageHeader stage="transformation" tools={{ steps: phases, current: \'transformation\' }}');
+    expect(early).toContain('<StageHeader opening stage="transformation" tools={{ steps: phases, current: \'transformation\' }}');
     for (const call of ['generateTransformation', 'fetchGenerationDecision', 'prepareScaffold', 'requestLease', 'callGemini']) expect(early).not.toContain(call);
   });
 
@@ -321,8 +321,9 @@ test.describe('Economics: configuration effort, not a build — counts and the a
     // No figure of its own: every number on the card is a prop.
     expect(card).not.toMatch(/\*\s*\d|\d\s*\*/);
     const page = read('app/(app)/project/[projectId]/tco/page.tsx');
-    // The key-user day rate is the assumptions' test and key-user day rate (one rate for both since 3.0.19).
-    expect(page).toContain('keyUserRate={assumptions.testDayRate}');
+    // The key-user day rate is the assumptions' test and key-user day rate (one rate for both since 3.0.19),
+    // the reader's or, until one is stated, the typical one the page calculates with (3.9.3).
+    expect(page).toContain('keyUserRate={used.testDayRate}');
     // Owner decision 19.10.2026: the card reads the key-user cost option, not Rebuild's days.
     expect(page).toContain("option={assumptions.options.find((o) => o.kind === 'keyuser')}");
   });

@@ -96,7 +96,7 @@ test.describe('the progress model, in the browser only (pure)', () => {
     expect(WALKED_BEFORE).not.toMatch(/\d/);
     const source = read('lib/analyze-progress.ts');
     expect(source).not.toMatch(/new Date|getFullYear|getMonth|getDate|toISOString|Date\.now|walkedDayLabel|dayOf/);
-    for (const rel of ['hooks/useAnalyzeProgress.ts', 'components/analyze/AnalyzeBusiness.tsx', 'components/demo/DemoAnalyzeBusiness.tsx', 'lib/messages/analyze-business.ts']) {
+    for (const rel of ['hooks/useAnalyzeProgress.ts', 'components/analyze/AnalyzeBusiness.tsx', 'components/demo/DemoAnalyze.tsx', 'lib/messages/analyze-business.ts']) {
       expect(read(rel), rel).not.toMatch(/walkedDayLabel|walkedOnDay|walkedOn|walked through on/);
     }
   });
@@ -267,12 +267,16 @@ test.describe('"What you can do next" (server-free render)', () => {
     expect(html).not.toContain('data-cc-button="primary"');
   });
 
-  test('it stands below the endings, after the walk-through only; the quiet link where it was hidden', () => {
-    const business = read('components/analyze/AnalyzeBusiness.tsx');
-    expect(business.indexOf('data-analyze-what-next-show')).toBeLessThan(business.indexOf('<WhatNextCard'));
-    expect(business).toMatch(/\{signed !== null && walked && !touring \? \(/);
-    expect(business).toContain('whatNextShown(progress) ? <WhatNextCard onHide={() => setNextHidden(true)} /> : null');
-    expect(business).toMatch(/progress\.nextHidden \? \([\s\S]{0,200}onClick=\{\(\) => setNextHidden\(false\)\}/);
+  test('since 3.9.3 the project page needs no such card: the views stand in the pinned head with their questions, and the closing card holds the ways on', () => {
+    // ADR-153: the card said "use the view switch above" for a small control; the switch is now as large as the tool bar,
+    // pinned with it, and says what each view answers. The demo draws the card until its pages are rebuilt.
+    expect(read('components/analyze/AnalyzeBusiness.tsx')).not.toContain('WhatNextCard onHide');
+    expect(read('components/StageHeader.tsx')).toContain('<StageViewSwitch search={search} tool={toolCurrent} />');
+    const view = read('components/analyze/view/BusinessView.tsx');
+    const close = view.slice(view.indexOf('data-analyze-endings="full"'));
+    for (const way of ['another', 'handover', 'redesign']) expect(close, way).toContain(`data-analyze-ending-open="${way}"`);
+    // Not while the walk-through runs: it has its own compact endings.
+    expect(view).toMatch(/\{p\.touring \|\| p\.closing === false \? null : \(\s*<Closing/);
   });
 });
 
@@ -413,7 +417,7 @@ test.describe('"Hide" in a browser (server-free, intercepted origin)', () => {
 /* ------------------------------------------------------------------ rendered */
 
 test.describe('rendered: the endings and the soft gate in Analyze, Business (needs the emulators and a server)', () => {
-  test('the soft gate holds Design once, nothing locked; after the tour the endings and "What you can do next"; Hide survives a reload without a write', async ({ page, browser }) => {
+  test('the soft gate holds Design once, nothing locked; after the tour the closing card with the three ways on, the same on a second visit', async ({ page, browser }) => {
     test.setTimeout(420_000);
     const seeded = await seedLayoutProject('ab4-endings');
     await page.setViewportSize({ width: 1440, height: 900 });
@@ -454,58 +458,22 @@ test.describe('rendered: the endings and the soft gate in Analyze, Business (nee
     await expect(tour).toHaveAttribute('data-tour-at', 'end');
     await page.locator('[data-tour-finish]').click();
 
-    // States 9: the hint is gone, the summary carries the endings, the full endings and the card stand below the text.
+    // The hint is gone, the opening card says the program was walked through, the closing card holds the ways on (3.9.3).
     await expect(page.locator('[data-stage-tools-note]')).toHaveCount(0);
     await expect(page.locator('[data-analyze-walked]')).toBeVisible();
     await expect(page.locator('[data-analyze-endings="full"]')).toBeVisible();
-    const endings = page.locator('[data-analyze-ending-open]');
-    for (const variant of await endings.evaluateAll((els) => els.map((el) => el.getAttribute('data-cc-button')))) expect(variant).toBe('secondary');
-    await expect(page.locator('main [data-cc-button="primary"]:visible')).toHaveCount(0);
-    const card = page.locator('[data-analyze-what-next]');
-    await expect(card).toHaveAttribute('data-analyze-what-next', 'open');
-    const below = await page.evaluate(() => {
-      const a = document.querySelector('[data-analyze-endings="full"]')!.getBoundingClientRect();
-      const b = document.querySelector('[data-analyze-what-next]')!.getBoundingClientRect();
-      return b.top >= a.bottom;
-    });
-    expect(below, 'the card does not stand below the endings').toBe(true);
-
-    // At 768 px, with the product's stylesheet: one collapsed line — the title and "Hide" side by side, no taller than
-    // one row of the card — that opens in place.
-    await page.setViewportSize({ width: 768, height: 1024 });
-    await expect(card).toHaveAttribute('data-analyze-what-next', 'closed');
-    const line = await card.evaluate((el) => {
-      const title = el.querySelector('[data-analyze-what-next-toggle]')!.getBoundingClientRect();
-      const hide = el.querySelector('[data-analyze-what-next-hide]')!.getBoundingClientRect();
-      return { height: el.getBoundingClientRect().height, titleTop: title.top, hideTop: hide.top, titleH: title.height, hideH: hide.height };
-    });
-    expect(Math.abs(line.titleTop + line.titleH / 2 - (line.hideTop + line.hideH / 2)), 'the title and "Hide" are not on one line').toBeLessThan(4);
-    expect(line.height, 'the collapsed card is more than one line').toBeLessThanOrEqual(Math.max(line.titleH, line.hideH) + 32);
-    await expect(card.locator('[data-analyze-what-next-tools]')).toBeHidden();
-    await card.locator('[data-analyze-what-next-toggle]').click();
-    await expect(card).toHaveAttribute('data-analyze-what-next', 'open');
-    await expect(card.locator('[data-analyze-what-next-tools]')).toBeVisible();
-    await page.setViewportSize({ width: 1440, height: 900 });
-
-    // 9b: Hide, a reload, still hidden — and no Firestore write on the way.
-    const writes: string[] = [];
-    page.on('request', (req) => {
-      // `/api/csp-report` is the browser's own report-only CSP telemetry (here a listener closing its channel to the
-      // emulator host): the browser sends it, not Hide, and it stores nothing (ADR-065).
-      if (req.url().includes('/api/csp-report')) return;
-      if (/\/Write\/channel|:commit|documents\/[^?]*\?|\/api\//.test(req.url()) && req.method() !== 'GET') writes.push(`${req.method()} ${req.url()}`);
-    });
-    await page.locator('[data-analyze-what-next-hide]').click();
-    await expect(card).toHaveCount(0);
-    await expect(page.locator('[data-analyze-what-next-show]')).toBeVisible();
-    expect(writes, 'Hide wrote to the server').toEqual([]);
+    const full = page.locator('[data-analyze-endings="full"]');
+    await expect(full.locator('[data-analyze-ending-open]')).toHaveCount(3);
+    await expect(full.locator('[data-cc-button="primary"]')).toHaveCount(1);
+    await expect(full.locator('[data-analyze-ending-open="redesign"]')).toHaveAttribute('data-cc-button', 'primary');
+    // The views are one click away at the top, each with its question, however far the page is scrolled.
+    await full.scrollIntoViewIfNeeded();
+    await expect(page.locator('[data-stage-view-switch] [role="radio"]')).toHaveCount(3);
+    await expect(page.locator('[data-stage-view-switch]')).toBeInViewport();
     await page.reload({ waitUntil: 'domcontentloaded' });
     await expect(page.locator('[data-analyze-walked]')).toBeVisible({ timeout: 120_000 });
-    await expect(page.locator('[data-analyze-what-next-show]')).toBeVisible();
-    await expect(card).toHaveCount(0);
-
     // State 17 on a second visit: "Welcome back", no banner; a second project is unaffected.
-    await expect(page.locator('[data-analyze-walked="return"]')).toContainText('Welcome back · you walked through it before');
+    await expect(page.locator('[data-analyze-walked]')).toContainText('Welcome back · you walked through it before');
     expect(
       await page.evaluate((id) => window.localStorage.getItem(`cc.analyze.walked.${id}`), seeded.po),
       'the browser keeps that the walk-through was done, not the day (privacy policy 1.3)',
@@ -539,7 +507,7 @@ test.describe('rendered: the endings and the soft gate in Analyze, Business (nee
     await page.goto(`/project/${seeded.po}/analyze`, { waitUntil: 'domcontentloaded' });
     const full = page.locator('[data-analyze-endings="full"]');
     await expect(full).toBeVisible({ timeout: 120_000 });
-    await expect(full).toContainText('The owner can re-design it.');
+    await expect(full).toContainText('The owner can re-design it');
     await expect(page.locator('[data-analyze-ending-open="redesign"]')).toHaveCount(0);
     await expect(full.locator('[data-analyze-ending-open="another"]')).toHaveAttribute('href', '/dashboard');
     await page.close();

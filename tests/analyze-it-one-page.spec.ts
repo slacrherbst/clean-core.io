@@ -2,7 +2,7 @@ import { test, expect } from './helpers/test';
 import fs from 'fs';
 import path from 'path';
 import { seedStageProject, signInThroughForm } from './helpers/seed-project';
-import { ANALYZE_IT_IDS, analyzeItAnchors, changeRisks, itAnswer, lineAnchorText, mainSequence } from '../lib/analyze-it';
+import { ANALYZE_IT_DETAIL_PLACES, ANALYZE_IT_IDS, analyzeItAnchors, changeRisks, itAnswer, lineAnchorText, mainSequence } from '../lib/analyze-it';
 import { PAGE_ANCHOR_MAX } from '../lib/page-anchors';
 import { scoreBand } from '../lib/clean-core-score';
 import type { ScoreHeroModel } from '../lib/score-hero';
@@ -65,7 +65,7 @@ test.describe('the rules of the page (server-free)', () => {
     }
   });
 
-  test('the bar names at most six sections, the mock-up\'s, in page order', () => {
+  test('the section names stay at most six, in page order (the demo\'s bar until its pages are rebuilt)', () => {
     const anchors = analyzeItAnchors({ picks: 3, findings: 26, touches: 8, summary: true, score: true });
     expect(anchors.length).toBeLessThanOrEqual(PAGE_ANCHOR_MAX);
     expect(anchors.map((a) => a.label)).toEqual(['Score', 'First look', 'Findings', 'SAP objects', 'Summary', 'Detail']);
@@ -92,14 +92,33 @@ test.describe('the rules of the page (server-free)', () => {
     expect(seq.rows).toEqual([{ line: 42, name: 'CHECK_AUTHORITY' }, { line: 43, name: 'READ_REQUISITION' }]);
   });
 
-  test('the page: answer card, the bar, two columns, the folds; the IT branch only; no header actions, no old chips', () => {
+  test('the page (3.9.3, ADR-153): the opening card, what brings it closer, the code, what to solve first, what it uses, what is open; everything else folded, none lost', () => {
     const it = code('components/analyze/AnalyzeIt.tsx');
-    for (const part of ['<AnswerCard', '<PageAnchorBar', 'id="analyze-moves"', '<EvidenceFindingsTable', 'layout="main"', '<ItTouches', 'id="analyze-summary"', 'id="analyze-technical-detail"', '<OpenQuestions', '<ItRail', '<StandardTouchCard', '<ItRuleRegister']) {
+    for (const part of ['<ItView', '<EvidenceFindingsTable', '<ItTouches', '<OpenQuestions', '<NotDeterminedSide', '<ScoreDeductions', '<ItRail', '<StandardTouchCard', '<ItRuleRegister', '{publicCloudFit}', '<DdicTypesCard']) {
       expect(it, part).toContain(part);
     }
-    // Every place an old workspace address sends to IT stands here, or opens Technical detail.
-    expect(it).toContain('revealOn={ANALYZE_IT_DETAIL_PLACES}');
-    expect(it).toContain(`id={ANALYZE_IT_IDS.notDetermined}`);
+    const view = code('components/analyze/view/ItView.tsx');
+    // The page's order, in the one view the product and the demo share.
+    const at = ['moves', 'focus', 'touch', 'notDetermined'].map((k) => view.indexOf(`<Section id={ANALYZE_IT_IDS.${k}}`));
+    for (const i of at) expect(i).toBeGreaterThan(-1);
+    expect(at).toEqual([...at].sort((a, b) => a - b));
+    expect(view.indexOf('<Opening')).toBeLessThan(at[0]);
+    // What was a section or the side column of its own is a fold: every list in full, the route, the summary, the detail.
+    for (const k of ['kinds', 'sequence', 'risks', 'route', 'summary', 'detail']) expect(view, k).toContain(`<Fold id={ANALYZE_IT_IDS.${k}}`);
+    for (const slot of ['{p.scoreDetail}', '{p.findingsDetail}', '{p.objectsDetail}', '{p.openDetail}', '{p.routeDetail}', '{p.technical}', '{p.exportMenu}', '{p.addEvidence}']) expect(view, slot).toContain(slot);
+    // Every place an old workspace address sends to IT stands in a fold, and a fold opens for an address inside it.
+    expect(code('components/ui393/Fold.tsx')).toContain('useRevealOnHash(');
+    const drawnIn: Record<string, [file: string, id: string]> = {
+      'it-target-profile': ['components/workspace/ItRail.tsx', 'IT_TARGET_PROFILE_ID'],
+      'it-route': ['components/workspace/ItRail.tsx', 'IT_SECTION_IDS.route'],
+      'it-trust': ['components/workspace/ItRail.tsx', 'IT_SECTION_IDS.trust'],
+      standard: ['components/analyze/AnalyzeIt.tsx', 'id="standard"'],
+      'public-cloud-fit': ['components/workspace/PublicCloudFitPanel.tsx', 'id="public-cloud-fit"'],
+      'business-rules': ['components/workspace/ItRuleRegister.tsx', 'BUSINESS_RULES_ID'],
+      'it-types': ['components/analyze/AnalyzeIt.tsx', 'id="it-types"'],
+    };
+    expect(Object.keys(drawnIn).sort()).toEqual(ANALYZE_IT_DETAIL_PLACES.filter((x) => x !== ANALYZE_IT_IDS.detail).sort());
+    for (const [place, [file, id]] of Object.entries(drawnIn)) expect(code(file), place).toContain(id);
     expect(ANALYZE_IT_IDS.notDetermined).toBe('not-determined');
     // The family's chips, not the old ones (L2).
     for (const rel of ['components/analyze/AnalyzeIt.tsx', 'components/analyze/ItTouches.tsx', 'components/analyze/EvidenceFindingsTable.tsx', 'components/analyze/FindingsFocus.tsx', 'components/analyze/RouteCard.tsx', 'components/analyze/NotDeterminedSide.tsx', 'components/analyze/CleanCoreScoreSection.tsx']) {
@@ -120,41 +139,33 @@ test.describe('the rules of the page (server-free)', () => {
 test.describe('the page, rendered', () => {
   test.describe.configure({ mode: 'serial' });
 
-  test('answer first, then the bar, the sections and the side column; every finding reachable; nothing sideways on a phone', async ({ page }) => {
+  test('the opening card first, then the sections; every finding reachable; nothing sideways on a phone', async ({ page }) => {
     test.setTimeout(240_000);
     const acct = await seedStageProject({ prefix: 'anlzit', admin: true, acceptTerms: true, rich: true });
     await page.setViewportSize({ width: 1440, height: 900 });
     await signInThroughForm(page, acct);
     await page.goto(`/project/${acct.projectId}/analyze?view=it`, { waitUntil: 'domcontentloaded' });
 
-    const answer = page.locator('[data-analysis-answer] [data-answer-card]');
+    // 3.9.3 (ADR-153): the opening card gives the verdict and the facts; the page says once, in words, that no model was involved.
+    const answer = page.locator('[data-analysis-answer] [data-u3-opening]');
     await expect(answer).toBeVisible({ timeout: 90_000 });
-    await expect(answer.locator('[data-answer-question]')).toContainText('How far is this code from clean core?');
-    // "From the engine" once per page, in the head (3.5.4, Q5): the answer card's own engine chip is not drawn.
-    await expect(page.locator('[data-stage-header] [data-stage-page-provenance] [data-family-chip="engine"]')).toBeVisible();
-    await expect(answer.locator('[data-family-chip="engine"]').first()).toBeHidden();
-    await expect(answer.locator('[data-analyze-score-value]')).toHaveText(/\d+/);
-    await expect(answer.locator('[data-facet]')).toHaveCount(4);
-    // The header carries no actions; Add evidence stands in the answer card.
+    await expect(answer.locator('h1[data-stage-title]')).toHaveText(/\S/);
+    await expect(page.locator('[data-analysis-answer]')).toHaveAttribute('data-analyze-score', /^\d+$/);
+    await expect(page.locator('main')).toContainText('No model was involved in the findings or the score.');
+    // The header carries no actions; Add evidence stands in the closing card.
     await expect(page.locator('[data-analyze-header-actions]')).toHaveCount(0);
-    await expect(answer.locator('[data-analyze-add-evidence]')).toBeVisible();
+    await expect(page.locator('[data-analyze-endings="it"] [data-analyze-add-evidence]')).toBeVisible();
 
-    // The bar: at most six, between the answer and the first section.
-    const bar = page.locator('[data-analyze-anchors]');
-    await expect(bar).toBeVisible();
-    expect(await bar.locator('[data-analyze-anchor]').count()).toBeLessThanOrEqual(6);
-    const tops = await page.evaluate(() => {
-      const top = (sel: string) => document.querySelector(sel)?.getBoundingClientRect().top ?? -1;
-      return { answer: top('[data-answer-card]'), bar: top('[data-analyze-anchors]'), moves: top('#analyze-moves'), side: top('#analyze-route') };
-    });
-    expect(tops.answer).toBeLessThan(tops.bar);
-    expect(tops.bar).toBeLessThan(tops.moves);
-    // At 1440 the side column stands beside the first section.
-    expect(Math.abs(tops.side - tops.moves)).toBeLessThan(40);
+    // The sections stand in the page's order.
+    const tops = await page.evaluate(() => ['[data-u3-opening]', '#analyze-moves', '#read-the-code', '#analyze-focus', '#analyze-touch', '#not-determined', '[data-analyze-endings]'].map((sel) => document.querySelector(sel)?.getBoundingClientRect().top ?? -1));
+    expect(tops).not.toContain(-1);
+    expect(tops).toEqual([...tops].sort((a, b) => a - b));
 
-    // Every finding is reachable: the list holds them all, the open questions stand at their address.
-    await expect(page.locator('#analyze-kinds [data-findings-groups]')).toBeVisible();
-    await expect(page.locator('#not-determined [data-open-questions]')).toBeVisible({ timeout: 30_000 });
+    // Every finding is reachable: one click opens the list that holds them all; the open questions stand at their address.
+    await page.locator('#analyze-kinds > summary').click();
+    await expect(page.locator('#analyze-kinds [data-evidence-finding], #analyze-kinds [data-findings-groups]').first()).toBeVisible();
+    await page.locator('#analyze-kinds > summary').click();
+    await expect(page.locator('#not-determined [data-open-questions]')).toBeAttached({ timeout: 30_000 });
     await expect(page.locator('#analyze-touch')).toBeVisible();
     // No internal id and one line-anchor notation.
     await expect(page.locator('body')).not.toContainText(/\bCC-\d{3}\b|\bnd-\d+-\d+\b/);
@@ -163,10 +174,9 @@ test.describe('the page, rendered', () => {
       .evaluateAll((els) => els.map((el) => `${(el as HTMLElement).innerText.trim()} in #${el.closest('[id]')?.id ?? '?'}`));
     expect(anchors.filter((t) => /^L\d/.test(t))).toEqual([]);
 
-    // L3: the page, folds closed, stays within about three screens at 1440.
+    // The page, folds closed, stays bounded at 1440: longer than the old one by the code reader and the cards (3.9.3).
     const height = await page.evaluate(() => document.documentElement.scrollHeight);
-    // 3.9.1: effort, risk and coverage stand side by side in the answer, one more line of text on the page.
-    expect(height, `the IT page is ${height} px at 1440`).toBeLessThan(900 * 3.7);
+    expect(height, `the IT page is ${height} px at 1440`).toBeLessThan(900 * 7);
 
     // A workspace address of IT lands here, at its place, in the open fold.
     await page.goto(`/project/${acct.projectId}?view=it#it-trust`, { waitUntil: 'domcontentloaded' });
@@ -176,7 +186,7 @@ test.describe('the page, rendered', () => {
     // A phone: nothing scrolls sideways.
     await page.setViewportSize({ width: 390, height: 844 });
     await page.goto(`/project/${acct.projectId}/analyze?view=it`, { waitUntil: 'domcontentloaded' });
-    await expect(page.locator('[data-answer-card]')).toBeVisible({ timeout: 90_000 });
+    await expect(page.locator('[data-u3-opening]')).toBeVisible({ timeout: 90_000 });
     const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
     expect(overflow).toBeLessThanOrEqual(0);
   });

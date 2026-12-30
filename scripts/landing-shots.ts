@@ -1,0 +1,125 @@
+/**
+ * Where each picture of the landing page comes from, and whether the files in `public/screens/` still are those pictures
+ * (ADR-155). No browser in here: `scripts/capture-landing-shots.ts` takes them, `tests/landing-pictures.spec.ts` checks.
+ *
+ * Out of date means: another version than the pictures were taken from, and a file the screen is drawn from has changed
+ * since. A release that does not touch a screen needs no new picture of it.
+ */
+import crypto from 'node:crypto';
+import fs from 'node:fs';
+import path from 'node:path';
+import sharp from 'sharp';
+import { ALL_SHOTS, SHOT_SIZES, shotFile, type ShotSize } from '../lib/landing-shots';
+import { APP_VERSION } from '../lib/version';
+
+const ROOT = path.resolve(__dirname, '..');
+export const SCREENS_DIR = path.join(ROOT, 'public', 'screens');
+export const MANIFEST = path.join(SCREENS_DIR, 'manifest.json');
+
+export interface Frame {
+  /** `[data-shot="…"]` in the view; the picture starts at its top left corner. */
+  shot: string;
+  /** Moves the start, in CSS pixels. */
+  dx?: number;
+  dy?: number;
+  /** Width of the window, where the default (picture width + 72) does not show the part whole. */
+  view?: number;
+  /** Clicks before the picture is taken: accessible names of buttons, in order. */
+  press?: readonly RegExp[];
+}
+
+export interface ShotSource {
+  route: string;
+  /** What draws the screen: files or folders, relative to the repository. */
+  drawnBy: readonly string[];
+  frame: Frame;
+  /** The enlarged picture; what it leaves out comes from `frame`. */
+  large?: Partial<Frame>;
+}
+
+const KIT = 'components/ui393';
+
+export const SOURCES: Record<string, ShotSource> = {
+  'hero-analyze': {
+    route: '/demo/analyze?view=business',
+    drawnBy: [KIT, 'components/analyze/view'],
+    frame: { shot: 'analyze-map' },
+  },
+  'hero-decide': { route: '/demo/redesign', drawnBy: [KIT, 'components/decide'], frame: { shot: 'decide-ways' } },
+  'hero-delivery': { route: '/demo/delivery', drawnBy: [KIT, 'components/delivery'], frame: { shot: 'delivery-page-one' } },
+  decide: { route: '/demo/redesign', drawnBy: [KIT, 'components/decide'], frame: { shot: 'decide-ways' } },
+  economics: { route: '/demo/tco', drawnBy: [KIT, 'components/economics'], frame: { shot: 'economics-chart' } },
+  design: { route: '/demo/design', drawnBy: [KIT, 'components/design'], frame: { shot: 'design-question' } },
+  transformation: { route: '/demo/transformation', drawnBy: [KIT, 'components/transformation'], frame: { shot: 'transformation-draft' } },
+  testing: { route: '/demo/testing', drawnBy: [KIT, 'components/testing'], frame: { shot: 'testing-case' } },
+  delivery: { route: '/demo/delivery', drawnBy: [KIT, 'components/delivery'], frame: { shot: 'delivery-parts' } },
+};
+
+export interface Manifest {
+  version: string;
+  taken: string;
+  shots: Record<string, { drawnBy: string; files: Record<string, { bytes: number; sha256: string }> }>;
+}
+
+function filesOf(rel: string): string[] {
+  const full = path.join(ROOT, rel);
+  if (!fs.existsSync(full)) throw new Error(`landing shots: ${rel} does not exist`);
+  if (fs.statSync(full).isFile()) return [rel];
+  return fs
+    .readdirSync(full)
+    .sort()
+    .flatMap((name) => filesOf(`${rel}/${name}`))
+    .filter((f) => /\.(tsx?|css)$/.test(f));
+}
+
+/** A digest over everything that draws a screen; line endings do not count, so Windows and CI read the same. */
+export function drawnByDigest(id: string): string {
+  const hash = crypto.createHash('sha256');
+  for (const rel of SOURCES[id].drawnBy.flatMap(filesOf)) {
+    hash.update(rel).update('\0').update(fs.readFileSync(path.join(ROOT, rel), 'utf8').replace(/\r\n/g, '\n')).update('\0');
+  }
+  return hash.digest('hex').slice(0, 16);
+}
+
+export const sizesOf = (size: 'card' | 'hero'): readonly ShotSize[] => [size, 'large'];
+export const fileDigest = (buf: Buffer): string => crypto.createHash('sha256').update(buf).digest('hex').slice(0, 16);
+
+/** Every reason why the pictures are not what they claim to be; empty when all is well. */
+export async function checkShots(): Promise<string[]> {
+  if (!fs.existsSync(MANIFEST)) return ['public/screens/manifest.json is missing'];
+  const manifest = JSON.parse(fs.readFileSync(MANIFEST, 'utf8')) as Manifest;
+  const out: string[] = [];
+  const known = new Set(['manifest.json']);
+  for (const { id, size } of ALL_SHOTS) {
+    const entry = manifest.shots[id];
+    if (!SOURCES[id]) out.push(`${id}: no source in scripts/landing-shots.ts`);
+    if (!entry) {
+      out.push(`${id}: not in the manifest`);
+      continue;
+    }
+    if (manifest.version !== APP_VERSION && SOURCES[id] && entry.drawnBy !== drawnByDigest(id)) {
+      out.push(`${id}: taken from ${manifest.version}, and its screen has changed since`);
+    }
+    for (const s of sizesOf(size)) {
+      for (const density of [1, 2] as const) {
+        const name = path.basename(shotFile(id, s, density));
+        known.add(name);
+        const file = path.join(SCREENS_DIR, name);
+        if (!fs.existsSync(file)) {
+          out.push(`${name}: missing`);
+          continue;
+        }
+        const buf = fs.readFileSync(file);
+        const meta = await sharp(buf).metadata();
+        const want = SHOT_SIZES[s];
+        if (meta.format !== 'webp') out.push(`${name}: ${meta.format}, not webp`);
+        if (meta.width !== want.width * density || meta.height !== want.height * density) {
+          out.push(`${name}: ${meta.width} × ${meta.height}, not ${want.width * density} × ${want.height * density}`);
+        }
+        if (entry.files[name]?.sha256 !== fileDigest(buf)) out.push(`${name}: not the file the manifest was written for`);
+      }
+    }
+  }
+  for (const name of fs.readdirSync(SCREENS_DIR)) if (!known.has(name)) out.push(`${name}: in public/screens but shown nowhere`);
+  return out;
+}

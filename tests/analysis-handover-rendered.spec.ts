@@ -55,7 +55,7 @@ async function sheetShots(page: Page, width: number) {
 }
 
 test.describe('rendered: the analysis handover (needs the emulators and a server)', () => {
-  test('screen 1: the third ending and the Export entry lead to the sub-page', async ({ page }) => {
+  test('screen 1: the closing card and the Export entry lead to the sub-page', async ({ page }) => {
     test.setTimeout(300_000);
     const seeded = await seedLayoutProject('ho-entry');
     await page.setViewportSize({ width: 1440, height: 900 });
@@ -64,14 +64,15 @@ test.describe('rendered: the analysis handover (needs the emulators and a server
     await page.goto(`/project/${seeded.po}/analyze`, { waitUntil: 'domcontentloaded' });
     const full = page.locator('[data-analyze-endings="full"]');
     await expect(full).toBeVisible({ timeout: 120_000 });
-    const handover = full.locator('[data-analyze-ending="handover"]');
-    await expect(handover).toContainText('Take the analysis to your own tools');
-    await expect(handover.locator('[data-analyze-ending-open="handover"]')).toHaveAttribute('data-cc-button', 'secondary');
+    // 3.9.3 (ADR-153): one closing card; sharing stands beside the one main action, going on to Re-design.
+    const handover = full.locator('[data-analyze-ending-open="handover"]');
+    await expect(handover).toHaveText('Share this summary');
+    await expect(handover).toHaveAttribute('data-cc-button', 'secondary');
     await expect(full.locator('[data-analyze-ending-open]')).toHaveCount(3);
-    await expect(full.locator('[data-cc-button="primary"]')).toHaveCount(0);
+    await expect(full.locator('[data-cc-button="primary"]')).toHaveCount(1);
     await handover.scrollIntoViewIfNeeded();
     await shot(page, 'screen1-endings-1440');
-    await handover.locator('[data-analyze-ending-open="handover"]').click();
+    await handover.click();
     await page.waitForURL(new RegExp(`/project/${seeded.po}/analyze/handover\\?view=business$`), { timeout: 60_000 });
     await expect(page.locator('[data-handover-chapters]')).toBeVisible({ timeout: 120_000 });
     await expect(page.locator('input[data-handover-preset="process"]')).toBeChecked();

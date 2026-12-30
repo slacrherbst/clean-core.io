@@ -109,11 +109,12 @@ test('refused bodies are said to go back for repair, so "30 of 30 written" and "
 
 test('after the run the result comes first; the pre-run panel is folded below it as "Generate again"', () => {
   const page = read('app/(app)/project/[projectId]/transformation/page.tsx');
-  expect(page).toContain('{showTips && !hasPackage ? tipsPanel : null}');
-  const folded = page.indexOf('data-generate-again=""');
-  expect(folded).toBeGreaterThan(page.indexOf('<TransformationObjectPage'));
-  expect(page.slice(folded - 200, folded)).toContain('<details');
+  expect(page).toMatch(/\) : showTips && !hasPackage \? \([\s\S]{0,300}?tipsPanel\s*\) : null/);
+  expect(page).toMatch(/again=\{\s*hasPackage && !generating \?[\s\S]{0,400}?\{showTips \? tipsPanel :/);
   const objectPage = read('components/transformation/TransformationObjectPage.tsx');
+  const folded = objectPage.indexOf('data-generate-again=""');
+  expect(folded).toBeGreaterThan(objectPage.indexOf('id="tf-open"'));
+  expect(objectPage.slice(folded - 200, folded)).toContain('<Fold id="tf-made"');
   expect(objectPage).not.toContain('data-not-compiled');
   expect(objectPage).not.toContain("text: 'Grounding audit checked by hand'");
 });

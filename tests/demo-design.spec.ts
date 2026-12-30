@@ -113,21 +113,17 @@ test.describe('the demo Design stage on screen', () => {
     await openStage(page, 'design?view=it');
     const stage = page.getByTestId('demo-design');
     await expect(stage).toHaveAttribute('data-design-view', 'it');
-    await expect(stage.locator('[data-design-canvas-stage]')).toBeVisible();
+    await expect(stage.locator('#design-canvas')).toBeVisible();
 
-    // One story: the answer card names the contract's route, and the alternatives at a glance stand beside the canvas.
-    await expect(page.locator('#design-answer [data-answer]')).toHaveText(`${label}.`);
-    await expect(page.locator(`[data-design-alternative="${data.contract!.route.chosen}"]`)).toHaveAttribute(
-      'data-verdict',
-      'chosen',
-    );
+    // One story: the opening names the contract's route, and the contract names it as the chosen one.
+    await expect(stage).toContainText(`Route: ${data.contract!.route.chosen === 'side-by-side-cap' ? 'side-by-side, CAP' : 'on-stack, RAP'}`);
+    expect(label.length).toBeGreaterThan(0);
 
-    // The drawer says where the demo stops, names what a model would write, and shows none of it.
-    const drawer = page.locator('[data-design-drawer]');
-    await drawer.getByRole('tab', { name: /Design document/ }).click();
-    const doc = drawer.getByTestId('demo-design-document');
+    // The document's fold says where the demo stops, names what a model would write, and shows none of it.
+    await stage.getByText(/^Design document/).first().click();
+    const doc = stage.getByTestId('demo-design-document');
     await expect(doc).toBeVisible();
-    await expect(doc).toContainText('The demo stops where the model begins.');
+    await expect(doc).toContainText('The demo stops where the model begins');
     for (const s of MODEL_SECTIONS) await expect(doc).toContainText(s);
     await expect(page.locator('[data-stage-output="solutionDesign"]')).toHaveCount(0);
     await expect(page.locator('[data-design-section]')).toHaveCount(0);
@@ -139,7 +135,6 @@ test.describe('the demo Design stage on screen', () => {
     // ADR-145: Management shows the decision it works from, which the demo never takes, and leads to the demo's Decide
     // page; nothing in the demo's Design confirms a target.
     await openStage(page, 'design?view=management');
-    await expect(page.locator('#design-answer [data-answer-next]')).toContainText('The demo records none.');
     await expect(page.locator('[data-design-decide]')).toHaveAttribute('href', '/demo/redesign');
     await expect(page.locator('[data-design-confirm]')).toHaveCount(0);
   });
@@ -147,7 +142,6 @@ test.describe('the demo Design stage on screen', () => {
   test('nothing in the demo confirms a target: Delivery keeps it pending', async ({ page }) => {
     test.setTimeout(240_000);
     await openStage(page, 'design?view=management');
-    await page.getByTestId('demo-reset').click();
     await expect(page.locator('[data-design-confirm], [data-testid="demo-confirm-target"]')).toHaveCount(0);
     await openStage(page, 'delivery');
     await expect(page.locator('[data-demo-delivery]')).toContainText('Pending sign-off');
@@ -158,18 +152,10 @@ test.describe('the demo Design stage on screen', () => {
 test.describe('the demo wording stays in the demo', () => {
   test('a real project’s Design page passes no sign-off wording of its own', () => {
     const page = read('app/(app)/project/[projectId]/design/page.tsx');
-    // The whole element, nested props included: it ends at the first `/>` on a
-    // line of its own at the element's own indentation.
-    const start = page.indexOf('<DesignCanvasStage');
-    expect(start, 'the real page no longer renders DesignCanvasStage').toBeGreaterThan(0);
-    const indent = page.slice(page.lastIndexOf('\n', start) + 1, start);
-    const end = page.indexOf(`\n${indent}/>`, start);
-    expect(end, 'the end of the DesignCanvasStage element was not found').toBeGreaterThan(start);
-    const call = page.slice(start, end);
-    // ADR-130: the IT view's canvas; the Canvas | List switch is gone.
-    expect(call).toMatch(/\blayout="it"/);
-    expect(call).not.toMatch(/\bview=\{/);
-    expect(call).not.toMatch(/signOffWording/);
+    // One view for both, fed by props (3.9.3): the project's page fills it with nothing the demo says about itself.
+    expect(page).toContain('<DesignView view={view} screen={screen} />');
+    expect(read('components/demo/DemoDesign.tsx')).toContain('<DesignView view={view} screen={screen} />');
+    expect(page).not.toMatch(/signOffWording|In the demo|\/demo\//);
   });
 
   test('without signOffWording the stage keeps the real self-declaration sentences', async ({ page }) => {

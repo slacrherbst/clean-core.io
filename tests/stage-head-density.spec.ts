@@ -17,7 +17,8 @@ import { PHASES } from '../lib/workflow-steps';
  *     this spec only that the tool row is marked stuck scrolled and not at rest.
  *   - **Q4** the legend "done · started · out of date" is not in the page until it is asked for; the toggle at the
  *     end of the tool row opens it.
- *   - **Q5** one "From the engine" for the page, in the head; no other engine chip drawn unless it departs (imported
+ *   - **Q5** one "From the engine" for the page, in the head (a page of the screen kit says it in words at its foot
+ *     instead, ADR-153, and carries no chip at all); no other engine chip drawn unless it departs (imported
  *     from your system, or an engine proposal beside the reader's own figure in Economics), and no *Reconstructed* —
  *     the same statement in the older vocabulary — drawn in a block.
  *   - **Q2** every tool has its lead under the title (`[data-stage-lead]`), from the one table when a page names none.
@@ -29,7 +30,8 @@ const read = (rel: string) => fs.readFileSync(path.resolve(ROOT, rel), 'utf8');
 
 const TOOLS = ['analyze?view=it', 'analyze?view=business', 'tco', 'design', 'transformation', 'documentation', 'testing', 'delivery'];
 // Measured on 3.5.4 at rest: 189–210 px at 1440; 256–300 px at 390 on the one-page tools, 342–441 px on Analyze and
-// Design, whose view switch takes a row of its own on a phone (Design's three stage actions wrap under the lead).
+// Design. Since 3.9.3 (ADR-153) the title is larger and a page of the kit draws it in its opening card, so there the
+// head is the pinned rows alone; the bounds stay what they were.
 const REST_MAX: Record<number, number> = { 1440: 220, 390: 450 };
 
 test.describe('the head of a tool, by its source', () => {
@@ -77,7 +79,10 @@ async function measure(page: Page) {
         (el) => visible(el) && !el.closest('[data-cc-why-popover], [data-process-map-legend]'),
       ).length,
       legend: document.querySelectorAll('[data-tools-legend]').length,
-      lead: (document.querySelector('[data-stage-header] [data-stage-lead]')?.textContent ?? '').trim(),
+      // A page of the kit draws title and lead in its opening card, not in the header (ADR-153).
+      kit: !!document.querySelector('[data-u3-opening] [data-stage-title]'),
+      kitFoot: (document.querySelector('.u3-foot')?.textContent ?? '').trim(),
+      lead: (document.querySelector('[data-stage-header] [data-stage-lead], [data-u3-opening] [data-stage-lead]')?.textContent ?? '').trim(),
     };
   });
 }
@@ -96,7 +101,7 @@ test.describe('the head of a tool, rendered', () => {
       for (const tool of TOOLS) {
         await page.goto(`/project/${acct.projectId}/${tool}`, { waitUntil: 'domcontentloaded' });
         await expect(page.locator('[data-stage-title]').first()).toBeVisible({ timeout: 90_000 });
-        await expect(page.locator('[data-stage-header] [data-stage-page-provenance]')).toBeVisible({ timeout: 60_000 });
+        await expect(page.locator('[data-stage-header] [data-stage-page-provenance], [data-u3-opening]').first()).toBeVisible({ timeout: 60_000 });
         await page.waitForTimeout(1500);
 
         const rest = await measure(page);
@@ -105,7 +110,9 @@ test.describe('the head of a tool, rendered', () => {
         if (rest.legend !== 0) off.push(`${tool} @${width}: the legend stands open unasked`);
         if (rest.engineOutsideHead !== 0) off.push(`${tool} @${width}: ${rest.engineOutsideHead} "From the engine" chip(s) outside the head`);
         // Exactly one says it for the page; any other drawn engine chip is a departure that keeps itself (imported).
-        if (rest.pageEngine !== 1) off.push(`${tool} @${width}: ${rest.pageEngine} "From the engine" chips in the head`);
+        // A page of the kit says it in one sentence at its foot instead.
+        if (rest.kit ? !/program code|the code/i.test(rest.kitFoot) : false) off.push(`${tool} @${width}: nothing says where the page's statements come from`);
+        if (rest.pageEngine !== (rest.kit ? 0 : 1)) off.push(`${tool} @${width}: ${rest.pageEngine} "From the engine" chips in the head`);
         if (rest.keptNotImported > 0) off.push(`${tool} @${width}: ${rest.keptNotImported} kept engine chip(s) outside the head that are not imported`);
         if (rest.reconstructed !== 0) off.push(`${tool} @${width}: ${rest.reconstructed} "Reconstructed" chip(s) shown`);
         if (rest.lead.length < 20) off.push(`${tool} @${width}: no lead under the title`);

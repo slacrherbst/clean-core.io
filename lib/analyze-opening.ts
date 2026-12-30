@@ -8,7 +8,7 @@
  * first project opened in this browser; Help brings it back.
  *
  * **What.** Four phases, one per engine stage — read the code, rebuild the process, find the rules, sign the run —
- * then "ready". Opening an analysed project replays the stored run at a fixed pace of about five seconds; after a
+ * then "ready". Opening an analysed project replays the stored run at a fixed pace of about thirteen seconds; after a
  * start the last phase ends when the run is signed. Every figure is a fact of the run (`openingFigures`); a fact
  * the run does not carry is left out, never filled in.
  *
@@ -165,13 +165,6 @@ export function previousGuideView(view: GuideView): GuideView | null {
   return i > 0 ? GUIDE_VIEWS[i - 1] : null;
 }
 
-/** What each view answers — in the view switch while the guide runs, and nowhere else (owner decision 13.12.2026). */
-export const VIEW_ANSWERS: Readonly<Record<GuideView, string>> = {
-  business: 'what it does',
-  it: 'how it is built',
-  management: 'what to decide',
-};
-
 /* ------------------------------------------------------------------ the phases */
 
 export const OPENING_PHASES = ['read', 'process', 'rules', 'sign'] as const;
@@ -186,23 +179,45 @@ export const PHASE_LABELS: Readonly<Record<(typeof OPENING_PHASES)[number], stri
 };
 
 /**
- * The replay's clock, in milliseconds: about five seconds, then "ready", then Analyze opens by itself — at most six
- * and a half seconds in all. A fixed pace over a stored run, as the owner accepted (13.12.2026, question 1).
+ * The pace of the replay: the beats of the picture, played a third slower than drawn (owner, 30.12.2026: at pace 1 it
+ * was a little too fast to read). The handover at the end is not slowed.
+ */
+export const PACE = 1.35;
+/** The beats of the picture, in drawn milliseconds (mockup `start-screen.html`). */
+export const BEATS = Object.freeze({
+  read: [0, 3200] as const,
+  process: [3200, 6100] as const,
+  rules: [6100, 8500] as const,
+  sign: [8500, 10000] as const,
+});
+const paced = (span: readonly [number, number]) => [Math.round(span[0] * PACE), Math.round(span[1] * PACE)] as const;
+
+/**
+ * The replay's clock, in milliseconds. The page loads behind it from second 0 (owner, 30.12.2026: "at the end one must
+ * not have to wait long"), so the replay covers that time and what is left is one handover of under a second. If the
+ * page is not complete by then, the last step says so and what is still missing.
  */
 export const REPLAY = Object.freeze({
-  read: [0, 1400] as const,
-  process: [1400, 3000] as const,
-  rules: [3000, 4000] as const,
-  sign: [4000, 4700] as const,
-  ready: 4700,
-  end: 5300,
-  auto: 6400,
+  read: paced(BEATS.read),
+  process: paced(BEATS.process),
+  rules: paced(BEATS.rules),
+  sign: paced(BEATS.sign),
+  ready: paced(BEATS.sign)[1],
+  end: paced(BEATS.sign)[1],
+  auto: paced(BEATS.sign)[1] + 900,
 });
+/** Where the reading waits when the map is not laid out yet: the last lines, just before the lines move. */
+export const READ_HOLD = REPLAY.read[1] - 60;
+/** How fast the beam reads while the engine is still reading: full speed first, then slower and slower, never still. */
+export function readingPace(t: number): number {
+  const share = t / REPLAY.read[1];
+  return share < 0.2 ? 1 : Math.max(0.06, 0.55 * (1 - share));
+}
+/** Where the sign phase holds after a start until the run is signed. */
+export const SIGN_HOLD = REPLAY.sign[0] + 400;
 
 /** Under reduced motion the ready frame stands still and opens after three seconds. */
 export const REDUCED_MOTION_AUTO_MS = 3000;
-/** How long the opening waits for its facts before it hands over to Analyze without playing. */
-export const FACTS_WAIT_MS = 4000;
 
 /**
  * Analyze opens complete (owner, 14.12.2026: "the analysis page should open only once the full BPMN process view
@@ -278,7 +293,7 @@ export const PAGE_WAIT_MS = 150_000;
 /** The one live line while the opening waits for the page: the piece of work running now. */
 export function pageWaitAnnouncement(items: readonly PageWorkItem[]): string {
   const now = items.find((w) => w.state === 'working');
-  return now ? `${now.label} — ${now.why}.` : 'Opening the analysis.';
+  return now ? `${now.label}, ${now.why}.` : 'Opening the analysis.';
 }
 
 export function phaseAt(t: number): OpeningPhase {
@@ -343,15 +358,10 @@ export interface OpeningFacts {
   findings: Partial<Record<Severity, number>> | null;
   /** "13 Dec 2026, 09:41" — when the run was signed; null when the run does not say. */
   signedAt: string | null;
-  /** Source lines the engine placed something on, in order, for the code window. */
-  code: Array<{ line: number; text: string }>;
-}
-
-/** The findings, in severity order — the order the counter adds them in. */
-export function findingsInOrder(findings: Partial<Record<Severity, number>>): Severity[] {
-  const out: Severity[] = [];
-  for (const s of SEVERITIES) for (let i = 0; i < (findings[s] ?? 0); i++) out.push(s);
-  return out;
+  /** The digest of the source the run signed; null until it is signed, or when the run does not carry it. */
+  fingerprint: string | null;
+  /** Places the reading stops at for a moment: a line of the code and what it decides, in line order. */
+  places: OpeningRule[];
 }
 
 export function findingsTotal(findings: Partial<Record<Severity, number>> | null): number {
@@ -359,19 +369,14 @@ export function findingsTotal(findings: Partial<Record<Severity, number>> | null
   return SEVERITIES.reduce((n, s) => n + (findings[s] ?? 0), 0);
 }
 
-/**
- * The breakdown under the findings counter, of the first `shown` findings in severity order — so the count and its
- * breakdown rise together and the counter never says 0 beside "1 critical · 3 high" (the mockup's nit, fixed). The
- * two weightiest severities present are named; nothing when none is shown yet.
- */
-export function findingsBreakdown(findings: Partial<Record<Severity, number>> | null, shown: number): string {
-  if (!findings || shown <= 0) return '';
-  const counted: Partial<Record<Severity, number>> = {};
-  for (const s of findingsInOrder(findings).slice(0, shown)) counted[s] = (counted[s] ?? 0) + 1;
-  return SEVERITIES.filter((s) => (counted[s] ?? 0) > 0)
-    .slice(0, 2)
-    .map((s) => `${counted[s]} ${s.toLowerCase()}`)
-    .join(' · ');
+/** The findings the counter names "serious": critical and high. */
+export function seriousFindings(findings: Partial<Record<Severity, number>> | null): number {
+  return (findings?.Critical ?? 0) + (findings?.High ?? 0);
+}
+
+/** How much of the source the beam has passed at time `t`, 0 to 1: a steady reading, not an easing one. */
+export function readShare(t: number): number {
+  return clamp01((t / PACE - 150) / (BEATS.read[1] - 450));
 }
 
 /** The counters at time `t` — they only rise with what the engine has placed, and never past the run's figure. */
@@ -379,8 +384,8 @@ export interface OpeningCounters {
   lines: number | null;
   elements: number | null;
   rules: number | null;
+  /** Serious findings: critical and high. */
   findings: number | null;
-  findingsBreakdown: string;
   /** Elements of the path drawn so far. */
   pathShown: number;
   /** Rule chips lit so far. */
@@ -398,19 +403,18 @@ export function countersAt(facts: OpeningFacts, t: number, signed = true): Openi
   const at = (p: OpeningPhase) => OPENING_PHASES.indexOf(p as (typeof OPENING_PHASES)[number]);
   const idx = phase === 'ready' ? OPENING_PHASES.length : at(phase);
   const lineCount = facts.lines;
-  const linesRead = lineCount === null ? null : idx > 0 ? lineCount : Math.round(lineCount * ease(t / REPLAY.read[1]));
+  const linesRead = lineCount === null ? null : idx > 0 ? lineCount : Math.min(lineCount, Math.round(lineCount * readShare(t)));
   const pathShown =
     idx < 1 ? 0 : idx > 1 ? facts.path.length : Math.min(facts.path.length, Math.floor(phaseProgress('process', t) * facts.path.length) + 1);
   const elements =
     facts.elements === null ? null : idx < 1 ? 0 : idx > 1 ? facts.elements : Math.round((facts.elements * pathShown) / Math.max(1, facts.path.length));
   const rulesShown = idx < 2 ? 0 : idx > 2 ? facts.ruleChips.length : Math.min(facts.ruleChips.length, Math.floor(phaseProgress('rules', t) * 3) + 1);
   const rules = facts.rules === null ? null : idx < 2 ? 0 : idx > 2 ? facts.rules : Math.round(facts.rules * ease(phaseProgress('rules', t) * 1.1));
-  const total = findingsTotal(facts.findings);
+  const total = seriousFindings(facts.findings);
   const findings = facts.findings === null || !signed ? null : idx < 3 ? 0 : idx > 3 ? total : Math.round(total * ease(phaseProgress('sign', t) * 1.4));
   let line: number | null = null;
-  if (idx === 0 && facts.code.length) {
-    const k = ease(t / REPLAY.read[1]);
-    line = facts.code[Math.min(facts.code.length - 1, Math.floor(k * (facts.code.length - 1)))].line;
+  if (idx === 0 && linesRead) {
+    line = linesRead;
   } else if (idx === 1 && pathShown > 0) {
     line = facts.path[pathShown - 1]?.lineStart ?? null;
   } else if (idx === 2 && rulesShown > 0) {
@@ -421,7 +425,6 @@ export function countersAt(facts: OpeningFacts, t: number, signed = true): Openi
     elements,
     rules,
     findings,
-    findingsBreakdown: findings === null ? '' : findingsBreakdown(facts.findings, findings),
     pathShown,
     rulesShown,
     line,
@@ -439,30 +442,19 @@ export function phaseHeadline(facts: OpeningFacts, phase: OpeningPhase, signed =
   switch (phase) {
     case 'read':
       return {
-        title: 'Reading your code',
-        sub: [facts.program, facts.lines !== null ? plural(facts.lines, 'line', 'lines') : null, facts.tables ? plural(facts.tables, 'SAP table', 'SAP tables') : null]
-          .filter(Boolean)
-          .join(' · '),
+        title: 'Reading every line',
+        sub: `${facts.lines !== null && facts.lines > 1 ? `All ${plural(facts.lines, 'line', 'lines')}, from the first to the last` : 'From the first line to the last'}. The program is read, not run.`,
       };
     case 'process':
-      return {
-        title: 'Rebuilding the process it runs',
-        sub:
-          facts.elements !== null
-            ? `${plural(facts.elements, 'element', 'elements')}${facts.decisions !== null ? `, ${plural(facts.decisions, 'decision point', 'decision points')}` : ''}, each one on its line in the code`
-            : 'Each element on its line in the code',
-      };
+      return { title: facts.path.length ? 'Every line finds its place' : 'What the lines do', sub: facts.path.length ? 'The lines you just saw become the steps of the process.' : 'This program has no steps to draw as a process.' };
     case 'rules':
-      return {
-        title: 'Finding the rules written into the code',
-        sub: facts.rules !== null ? `${plural(facts.rules, 'rule', 'rules')} the code decides by — limits, values, conditions` : 'The values the code decides by',
-      };
+      return { title: 'The rules inside the code', sub: facts.rules === 0 ? 'No fixed rule was found in this code.' : 'What the program decides, and the line that says so.' };
     case 'sign':
       return signed
-        ? { title: 'Signing what was found', sub: 'The run is signed. Every figure you see next comes from it.' }
-        : { title: 'Signing what was found', sub: 'The run is being signed. Every figure you see next comes from it.' };
+        ? { title: 'Signed and sealed', sub: 'A fingerprint of exactly this code. Change one line and it no longer fits.' }
+        : { title: 'Signing the run', sub: 'The run gets a fingerprint of exactly this code. Change one line and it no longer fits.' };
     default:
-      return { title: 'Your analysis is ready', sub: 'One signed reading, three ways to read it.' };
+      return { title: 'Your analysis is ready', sub: 'Step by step, and every step leads back to its lines.' };
   }
 }
 
@@ -509,18 +501,6 @@ export function findingsBySeverity(report: unknown): Partial<Record<Severity, nu
   return out;
 }
 
-/**
- * The code window: the lines the engine placed an element or a rule on, in order, at most `max`, each as the source
- * writes it (trailing space cut). Lines outside the source are dropped.
- */
-export function codeLinesOf(source: string, lines: readonly number[], max = 24): Array<{ line: number; text: string }> {
-  const all = source.split(/\r?\n/);
-  const wanted = [...new Set(lines.filter((n) => Number.isInteger(n) && n >= 1 && n <= all.length))].sort((a, b) => a - b);
-  // Spread over the whole program rather than the first `max`: the reading runs to the end.
-  const picked = wanted.length <= max ? wanted : Array.from({ length: max }, (_, i) => wanted[Math.round((i * (wanted.length - 1)) / (max - 1))]);
-  return [...new Set(picked)].map((line) => ({ line, text: all[line - 1].replace(/\s+$/, '') }));
-}
-
 /* ------------------------------------------------------------------ the guide's stops */
 
 /** One numbered point of a stop: what it is, what it says, and the real element of the page it marks. */
@@ -538,7 +518,6 @@ export interface GuideStop {
   body: string;
   points: [GuidePoint, GuidePoint, GuidePoint];
   next: string;
-  nextSub: string;
 }
 
 /** This program's own figures for the stops; a figure that is not known leaves its clause out. */
@@ -561,51 +540,44 @@ export function guideStop(view: GuideView, facts: GuideFacts = {}): GuideStop {
     return {
       view,
       who: 'For developers and architects',
-      title: 'IT: how is it built, and what is in its way?',
-      body: 'The engine’s Clean Core Score with every deduction, and the findings beside their code. Fixed rules, no model, the same on every run.',
+      title: 'How is it built, and what is in the way?',
+      body: 'The score, the code and the findings in one place. Every finding names its line.',
       points: [
-        { target: '[data-analyze-it-scorebox]', title: 'The score', text: n(facts.score) ? `${facts.score} of 100, and why` : 'the clean core score, and why' },
-        { target: '[data-analyze-moves]', title: 'What moves the score', text: 'every deduction, the largest first, with its line' },
-        {
-          target: '#analyze-focus',
-          title: 'Look here first',
-          text: n(facts.findings) ? `the weightiest of ${facts.findings.toLocaleString('en-US')} findings, each next to its code` : 'the weightiest findings, each next to its code',
-        },
+        { target: '[data-analyze-moves]', title: 'What would bring it closer', text: n(facts.score) ? `${facts.score} of 100 today; tick a point and see the score move` : 'tick a point and see the score move' },
+        { target: '#read-the-code', title: 'Read the code', text: n(facts.findings) ? `routine by routine, with its ${facts.findings.toLocaleString('en-US')} findings beside it` : 'routine by routine, findings beside it' },
+        { target: '#not-determined', title: 'What could not be read', text: 'so you know what nobody looked at' },
       ],
-      next: 'Next: the Management view',
-      nextSub: 'Business questions are in Business; IT has its own here.',
+      next: 'Next: Management',
     };
   }
   if (view === 'management') {
     return {
       view,
-      who: 'For managers and decision makers',
-      title: 'Management: what is it for, and what needs deciding?',
-      body: 'One page: the purpose, the risk if nothing changes, an indication — not a decision — and the four options. You decide on Decide, with the cost from Economics.',
+      who: 'For those who decide',
+      title: 'What should we decide?',
+      body: 'Four ways, what they cost and which answers are missing. No code.',
       points: [
-        { target: '#management-answer', title: 'What it is for', text: 'and what needs a decision, in two sentences' },
-        { target: '[data-analyze-indication]', title: 'The indication', text: 'what the analysis points to, with its reasons' },
-        { target: '#mgmt-options', title: 'The four options', text: 'keep, rebuild, move to SAP standard, retire' },
+        { target: '#mgmt-standard', title: 'Could SAP standard do this?', text: 'the first question' },
+        { target: '#mgmt-options', title: 'What the four ways cost', text: 'with your own figures' },
+        { target: '#mgmt-needs', title: 'What we need from you', text: 'the answers only people have' },
       ],
-      next: 'Finish: start with the process',
-      nextSub: 'Back to Business, where the walk-through starts.',
+      next: 'Finish, back to Business',
     };
   }
   return {
     view: 'business',
-    who: 'For process owners and business readers',
-    title: 'Business: what does this program do?',
-    body: 'Clean-Core.io rebuilt the process this code runs as a BPMN map. Every step and sentence carries its line in the code — click one to see it.',
+    who: 'For the department',
+    title: 'What does this program do for us?',
+    body: 'No SAP words needed. Read the first lines, then follow one request through the map.',
     points: [
-      { target: '[data-analyze-summary]', title: 'The answer', text: 'what it does, in two sentences, checked against the code' },
+      { target: '[data-analyze-summary]', title: 'What it does, and who is involved', text: 'in a few sentences' },
       {
         target: '[data-analyze-map]',
-        title: 'The process map',
-        text: n(facts.elements) ? `${facts.elements.toLocaleString('en-US')} elements from the code; click a step to open its lines` : 'every element from the code; click a step to open its lines',
+        title: 'The process',
+        text: n(facts.elements) ? `${facts.elements.toLocaleString('en-US')} elements, and every step opens the lines it comes from` : 'every step opens the lines it comes from',
       },
-      { target: '[data-analyze-walk]', title: 'Walk me through it', text: 'stop by stop along the map — the best start' },
+      { target: '#worth-talking-about', title: 'Things worth talking about', text: 'what the code does that nobody may have asked for' },
     ],
-    next: 'Next: the IT view',
-    nextSub: 'Same program, same signed run — another question.',
+    next: 'Next: IT',
   };
 }

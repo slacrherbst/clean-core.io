@@ -351,30 +351,33 @@ test.describe('rendered (static markup)', () => {
 
 test.describe('the page (source guards)', () => {
   const business = read('components/analyze/AnalyzeBusiness.tsx');
-  const demo = read('components/demo/DemoAnalyzeBusiness.tsx');
+  const view = read('components/analyze/view/BusinessView.tsx');
+  const demo = read('components/demo/DemoAnalyze.tsx');
 
-  test('summary, map, text, then the two endings — in that order; the interim First insights blocks are gone', () => {
-    const at = (needle: string) => business.indexOf(needle);
-    expect(at('<WhatThisProgramDoes')).toBeGreaterThan(-1);
-    expect(at('<WorkspaceProcess')).toBeGreaterThan(at('<WhatThisProgramDoes'));
-    expect(at('<AroundTheMap')).toBeGreaterThan(at('<WorkspaceProcess'));
-    // AB-4 (3.2.0): the two endings in full stand under the text where "Next step" stood.
-    expect(at('data-analyze-what-next-show')).toBeGreaterThan(at('<AroundTheMap'));
+  test('summary, map, text, then the closing card — in that order; the interim First insights blocks are gone', () => {
+    // Since 3.9.3 (ADR-153) the page is one pure view, `BusinessView`; the component hands it the map and the readings.
+    expect(business).toContain('<BusinessView');
+    expect(business).toMatch(/map=\{[\s\S]{0,200}<WorkspaceProcess/);
+    const at = (needle: string) => view.indexOf(needle);
+    expect(at('data-analyze-summary')).toBeGreaterThan(-1);
+    expect(at('p.map')).toBeGreaterThan(at('data-analyze-summary'));
+    expect(at('title="The process in words"')).toBeGreaterThan(at('p.map'));
+    expect(at('data-analyze-endings="full"')).toBeGreaterThan(at('title="The process in words"'));
     for (const gone of ['components/workspace/BusinessOpening.tsx', 'components/workspace/FirstLook.tsx']) {
       expect(fs.existsSync(path.join(ROOT, gone)), gone).toBe(false);
     }
     expect(business).not.toMatch(/<FirstLook\b|<BusinessOpening\b|import [^\n]*(?:FirstLook|BusinessOpening)\b|businessInShort\(/);
-    // Every line anchor on the page opens the code beside the map.
-    expect(business).toMatch(/<WhatThisProgramDoes[\s\S]{0,120}onAnchor=\{openAnchor\}/);
-    expect(business).toMatch(/<AroundTheMap[\s\S]{0,200}onAnchor=\{openAnchor\}/);
+    // Every line on the page is a line chip and opens the code at that line, in the page's one source dialog.
+    expect(view).toContain('<WithLines text={said[i]?.text ?? s.text} lines={s.anchor} />');
+    expect(business).toContain('<SourceDialog source={signed?.source ?? legacyCode}');
+    // "You are here" follows the walk-through, as before.
+    expect(business).toContain('here={here}');
+    expect(view).toContain("aria-current={at === i ? 'step' : undefined}");
   });
 
-  test('the demo shows the same components, asks no model, and its basket line names no Design', () => {
-    expect(demo).toContain('<WhatThisProgramDoes');
-    expect(demo).toContain("useAroundTheMap({ project, projectId: 'demo', owner: false, model: false, source })");
-    // AB-4 drives "you are here" with `here`, as in a project.
-    expect(demo).toContain('<AroundTheMap text={around.text} state={around.state} designHref={null} here={here} onAnchor={openAnchor} />');
-    expect(demo).not.toMatch(/<FirstLook\b/);
+  test('the demo shows the same view and asks no model', () => {
+    expect(demo).toContain('<BusinessView');
+    expect(demo).not.toMatch(/useAroundTheMap|fetch\(|gemini/);
   });
 
   test('only the owner\'s visit may ask for a plain wording; the model text is the narrative already signed', () => {
