@@ -181,7 +181,7 @@ START-OF-SELECTION.
   });
 
   test('the export is a valid file that comes back unchanged', async () => {
-    const options = { sourceFileName: 'zfi_rounding.abap', names: 'plain' as const, exporterVersion: NEW };
+    const options = { processName: 'Rounding', sourceFileName: 'zfi_rounding.abap', names: 'plain' as const, exporterVersion: NEW };
     const { xml } = buildBpmnExportFromSource(PROGRAM, options);
     expect(xml).toContain('Stop: not authorized for company code');
     expect(xml).not.toMatch(/name="[^"]*(?:gs_item|gt_item|lv_diff|sy-subrc)/);
