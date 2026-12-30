@@ -276,8 +276,8 @@ test.describe('the Testing tool as one guided flow', () => {
     await expect(page.locator('[data-test-pipeline]')).toBeVisible();
     await expect(page.locator('[data-test-run-error]')).toHaveCount(0);
     await expect(page.locator('[data-testing-answer="passed"]')).toContainText('Passed against SAP mocks');
-    // A run against stand-ins proves nothing about SAP: the opening keeps the question open.
-    await expect(page.locator('[data-testing-opening] [data-stage-title]')).toContainText('No result from SAP yet');
+    // A run against stand-ins proves nothing about SAP: the row of the reader's own system stays empty.
+    await expect(page.locator('[data-testing-worth]')).toContainText(/A run in your SAP system[\s\S]*Nothing recorded yet/);
   });
 
   test('an ABAP Cloud project offers no run, and says why before the click', async ({ page }) => {
