@@ -53,7 +53,7 @@ export function outboundUnitCalls(statements: ReadonlyArray<SourceRange & { text
     const where = out.get(unit);
     if (!where || inbound.has(unit)) return [];
     const names = [...where].filter((d): d is string => d !== null);
-    const module = /^CALL\s+FUNCTION\s+['`]([^'`]+)['`]/i.exec(s.text)?.[1].toUpperCase() ?? null;
-    return [{ module, destination: names.length === 1 ? names[0] : null, lineStart: s.lineStart, lineEnd: s.lineEnd }];
+    const called = /^CALL\s+FUNCTION\s+['`]([^'`]+)['`]/i.exec(s.text)?.[1].toUpperCase() ?? null;
+    return [{ module: called, destination: names.length === 1 ? names[0] : null, lineStart: s.lineStart, lineEnd: s.lineEnd }];
   });
 }

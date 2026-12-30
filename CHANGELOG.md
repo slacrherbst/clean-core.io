@@ -5,6 +5,23 @@ All notable changes to the Clean-Core.io platform are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased] — v3.9.4, engine 6b
+
+What engine 6b reads and says beyond engine 6. It applies to new runs; a run signed before keeps its reading.
+
+### Changed — the four ways are weighed, not ranked (ADR-156)
+
+- For keep, rebuild, SAP standard and retire the product says what speaks for it, what speaks against it and what the code cannot say, each with its lines. No way is marked as the one the evidence points to: that is a decision of a person.
+- Decide, the Management view, the one-page paper, the delivery package and the demo read the same reasons. Decide points to a way only after a person has answered one of its questions.
+- The recommended technical route (RAP, CAP, key user) is a different question and stays.
+- Design and Delivery no longer say that a rebuild is chosen while nobody has decided.
+
+### Added — effects and limits the engine reads
+
+- **RAP business objects**: `READ ENTITIES` and `MODIFY ENTITIES`, also in the short form `MODIFY ENTITY`, are steps named after the business object and what is done to it: "Update sales order". `COMMIT ENTITIES` and `ROLLBACK ENTITIES` end the transaction as COMMIT WORK and ROLLBACK WORK do.
+- **Background units of bgRFC** (`CALL FUNCTION … IN BACKGROUND UNIT`): background work with its own finding, and a call to another system where the source creates the unit for an outbound destination.
+- **Limits in SQL**: a fixed value in a `HAVING` and in a `CASE` of a SELECT is a business rule, with its lines. A limit on a total is said as one: "only groups of records where the total amount is above 10,000".
+
 ## [v3.9.3] — 2026-12-30
 
 New screens. The interface changes; runs, signatures and scores stay as they are. One sentence of the rule register is corrected (see Fixed).

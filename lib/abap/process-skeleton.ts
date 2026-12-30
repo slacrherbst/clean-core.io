@@ -614,14 +614,15 @@ function nameEntitySteps(map: ProcessSkeleton, statements: readonly AbapStatemen
     const entity = entityStatementOf(textOf.get(node.anchor.statementIndex) ?? '');
     if (!entity) continue;
     if (entity.object) node.label = entity.object;
-    const { tables: _tables, ...detail } = node.detail ?? {};
     node.detail = {
-      ...detail,
+      ...(node.detail ?? {}),
       ...(node.kind === 'write' ? { operation: entity.operations.length === 1 && entity.operations[0] !== 'EXECUTE' ? entity.operations[0] : 'MODIFY' } : {}),
       businessObject: entity.object ?? '',
       entityOperations: entity.operations,
       entityActions: entity.actions,
     };
+    // A business object is no table.
+    delete node.detail.tables;
   }
 }
 
