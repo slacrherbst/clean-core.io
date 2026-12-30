@@ -253,7 +253,7 @@ test.describe('what could not be read says so', () => {
 test.describe('the route’s own derivation, on the product’s largest example', () => {
   const EXAMPLE = 'tests/fixtures/starter-examples-3.0.17/ZLEGACY_ORDER_FULFILLMENT_AUDIT_1000LOC.abap';
 
-  test('46 findings, 33 with an object, and not one requirement borrowed from a neighbour', () => {
+  test('58 findings, 33 with an object, and not one requirement borrowed from a neighbour', () => {
     const built = findingsOf(read(EXAMPLE), 'ZLEGACY_ORDER_FULFILLMENT_AUDIT.abap');
     const view = itFindingsView(built);
 
@@ -277,9 +277,13 @@ test.describe('the route’s own derivation, on the product’s largest example'
     // object where the server's date or time decides (sy-datum / sy-uzeit).
     // 46, 33 with an object, since engine 3.0.18 (03f0ffe6, E6): the local call of GUID_CREATE at line 216, a classic
     // API not released for ABAP Cloud, is a classic-api finding that names the module (level B).
-    expect(built.rows.length).toBe(46);
+    // 58, still 33 with an object, since engine 3.9.0 (nothing lost): five classic-statement places (selection screens at
+    // 128 and 158, MESSAGE at 183, 202 and 683), five runtime risks (UP TO without ORDER BY at 228, reads in a loop at
+    // 264, 289 and 321, the destination chosen at run time at 401) and two screen controls (674, 681).
+    expect(built.rows.length).toBe(58);
     expect(built.rows.filter((r) => r.objectName !== null).length).toBe(33);
-    expect(built.rulesDerived).toBe(17);
+    // 17 before 3.9.0; WHERE filters and conditions without a fixed value are rules now.
+    expect(built.rulesDerived).toBe(32);
     const batchInput = built.rows.find((r) => r.objectName === 'VBAK' && r.level === 'D');
     expect(batchInput, 'the write through batch input is not the new row').toBeTruthy();
 
@@ -300,12 +304,21 @@ test.describe('the route’s own derivation, on the product’s largest example'
     expect(vbak?.level).toBe('C');
     expect(vbak?.releaseView).toBe('Not to be released');
 
-    // The honest state of the chain today: nothing is complete, and every chain
-    // stops at the requirement. 17 of them have a rule in the same routine, and
-    // that is reported as a neighbourhood and counted nowhere else.
-    expect(view.chainEnds.find((e) => e.link === 'requirement')?.count).toBe(46);
-    expect(view.chainCoverage.counted).toBe(0);
-    expect(view.requirementNote).toContain('17 of 46');
+    // The honest state of the chain today: a chain has its requirement only where a rule stands on the finding's own
+    // lines. Until 3.8.0 none did (46 of 46 stopped there). From 3.9.0 a filter is a rule, so four do: the authority
+    // check at 205, the read of VBAK at 228 with its runtime risk, and the read of KNB1 at 293. Three are complete;
+    // the runtime risk names no target. 30 have a rule in the same routine only, and that is reported as a
+    // neighbourhood and counted nowhere else.
+    expect(built.rows.filter((r) => r.rulesCoveringLine.length > 0).map((r) => [r.lineStart, r.kind, r.rulesCoveringLine])).toEqual([
+      [205, 'authority-check', ['BR-020']],
+      [228, 'standard-table-read', ['BR-021']],
+      [228, 'runtime-risk', ['BR-021']],
+      [293, 'standard-table-read', ['BR-022']],
+    ]);
+    expect(view.chainEnds.find((e) => e.link === 'requirement')?.count).toBe(54);
+    expect(view.chainEnds.find((e) => e.link === 'target')?.count).toBe(1);
+    expect(view.chainCoverage.counted).toBe(3);
+    expect(view.requirementNote).toContain('30 of 58');
     expect(view.requirementNote).toContain('neighbourhood, not a cause');
 
     // C 22, B 2, Unknown 1 — measured 23.09.2026; D 1 since 10.10.2026, the
@@ -317,7 +330,7 @@ test.describe('the route’s own derivation, on the product’s largest example'
     const dist = Object.fromEntries(view.distribution.slices.map((s) => [s.grade, s.count]));
     // B 5 since engine 3.0.18: the classic-api finding on GUID_CREATE above.
     expect(dist).toMatchObject({ A: 0, B: 5, C: 24, D: 1, Unknown: 3 });
-    expect(view.distribution.coverage.sentence).toContain('33 of 46');
+    expect(view.distribution.coverage.sentence).toContain('33 of 58');
   });
 });
 

@@ -3450,7 +3450,7 @@
           "note": "Ein Sollbefund ist vergleichbar, wenn eine Regelbrücke greift und die Anweisung am Anker ihr Konstrukt trägt."
         }
       ],
-      "reason": "0 von 2 Sollbefunden vergleichbar; 0 auf der Ankerzeile, 0 nur in derselben Anweisung, 0 verfehlt. Die Engine meldet an diesem Fall: source.abap:12 commit-work, source.abap:10 authority-check. Ohne Gegenstück: CC-024-F01 R20@1.0.0@source.abap:10 — keine Brücke für R20, CC-024-F02 R19@1.0.0@source.abap:12 — keine Brücke für R19."
+      "reason": "0 von 2 Sollbefunden vergleichbar; 0 auf der Ankerzeile, 0 nur in derselben Anweisung, 0 verfehlt. Die Engine meldet an diesem Fall: source.abap:12 commit-work, source.abap:10 authority-check, source.abap:15 commit-work. Ohne Gegenstück: CC-024-F01 R20@1.0.0@source.abap:10 — keine Brücke für R20, CC-024-F02 R19@1.0.0@source.abap:12 — keine Brücke für R19."
     },
     {
       "case": "CC-024",
@@ -4046,7 +4046,7 @@
           "note": "Ein Sollbefund ist vergleichbar, wenn eine Regelbrücke greift und die Anweisung am Anker ihr Konstrukt trägt."
         }
       ],
-      "reason": "0 von 4 Sollbefunden vergleichbar; 0 auf der Ankerzeile, 0 nur in derselben Anweisung, 0 verfehlt. Die Engine meldet an diesem Fall: —. Ohne Gegenstück: CC-028-F01 R25@v2-draft@source.abap:11 — R25 ohne Gegenstück an „CALL FUNCTION 'BAPI_SALESORDER_CREATEFROMDAT2' E\", CC-028-F02 R25@v2-draft@source.abap:16 — R25 ohne Gegenstück an „IF line_exists( lt_return[ type = 'E' ] )\", CC-028-F03 R18@1.0.0@source.abap:22 — keine Brücke für R18, CC-028-F04 R06@1.0.0@source.abap:11 — keine Brücke für R06."
+      "reason": "0 von 4 Sollbefunden vergleichbar; 0 auf der Ankerzeile, 0 nur in derselben Anweisung, 0 verfehlt. Die Engine meldet an diesem Fall: source.abap:20 commit-work. Ohne Gegenstück: CC-028-F01 R25@v2-draft@source.abap:11 — R25 ohne Gegenstück an „CALL FUNCTION 'BAPI_SALESORDER_CREATEFROMDAT2' E\", CC-028-F02 R25@v2-draft@source.abap:16 — R25 ohne Gegenstück an „IF line_exists( lt_return[ type = 'E' ] )\", CC-028-F03 R18@1.0.0@source.abap:22 — keine Brücke für R18, CC-028-F04 R06@1.0.0@source.abap:11 — keine Brücke für R06."
     },
     {
       "case": "CC-028",
@@ -4066,7 +4066,7 @@
           "note": "Vergleichbar nur, wenn der Fall ein einzelnes Level nennt und die Engine überhaupt ein Objekt gesehen hat."
         }
       ],
-      "reason": "Korpus B · Engine (schlechteste Katalognote über 3 Objekt(e)) C. Die Engine urteilt strenger, und der Fall stützt sein Level nicht auf einen katalogisierten Nachfolger. Der Korpus vergibt ein Level je Artefakt unter einem Regelvertrag, die Engine eine Katalognote je Objekt; ein Artefaktlevel gibt es in lib/abap/ nicht."
+      "reason": "Korpus B · Engine (schlechteste Katalognote über 4 Objekt(e)) C. Die Engine urteilt strenger, und der Fall stützt sein Level nicht auf einen katalogisierten Nachfolger. Der Korpus vergibt ein Level je Artefakt unter einem Regelvertrag, die Engine eine Katalognote je Objekt; ein Artefaktlevel gibt es in lib/abap/ nicht."
     },
     {
       "case": "CC-028",
@@ -4195,7 +4195,7 @@
           "note": "Ein Sollbefund ist vergleichbar, wenn eine Regelbrücke greift und die Anweisung am Anker ihr Konstrukt trägt."
         }
       ],
-      "reason": "0 von 5 Sollbefunden vergleichbar; 0 auf der Ankerzeile, 0 nur in derselben Anweisung, 0 verfehlt. Die Engine meldet an diesem Fall: source.abap:16 commit-work, source.abap:14 authority-check. Ohne Gegenstück: CC-029-F01 R19@1.0.0@source.abap:5 — keine Brücke für R19, CC-029-F02 R19@1.0.0@source.abap:20 — keine Brücke für R19, CC-029-F03 R23@1.0.0@source.abap:10 — keine Brücke für R23, CC-029-F04 R06@1.0.0@source.abap:5 — keine Brücke für R06 … (+1)."
+      "reason": "0 von 5 Sollbefunden vergleichbar; 0 auf der Ankerzeile, 0 nur in derselben Anweisung, 0 verfehlt. Die Engine meldet an diesem Fall: source.abap:16 commit-work, source.abap:14 authority-check, source.abap:18 commit-work. Ohne Gegenstück: CC-029-F01 R19@1.0.0@source.abap:5 — keine Brücke für R19, CC-029-F02 R19@1.0.0@source.abap:20 — keine Brücke für R19, CC-029-F03 R23@1.0.0@source.abap:10 — keine Brücke für R23, CC-029-F04 R06@1.0.0@source.abap:5 — keine Brücke für R06 … (+1)."
     },
     {
       "case": "CC-029",

@@ -75,6 +75,10 @@ test.describe('what the code uses, derived on the server', () => {
     const built = findingsOf(SALES_ORDER, 'Z_SALES_ORDER_CREATOR.abap', 'private', 'pce-latest');
     expect(built.rows.map((r) => [r.kind, r.objectName, r.level])).toEqual([
       ['classic-api', 'BAPI_SALESORDER_CREATEFROMDAT2', 'B'],
+      // From engine 3.9.0 the commit and the rollback of the caller, and the list output (WRITE), are findings too.
+      ['commit-work', 'BAPI_TRANSACTION_ROLLBACK', 'C'],
+      ['classic-statement', null, null],
+      ['commit-work', 'BAPI_TRANSACTION_COMMIT', 'C'],
     ]);
     expect(itState({ source: built, hasSource: true, signed: true })).toBe('findings');
     const use = (built.uses ?? []).find((u) => u.object === 'BAPI_SALESORDER_CREATEFROMDAT2')!;
