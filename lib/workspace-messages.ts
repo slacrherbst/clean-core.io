@@ -28,7 +28,6 @@ import { WORKSPACE_ANSWER_MESSAGES } from './messages/workspace-answers';
 import { WORKSPACE_SHELL_MESSAGES } from './messages/workspace-shell';
 import { PROCESS_MAP_MESSAGES } from './messages/process-map';
 import { PROCESS_EDITOR_MESSAGES } from './messages/process-editor';
-import { DEMO_WORKSPACE_MESSAGES } from './messages/demo';
 import { OWN_CODE_MESSAGES } from './messages/own-code';
 import { WORKSPACE_BUSINESS_MESSAGES } from './messages/workspace-business';
 import { WORKSPACE_WALK_MESSAGES } from './messages/workspace-walk';
@@ -54,7 +53,6 @@ export const WORKSPACE_MESSAGE_PARTS = {
   shell: WORKSPACE_SHELL_MESSAGES,
   processMap: PROCESS_MAP_MESSAGES,
   processEditor: PROCESS_EDITOR_MESSAGES,
-  demo: DEMO_WORKSPACE_MESSAGES,
   ownCode: OWN_CODE_MESSAGES,
   business: WORKSPACE_BUSINESS_MESSAGES,
   walk: WORKSPACE_WALK_MESSAGES,
@@ -80,7 +78,6 @@ export const WORKSPACE_MESSAGES = {
   ...WORKSPACE_SHELL_MESSAGES,
   ...PROCESS_MAP_MESSAGES,
   ...PROCESS_EDITOR_MESSAGES,
-  ...DEMO_WORKSPACE_MESSAGES,
   ...OWN_CODE_MESSAGES,
   ...WORKSPACE_BUSINESS_MESSAGES,
   ...WORKSPACE_WALK_MESSAGES,

@@ -130,7 +130,7 @@ test.describe('the Business view of a real project (Analyze, Business; mockup st
     // The order of AB-2 with AB-6 (3.2.0): what the program does → the map → the text around it. AB-4 took "Next
     // step" out of Analyze, Business: the endings follow the walk-through (tests/analyze-endings.spec.ts).
     const tops = await page.evaluate(() =>
-      ['[data-analyze-summary]', '[data-analyze-map]', '[data-around-the-map]'].map(
+      ['[data-analyze-summary]', '[data-analyze-map]', '#worth-talking-about'].map(
         (sel) => {
           const el = document.querySelector(sel);
           return el ? el.getBoundingClientRect().top + window.scrollY : -1;
@@ -140,7 +140,7 @@ test.describe('the Business view of a real project (Analyze, Business; mockup st
     expect(tops.every((t) => t >= 0), `a block is missing: ${tops.join(', ')}`).toBe(true);
     for (let i = 1; i < tops.length; i++) expect(tops[i], `block ${i} stands above block ${i - 1}`).toBeGreaterThan(tops[i - 1]);
     await expect(page.locator('[data-next-step]')).toHaveCount(0);
-    await expect(page.locator('[data-analyze-invitation] [data-analyze-walk=""]')).toBeVisible();
+    await expect(page.locator('[data-analyze-summary] [data-analyze-walk=""]')).toBeVisible();
 
     // Step → code: a step chosen in the map's own step list opens its lines in the panel beside the map.
     await process.getByRole('radio', { name: /Steps/ }).click();

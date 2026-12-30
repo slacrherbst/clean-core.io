@@ -299,7 +299,7 @@ const withoutComments = (source: string) => source.replace(/\/\*[\s\S]*?\*\//g, 
 const GATED = 'behind useAuthWanted() (hooks/useAuthWanted.ts): no Auth on a public page without the signed-in hint';
 const CLICK_ONLY = 'only in a handler the reader starts (a click, a save) — never on load';
 const DEMO_AFTER_GATE =
-  'reached through the demo workspace or the demo\'s Analyze, Business, which render it only once a profile exists (components/demo/DemoWorkspaceShell.tsx, components/demo/DemoAnalyzeBusiness.tsx, `if (profileLoading || !enabled)`) — a visitor without the hint is sent to the public demo showcase first';
+  'reached through a component the demo shares with a project; the demo hands it no project id, and every call waits for one (tests/public-no-third-party-requests.spec.ts watches each page of the demo)';
 
 /**
  * Every file a public page of the shell can reach that calls `getAuth()` or
@@ -346,9 +346,9 @@ test.describe('the public pages of the signed-in shell start Auth only behind th
   });
 
   test('a pathname is matched to its route the way usePathname() reports it', () => {
-    // `/demo` is the public showcase since 3.5.0 and no page of the shell (app/demo/page.tsx).
-    expect(isPublicShellPath('/demo'), '/demo').toBe(false);
-    for (const pathname of ['/knowledge', '/knowledge/', '/about', '/demo/analyze', '/demo/design/requirements', '/demo/workspace', '/verify-pack', '/admin/design-system/first-render']) {
+    // The whole demo is public and a page of the shell since 3.9.3 (ADR-154).
+    expect(isPublicShellPath('/demo'), '/demo').toBe(true);
+    for (const pathname of ['/knowledge', '/knowledge/', '/about', '/demo/analyze', '/demo/design/requirements', '/demo/end', '/verify-pack', '/admin/design-system/first-render']) {
       expect(isPublicShellPath(pathname), pathname).toBe(true);
     }
     for (const pathname of ['/', '/dashboard', '/settings', '/project/abc', '/project/abc/analyze', '/admin', '/admin/workspace', '/admin/design-system', '/invitation/a/b', '/portfolio/shared/x', '/knowledgebase', '/demo/a/b/c']) {

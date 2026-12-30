@@ -60,13 +60,13 @@ export default function HowToPage() {
       </div>
 
       {/* Header card */}
-      <div className="bg-cc-surface rounded-3xl p-8 sm:p-12 border border-cc-line">
+      <div className="bg-cc-surface rounded-cc-card p-8 sm:p-12 border border-cc-line">
         <div className="max-w-4xl space-y-6">
           <div className="flex flex-wrap items-center gap-3">
-            <div className="inline-flex items-center gap-2 bg-cc-brand-surface border border-cc-brand px-4 py-1 rounded-full text-xs font-bold text-cc-brand-strong tracking-wide uppercase">
+            <div className="inline-flex items-center gap-2 text-[13px] font-bold text-cc-accent">
               <BookOpen size={14} aria-hidden="true" /> How-to guide
             </div>
-            <div className="inline-flex items-center gap-2 bg-cc-surface-muted border border-cc-line px-4 py-1 rounded-full text-xs font-bold text-cc-ink-muted tracking-wide uppercase">
+            <div className="inline-flex items-center gap-2 text-[13px] font-bold text-cc-accent">
               Version {APP_VERSION} ({APP_RELEASE_DATE})
             </div>
           </div>
@@ -82,10 +82,10 @@ export default function HowToPage() {
       {/* This page explains what the platform is and why. Anyone who is already
           convinced and just wants to be told which button to press belongs on
           /first-run instead, so send them there before the narrated tour. */}
-      <div className="bg-cc-surface rounded-3xl">
+      <div className="bg-cc-surface rounded-cc-card">
         <Link
           href="/first-run"
-          className="block border border-cc-line rounded-3xl p-6 sm:p-8 hover:border-cc-brand transition-colors group focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-cc-focus"
+          className="block border border-cc-line rounded-cc-card p-6 sm:p-8 hover:border-cc-brand transition-colors group focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-cc-focus"
         >
           <div className="flex flex-col sm:flex-row sm:items-center gap-5 justify-between">
             <div>

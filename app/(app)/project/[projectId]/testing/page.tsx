@@ -15,19 +15,16 @@ import { findingsForOrigin, signedForOrigin, useScenarioOriginEngine } from '@/h
 import { useTestExecution } from '@/hooks/useTestExecution';
 import { useSignedInUid } from '@/components/workspace/BusinessRulesEditor';
 import type { Project } from '@/lib/types';
-import { ArrowRight, Play, Terminal as TerminalIcon, RefreshCw, ListChecks, Download, AlertTriangle } from 'lucide-react';
+import { ArrowRight, Play, Terminal as TerminalIcon, RefreshCw, ListChecks, Download, UserRound, SearchCheck, PencilLine } from 'lucide-react';
 import CcButton from '@/components/cc/Button';
-import PageAnchorBar from '@/components/PageAnchorBar';
-import { PAGE_ANCHOR_LABELS, testingAnchors } from '@/lib/page-anchors';
 import CcLinkButton from '@/components/cc/LinkButton';
 import CcMessageStrip from '@/components/cc/MessageStrip';
-import CcCard from '@/components/cc/Card';
-import CcDisclosure from '@/components/cc/Disclosure';
 import { provenance } from '@/lib/provenance';
 // The runner executes against mocks only, so a pass is "Demonstrated · mock", never "Proven".
 const RUNNER_PASS = provenance('demonstrated-mock').label;
-import Link from 'next/link';
-import { clsx } from 'clsx';
+import { ActionNote, Actions, Fold, InlineLink, Opening, SourceDialog, UiButton, jumpTo } from '@/components/ui393';
+import TestingView from '@/components/testing/TestingView';
+import { buildTestingScreen } from '@/lib/testing-screen';
 import StageFooter from '@/components/StageFooter';
 
 
@@ -50,7 +47,6 @@ import { isKeyUserDecision } from '@/lib/key-user-route';
 import { LIVE_TEST_EXECUTION } from '@/lib/locked-paths';
 import StaleNotice from '@/components/StaleNotice';
 import { STORED_TEST_SUITE_REJECTED } from './test-suite-schema';
-import ToolSection from '@/components/testing/ToolSection';
 import TestPipeline from '@/components/testing/TestPipeline';
 import HandChecks from '@/components/testing/HandChecks';
 import type { StripTick } from '@/components/testing/ProgramStrip';
@@ -85,13 +81,11 @@ import { abapTestSentencesOfProject } from '@/lib/testing-abap-unit';
 import { callContractPresence, notRunWithoutContract } from '@/lib/engine-call-contract';
 import { sandboxFilesFromStoredCode } from '@/lib/test-sandbox/files';
 import { probeBasis } from '@/lib/testing-mutation';
-import AnswerCard from '@/components/family/AnswerCard';
 import FamilyChip from '@/components/family/FamilyChip';
 import { familyTitleOf } from '@/lib/family-title';
 import { notProvenItems, testingAnswer } from '@/lib/testing-answer';
 import RuleResults, { type CaseResult, type RuleCaseRow, type RuleRow } from '@/components/testing/RuleResults';
 import WhereItRan from '@/components/testing/WhereItRan';
-import NotProvenList from '@/components/testing/NotProvenList';
 
 const renderSafeValue = (val: any): string => {
   if (val === null || val === undefined) return '';
@@ -166,11 +160,9 @@ const testRunBlocked = (project: Project | null): boolean =>
   generationBlockers(project, 'testing').length > 0 ||
   workflowSteps(project).find((p) => p.key === 'testing')?.state === 'stale';
 
-/** Main column and a 360 px side column, as in proposal A; one column below `lg`. */
 /** Reads of the SAP result record before the page says it failed, and the pause that grows between them. */
 const SAP_RECORD_READS = 3;
 const SAP_RECORD_BACKOFF_MS = 800;
-const RAIL_GRID = 'grid grid-cols-1 lg:grid-cols-[minmax(0,1fr)_360px] gap-5 items-start';
 
 export default function TestingSandboxPage() {
   const { projectId } = useParams();
@@ -235,6 +227,11 @@ export default function TestingSandboxPage() {
    * new" and the suite's rule coverage are read against.
    */
   const originSource = useMemo(() => signedForOrigin(project).signed?.source ?? null, [project]);
+  /** The cases to try and what no case covers, by the engine of the signed run; the open places as the server read them. */
+  const screen = useMemo(
+    () => buildTestingScreen(originSource ?? project?.legacyCode, engineVersionOfProject(project), originEvidence.state === 'ready' ? originEvidence.value.evidence.coverage : null),
+    [originSource, project, originEvidence],
+  );
   const materialRuleRead = useMaterialRules(originSource, engineVersionOfProject(project));
   const { outcome: ruleStatesOutcome } = useProcessStates(projectId as string, !!originSource);
   const ruleStates = useMemo(() => {
@@ -256,10 +253,6 @@ export default function TestingSandboxPage() {
    * summary the phase contract reads is on the project document already.
    */
   const [sapRecord, setSapRecord] = useState<OutsideTestRecord | null>(null);
-  /** The run console is folded until a run (or the reader) opens it. */
-  const [showConsole, setShowConsole] = useState(false);
-  /** Rules with acceptance checks, as `CounterChecks` reads them — the count of the "On this page" bar. */
-  const [acceptanceCount, setAcceptanceCount] = useState<number | null>(null);
   useEffect(() => {
     const fetchProject = async () => {
       // Without the catch, a rejected load left the page on "Loading" for good
@@ -348,7 +341,6 @@ export default function TestingSandboxPage() {
     // of the page says which stage to regenerate.
     if (testRunBlocked(project)) return;
     const selected = testCases.filter((_, i) => selectedTestCases.includes(i));
-    setShowConsole(true);
     try {
       await runTestCases(selected);
     } catch (error) {
@@ -555,6 +547,7 @@ export default function TestingSandboxPage() {
 
   /** The engine's coverage report and the program's routines, read from the source on the project. */
   const program = useMemo(() => readProgram(project?.legacyCode, engineVersionOfProject(project)), [project]);
+  const handPlaces = program ? program.gaps.reduce((sum, g) => sum + g.count, 0) : 0;
   /**
    * The findings for the strip's ticks. The evidence engine carries the SAP
    * catalog, so it is loaded after the page rather than in its bundle; until it
@@ -685,12 +678,6 @@ export default function TestingSandboxPage() {
     probeBasis: probeBasisReading.ok ? null : probeBasisReading.reason,
   };
 
-  // Block D (D.17a): one vocabulary of surfaces and type for the whole stage —
-  // DESIGN.md §1.1–§1.4. A card is the workspace card, a field is the field, a
-  // label is the micro label; nothing here picks its own colour any more.
-  // Fields are the library's `CcField` (D.17b), so they have no class here.
-  const CARD = 'bg-cc-surface border border-cc-line rounded-cc-card shadow-cc';
-
   /** Why the scenarios cannot be generated now — beside the button, never in a hover title. */
   const generateWhy = generateBlocked ? (
     <div id="testing-generate-why" data-generation-prerequisites="" className="w-full">
@@ -736,11 +723,28 @@ export default function TestingSandboxPage() {
   // runs the step list's acceptance checks in the system.
   if (keyUserWhole) return (
     <StageFrame stage="testing" className="min-h-screen">
-      <StageHeader stage="testing" tools={{ steps: phases, current: 'testing' }} project={project}>
-        <span data-testing-lead="" data-key-user-lead="">
-          The decision is key-user extensibility: no test code is written. The steps of the key-user step list become acceptance checks a key user runs in the system once they are configured.
-        </span>
-      </StageHeader>
+      <StageHeader opening stage="testing" tools={{ steps: phases, current: 'testing' }} project={project} />
+      <Opening
+        eyebrow="Does the new version do what it should?"
+        title="A key user tries it in the system. No test code is needed."
+        lead={
+          <span data-testing-lead="" data-key-user-lead="">
+            The decision is key-user extensibility: no test code is written. Each step of the step list becomes a check a key user runs in the system once it is set up.
+          </span>
+        }
+        actions={
+          <UiButton href={`/project/${String(projectId)}/delivery`} variant="primary" iconEnd={<ArrowRight size={20} aria-hidden={true} />}>
+            Continue to Delivery
+          </UiButton>
+        }
+        factsTitle="How it works"
+        facts={[
+          { icon: <PencilLine size={20} aria-hidden={true} />, title: 'Set it up', text: 'A key user follows the step list in the system.' },
+          { icon: <SearchCheck size={20} aria-hidden={true} />, title: 'Try it', text: 'Each step names what to check.' },
+          { icon: <UserRound size={20} aria-hidden={true} />, title: 'Record it', text: 'It is your word, not a run here.' },
+        ]}
+        linked
+      />
       {keyUserSteps.state === 'ready' && keyUserSteps.list ? (
         <>
           <KeyUserSteps list={keyUserSteps.list} mode="whole" view="checks" />
@@ -892,123 +896,87 @@ export default function TestingSandboxPage() {
     : selectedTestCases.length > 0 && selectedTestCases.length < testCases.length
       ? `Run ${selectedTestCases.length} selected against SAP mocks`
       : `Run the ${scenarios(testCases.length)} against SAP mocks`;
-  const generateButton = (
-    <CcButton
-      variant="primary"
-      density="cozy"
-      onClick={handleGenerate}
+  const base = `/project/${String(projectId)}`;
+  const generateLabel = testCases.length > 0 ? 'Write the scenarios again' : 'Write the scenarios';
+  const generateButton = (variant: 'primary' | 'secondary', onClick: () => void) => (
+    <UiButton
+      variant={variant}
+      onClick={onClick}
       disabled={isGenerating || generateBlocked || reader || !modelAvailability.enabled('testing')}
-      aria-describedby={generateBlocked ? 'testing-generate-why' : undefined}
+      busy={isGenerating}
       data-generate-scenarios=""
-      icon={isGenerating ? <RefreshCw className="w-4 h-4 motion-safe:animate-spin" /> : <ListChecks className="w-4 h-4" aria-hidden="true" />}
+      icon={<ListChecks size={20} aria-hidden={true} />}
     >
-      {isGenerating ? 'Writing the scenarios...' : 'Write the scenarios'}
-    </CcButton>
+      {isGenerating ? 'Writing the scenarios...' : generateLabel}
+    </UiButton>
+  );
+  const runButton = (label: string) => (
+    <UiButton variant="primary" onClick={() => void handleRun()} disabled={runDisabled} busy={isRunning} icon={<Play size={20} aria-hidden={true} />}>
+      {label}
+    </UiButton>
   );
 
-  /** The one next step beside the answer (S2, S11). */
-  const next: { action: React.ReactNode; note: React.ReactNode; more: React.ReactNode } = (() => {
-    const base = `/project/${String(projectId)}`;
-    const closeLink = (
-      <CcLinkButton href="#testing-closure" variant="ghost" density="compact">
-        Close testing without a passing run
-      </CcLinkButton>
-    );
+  /** The one next step of the small checks (S2, S11). The way on to another tool stands in the closing card. */
+  const next: { action: React.ReactNode; note: React.ReactNode } = (() => {
     switch (answer.state) {
       case 'generating':
       case 'not-started':
-        return {
-          action: generateButton,
-          note: 'Calls the testing model through Clean-Core.io for the rules the engine cases do not reach.',
-          more: (
-            <CcLinkButton href="#testing-tested" variant="ghost" density="compact">
-              See the business rules
-            </CcLinkButton>
-          ),
-        };
+        return { action: generateButton('primary', handleGenerate), note: 'Calls the testing model for the rules the engine’s own cases do not reach. It writes drafts.' };
       case 'passed':
       case 'closed':
         return {
-          action:
-            wayOn && wayOn.path ? (
-              <CcLinkButton
-                href={`${base}/${wayOn.path}`}
-                variant={wayOn.quiet ? 'ghost' : 'primary'}
-                icon={wayOn.quiet ? undefined : <ArrowRight size={16} aria-hidden="true" />}
-                data-testing-next={wayOn.kind}
-              >
-                {wayOn.label}
-              </CcLinkButton>
-            ) : wayOn?.line ? (
-              <span data-testing-next={wayOn.kind} className="cc-text-cell font-semibold text-cc-ink">
-                {wayOn.line}
-              </span>
-            ) : null,
-          note:
-            wayOn && wayOn.key !== 'delivery'
-              ? wayOn.quiet
-                ? wayOn.line
-                : wayOn.note
-              : isAbapCloud
-                ? 'Delivery says the result came from your SAP system, not from a run here.'
-                : `Delivery says "${RUNNER_PASS}": not proof in your system.`,
-          more: (
-            <CcLinkButton href="#testing-open" variant="ghost" density="compact">
-              See what is not proven
-            </CcLinkButton>
-          ),
+          action: null,
+          note: isAbapCloud ? 'Delivery says the result came from your SAP system, not from a run here.' : `Delivery says "${RUNNER_PASS}": not proof in your system.`,
         };
       case 'failed':
         return {
           action: (
-            <CcLinkButton href="#testing-tested" variant="primary">
-              Review the failures
-            </CcLinkButton>
-          ),
-          note: `Closing records your reason; testing then reads "${CLOSED_NOT_VERIFIED}", never passed.`,
-          more: (
             <>
-              <CcLinkButton href={`${base}/transformation`} variant="ghost" density="compact">
-                Generate the code again in Transformation
-              </CcLinkButton>
-              {closeLink}
+              <UiButton variant="primary" jump="testing-tested">
+                Review the failures
+              </UiButton>
+              <UiButton href={`${base}/transformation`}>Generate the code again in Transformation</UiButton>
+              <UiButton jump="testing-closure">Close testing without a passing run</UiButton>
             </>
           ),
+          note: `Closing records your reason. Testing then reads "${CLOSED_NOT_VERIFIED}", never passed.`,
         };
       default:
-        if (isAbapCloud) {
+        if (isAbapCloud)
           return {
             action: (
-              <CcLinkButton href="#testing-sap-result" variant="primary">
+              <UiButton variant="primary" jump="testing-sap-result">
                 Record the result from your system
-              </CcLinkButton>
+              </UiButton>
             ),
             note: 'Copy the test class into ADT and run ABAP Unit in your development system, then bring the result back.',
-            more: (
-              <CcLinkButton href="#testing-developers" variant="ghost" density="compact">
-                See the test class
-              </CcLinkButton>
-            ),
           };
-        }
         return {
           action: (
-            <CcButton
-              variant="primary"
-              onClick={handleRun}
-              disabled={runDisabled}
-              icon={isRunning ? <RefreshCw className="w-4 h-4 motion-safe:animate-spin" /> : <Play className="w-4 h-4" aria-hidden="true" />}
-            >
-              {runLabel}
-            </CcButton>
+            <>
+              {runButton(runLabel)}
+              {answer.state === 'no-result' ? <UiButton jump="testing-closure">Close testing without a passing run</UiButton> : null}
+            </>
           ),
           note: "In Clean-Core.io's isolated runner, about a minute. No model call.",
-          more: answer.state === 'no-result' ? closeLink : null,
         };
     }
   })();
-
-
+  /** The way on after a passed or closed run: the one next step of every tool, else Delivery. */
+  const settled = answer.state === 'passed' || answer.state === 'closed';
+  const onward =
+    settled && wayOn?.path ? (
+      <UiButton href={`${base}/${wayOn.path}`} variant={wayOn.quiet ? 'secondary' : 'primary'} iconEnd={<ArrowRight size={20} aria-hidden={true} />} data-testing-next={wayOn.kind}>
+        {wayOn.label}
+      </UiButton>
+    ) : (
+      <UiButton href={`${base}/delivery`} variant="primary" iconEnd={<ArrowRight size={20} aria-hidden={true} />} data-testing-next={settled ? wayOn?.kind : undefined}>
+        Continue to Delivery
+      </UiButton>
+    );
+  const hasCode = typeof project?.generatedCode === 'string' && project.generatedCode.trim().length > 0;
+  /** What no small check proves, beside what the program itself leaves open. */
+  const suiteOpen = notProven.filter((i) => i.key !== 'places' && i.key !== 'rules-without-case' && i.key !== 'not-run');
 
   return (
     <StageFrame stage="testing" className="min-h-screen">
@@ -1024,30 +992,65 @@ export default function TestingSandboxPage() {
         ]}
       />
 
-      {/* One page for every reader (ADR-131 (1)): no view switch, the note in its place. */}
-      <StageHeader stage="testing" tools={{ steps: phases, current: 'testing' }} project={project} view="one-page">
-        <span data-testing-lead="">
-          Tests the new code against what the original does, and every result says where it ran: in Clean-Core.io&apos;s
-          isolated runner against SAP mocks, or in your own SAP system.
-        </span>
-      </StageHeader>
+      <StageHeader opening stage="testing" tools={{ steps: phases, current: 'testing' }} project={project} />
 
-      {/* Roadmap 3.0.19: a program that splits — the key-user parts as acceptance checks; the suite covers the code parts. */}
+      {/* Roadmap 3.0.19: a program that splits: the key-user parts as acceptance checks; the suite covers the code parts. */}
       {keyUserSteps.state === 'ready' && keyUserSteps.list && keyUserSteps.mode === 'split' ? (
         <KeyUserSteps list={keyUserSteps.list} mode="split" view="checks" />
       ) : null}
 
-      {/* The answer first (ADR-131 (2)): is the program tested, where did it run, the next step, four facets. */}
-      <AnswerCard
-        id="testing-answer"
-        question={answer.question}
-        chips={answer.chips.map((c, i) => (
-          <FamilyChip key={`${c.kind}-${i}`} kind={c.kind} note={c.note} />
-        ))}
-        answer={<span data-testing-answer={answer.state}>{answer.answer}</span>}
-        condition={answer.condition}
-        after={
+      <ReplaceStoredBox
+        open={replaceSuiteAsk}
+        title={wt('input.replaceSuiteTitle')}
+        body={wt('input.replaceSuiteBody')}
+        callsModel
+        onKeep={() => setReplaceSuiteAsk(false)}
+        onReplace={() => {
+          setReplaceSuiteAsk(false);
+          void handleGenerate();
+        }}
+      />
+
+      <TestingView
+        screen={screen}
+        program={programName}
+        code={hasCode ? 'draft' : 'none'}
+        fromSap={outside.state === 'current' ? outsideCountsLine(outside.summary) : null}
+        here={
+          isAbapCloud
+            ? { tells: 'The text of the new code has no mistake these checks can see.', not: 'Whether SAP accepts it, or whether it does the right thing.', today: <><b>No case can run here.</b> Transformation lists what was checked.</> }
+            : { tells: 'The new code does what its small checks expect, with SAP replaced by stand-ins.', not: 'Whether it works with your SAP system and your data.', today: <b>{typeof placeStatus === 'string' ? placeStatus : 'Nothing recorded yet'}</b> }
+        }
+        draftToday={hasCode ? <><b>Written, never activated.</b> Transformation shows it.</> : <><b>Not written yet.</b> It is written in Transformation.</>}
+        more={
+          suiteOpen.length > 0
+            ? [
+                {
+                  key: 'suite',
+                  title: 'What the small checks do not show',
+                  note: 'even when all of them pass',
+                  rows: suiteOpen.map((i) => ({ key: i.key, 'data-not-proven-item': i.key, cells: [i.title, i.detail, <InlineLink key="l" href={`#${i.action.target}`} onClick={() => jumpTo(i.action.target)}>{i.action.label}</InlineLink>] })),
+                },
+              ]
+            : undefined
+        }
+        folds={
           <>
+            {/* The suite of the new code: one sentence on its state, the one action, then everything about it. */}
+            <Fold
+              id="testing-developers"
+              title={isAbapCloud ? 'Get the test code and run it in SAP' : 'Write and run the small checks of the new code'}
+              note={testCases.length > 0 ? `${scenarios(testCases.length)}` : 'not written yet'}
+              open={testCases.length === 0 || isGenerating || isRunning || !!genError || !!runError}
+              data-testing-console=""
+            >
+              <div id="testing-write" className="flex min-w-0 scroll-mt-32 flex-col gap-5">
+                <p>
+                  <b data-testing-answer={answer.state}>{answer.answer}</b>
+                </p>
+                {answer.condition ? <p>{answer.condition}</p> : null}
+                {next.action ? <Actions>{next.action}</Actions> : null}
+                <ActionNote>{next.note}</ActionNote>
             {testCases.length === 0 && !isGenerating && !modelAvailability.enabled('testing') ? (
               /* Roadmap 1.2 / V25-A12 — a button the server refuses tells the reader nothing about why. */
               <NotGenerated
@@ -1087,107 +1090,104 @@ export default function TestingSandboxPage() {
                 </CcMessageStrip>
               </div>
             ) : null}
-          </>
-        }
-        action={next.action}
-        actionNote={next.note}
-        moreActions={next.more}
-        facets={answer.facets.map((f) => ({
-          id: f.id,
-          label: f.label,
-          value: f.value,
-          note: f.note ?? undefined,
-          chip: f.chip ? <FamilyChip kind={f.chip.kind} note={f.chip.note} /> : undefined,
-          href: `#${f.target}`,
-        }))}
-      />
 
-      <ReplaceStoredBox
-        open={replaceSuiteAsk}
-        title={wt('input.replaceSuiteTitle')}
-        body={wt('input.replaceSuiteBody')}
-        callsModel
-        onKeep={() => setReplaceSuiteAsk(false)}
-        onReplace={() => {
-          setReplaceSuiteAsk(false);
-          void handleGenerate();
-        }}
-      />
+                {testCases.length > 0 ? (
+                  <>
+                    <Actions>
+                      <UiButton icon={<Download size={20} aria-hidden={true} />} onClick={() => void exportTestCasesToExcel()}>
+                        Export Excel
+                      </UiButton>
+                      {/* The suite on record is replaced: asked first (ADR-083). */}
+                      {generateButton('secondary', () => setReplaceSuiteAsk(true))}
+                    </Actions>
+                    {exportError ? (
+                      <p data-export-error role="alert" className="cc-text-cell text-cc-error">
+                        {exportError}
+                      </p>
+                    ) : null}
+                    {generateWhy}
+                  </>
+                ) : null}
 
-      {/* The shared "On this page" bar (ADR-126 (3), S14) — under the answer, before the first section. */}
-      <PageAnchorBar
-        anchors={testingAnchors({
-          rules: ruleRows.length > 0 ? ruleRows.length : null,
-          ran: true,
-          notProven: notProven.length,
-          acceptance: acceptanceCount,
-          developers: true,
-        })}
-        label={PAGE_ANCHOR_LABELS.testing}
-        name="testing-anchor"
-        plural="testing-anchors"
-      />
+                {/* 3.0.13 (6) — the ABAP Unit evidence belongs to the ABAP route. */}
+                <AbapUnitEvidence project={project} />
 
-      {/* An invited reader is told once, by the project frame's reader strip (roadmap 3.0.21 (13)). */}
+                {/* 3.0.10 — rule coverage, the shared-selection invariant and the mutation probe. */}
+                {!isAbapCloud && testCases.length > 0 ? (
+                  <TestEvidenceCard
+                    coverage={evidence.coverage}
+                    coverageNote={evidence.coverageNote}
+                    assessments={evidence.assessments}
+                    caseOrigins={evidence.caseOrigins}
+                    abapUnit={evidence.abapUnit}
+                    invariant={sharedSelection}
+                    mutation={evidence.mutation}
+                    probe={{ state: probe.state, error: probe.error }}
+                    probeBasis={evidence.probeBasis}
+                    canProbe={isOwner && !testRunBlocked(project)}
+                    onProbe={() => void probeMutants()}
+                  />
+                ) : null}
 
-      <div data-testing-flow="" className={clsx(RAIL_GRID, 'mb-8')}>
-        <div className="flex min-w-0 flex-col gap-6">
-          {/* ── What was tested: results by business rule (S4) ── */}
-          <ToolSection
-            id="testing-tested"
-            data-testing-tested=""
-            title="What was tested"
-            titleExtra={
-              testCases.length > 0 ? (
-                <>
-                  {caseCounts.engine > 0 ? <FamilyChip kind="engine" note={`${caseCounts.engine} cases`} /> : null}
-                  {caseCounts.model > 0 ? <FamilyChip kind="ai" note={`${caseCounts.model} cases`} /> : null}
-                </>
-              ) : (
-                <FamilyChip kind="engine" note="rules" />
-              )
-            }
-            lead={
-              testCases.length > 0
-                ? 'Each business rule of the signed analysis with the scenarios that test it.'
-                : 'The business rules of the signed analysis, in the order of the code. Each gets at least one scenario; a rule without one stays visible here.'
-            }
-          >
-            <div id="testing-write" className="scroll-mt-32">
-              {materialRuleRead.rules ? (
-                <RuleResults
-                  rules={ruleRows}
-                  untraced={untracedRows}
-                  placeNote={resultsPlace}
-                  emptyNote="Listed here once the scenarios are written."
-                />
-              ) : (
-                <p className="m-0 cc-text-cell text-cc-ink-muted">{evidence.coverageNote}</p>
-              )}
-              {testCases.length > 0 && !modelAvailability.enabled('testing') ? (
-                <div data-regenerate-unavailable className="mt-3">
-                  <CcMessageStrip state="neutral">
-                    {modelAvailability.keyAvailable
-                      ? 'Regenerating is off: turn the testing stage back on in Settings.'
-                      : `Regenerating needs a model key: add your own (${OWN_KEY_PROVIDERS_PHRASE}) in Settings.`}
-                  </CcMessageStrip>
+                {/* Every scenario, one row each: details, origin check and the selection for a run (owner 03.10.2026). */}
+                {testCases.length > 0 ? (
+                  <div id="testing-scenarios" data-testing-scenarios="">
+                    <h3 className="m-0 mb-2 cc-text-h3 text-cc-ink">Every scenario, one row each</h3>
+                    <ScenarioList
+                      cases={testCases as unknown as ScenarioCase[]}
+                      isAbapCloud={isAbapCloud}
+                      suiteCode={!storedSuiteRejected && typeof project?.testSuite?.code === 'string' ? project.testSuite.code : null}
+                      selectable={!isAbapCloud}
+                      selected={selectedTestCases}
+                      onToggle={toggleTestCase}
+                      resultOf={scenarioResultOf}
+                      runAt={run.kind === 'recorded' ? run.at : null}
+                      tenantLocked={LIVE_TEST_EXECUTION.locked}
+                      projectName={project?.name}
+                      aiStatement={aiStatements.suite}
+                      origin={originEngine}
+                      outsideOf={isAbapCloud ? outsideOf : undefined}
+                      assessmentOf={isAbapCloud ? undefined : assessmentOf}
+                    />
+                  </div>
+                ) : null}
+
+                {/* The run output and the test code. The terminal is code, one of the two dark surfaces DESIGN.md §1.1 allows. */}
+                <div>
+                  <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+                    <h3 className="m-0 cc-text-h3 text-cc-ink">{showTestCode ? (isAbapCloud ? 'The ABAP Unit test class' : 'The test suite') : 'Run output'}</h3>
+                    <CcButton variant="ghost" density="compact" onClick={() => setShowTestCode(!showTestCode)} icon={<TerminalIcon size={14} aria-hidden="true" />}>
+                      {showTestCode ? 'Show the run output' : isAbapCloud ? 'Show the test class' : 'Show the test code'}
+                    </CcButton>
+                  </div>
+                  <div className="max-h-96 overflow-auto rounded-cc-card border border-cc-line bg-cc-code-bg p-4 font-cc-mono text-[12px] text-cc-code-ink md:text-[13px]">
+                    {showTestCode ? (
+                      <pre data-stage-output={project?.testSuite?.code ? 'testSuite' : undefined} className="whitespace-pre-wrap leading-relaxed text-cc-code-name">
+                        {(!storedSuiteRejected && project?.testSuite?.code) || (isAbapCloud ? 'No ABAP Unit class written yet. Write the scenarios to see it here.' : 'No test code written yet.')}
+                      </pre>
+                    ) : (
+                      <pre className="whitespace-pre-wrap leading-relaxed" data-console-idle={sandboxOutput ? undefined : ''}>
+                        {isAbapCloud
+                          ? 'Nothing runs here. ABAP Unit runs in your SAP system: copy the test class into ADT and run it there (Ctrl+Shift+F10).'
+                          : sandboxOutput || 'No run yet. Start a run against SAP mocks; its output appears here.'}
+                      </pre>
+                    )}
+                  </div>
                 </div>
-              ) : null}
-              {testCases.length > 0 ? <div className="mt-3">{generateWhy}</div> : null}
-            </div>
-          </ToolSection>
-
-          {/* ── Where it ran: the three places, the record and its actions (S3, S5) ── */}
-          <ToolSection
-            id="testing-ran"
-            data-testing-ran=""
-            title="Where it ran"
-            lead={
-              isAbapCloud
-                ? 'Three places a test can run. On this route the scenarios are an ABAP Unit class, and only an ABAP system runs one: yours. Nothing is compiled or executed in SAP ADT here.'
-                : 'Three places a test can run. On this route the scenarios are a test suite that runs here, against SAP mocks.'
-            }
-          >
+              </div>
+            </Fold>
+            <Fold
+              id="testing-ran"
+              title={isAbapCloud ? 'Bring back a result file' : 'Where the small checks run, and the last run'}
+              note={typeof placeStatus === 'string' ? placeStatus : undefined}
+              open={isRunning || run.kind === 'failed'}
+              data-testing-ran=""
+            >
+              <p>
+                {isAbapCloud
+                  ? 'Three places a test can run. On this route the small checks are an ABAP Unit class, and only an ABAP system runs one: yours. Nothing is compiled or executed in SAP ADT here.'
+                  : 'Three places a test can run. On this route the small checks are a test suite that runs here, against SAP mocks.'}
+              </p>
             <WhereItRan abap={isAbapCloud} status={placeStatus} tenantLocked={LIVE_TEST_EXECUTION.locked} />
 
             {isAbapCloud ? (
@@ -1282,28 +1282,34 @@ export default function TestingSandboxPage() {
               </div>
             )}
 
-            {/* ADR-094 — a failed or impossible run can be concluded: closed by the owner with a reason, never passed (S11). */}
-            {project && testCases.length > 0 ? (
-              <div id="testing-closure" className="mt-4 scroll-mt-32">
-                <TestingClosureCard
-                  projectId={String(projectId)}
-                  project={project}
-                  isOwner={isOwner}
-                  onChanged={(fields) => setProject((prev) => (prev ? { ...prev, ...fields } : prev))}
+              <p data-tenant-summary="" data-live-test-lock="" className="mt-4">
+                {/* The lock is said once on this page (roadmap 1.7); the connection check lives in Settings (ADR-131 (5)). */}
+                Your own tenant from here: {LIVE_TEST_EXECUTION.locked ? 'locked. ' : ''}The connection check is in <InlineLink href="/settings#sap-test-system">Settings, Your SAP test system</InlineLink>.
+              </p>
+            </Fold>
+            <Fold id="testing-tested" title="What the small checks found, rule by rule" note={ruleRows.length > 0 ? `${ruleRows.length} rules` : undefined} data-testing-tested="">
+              {materialRuleRead.rules ? (
+                <RuleResults
+                  rules={ruleRows}
+                  untraced={untracedRows}
+                  placeNote={resultsPlace}
+                  emptyNote="Listed here once the scenarios are written."
                 />
-              </div>
-            ) : null}
-          </ToolSection>
-
-          {/* ── Not proven: one list (S6) ── */}
-          <ToolSection
-            id="testing-open"
-            data-testing-open=""
-            title="Not proven"
-            aside={notProven.length > 0 ? notProven.length : undefined}
-            lead="What no result on this page proves, even when every scenario passed. Each point says what to do; none of them blocks the handover."
-          >
-            <NotProvenList items={notProven}>
+              ) : (
+                <p className="m-0 cc-text-cell text-cc-ink-muted">{evidence.coverageNote}</p>
+              )}
+              {testCases.length > 0 && !modelAvailability.enabled('testing') ? (
+                <div data-regenerate-unavailable className="mt-3">
+                  <CcMessageStrip state="neutral">
+                    {modelAvailability.keyAvailable
+                      ? 'Regenerating is off: turn the testing stage back on in Settings.'
+                      : `Regenerating needs a model key: add your own (${OWN_KEY_PROVIDERS_PHRASE}) in Settings.`}
+                  </CcMessageStrip>
+                </div>
+              ) : null}
+            </Fold>
+            <Fold title="Check by hand, place by place" note={program ? `${handPlaces} ${handPlaces === 1 ? 'place' : 'places'}` : undefined} data-testing-byhand="">
+              <p>Every place in the code nobody could judge, with the line it starts on. A test cannot stand in for a person here.</p>
               <div id="testing-hand" data-testing-hand="" className="mt-5 scroll-mt-32 border-t border-cc-line pt-4">
                 <h3 className="m-0 flex flex-wrap items-center gap-2 cc-text-h3 text-cc-ink">
                   Check by hand
@@ -1343,163 +1349,41 @@ export default function TestingSandboxPage() {
                   </ul>
                 </div>
               ) : null}
-            </NotProvenList>
-          </ToolSection>
-
-          {/* ── Acceptance checks for a business tester (S7) ── */}
-          <ToolSection
-            id="testing-acceptance"
-            data-testing-acceptance=""
-            title="Acceptance checks for a business tester"
-            titleExtra={<FamilyChip kind="engine" />}
-            lead="How someone in the business department checks each rule in your test system, without ABAP: one case where the rule applies, and its counter-check where it must not. A check is a question, not a result: nothing here has run."
-          >
-            <CounterChecks source={originSource} engineVersion={evidenceEngine} onCount={setAcceptanceCount} />
-          </ToolSection>
-
-          {/* ── For developers, folded (S8): the suite, the run output, the checks of the suite ── */}
-          <section
-            id="testing-developers"
-            data-testing-console=""
-            aria-label="For developers"
-            className={clsx(CARD, 'scroll-mt-32 px-4 py-3 sm:px-5')}
-          >
-            <CcDisclosure
-              title="For developers"
-              level={2}
-              open={showConsole}
-              onOpenChange={setShowConsole}
-            >
-              <div className="flex min-w-0 flex-col gap-5 pt-1">
-                {testCases.length > 0 ? (
-                  <div className="flex flex-wrap items-center gap-2">
-                    <CcButton variant="ghost" onClick={exportTestCasesToExcel} icon={<Download size={14} aria-hidden="true" />}>
-                      Export Excel
-                    </CcButton>
-                    <CcButton
-                      variant="ghost"
-                      // The suite on record is replaced: asked first (ADR-083).
-                      onClick={() => setReplaceSuiteAsk(true)}
-                      disabled={isGenerating || !modelAvailability.enabled('testing') || generateBlocked || reader}
-                      aria-describedby={generateBlocked ? 'testing-generate-why' : undefined}
-                      data-generate-scenarios=""
-                      icon={isGenerating ? <RefreshCw className="w-4 h-4 motion-safe:animate-spin" /> : undefined}
-                    >
-                      {isGenerating ? 'Writing the scenarios...' : 'Write the scenarios again'}
-                    </CcButton>
-                    {exportError && (
-                      <span data-export-error role="alert" className="flex items-center gap-2 cc-text-meta text-cc-error">
-                        <AlertTriangle className="w-4 h-4 shrink-0" aria-hidden="true" />
-                        {exportError}
-                      </span>
-                    )}
-                  </div>
-                ) : null}
-
-                {/* 3.0.13 (6) — the ABAP Unit evidence belongs to the ABAP route. */}
-                <AbapUnitEvidence project={project} />
-
-                {/* 3.0.10 — rule coverage, the shared-selection invariant and the mutation probe. */}
-                {!isAbapCloud && testCases.length > 0 ? (
-                  <TestEvidenceCard
-                    coverage={evidence.coverage}
-                    coverageNote={evidence.coverageNote}
-                    assessments={evidence.assessments}
-                    caseOrigins={evidence.caseOrigins}
-                    abapUnit={evidence.abapUnit}
-                    invariant={sharedSelection}
-                    mutation={evidence.mutation}
-                    probe={{ state: probe.state, error: probe.error }}
-                    probeBasis={evidence.probeBasis}
-                    canProbe={isOwner && !testRunBlocked(project)}
-                    onProbe={() => void probeMutants()}
-                  />
-                ) : null}
-
-                {/* Every scenario, one row each: details, origin check and the selection for a run (owner 03.10.2026). */}
-                {testCases.length > 0 ? (
-                  <div id="testing-scenarios" data-testing-scenarios="">
-                    <h3 className="m-0 mb-2 cc-text-h3 text-cc-ink">Every scenario, one row each</h3>
-                    <ScenarioList
-                      cases={testCases as unknown as ScenarioCase[]}
-                      isAbapCloud={isAbapCloud}
-                      suiteCode={!storedSuiteRejected && typeof project?.testSuite?.code === 'string' ? project.testSuite.code : null}
-                      selectable={!isAbapCloud}
-                      selected={selectedTestCases}
-                      onToggle={toggleTestCase}
-                      resultOf={scenarioResultOf}
-                      runAt={run.kind === 'recorded' ? run.at : null}
-                      tenantLocked={LIVE_TEST_EXECUTION.locked}
-                      projectName={project?.name}
-                      aiStatement={aiStatements.suite}
-                      origin={originEngine}
-                      outsideOf={isAbapCloud ? outsideOf : undefined}
-                      assessmentOf={isAbapCloud ? undefined : assessmentOf}
-                    />
-                  </div>
-                ) : null}
-
-                {/* The run output and the test code. The terminal is code, one of the two dark surfaces DESIGN.md §1.1 allows. */}
-                <div>
-                  <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
-                    <h3 className="m-0 cc-text-h3 text-cc-ink">{showTestCode ? (isAbapCloud ? 'The ABAP Unit test class' : 'The test suite') : 'Run output'}</h3>
-                    <CcButton variant="ghost" density="compact" onClick={() => setShowTestCode(!showTestCode)} icon={<TerminalIcon size={14} aria-hidden="true" />}>
-                      {showTestCode ? 'Show the run output' : isAbapCloud ? 'Show the test class' : 'Show the test code'}
-                    </CcButton>
-                  </div>
-                  <div className="max-h-96 overflow-auto rounded-cc-card border border-cc-line bg-cc-code-bg p-4 font-cc-mono text-[12px] text-cc-code-ink md:text-[13px]">
-                    {showTestCode ? (
-                      <pre data-stage-output={project?.testSuite?.code ? 'testSuite' : undefined} className="whitespace-pre-wrap leading-relaxed text-cc-code-name">
-                        {(!storedSuiteRejected && project?.testSuite?.code) || (isAbapCloud ? 'No ABAP Unit class written yet. Write the scenarios to see it here.' : 'No test code written yet.')}
-                      </pre>
-                    ) : (
-                      <pre className="whitespace-pre-wrap leading-relaxed" data-console-idle={sandboxOutput ? undefined : ''}>
-                        {isAbapCloud
-                          ? 'Nothing runs here. ABAP Unit runs in your SAP system: copy the test class into ADT and run it there (Ctrl+Shift+F10).'
-                          : sandboxOutput || 'No run yet. Start a run against SAP mocks; its output appears here.'}
-                      </pre>
-                    )}
-                  </div>
-                </div>
-              </div>
-            </CcDisclosure>
-            {!showConsole ? (
-              <p className="m-0 cc-text-meta text-cc-ink-muted">
-                {isAbapCloud ? 'Test class, every scenario, the checks of the class and the run output.' : 'Test suite, every scenario, the run output, the probe and the stubs.'}
-              </p>
-            ) : null}
-          </section>
-        </div>
-
-        <aside aria-label="About this tool" className="flex min-w-0 flex-col gap-4">
-          {/* Where tests can run, once for the stage (S9): the tenant connection lives in Settings now. */}
-          <CcCard title="Where tests can run" level={2}>
-            <ul data-testing-where-side="" className="m-0 flex list-none flex-col gap-3 p-0 cc-text-cell">
-              <li>
-                <span className="block font-semibold text-cc-ink">Here</span>
-                <span className="text-cc-ink-muted">Clean-Core.io&apos;s isolated runner, SAP mocks. JavaScript and TypeScript only (CAP route).</span>
-              </li>
-              <li>
-                <span className="block font-semibold text-cc-ink">Your SAP system</span>
-                <span className="text-cc-ink-muted">ABAP Unit, and anything that needs your data. You bring the result.</span>
-              </li>
-              <li>
-                <span className="block font-semibold text-cc-ink">Your tenant, from here</span>
-                {/* The lock is said once on this page (roadmap 1.7); the connection check lives in Settings (ADR-131 (5)). */}
-                <span data-tenant-summary="" data-live-test-lock="" className="text-cc-ink-muted">
-                  {LIVE_TEST_EXECUTION.locked ? 'Locked. ' : ''}The connection check is in{' '}
-                  <Link href="/settings#sap-test-system" className="font-semibold text-cc-information hover:underline">
-                    Settings, Your SAP test system
-                  </Link>
-                  .
-                </span>
-              </li>
-            </ul>
-          </CcCard>
-        </aside>
-      </div>
-
+            </Fold>
+          </>
+        }
+        coverage={
+          <>
+            <p>
+              <b>In the words of the code.</b> This list also holds the conditions nobody can prepare a record for.
+            </p>
+            <CounterChecks source={originSource} engineVersion={evidenceEngine} />
+          </>
+        }
+        goOn={{
+          open: answer.state === 'failed' || answer.state === 'closed' || answer.state === 'no-result',
+          children: (
+            <>
+              <p>That is possible. The first page of the package then says that nothing is tested.</p>
+              {/* ADR-094: a failed or impossible run can be concluded: closed by the owner with a reason, never passed (S11). */}
+              {project && testCases.length > 0 ? (
+                <TestingClosureCard
+                  projectId={String(projectId)}
+                  project={project}
+                  isOwner={isOwner}
+                  onChanged={(fields) => setProject((prev) => (prev ? { ...prev, ...fields } : prev))}
+                />
+              ) : null}
+              <Actions>
+                <UiButton href={`${base}/delivery`}>Continue without a result</UiButton>
+              </Actions>
+            </>
+          ),
+        }}
+        closing={{ actions: onward }}
+      />
       <StageFooter />
+      <SourceDialog source={project?.legacyCode} />
     </StageFrame>
   );
 }

@@ -69,7 +69,7 @@ export default function TrustPage() {
             key={s.id}
             id={s.id}
             data-trust-section={s.id}
-            className="bg-cc-surface border border-cc-line rounded-2xl p-6 mb-6 scroll-mt-20"
+            className="bg-cc-surface border border-cc-line rounded-cc-card p-6 mb-6 scroll-mt-20"
           >
             <h2 className="flex items-center gap-3 text-lg font-extrabold text-cc-ink mb-3">
               <span className="bg-cc-brand-strong p-2 rounded-xl shrink-0">

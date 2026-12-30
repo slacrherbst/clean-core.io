@@ -31,11 +31,12 @@ test.describe('every page has a way on', () => {
   test('Design, Management: the decided option and its next action, never "Confirm target", a checklist or a closed button (ADR-145 (4))', () => {
     const src = code('app/(app)/project/[projectId]/design/page.tsx');
     // An older, unstructured design says so and offers the rewrite.
-    expect(src).toContain('const olderForm = !outside && Boolean(design) && !designStructured;');
+    expect(src).toContain('const olderForm = Boolean(design) && !designIsStructured(design);');
     expect(src.indexOf('data-design-rewrite-older')).toBeGreaterThan(0);
     // Undecided: the way to the decision; decided and unwritten: the way to write it; "Change target" only for a route on record.
-    expect(src).toContain('data-design-decide=""');
-    expect(src).toContain('data-design-write-link=""');
+    expect(code('components/design/DesignManagement.tsx')).toContain('data-design-decide=""');
+    expect(code('components/design/DesignBusiness.tsx')).toContain('data-design-write-link=""');
+    expect(src).toContain("writeHref: design || !isOwner || !designAvailable ? null : viewHref('it', '#design-document')");
     expect(src).toMatch(/recorded && isOwner && !outside && optionOfArchitecture\(project\?\.targetArchitecture\) === 'rebuild' \? \(\s*<DesignConfirmTarget[\s\S]*?locked=\{true\}/);
     expect(src).not.toContain("'Ready for your confirmation.'");
     expect(src).not.toContain('designSignOffChecklist(');
@@ -48,7 +49,7 @@ test.describe('every page has a way on', () => {
 
 test.describe('one destination, one label', () => {
   test('the decision is "Open the decision" wherever it is linked', () => {
-    for (const f of ['components/economics/EconomicsGuardRail.tsx', 'components/economics/EconomicsView.tsx', 'app/(app)/project/[projectId]/design/page.tsx']) {
+    for (const f of ['components/design/DesignManagement.tsx', 'components/economics/EconomicsView.tsx', 'app/(app)/project/[projectId]/design/page.tsx']) {
       const src = code(f);
       expect(src, f).not.toContain('Take the decision in Re-design');
       expect(src, f).not.toContain('Open the decision in Re-design');

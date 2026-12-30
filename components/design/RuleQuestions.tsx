@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useCallback, useEffect, useId, useMemo, useState } from 'react';
+import React, { useId, useMemo, useState } from 'react';
 import { Check, CircleHelp, PenLine, Trash2, CheckCheck } from 'lucide-react';
 import CcCard from '@/components/cc/Card';
 import CcButton from '@/components/cc/Button';
@@ -13,12 +13,9 @@ import CcLinkButton from '@/components/cc/LinkButton';
 import { CC_SEGMENTED_GROUP, ccSegmentClass } from '@/components/cc/SegmentedControl';
 import { cn } from '@/lib/utils';
 import { AsReadFromCode, WordedChip } from '@/components/workspace/WordedText';
-import { BUSINESS_RULES_ID, useIsOwner } from '@/components/workspace/BusinessRulesEditor';
 import type { SourceReading } from '@/lib/first-look';
-import { buildProcessFactsFor } from '@/lib/abap/process-facts';
-import { explainBusinessRules, type ExplainedSentence, type RuleExplanation, type RuleSetExplanation } from '@/lib/abap/business-rule-set-explain';
-import { plainWordingFor } from '@/lib/business-card';
-import { editorRules, ruleEntries, type EditorRule } from '@/lib/rules-editor';
+import { type ExplainedSentence, type RuleExplanation, type RuleSetExplanation } from '@/lib/abap/business-rule-set-explain';
+import { type EditorRule } from '@/lib/rules-editor';
 import { MAX_STATE_NOTE, type StateChoiceInput, type StateEntry } from '@/lib/process-states';
 import {
   QUESTION_ANSWERS,
@@ -35,18 +32,12 @@ import {
   type QuestionState,
   type RecommendedAnswer,
 } from '@/lib/rule-questions';
-import { ANSWERS_READING, NO_BUSINESS_QUESTIONS, businessAnswersOf, type BusinessAnswersReading } from '@/lib/design-business-answers';
-import { recordRuleChoices } from '@/lib/rule-record-client';
-import { useProcessStates } from '@/hooks/useProcessStates';
-import { usePlainWording } from '@/hooks/usePlainWording';
-import { useCustomerTexts } from '@/hooks/useCustomerTexts';
+import { type BusinessAnswersReading } from '@/lib/design-business-answers';
+import { useRuleQuestions } from '@/hooks/useRuleQuestions';
 import AskOnClick from '@/components/workspace/AskOnClick';
-import { useModelAvailability } from '@/hooks/useModelAvailability';
-import { plainModelEnabled, rulePlainSentences, type PlainWordingRecord, type WordedSentence } from '@/lib/plain-wording';
+import { type PlainWordingRecord, type WordedSentence } from '@/lib/plain-wording';
 import type { Project } from '@/lib/types';
 import { itProposals, questionsAnsweredOf, questionsChangeTarget, questionsLater, questionsWithoutImpact, wt, type WorkspaceMessageKey } from '@/lib/workspace-messages';
-import { engineVersionOfProject } from '@/lib/run-engine-version';
-import { wordingEngine } from '@/lib/abap/plain-language';
 import { questionRuleCountsOf, questionsCoverRules } from '@/lib/rule-counts';
 
 /**
@@ -469,7 +460,7 @@ export function RuleQuestionsView({ explanation, entries, rules, owner, busy, er
 export default function RuleQuestions({
   project,
   projectId,
-  reading: given,
+  reading,
   plainWording,
   onAnswers,
 }: {
@@ -481,108 +472,22 @@ export default function RuleQuestions({
   /** Told what is answered, each time it changes — the page gates and feeds the solution design with it. */
   onAnswers?: (reading: BusinessAnswersReading) => void;
 }) {
-  const source = typeof project?.legacyCode === 'string' ? project.legacyCode : '';
-  // The rules and their explanation are read for the engine of the project's signed run (3.0.20).
-  const engineVersion = engineVersionOfProject(project);
-  const owner = useIsOwner(project);
-  const [read, setRead] = useState<SourceReading | null>(given ?? null);
-  const [readFailed, setReadFailed] = useState(false);
-  useEffect(() => {
-    if (given !== undefined || !source.trim()) return;
-    let cancelled = false;
-    void import('@/lib/first-look').then((m) => {
-      if (cancelled) return;
-      try {
-        setRead(m.readSource(source, engineVersion));
-        setReadFailed(false);
-      } catch {
-        setRead(null);
-        setReadFailed(true);
-      }
-    });
-    return () => {
-      cancelled = true;
-    };
-  }, [given, source, engineVersion]);
-  const reading = given ?? read;
-  const { outcome, reload } = useProcessStates(projectId, source.trim().length > 0);
-  const view = outcome?.ok ? outcome.view : null;
-  const entries = useMemo(() => ruleEntries(view), [view]);
-  // 3.1.0 (H5b): the project's customer texts — a question that says one is marked.
-  const customerTexts = useCustomerTexts(projectId);
-  const explanation = useMemo(() => {
-    if (!reading || !source) return null;
-    try {
-      return explainBusinessRules(source, reading.ruleSet, buildProcessFactsFor(source, engineVersion), engineVersion, customerTexts);
-    } catch {
-      return null;
-    }
-  }, [reading, source, engineVersion, customerTexts]);
-  const rules = useMemo(() => (reading ? editorRules(reading.ruleSet, plainWordingFor(source, reading.skeleton, wordingEngine(engineVersion))) : []), [reading, source, engineVersion]);
-  const availability = useModelAvailability();
-  const sentences = useMemo(() => (explanation ? rulePlainSentences(explanation) : null), [explanation]);
-  const wording = usePlainWording({
-    projectId,
-    scope: 'rules',
-    source,
-    sentences,
-    owner,
-    active: explanation !== null,
-    modelEnabled: plainModelEnabled(availability),
-    autoAllowed: availability.autoSteps,
-    initial: plainWording ?? null,
-  });
-  // What the page hears: still reading, no question at all, or every question with its answer.
-  const answersReading = useMemo<BusinessAnswersReading>(() => {
-    if (!project) return ANSWERS_READING;
-    if (!source.trim() || readFailed) return NO_BUSINESS_QUESTIONS;
-    if (!reading) return ANSWERS_READING;
-    if (reading.ruleSet.rules.length === 0 || !explanation) return NO_BUSINESS_QUESTIONS;
-    if (explanation.questions.length === 0) return NO_BUSINESS_QUESTIONS;
-    if (outcome === null) return ANSWERS_READING;
-    return businessAnswersOf(explanation, entries);
-  }, [project, source, readFailed, reading, explanation, outcome, entries]);
-  useEffect(() => {
-    onAnswers?.(answersReading);
-  }, [onAnswers, answersReading]);
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const [recorded, setRecorded] = useState(false);
-  const onRecord = useCallback(
-    (choices: StateChoiceInput[]) => {
-      if (choices.length === 0) return;
-      setBusy(true);
-      setError(null);
-      setRecorded(false);
-      void recordRuleChoices({ projectId, view, outcome, choices })
-        .then((result) => {
-          if (result.ok) setRecorded(true);
-          else {
-            setError(result.text);
-            if (result.moved) void reload();
-          }
-        })
-        .finally(() => setBusy(false));
-    },
-    [projectId, view, outcome, reload],
-  );
-
-  if (!source.trim() || !reading || reading.ruleSet.rules.length === 0) return null;
-  if (!explanation) return null;
+  const q = useRuleQuestions({ project, projectId, reading, plainWording, onAnswers });
+  if (q.state !== 'ready' || !q.explanation) return null;
   return (
     <>
-    <AskOnClick askNow={wording.askNow} step="plain" />
+    <AskOnClick askNow={q.askNow} step="plain" />
     <RuleQuestionsView
-      explanation={explanation}
-      entries={entries}
-      rules={rules}
-      owner={owner}
-      busy={busy}
-      error={error}
-      recorded={recorded}
-      onRecord={onRecord}
-      say={wording.say}
-      registerHref={`/project/${encodeURIComponent(projectId)}?view=it#${BUSINESS_RULES_ID}`}
+      explanation={q.explanation}
+      entries={q.entries}
+      rules={q.rules}
+      owner={q.owner}
+      busy={q.busy}
+      error={q.error}
+      recorded={q.recorded}
+      onRecord={q.onRecord}
+      say={q.say}
+      registerHref={q.registerHref}
     />
     </>
   );

@@ -448,7 +448,7 @@ test.describe('the workspace on the screen', () => {
     await expect(page.locator('[data-analyze-business="ready"]')).toBeVisible({ timeout: 60000 });
     expect(new URL(page.url()).hash, 'the way into Analyze dropped the fragment').toBe('#L42');
 
-    const itSegment = page.locator('[data-stage-view-switch]').getByRole('radio', { name: /^IT\b/ });
+    const itSegment = page.locator('[data-stage-view-switch] [role="radio"][aria-label="IT"]');
     await expect(itSegment).toBeVisible({ timeout: 30000 });
     await expect(itSegment).toHaveAttribute('aria-checked', 'false');
     await itSegment.click();

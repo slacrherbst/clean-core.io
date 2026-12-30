@@ -1,6 +1,10 @@
 @import "tailwindcss";
 @import "../components/ui393/ui393.css";
+@import "../components/ui393/public.css";
 @import "../components/ui393/weigh.css";
+@import "../components/ui393/work.css";
+@import "../components/ui393/tour.css";
+@import "../components/ui393/design-docs.css";
 
 /* -------------------------------------------------------------
  * Every half-step shade this codebase uses, declared in one place.

@@ -110,16 +110,14 @@ const NOTE_STYLES: Record<NoteKind, { icon: typeof Lightbulb; box: string; label
 };
 
 /** The landing page's hero mesh, from tokens, at .18 (DESIGN.md §1.4, ADR-051). */
-const HERO_MESH =
-  'radial-gradient(38% 42% at 10% 12%,var(--cc-seq-3) 0%,transparent 70%),radial-gradient(34% 40% at 90% 10%,var(--cc-brand) 0%,transparent 70%),radial-gradient(46% 40% at 55% 62%,var(--cc-chart-3) 0%,transparent 72%)';
-const CARD = 'rounded-3xl border border-cc-line bg-cc-surface';
+const CARD = 'rounded-cc-card border border-cc-line bg-cc-surface';
 /** A part opens with the one public section header; the rule under it is the part break. */
 const PART_HEAD = 'border-b-2 border-cc-ink pb-5 [&>div]:mb-0';
 const FOCUS = 'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-cc-focus';
 const TOC_LINK = `group flex items-baseline gap-3 rounded-cc-row ${FOCUS}`;
 const TOC_EYEBROW = 'cc-text-label w-14 shrink-0 text-cc-ink-muted';
 const TOC_TITLE = 'text-sm font-bold text-cc-ink transition-colors group-hover:text-cc-brand-strong';
-const READ_CARD = `group block rounded-2xl border border-cc-line p-5 transition-colors hover:border-cc-brand-strong ${FOCUS}`;
+const READ_CARD = `group block rounded-cc-card border border-cc-line p-5 transition-colors hover:border-cc-brand-strong ${FOCUS}`;
 const READ_TITLE = 'mb-2 font-bold leading-snug text-cc-ink transition-colors group-hover:text-cc-brand-strong';
 const READ_MORE = 'inline-flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-cc-brand-strong';
 
@@ -172,10 +170,9 @@ export default function CleanCoreExplainedPage() {
       </div>
 
       {/* Hero — light, with the landing page's mesh at .18 (DESIGN.md §1.4) */}
-      <header className="relative overflow-hidden rounded-3xl border border-cc-line bg-cc-surface p-8 shadow-cc sm:p-14">
-        <div aria-hidden="true" className="pointer-events-none absolute inset-0 opacity-[0.18]" style={{ background: HERO_MESH }} />
+      <header className="relative overflow-hidden rounded-cc-card border border-cc-line bg-cc-surface p-8 shadow-cc sm:p-14">
         <div className="relative">
-          <span className="inline-flex items-center gap-2 rounded-full border border-cc-line bg-cc-brand-surface px-4 py-1 text-xs font-bold uppercase tracking-[0.08em] text-cc-brand-strong">
+          <span className="inline-flex items-center gap-2 text-[13px] font-bold text-cc-accent">
             <BookOpen size={14} aria-hidden="true" /> The complete explainer
           </span>
           <h1 className="mt-6 mb-5 text-4xl font-extrabold leading-[1.02] tracking-[-0.035em] text-cc-ink sm:text-6xl">
@@ -258,7 +255,7 @@ export default function CleanCoreExplainedPage() {
       {GUIDE_PARTS.map((part) => (
         <section key={part.id} id={part.id} className="scroll-mt-8 space-y-5">
           <div className={PART_HEAD}>
-            <SectionHeader align="left" eyebrow={part.eyebrow} title={part.title}>
+            <SectionHeader eyebrow={part.eyebrow} title={part.title}>
               {part.intro}
             </SectionHeader>
           </div>
@@ -295,7 +292,7 @@ export default function CleanCoreExplainedPage() {
                   <figcaption className="cc-text-label mb-3 text-cc-ink-muted">
                     {ch.table.caption}
                   </figcaption>
-                  <div className="overflow-x-auto rounded-2xl border border-cc-line">
+                  <div className="overflow-x-auto rounded-cc-card border border-cc-line">
                     <table role="table" className="doc-table w-full border-collapse text-sm sm:min-w-[34rem]">
                       <thead role="rowgroup">
                         <tr role="row" className="bg-cc-surface-muted">
@@ -330,7 +327,7 @@ export default function CleanCoreExplainedPage() {
               {ch.notes?.map((note, i) => {
                 const s = NOTE_STYLES[note.kind];
                 return (
-                  <aside key={i} className={`mt-6 flex gap-4 rounded-2xl border p-5 ${s.box}`}>
+                  <aside key={i} className={`mt-6 flex gap-4 rounded-cc-card border p-5 ${s.box}`}>
                     <s.icon className={`mt-1 h-5 w-5 shrink-0 ${s.label}`} aria-hidden="true" />
                     <div>
                       <p className={`cc-text-label mb-2 ${s.label}`}>
@@ -350,7 +347,7 @@ export default function CleanCoreExplainedPage() {
       {/* Part 6 — the platform, concretely */}
       <section id="platform" className="scroll-mt-8 space-y-5">
         <div className={PART_HEAD}>
-          <SectionHeader align="left" eyebrow="Part 6" title="How Clean-Core.io helps, concretely" />
+          <SectionHeader eyebrow="Part 6" title="How Clean-Core.io helps, concretely" />
         </div>
 
         {/* Four sentences and the whitepaper since 3.5.2 (owner decision 25.11.2026): the step-by-step
@@ -372,7 +369,7 @@ export default function CleanCoreExplainedPage() {
 
         {/* Honest scope — a card on the muted surface; the product has no dark
             panel outside code and overlays (DESIGN.md §1.1). */}
-        <div className="rounded-3xl border border-cc-line bg-cc-surface-muted p-7 sm:p-10">
+        <div className="rounded-cc-card border border-cc-line bg-cc-surface-muted p-7 sm:p-10">
           <h3 className="mb-2 text-xl font-extrabold uppercase tracking-tight text-cc-ink">Honest scope</h3>
           <p className="mb-7 max-w-2xl text-sm leading-relaxed text-cc-ink-muted">
             The governing principle of this project is <em>proven, not claimed</em>.
@@ -392,7 +389,7 @@ export default function CleanCoreExplainedPage() {
       {/* FAQ — visible text and structured data from one source */}
       <section id="faq" className="scroll-mt-8 space-y-5">
         <div className={PART_HEAD}>
-          <SectionHeader align="left" eyebrow="Part 7" title="Questions people actually ask" />
+          <SectionHeader eyebrow="Part 7" title="Questions people actually ask" />
         </div>
         <div className={`${CARD} p-7 sm:p-10`}>
           <dl className="space-y-0">
@@ -454,7 +451,7 @@ export default function CleanCoreExplainedPage() {
       </section>
 
       {/* Close — the brand surface and the public buttons, no gradient banner */}
-      <section className="rounded-3xl border border-cc-line bg-cc-brand-surface p-8 text-center sm:p-12">
+      <section className="rounded-cc-card border border-cc-line bg-cc-brand-surface p-8 text-center sm:p-12">
         <h2 className="mb-4 text-3xl font-extrabold leading-tight tracking-[-0.03em] text-cc-ink sm:text-4xl">
           Try it on one object
         </h2>

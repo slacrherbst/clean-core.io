@@ -638,11 +638,11 @@ test.describe('the places (source guards)', () => {
     // included; the one quiet basket line stands everywhere, and in the demo it names no Design. Since 3.2.0
     // (AB-6) the line stands under "Questions to settle with the business" in the text around the map.
     const around = read('components/analyze/AroundTheMap.tsx');
-    const demo = read('components/demo/DemoAnalyzeBusiness.tsx');
+    const demo = read('components/demo/DemoAnalyze.tsx');
     expect(around).toContain('<RuleBasketLineView {...text.basket} designHref={designHref} />');
     expect(around).not.toMatch(/onDecideRules|const decideRules\b|data-rule-decide/);
     expect(business).toContain('designHref={designHref}');
-    expect(demo).toContain('<AroundTheMap text={around.text} state={around.state} designHref={null} here={here} onAnchor={openAnchor} />');
+    expect(demo).not.toMatch(/data-rule-decide|<BusinessRulesEditor/);
     // The counts come from the one count source Design reads.
     expect(read('lib/around-the-map.ts')).toContain('questionRuleCountsOf(explanation, 0)');
     // Since 3.2.0 (AB-4) no "Next step" at all in Analyze, Business: the two endings carry no rule action either.
@@ -653,11 +653,12 @@ test.describe('the places (source guards)', () => {
   test('the full register is in IT; the questions stand in the Business view of Design; open questions lead there', () => {
     expect(shell).toContain('<ItRuleRegister project={project} projectId={projectId} reading={reading} />');
     const design = read('app/(app)/project/[projectId]/design/page.tsx');
-    expect(design.indexOf('<RuleQuestions')).toBeGreaterThan(-1);
-    // ADR-130 (3.5.0): the Business view's section, built once and mounted in every view.
-    expect(design).toContain('const questionsPanel = <RuleQuestions ');
-    expect(design).toContain('id="design-questions"');
-    expect(design).toContain('{questionsPanel}');
+    // Since 3.9.3 the page reads the questions once, for every view, and the Business view draws them.
+    expect(design).toContain('const rules = useRuleQuestions({ project, projectId: projectId as string, onAnswers: setBusinessAnswers });');
+    expect(design).toContain('<DesignView view={view} screen={screen} />');
+    const asked = read('components/design/DesignBusiness.tsx');
+    expect(asked).toContain('id="design-questions"');
+    expect(asked).toContain('RULE_QUESTIONS_ID');
     const oq = read('components/workspace/OpenQuestions.tsx');
     expect(oq).toMatch(/case 'confirm-rules':[\s\S]{0,200}path: 'design'[\s\S]{0,80}RULE_QUESTIONS_ID/);
   });

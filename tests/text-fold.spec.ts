@@ -81,12 +81,9 @@ test.describe('the demo strip: short on top, complete underneath', () => {
     expect(about).toContain('DEMO_QUOTA_NOTICE');
     expect(DEMO_UNSIGNED_WHY).toContain('named account analyzed a named source');
     expect(DEMO_QUOTA_NOTICE).toContain('five free analysis runs');
-    for (const f of ['DemoWorkspace', 'DemoAnalyzeBusiness', 'DemoWorkspaceShell']) {
-      expect(read(`components/demo/${f}.tsx`), f).toMatch(/<DemoAbout \/>|<DemoStrip\b/);
-    }
-    // Decide and Economics carry the shared strip, which holds it.
-    expect(read('components/demo/DemoStrip.tsx')).toContain('<DemoAbout />');
-    for (const f of ['decide/DemoDecide', 'economics/DemoEconomics']) expect(read(`components/${f}.tsx`), f).toContain('<DemoStrip />');
+    // One place for all pages of the demo since 3.9.3: the foot of its layout.
+    expect(read('components/demo/DemoNote.tsx')).toContain('<DemoAbout />');
+    expect(read('app/(app)/demo/layout.tsx')).toContain('<DemoNote />');
   });
 });
 

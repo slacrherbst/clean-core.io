@@ -1,3 +1,4 @@
+import { openFold } from './helpers/folds';
 import { test, expect } from './helpers/test';
 import fs from 'fs';
 import path from 'path';
@@ -157,29 +158,32 @@ test.describe('the page, rendered in the workspace', () => {
     await signInThroughForm(page, acct);
     await page.goto(`/project/${acct.projectId}/analyze?view=it&from=workspace-tools`, { waitUntil: 'domcontentloaded' });
 
-    // Since 3.5.0 (AB-9, ADR-140) the answer is the family's answer card: the question, the score with its band in
-    // one sentence, the score box beside it with what the figure is not, and four facets.
+    // Since 3.9.3 (ADR-153) the answer is the opening card: one plain sentence on what weighs most, and beside it effort,
+    // risk, coverage and route.
     const answer = page.locator('[data-analysis-answer]');
     await expect(answer).toBeVisible({ timeout: 90000 });
-    await expect(answer.locator('[data-answer-question]')).toContainText('How far is this code from clean core?');
-    await expect(answer.locator('[data-analyze-score-value]')).toHaveText('62');
-    await expect(answer).toContainText('of 100');
-    await expect(answer).toContainText('not a compliance percentage');
-    await expect(answer.locator('[data-facet="risk"]')).toContainText(/\d+ findings? in all/);
+    await expect(answer).toHaveAttribute('data-analyze-score', '62');
+    await expect(answer.locator('[data-stage-title]')).not.toBeEmpty();
+    await expect(answer).toContainText('Effort: 62 of 100');
+    await expect(answer).toContainText('A grade, not a percentage.');
+    await expect(answer).toContainText(/Risk: /);
+    await expect(answer).toContainText(/Coverage: /);
+    await expect(answer).toContainText(/Route: /);
 
-    // The answer stands above the findings; what is not determined stands
-    // beside them, in the page's side column (ADR-140 A10), and nowhere else.
+    // The answer stands above the findings; what is not determined stands under "What could not be read", and nowhere else.
+    await openFold(page, '[data-analysis-findings]');
+    await openFold(page, '[data-analysis-not-determined]');
     const order = await page.evaluate(() => {
       const top = (sel: string) => document.querySelector(sel)?.getBoundingClientRect().top ?? -1;
       return {
         answer: top('[data-analysis-answer]'),
         findings: top('[data-analysis-findings]'),
-        openInSide: !!document.querySelector('[data-analyze-it-side] [data-analysis-not-determined]'),
+        openInPlace: !!document.querySelector('[data-analyze-unread] [data-analyze-open] [data-analysis-not-determined]'),
       };
     });
     expect(order.answer).toBeGreaterThan(0);
     expect(order.answer).toBeLessThan(order.findings);
-    expect(order.openInSide).toBe(true);
+    expect(order.openInPlace).toBe(true);
 
     const body = page.locator('body');
     await expect(body).not.toContainText(/\d+\s*%\s*Compliance|Compliance:/i);

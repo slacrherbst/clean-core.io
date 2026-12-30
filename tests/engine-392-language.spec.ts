@@ -133,6 +133,8 @@ START-OF-SELECTION.
     expect(additionFor('Days below 31?', 'Waiting period 31 days', 40)).toBe('Waiting period 31 days');
     expect(additionFor('Invoice missing?', 'invoice missing', 40)).toBeNull();
     expect(additionFor('Days below 31?', 'waiting period for the', 40)).toBeNull();
+    expect(additionFor('Authorized for sales area?', 'missing sales order authorization', 40)).toBeNull();
+    expect(additionFor('Authorized?', 'missing sales order authorization', 40)).toBe('missing sales order authorization');
     expect(additionFor('Days below 31?', 'waiting period for the trade', 10)).toBeNull();
     expect(withAddition('Days below 31?', 'waiting period')).toBe('Days below 31 (waiting period)?');
     expect(withAddition('Save entry', 'reading')).toBe('Save entry (reading)');

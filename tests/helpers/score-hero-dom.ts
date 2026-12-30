@@ -1,4 +1,5 @@
 import { expect, type Page } from '@playwright/test';
+import { openFold } from './folds';
 import { SCORE_FLOOR, scoreBand } from '../../lib/clean-core-score';
 import { editionName, type Edition } from '../../lib/score-hero';
 
@@ -65,7 +66,8 @@ export async function readScoreHero(page: Page): Promise<RenderedHero> {
         : null,
       sum: one('[data-score-sum]')?.textContent ?? null,
       largest: one('[data-score-largest]')?.getAttribute('data-score-largest') ?? null,
-      figure: one('[data-analyze-score-value]')?.textContent?.trim() ?? null,
+      // Since 3.9.3 the figure is an attribute beside the scale on the IT page (its words stand in the opening card).
+      figure: one('[data-analyze-score-value]')?.getAttribute('data-analyze-score-value') || (one('[data-analyze-score-value]')?.textContent?.trim() ?? null),
     };
   });
 }
@@ -79,7 +81,15 @@ export async function expectScoreHeroAddsUp(
   page: Page,
   expected: { score: number; edition: Edition; otherScore: number; signedLabel: string; minDeductions?: number },
 ): Promise<RenderedHero> {
-  const answer = page.locator('[data-analysis-answer]');
+  // Since 3.9.3 (ADR-153) the IT page keeps the table, the scale and the edition rule in one fold under "What would bring it
+  // closer"; the demo's page still draws them in its answer card.
+  await page.locator('[data-score-breakdown="shown"]').first().waitFor({ state: 'attached', timeout: 60_000 });
+  const folded = (await page.locator('[data-analyze-score-detail]').count()) > 0;
+  if (folded) {
+    await openFold(page, '[data-score-breakdown="shown"]');
+    await expect(page.locator('[data-analysis-answer] [data-facet="effort"]')).toContainText(`${expected.score} of 100`);
+  }
+  const answer = page.locator(folded ? '[data-analyze-score-detail]' : '[data-analysis-answer]');
   // The deduction table: the answer card's until 3.5.0, "What moves the score" on the IT page since (AB-9).
   const table = page.locator('[data-analyze-moves], [data-analysis-answer]').locator('[data-score-breakdown="shown"]').first();
   await expect(table).toBeVisible({ timeout: 60_000 });

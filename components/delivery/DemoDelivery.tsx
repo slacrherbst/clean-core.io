@@ -1,49 +1,30 @@
 'use client';
 
-import React from 'react';
-import { ArrowRight, ClipboardList, FileCode2, FileText, FlaskConical, Presentation, Workflow } from 'lucide-react';
-import CcLinkButton from '@/components/cc/LinkButton';
-import CcMessageStrip from '@/components/cc/MessageStrip';
-import FamilyChip from '@/components/family/FamilyChip';
-import AnswerCard from '@/components/family/AnswerCard';
+import React, { useMemo } from 'react';
+import { ArrowRight, FileText, FolderOpen } from 'lucide-react';
+import { ActionNote, Definitions, SourceDialog, UiButton } from '@/components/ui393';
 import { PHASES } from '@/lib/workflow-steps';
 import { routeLabel } from '@/lib/sap-naming';
 import { APP_VERSION } from '@/lib/version';
 import { catalogForReader } from '@/lib/messages/demo';
-import type { DemoProject } from '@/lib/demo-project';
-import PageAnchorBar from '@/components/PageAnchorBar';
-import { deliveryAnchors, PAGE_ANCHOR_LABELS } from '@/lib/page-anchors';
-import { NEVER_IN_PACK, proofRows, type DeliveryFacts } from '@/lib/delivery-view';
 import { scoreWithBand } from '@/lib/clean-core-score';
+import { DEMO_PROJECT_TITLE } from '@/lib/demo-marks';
+import { proofRows, type DeliveryFacts } from '@/lib/delivery-view';
+import { deliveryFolders, firstPage, plainDash, type DeliveryFolder, type DeliveryStep, type FolderKey, type StepKey } from '@/lib/delivery-screen';
+import { buildTestingScreen } from '@/lib/testing-screen';
+import { REDESIGN_LABEL } from '@/lib/redesign';
+import type { DemoProject } from '@/lib/demo-project';
 import type { HandoverProject } from '@/lib/handover';
-import {
-  BeforeGoLive,
-  DeliveryKeyValues,
-  DeliverySection,
-  NeverInPack,
-  PackagePart,
-  ProofTable,
-  SideCard,
-} from './DeliveryObjectPage';
+import DeliveryView, { deliveryFacts, type FileExtra } from './DeliveryView';
 
 /**
- * The demo's Delivery stage, in the form of the real one (ADR-132, the mock-up's *Demo project* state, L12). Every
- * figure is the engine run of `lib/demo-project.ts`; the choices are this browser's. The demo signs nothing, so the
- * page has no download, no export, no pack and no check — the capability is absent rather than disabled
- * (`tests/demo-project.spec.ts`). It says what a real handover of the program would hold.
- *
- * The facets are plain figures, not links: in a demo nothing they would jump to can be acted on, and a link named
- * "Audit pack" reads as an offer.
+ * The demo's Delivery tool: the product's own view (`DeliveryView`), fed by the engine run of `lib/demo-project.ts`.
+ * The demo signs nothing, so there is no download, no signed file and no check of one here: the capability is absent
+ * rather than disabled (`tests/demo-project.spec.ts`). What is real is on the page: the analysis, the description read
+ * from the code, the cases, the open places, and what a package of this program would hold.
  */
 
-export interface DemoDeliveryState {
-  targetConfirmed: boolean;
-}
-
-const capitalise = (s: string) => `${s.charAt(0).toUpperCase()}${s.slice(1)}`;
-const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`;
-
-/** The proof table's statements without a project: every row reads "nothing in a demo". */
+/** The proof table's statements without a project: every row reads "not yet". */
 const DEMO_FACTS: DeliveryFacts = {
   program: '',
   blockers: [],
@@ -54,145 +35,128 @@ const DEMO_FACTS: DeliveryFacts = {
   parts: { code: false, tests: false, documentation: false, bpmn: false, spec: false, slides: false },
 };
 
-export default function DemoDelivery({
-  demo,
-  state,
-}: {
-  demo: DemoProject;
-  state: DemoDeliveryState;
-}) {
+export default function DemoDelivery({ demo }: { demo: DemoProject }) {
   const route = routeLabel(demo.design.recommendedRoute);
-  // Findings as Analyze counts them — one per pattern and object — not the
-  // engine's occurrences, which are places in the code.
-  const findings = demo.analyze.distinctFindings;
-  const missing = demo.delivery.missing;
-  const program = demo.sourceFile.replace(/\.[^.]+$/, '');
+  const screen = useMemo(() => buildTestingScreen(demo.analyze.source, APP_VERSION, demo.analyze.coverage), [demo]);
+  const steps: DeliveryStep[] = [
+    { key: 'analyze', done: true, detail: `${demo.analyze.distinctFindings} findings in the code. Clean Core Score ${scoreWithBand(demo.analyze.cleanCoreScore)}.` },
+    { key: 'documentation', done: true, detail: `${screen.rules} rules and the steps of the program, each with its lines.` },
+    { key: 'tco', done: false, detail: 'The figures start empty. You enter your own.' },
+    { key: 'transformation', done: false, detail: 'A language model writes it in a real project. The demo has none.' },
+    { key: 'decision', done: false, detail: 'Nobody has chosen.' },
+    { key: 'design', done: false, detail: `The evidence points to ${route}. Pending sign-off.` },
+    { key: 'testing', done: false, detail: 'None of the cases has been tried.' },
+    { key: 'audit-pack', done: false, detail: 'Sealed only for a signed analysis, and a demo has none.' },
+  ];
+  const place = (step: StepKey) =>
+    step === 'audit-pack'
+      ? { label: 'On this page', href: '#audit-pack' }
+      : step === 'decision'
+        ? { label: REDESIGN_LABEL, href: '/demo/redesign' }
+        : { label: PHASES.find((p) => p.key === step)?.label ?? step, href: `/demo/${step}` };
+  const page = firstPage({ steps, needed: [], travels: [], cases: screen.cases.length, unread: demo.analyze.coverage.unassessed.map((u) => u.line), place });
+
+  // Every file a real package of this program holds, by its name; the pill says what of it exists here.
+  const HERE: Partial<Record<FolderKey, DeliveryFolder['pill']>> = { description: { text: 'Read from the code', tone: 'info' }, rules: { text: 'Decision open', tone: 'warning' } };
+  const folders = deliveryFolders({
+    zip: true,
+    code: 'abap',
+    codeStale: false,
+    documentation: true,
+    businessDocumentation: false,
+    documentationStale: false,
+    bpmn: true,
+    spec: true,
+    analysis: true,
+    design: true,
+    rules: screen.rules,
+    costs: true,
+    decided: false,
+    tests: true,
+    engineCases: true,
+    testsWord: 'Not yet',
+    slides: false,
+    packWord: 'Not available',
+    signed: true,
+  }).map((f) => ({ ...f, pill: HERE[f.key] ?? { text: 'Not in the demo', tone: 'neutral' as const } }));
+  const files: Record<string, FileExtra> = {
+    documentation: { text: 'read from the code; look at it in Documentation' },
+    bpmn: { text: 'BPMN 2.0, for SAP Signavio and other process tools; look at it in Analyze' },
+    spec: { text: 'a draft from the code; look at it in Design' },
+    slides: { text: 'built from a signed analysis; you look at them on this page' },
+  };
 
   return (
-    <div data-demo-delivery="" className="flex flex-col">
-      <AnswerCard
-        id="demo-handover-answer"
-        question={`Can ${program} be handed over?`}
-        answer={`A demo hands nothing over: no package, no audit pack. This page shows what a real handover of ${program} would hold.`}
-        condition="A pack is sealed against a signed run and its account; a demo has neither, so nothing here downloads."
-        action={
-          state.targetConfirmed ? (
-            <CcLinkButton href="#before-go-live" variant="primary" icon={<ArrowRight size={14} aria-hidden="true" />}>
-              Go to the list
-            </CcLinkButton>
-          ) : (
-            <CcLinkButton href="/demo/design" variant="primary" icon={<ArrowRight size={14} aria-hidden="true" />}>
-              Open Design
-            </CcLinkButton>
-          )
+    <div data-demo-delivery="">
+      <DeliveryView
+        demo
+        eyebrow={`${DEMO_PROJECT_TITLE}: what you can hand over`}
+        opening={{
+          title: 'What a package of this program would hold.',
+          lead: 'This is the real page with a real analysis of the example program. A demo hands nothing over: there is no package and no signed file.',
+          verdict: 'demo',
+        }}
+        actions={
+          <>
+            <UiButton variant="primary" jump="in-the-package" icon={<FolderOpen size={20} aria-hidden={true} />}>
+              See what is inside
+            </UiButton>
+            <UiButton variant="secondary" jump="before-go-live" icon={<FileText size={20} aria-hidden={true} />}>
+              See the first page
+            </UiButton>
+          </>
         }
-        actionNote={
-          state.targetConfirmed
-            ? 'The route is confirmed here, in this browser only. A real handover still needs everything listed below.'
-            : 'Confirm the target architecture in Design: the chain cannot reach a handover while it is open.'
-        }
-        facets={[
-          { id: 'on-record', label: 'On record', value: 'None in a demo', note: 'A demo records nothing that a handover could rest on.' },
-          { id: 'package', label: 'The package', value: 'None in a demo', note: 'The demo makes no model call and writes no code.' },
-          { id: 'tests', label: 'Tests', value: 'None in a demo', note: 'Nothing in a demo runs.' },
-          { id: 'audit-pack', label: 'Audit pack', value: 'Not available', note: 'Sealed only against a signed run — a demo has none.' },
-        ]}
-      />
-
-      {/* The tool's anchor bar, as on a project (ADR-126 (3)); no import and no timeline in a demo. */}
-      <PageAnchorBar
-        anchors={deliveryAnchors({ blocking: missing.length, parts: null, events: null })}
-        label={PAGE_ANCHOR_LABELS.delivery}
-        name="delivery-anchor"
-        plural="delivery-anchors"
-      />
-
-      <div className="grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,1fr)_340px]">
-        <div className="flex min-w-0 flex-col gap-6">
-          <CcMessageStrip state="information" headline="No pack leaves this screen.">
+        next={{ kind: 'demo', note: 'With your own program this page offers the package and the signed file.' }}
+        facts={deliveryFacts({ lines: demo.totalLines, analyzed: true, code: null, decision: null, signed: false, demo: true })}
+        program={DEMO_PROJECT_TITLE}
+        page={page}
+        folders={folders}
+        files={files}
+        more={{
+          signed: (
+            <Definitions
+              lined
+              items={[
+                { title: 'Fingerprint', text: 'None. A demo is not signed.' },
+                { title: 'Design target', text: `${route}. Pending sign-off.` },
+                { title: 'Engine', text: `${APP_VERSION}, catalog ${catalogForReader(demo.catalogVersion)}` },
+                { title: 'Model', text: 'No language model took part in this analysis.' },
+              ]}
+            />
+          ),
+        }}
+        foot={
+          <ActionNote>
             <span data-testid="demo-no-pack">
-              There is no download here, and there is no button that would make one. An audit pack is sealed against a
-              signed run and carries the account that made it; a demo has neither, so a pack out of the demo would be a
-              document that looks like evidence and is not. That is the one failure mode this product cannot afford, so
-              the capability is absent rather than disabled.
+              There is no download here. A signed file belongs to a signed analysis and to the account that made it. A demo has neither, and a file out of a demo would only look like evidence.
             </span>
-          </CcMessageStrip>
-
-          <DeliverySection
-            id="before-go-live"
-            title="Before go-live"
-            lead="In a real project this list says what blocks the handover, what travels open but named, and what stays yours."
-          >
-            <div data-testid="demo-missing">
-              <BeforeGoLive
-                blocking={missing.map((m, i) => {
-                  const stage = demo.delivery.missingAt[i];
-                  const where = PHASES.find((p) => p.key === stage)?.label ?? 'Delivery';
-                  return { key: `${i}`, text: capitalise(m), where, href: stage && stage !== 'delivery' ? `/demo/${stage}` : null };
-                })}
-                travels={[]}
-                empty="Nothing."
-                yours={
-                  <>
-                    <span className="font-semibold">Yours, in your system:</span> activation, transport and go-live, on a real
-                    project. Nothing here can be handed over.
-                  </>
-                }
-              />
-            </div>
-          </DeliverySection>
-
-          <DeliverySection id="in-the-package" title="In the package" lead="What a real package holds — none of it exists in a demo.">
-            <ul className="m-0 list-none p-0">
-              {[
-                { id: 'code', icon: <FileCode2 size={18} aria-hidden="true" />, name: 'Code for abapGit', sub: `${route} · the engine’s frame, a model’s function bodies`, body: 'On a real project the engine writes the frame of every object and a model the function bodies between its markers.' },
-                { id: 'tests', icon: <FlaskConical size={18} aria-hidden="true" />, name: 'Tests', sub: 'Cases from the original’s branches', body: 'On a real project they run in your SAP system or the sandbox, and the result is recorded.' },
-                { id: 'documentation', icon: <FileText size={18} aria-hidden="true" />, name: 'Documentation', sub: 'The process, the business documentation, the developer guide', body: 'Written in Documentation on a real project.' },
-                { id: 'bpmn', icon: <Workflow size={18} aria-hidden="true" />, name: 'Process as BPMN 2.0', sub: 'Reconstructed from the code a signed run read', body: 'A demo has no signed run.' },
-                { id: 'spec', icon: <ClipboardList size={18} aria-hidden="true" />, name: 'Requirements specification', sub: 'Drafted from the code, with your answers from Design', body: 'Written in Design on a real project.' },
-                { id: 'slides', icon: <Presentation size={18} aria-hidden="true" />, name: 'Stakeholder slides', sub: 'Seven slides from a signed run, no savings figure', body: 'A demo has no signed run.' },
-              ].map((p) => (
-                <PackagePart key={p.id} id={p.id} icon={p.icon} name={p.name} sub={p.sub} present={false} chips={<FamilyChip kind="not-determined" note="none in a demo" />} state="">
-                  <p className="m-0 cc-text-cell text-cc-ink-muted">{p.body}</p>
-                </PackagePart>
-              ))}
-            </ul>
-          </DeliverySection>
-
-          <DeliverySection id="proof" title="What is proven, and what is not" lead="On a real project the server signs what it computed itself; a person’s statements are sealed as their word; what a model wrote is not signed.">
-            <ProofTable rows={proofRows({} as HandoverProject, DEMO_FACTS)} demo />
-          </DeliverySection>
-
-          <DeliverySection id="audit-pack" title="Audit pack" lead="No pack leaves a demo.">
-            <DeliveryKeyValues
-              rows={[
-                { k: 'Input fingerprint', v: 'None — a demo is not signed' },
-                { k: 'Design target', v: state.targetConfirmed ? `${route} — Confirmed here, in this browser only` : `${route} — Pending sign-off` },
-                { k: 'Engine', v: `${APP_VERSION} · catalog ${catalogForReader(demo.catalogVersion)}` },
-                { k: 'Model', v: 'No model took part in the signed analysis' },
-              ]}
-            />
-            <p className="m-0 mt-3 cc-text-meta text-cc-ink-muted">
-              On a real project the pack is sealed by the server against the signed run, and anyone can check it with the
-              offline verifier.
-            </p>
-          </DeliverySection>
-        </div>
-
-        <aside className="flex min-w-0 flex-col gap-4" aria-label="Status and limits">
-          <SideCard title="Built on">
-            <DeliveryKeyValues
-              rows={[
-                { k: 'The demo example', v: `${demo.sourceFile}, ${demo.totalLines} lines — the engine’s run, not signed` },
-                { k: 'Findings', v: `${plural(findings, 'finding')} in the code · Clean Core Score ${scoreWithBand(demo.analyze.cleanCoreScore)}` },
-              ]}
-            />
-          </SideCard>
-          <SideCard title="Never in the signed pack">
-            <NeverInPack items={NEVER_IN_PACK} />
-          </SideCard>
-        </aside>
-      </div>
+          </ActionNote>
+        }
+        proof={proofRows({} as HandoverProject, DEMO_FACTS)}
+        importLead="For a developer, and only into a development system. The demo has no code to import; these are the steps of a real project."
+        importSteps={[
+          'Check the package first. A changed file is no longer what was checked.',
+          'Read the first page and the check report.',
+          'Create an empty package in the development system and import the ZIP with abapGit, the usual tool for this.',
+          'Activate the code and correct what SAP reports.',
+          'Try the cases and record the results in Testing.',
+        ]}
+        happened={
+          <Definitions
+            items={PHASES.map((p) => ({ title: p.label, text: p.key === 'delivery' ? 'Nothing was handed over.' : plainDash(steps.find((s) => s.key === p.key)?.detail ?? '') }))}
+          />
+        }
+        closing={{
+          title: 'What is missing now is a decision',
+          text: 'Keep, rebuild, use SAP standard or retire: look at how the evidence speaks for each way.',
+          actions: (
+            <UiButton variant="primary" href="/demo/redesign" iconEnd={<ArrowRight size={20} aria-hidden={true} />}>
+              Go to {REDESIGN_LABEL}
+            </UiButton>
+          ),
+        }}
+      />
+      <SourceDialog source={demo.analyze.source} fileName={demo.sourceFile} />
     </div>
   );
 }

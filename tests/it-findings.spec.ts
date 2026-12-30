@@ -1,3 +1,4 @@
+import { openFold } from './helpers/folds';
 import { test, expect } from './helpers/test';
 import fs from 'fs';
 import path from 'path';
@@ -425,19 +426,19 @@ test.describe('the IT view on a real project, in a browser', () => {
     await page.setViewportSize({ width: 1440, height: 900 });
     await signInThroughForm(page, acct);
     await page.goto(`/project/${acct.projectId}/analyze?view=it`, { waitUntil: 'domcontentloaded' });
-    const answer = page.locator('[data-analysis-answer] [data-answer-card]');
+    const answer = page.locator('[data-analysis-answer] [data-u3-opening]');
     await expect(answer, 'the IT answers never arrived').toBeVisible({ timeout: 90000 });
 
-    // The level distribution: the facet names the worst level and says the catalog answered it.
-    await expect(answer.locator('[data-facet="levels"]')).toContainText("from SAP's catalog", { timeout: 60000 });
+    // The level distribution: under the score, the worst level first, and that the catalog answered it.
+    await openFold(page, '[data-score-reading="levels"]');
+    await expect(page.locator('[data-score-reading="levels"]')).toContainText("from SAP's catalog", { timeout: 60000 });
     // The level per finding, as a column of the findings table.
+    await openFold(page, '[data-analysis-findings]');
     const list = page.locator('[data-analysis-findings]');
     await expect(list.locator('[data-cc-table] th', { hasText: 'Level' }).first()).toBeVisible();
 
     // The snapshot that answered, in the target profile.
-    const detail = page.locator('#analyze-technical-detail [data-cc-disclosure-trigger]').first();
-    await detail.click();
-    await expect(detail).toHaveAttribute('aria-expanded', 'true');
+    await openFold(page, '#analyze-technical-detail [data-it-profile-catalog]');
     // Inside it the rail is a titled part (an h3), open with the section.
     await expect(page.locator('#analyze-technical-detail').getByRole('heading', { level: 3, name: 'Target, route contract and signed run' })).toBeVisible();
     await expect(page.locator('[data-it-profile-catalog]')).toContainText('SAP Cloud ERP Private', { timeout: 60000 });

@@ -7,17 +7,15 @@ import { getAuth, connectAuthEmulator, createUserWithEmailAndPassword } from 'fi
 import { adminSetDoc } from './helpers/admin-seed';
 import firebaseConfig from '../firebase-config.json';
 import { buildDemoProject, assertNoTrustChain } from '../lib/demo-project';
-import { findTrustChainField, DEMO_SOURCE_FILE, DEMO_STORAGE_KEY, DEMO_TITLE_PREFIX } from '../lib/demo-marks';
+import { findTrustChainField, DEMO_SOURCE_FILE } from '../lib/demo-marks';
 import { buildAbapEvidence } from '../lib/abap/evidence-model';
 import { routeExtensibility } from '../lib/abap/extensibility-router';
 import { PHASES } from '../lib/workflow-steps';
 import { TERMS_VERSION } from '../lib/constants';
-import { scoreBreakdown, scoreBand } from '../lib/clean-core-score';
+import { scoreBreakdown } from '../lib/clean-core-score';
 import { findingRows } from '../lib/findings-view';
 import { APP_VERSION } from '../lib/version';
 import { scoreRuleFor } from '../lib/score-rule';
-import { otherEditionFigure } from '../lib/score-hero';
-import { expectScoreHeroAddsUp } from './helpers/score-hero-dom';
 
 /**
  * The demo project — roadmap step 0.10, `DESIGN.md` §6.1.2.
@@ -31,8 +29,7 @@ import { expectScoreHeroAddsUp } from './helpers/score-hero-dom';
  *   2. it carries no field of the trust chain and no account, ever;
  *   3. there is no code path from it to a run, a pack, an export or a write —
  *      not a disabled button, no path at all;
- *   4. every screen says it is a demo, says it is unsigned, and offers exactly
- *      one way out to the reader's own code.
+ *   4. every screen says it is a demo and that it is unsigned, and what needs an account says so in one way.
  */
 const ROOT = path.resolve(__dirname, '..');
 const read = (rel: string) => fs.readFileSync(path.resolve(ROOT, rel), 'utf8');
@@ -47,11 +44,7 @@ const STAGES = PHASES.map((p) => p.key);
  * Clicking before that tests nothing and fails intermittently, so the page says
  * when it is ready instead of the test guessing.
  */
-/**
- * The public address of a demo stage. Analyze opens in its Business view since
- * v3.1.0 (AB-2, O10), the map page, which needs an account like the demo
- * workspace; the Analyze stage these tests read — the score page — is its IT view.
- */
+/** The address of a demo stage. Analyze opens in its Business view; the score these tests read is in its IT view. */
 const stageAddress = (stage: string) => (stage === 'analyze' ? '/demo/analyze?view=it' : `/demo/${stage}`);
 
 async function openStage(page: import('@playwright/test').Page, stage: string) {
@@ -169,14 +162,7 @@ test.describe('the demo can never be mistaken for a signed run', () => {
       [/\bfetch\s*\(/, 'a network call'],
     ];
 
-    // Since 3.5.0 the public showcase (app/demo, components/demo/showcase, lib/demo-showcase*) is demo code too.
-    const owned: string[] = [
-      'lib/demo-marks.ts',
-      'lib/demo-project.ts',
-      'lib/demo-showcase.ts',
-      'lib/demo-showcase-copy.ts',
-      'lib/demo-showcase-planes.ts',
-    ];
+    const owned: string[] = ['lib/demo-marks.ts', 'lib/demo-project.ts', 'lib/demo-analyze.ts', 'lib/demo-guide.ts', 'lib/demo-guide-facts.ts', 'components/ui393/TourBar.tsx'];
     const walk = (rel: string) => {
       for (const e of fs.readdirSync(path.resolve(ROOT, rel), { withFileTypes: true })) {
         const child = path.posix.join(rel, e.name);
@@ -186,7 +172,6 @@ test.describe('the demo can never be mistaken for a signed run', () => {
     };
     walk('components/demo');
     walk('app/(app)/demo');
-    walk('app/demo');
     // The demo pages that draw a tool's own view stand beside that view (3.9.3).
     owned.push('components/decide/DemoDecide.tsx', 'components/decide/DecideView.tsx', 'components/economics/DemoEconomics.tsx', 'components/economics/EconomicsView.tsx');
 
@@ -210,23 +195,17 @@ test.describe('the demo can never be mistaken for a signed run', () => {
 
 test.describe('every demo screen says what it is', () => {
   for (const stage of STAGES) {
-    test(`/demo/${stage} is marked, unsigned, and invites once`, async ({ page }) => {
+    test(`/demo/${stage} is marked and unsigned, and asks nobody to leave it`, async ({ page }) => {
       await page.goto(stageAddress(stage), { waitUntil: 'domcontentloaded' });
 
       await expect(page.getByTestId('demo-notice')).toContainText('Demo project');
       await expect(page.getByTestId('demo-notice')).toContainText('Nothing you do here is saved');
       await expect(page.getByTestId('demo-unsigned')).toContainText('never signed');
 
-      // The title is never mistakable for a project of the reader's own.
-      // A page with an opening (3.9.3) asks its question in the title and names the program right above it.
-      await expect(page.locator('[data-u3-opening], [data-stage-title]').first()).toContainText(DEMO_TITLE_PREFIX.trim());
-
-      // `DESIGN.md` §6.1.2: at most one invitation per screen, and never
-      // blocking — a link the reader can ignore, not something to dismiss.
-      const invitation = page.locator('[data-demo-invitation]');
-      await expect(invitation).toHaveCount(1);
-      expect(await invitation.evaluate((el) => el.tagName)).toBe('A');
-      await expect(invitation).toHaveAttribute('href', '/dashboard');
+      // The head of the window says so on every page, so the screen is never taken for a project of the reader's own.
+      await expect(page.getByTestId('demo-pill')).toContainText('Demo, no account');
+      // Nothing opens by itself (`DESIGN.md` §6.1.2).
+      await expect(page.locator('dialog[open], [role="dialog"]:visible')).toHaveCount(0);
 
       // The stage actually rendered its own content, so the marking above is not
       // marking an empty page.
@@ -258,79 +237,26 @@ test.describe('the demo is operable, and its state never leaves the browser', ()
     const writes: string[] = [];
     page.on('request', (r) => { if (r.method() !== 'GET') writes.push(r.url()); });
     await openStage(page, 'tco');
-    const before = await page.evaluate((key) => window.localStorage.getItem(key), DEMO_STORAGE_KEY);
     await fillEconomics(page, '[data-cost-field="dev-day-rate"]', '900');
     await expect(page.locator('[data-economics-figure="devDayRate"]')).toHaveAttribute('data-economics-figure-state', 'stated');
-    expect(await page.evaluate((key) => window.localStorage.getItem(key), DEMO_STORAGE_KEY)).toBe(before);
+    expect(await page.evaluate(() => window.localStorage.length + window.sessionStorage.length)).toBe(0);
     expect(writes.filter((u) => u.includes('/api/projects/'))).toEqual([]);
 
     await page.reload({ waitUntil: 'domcontentloaded' });
     await expect(page.locator('[data-economics-figure="devDayRate"]')).toHaveAttribute('data-economics-figure-state', 'typical');
   });
 
-  test('Analyze is the object page of a real run, fed by the engine', async ({ page }) => {
+  test('Analyze shows the figures of the engine, and no model text', async ({ page }) => {
     const demo = buildDemoProject();
     await openStage(page, 'analyze');
-    const head = page.locator('[data-analysis-answer]');
-    await expect(head).toBeVisible();
-    // The score is the hero (ADR-093): computed, with Clean-Core.io's band,
-    // and its deductions add up to it.
-    const band = scoreBand(demo.analyze.cleanCoreScore);
-    await expect(head.locator('[data-analyze-score-value]')).toHaveText(String(demo.analyze.cleanCoreScore));
-    await expect(head.locator(`[data-analyze-score-band="${band.key}"]`)).toContainText(band.label);
-    await expect(page.locator(`[data-score-band="${band.key}"][data-score-band-current="true"]`)).toBeVisible();
-    await expect(page.locator('[data-score-breakdown="shown"]')).toBeVisible();
-    await expect(head.locator('[data-score-total]')).toContainText(String(demo.analyze.cleanCoreScore));
-    // The finding count of a real run of the same example: one per pattern and object.
-    await expect(page.locator('[data-analysis-facet="Risk"]')).toContainText(`${demo.analyze.distinctFindings} findings in all`);
-    // The levels were looked up on the server — a demo never waits on the catalog.
-    await expect(page.locator('[data-analysis-facet="Clean core levels"] [data-level-bar]')).toBeVisible();
-    // The model's part is said to be missing, not filled in.
-    await expect(page.getByTestId('demo-stage-analyze')).toContainText('The demo stops where the model begins.');
-    await expect(head.locator('[data-analysis-meta]')).toContainText('Demo — never signed');
-
-    // Where in the program: a dot opens the source at its line.
-    const first = demo.analyze.findings.find((f) => f.severity === 'Critical') ?? demo.analyze.findings[0];
-    await page.locator(`[data-program-map-dot="${first.lineStart}"]`).first().click();
-    const panel = page.locator('[data-analyze-source-panel]');
-    await expect(panel).toBeVisible();
-    await expect(panel).toContainText(demo.sourceFile);
-
-    // The worklist a run stores — one item per finding — is still built, but
-    // Analyze no longer draws it (owner decision 02.10.2026): the findings
-    // list above is that same list, at its lines.
+    const it = page.getByTestId('demo-stage-analyze');
+    await expect(it.locator('[data-analyze-score-value]').first()).toHaveAttribute('data-analyze-score-value', String(demo.analyze.cleanCoreScore));
+    await expect(it).toContainText(`${demo.analyze.cleanCoreScore}`);
+    await expect(it).toContainText('The demo calls none and shows no made-up text.');
     expect(demo.analyze.worklist).toHaveLength(demo.analyze.distinctFindings);
-    await expect(page.locator('[data-worklist-status]')).toHaveCount(0);
-    await expect(page.locator('[data-analysis-not-determined]')).toHaveCount(1);
-  });
-
-  test('the score hero, row by row: largest first, each at its lines, summing to the score (QA 11e3bc7d90e8)', async ({ page }) => {
-    const demo = buildDemoProject();
-    const gaps = demo.analyze.coverage && !demo.analyze.coverage.complete ? demo.analyze.coverage.gaps.length : 0;
-    const other = otherEditionFigure(demo.analyze.findings, gaps, demo.deployment, APP_VERSION);
-    expect(other.sameRule).toBe(false);
-    await page.setViewportSize({ width: 1440, height: 1000 });
-    await openStage(page, 'analyze');
-    const hero = await expectScoreHeroAddsUp(page, {
-      score: demo.analyze.cleanCoreScore,
-      edition: demo.deployment,
-      otherScore: other.score,
-      signedLabel: 'Clean Core Score of the demo',
-      minDeductions: 3,
-    });
-    // The rows are the score's own table, kind for kind and point for point.
-    expect(hero.deductions.map((d) => [d.kind, -d.points])).toEqual(
-      [...demo.analyze.scoreBreakdown.lines]
-        .filter((l) => l.points > 0)
-        .sort((a, b) => b.points - a.points)
-        .map((l) => [l.kind, l.points]),
-    );
-    // A line chip opens the source at its line.
-    const firstChip = page.locator('[data-analysis-answer] li[data-score-deduction] [data-cc-anchor]:visible').first();
-    await expect(firstChip).toHaveAttribute('aria-label', /^Source line \d+, open the source$/);
-    await firstChip.click();
-    await expect(page.locator('[data-analyze-source-panel]')).toBeVisible();
-    await expect(page.locator('[data-analyze-source-panel]')).toContainText(demo.sourceFile);
+    // A line opens the example's source at its place.
+    await it.locator('[data-lines], [data-cc-anchor], .u3-line').filter({ visible: true }).first().click();
+    await expect(page.locator('dialog[open], [role="dialog"]:visible')).toContainText(demo.sourceFile);
   });
 
   test('Economics opens with an answer on typical figures and says so', async ({ page }) => {
@@ -387,30 +313,21 @@ test.describe('the demo costs an account nothing', () => {
     await expect(page.locator('[data-home-first-view]')).toBeVisible({ timeout: 60000 });
     const demoLink = page.locator('[data-home-open-demo]:visible');
     await expect(demoLink).toHaveCount(1);
-    await expect(demoLink).toHaveAttribute('href', '/demo/workspace');
+    await expect(demoLink).toHaveAttribute('href', '/demo/analyze');
 
-    // The demo opens like a project (v3.1.0, AB-2, O10): the demo workspace sends Business on to
-    // the demo's Analyze, where the map is the page — demo data, no model, no write.
+    // Every page of the demo, signed in: demo data, no model, no write.
     const model: string[] = [];
     page.on('request', (req) => {
       if (req.url().includes('/api/gemini') || req.url().includes('/api/runs')) model.push(req.url());
     });
     await demoLink.click();
     await page.waitForURL(/\/demo\/analyze(\?|$)/, { timeout: 60000 });
-    await expect(page.locator('[data-analyze-business="ready"][data-demo-workspace="business"]')).toBeAttached({ timeout: 90000 });
+    await expect(page.locator('[data-analyze-business="ready"][data-demo-ready="true"]')).toBeAttached({ timeout: 90000 });
     await expect(page.locator('[data-analyze-summary]')).toBeVisible();
-    await expect(page.locator('[data-analyze-walk=""]')).toBeVisible();
     await expect(page.locator('[data-analyze-map] [data-process-map-canvas]').first()).toBeVisible({ timeout: 90000 });
-    await expect(page.locator('[data-around-the-map="ready"]')).toBeVisible({ timeout: 90000 });
-    // Its way back is My workspace, as a project's Analyze, Business.
-    await expect(page.locator('[data-stage-back="my-workspace"]')).toHaveCount(1);
-    // IT and Management of the demo stay where they were.
+    // The address it had until 3.9.2 still leads there, view included.
     await page.goto('/demo/workspace?view=it', { waitUntil: 'domcontentloaded' });
-    await expect(page.locator('[data-demo-workspace="it"]')).toBeAttached({ timeout: 90000 });
-    expect(new URL(page.url()).pathname).toBe('/demo/workspace');
-    // IT's link to the map goes to the demo's Analyze with the map's place, as a project's does.
-    await page.goto('/demo/workspace?view=it#need', { waitUntil: 'domcontentloaded' });
-    await page.waitForURL(/\/demo\/analyze#process-map$/, { timeout: 60000 });
+    expect(new URL(page.url()).pathname + new URL(page.url()).search).toBe('/demo/analyze?view=it');
 
     for (const stage of STAGES) {
       await page.goto(`/demo/${stage}`, { waitUntil: 'domcontentloaded' });

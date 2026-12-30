@@ -113,6 +113,12 @@ test.describe('the pinned head, rendered', () => {
 
         await page.evaluate(() => window.scrollTo(0, Math.min(1200, document.documentElement.scrollHeight)));
         await expect(page.locator('[data-stage-toolbar]')).toHaveAttribute('data-stuck', 'true', { timeout: 10_000 });
+        // Stuck, the view switch is lower; the height on the root follows one frame after the resize. A value that never
+        // follows still fails below.
+        await expect
+          .poll(async () => { const now = await state(page); return now.pinned ? Math.abs(now.pinned.bottom - SHELL - parseInt(now.pinVar, 10)) <= 1 : true; }, { timeout: 2_000 })
+          .toBe(true)
+          .catch(() => undefined);
         const s = await state(page);
         if (!s.pinned || Math.abs(s.pinned.top - SHELL) > 1) off.push(`${at}: scrolled, the pinned head is at y=${s.pinned?.top}, not under the shell bar`);
         if (!s.row || s.row.top < SHELL - 1 || s.row.bottom > (width < 600 ? 140 : 200)) off.push(`${at}: scrolled, the tool row is at ${JSON.stringify(s.row)}`);

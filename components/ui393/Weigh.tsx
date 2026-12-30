@@ -143,7 +143,7 @@ export function CompareWays<K extends string>({
   rows: ReadonlyArray<{ title: string; cells: Readonly<Record<K, string>>; strong?: boolean }>;
 }) {
   return (
-    <div role="table" aria-label={label} className="u3-card u3-compare">
+    <div role="table" aria-label={label} className="u3-card u3-waytable">
       <div role="row" data-head="">
         <span role="columnheader" aria-label="Question" />
         {ways.map((w) => (
@@ -173,8 +173,8 @@ export function DefList({ items, note }: { items: ReadonlyArray<{ term: string; 
   return (
     <>
       <dl className="u3-dl">
-        {items.map(({ term, text, lines, ...data }) => (
-          <div key={term} {...data}>
+        {items.map(({ term, text, lines, ...data }, i) => (
+          <div key={`${i} ${term}`} {...data}>
             <dt>{term}</dt>
             <dd>{typeof text === 'string' ? <WithLines text={text} lines={lines} /> : text}</dd>
           </div>

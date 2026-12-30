@@ -1,3 +1,4 @@
+import { openFold } from './helpers/folds';
 import { test, expect } from './helpers/test';
 import { initializeApp, getApps } from 'firebase/app';
 import { getAuth, connectAuthEmulator, createUserWithEmailAndPassword } from 'firebase/auth';
@@ -80,6 +81,8 @@ async function openAnalyze(page: import('@playwright/test').Page) {
   await signInViaLanding(page, EMAIL, SIGN_IN);
   await page.goto(`/project/${PROJECT_ID}/analyze?view=it`, { waitUntil: 'domcontentloaded' });
   await page.waitForSelector('[data-stage-title]', { timeout: 30000 });
+  // The route card stands behind "Why this route" since 3.9.3.
+  await openFold(page, '[data-route-why]');
 }
 
 test('a route that still matches the recommendation shows the recommendation', async ({ page }) => {

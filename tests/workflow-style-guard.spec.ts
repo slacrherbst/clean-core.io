@@ -341,7 +341,7 @@ test.describe('the "On this page" bar stands in the same place on every tool', (
     await page.setViewportSize({ width: 1440, height: 1000 });
     await signInThroughForm(page, { email: seeded.email, password: seeded.password });
 
-    // Analyze and Economics have none since 3.9.3: one column with the answer first (DESIGN.md, "Decide and Economics").
+    // Analyze (ADR-153) and Economics (DESIGN.md, "Decide and Economics") carry none since 3.9.3: their opening leads.
     const WITH_BAR = ['design', 'transformation', 'testing', 'delivery'];
     const offSpec: string[] = [];
     for (const stage of STAGES) {

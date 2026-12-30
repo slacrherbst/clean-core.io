@@ -233,9 +233,10 @@ test.describe('rendered: Analyze, Business on the seeded PO example at 1440 × 9
     await page.evaluate(() => window.scrollTo(0, 0));
 
     const canvas = (await page.locator('[data-process-map-canvas]').boundingBox())!;
-    // Mockup state 3: the canvas at about y = 410 of 900. Before the fix it began at about 880.
-    expect(canvas.y, 'the canvas starts below the first screen').toBeLessThan(560);
-    expect(Math.min(900, canvas.y + canvas.height) - canvas.y, 'less than 300 px of the canvas in the first screen').toBeGreaterThanOrEqual(300);
+    // Since 3.9.3 the opening card says what the program does and who is involved, with the two ways on (ADR-153); the
+    // canvas follows at about y = 685. Its first row of steps is still in the first screen.
+    expect(canvas.y, 'the canvas starts below the first screen').toBeLessThan(720);
+    expect(Math.min(900, canvas.y + canvas.height) - canvas.y, 'less than 180 px of the canvas in the first screen').toBeGreaterThanOrEqual(180);
     // "Map | Steps" leads the canvas's own row; what reads about the map stands under the canvas.
     await expect(page.locator('[data-map-view-tools]').getByRole('radio', { name: /Map/ })).toBeVisible();
     const title = (await page.locator('[data-process-map-title]').boundingBox())!;

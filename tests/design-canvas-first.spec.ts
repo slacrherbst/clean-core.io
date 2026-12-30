@@ -9,7 +9,6 @@ import { buildProcessFacts } from '../lib/abap/process-facts';
 import { explainBusinessRules } from '../lib/abap/business-rule-set-explain';
 import { applyStateChoices, type StateChoiceInput, type StateEntry } from '../lib/process-states';
 import { changesTarget, questionChoices, targetQuestionGroups } from '../lib/rule-questions';
-import { designProposalShown } from '../lib/design-business-answers';
 import { editorRules } from '../lib/rules-editor';
 import { plainWordingFor } from '../lib/business-card';
 import { questionsChangeTarget, questionsWithoutImpact, wt } from '../lib/workspace-messages';
@@ -22,10 +21,7 @@ import { questionsChangeTarget, questionsWithoutImpact, wt } from '../lib/worksp
  *      beside it (below it on a phone) — the ones that change the target on
  *      top ("N questions change the target"), the others folded ("+ M without
  *      impact on the target"), by a deterministic rule (`changesTarget`);
- *   2. the proposal — the target on the canvas, the decision, the document
- *      with the option comparison — shows only once the questions are
- *      answered, skipped, or a design is already on record; until then a calm
- *      placeholder stands on the canvas;
+ *   2. since 3.9.3 the three views are pages of their own: the questions in Business, the target in IT;
  *   3. the design is still written only on the owner's click (ADR-102).
  *
  * Server-free: pure functions, server-side renders and source guards.
@@ -128,135 +124,18 @@ test.describe('1. which questions change the target', () => {
     expect(questionsChangeTarget(1)).toBe('1 question changes the target');
     expect(questionsChangeTarget(3)).toBe('3 questions change the target');
     expect(questionsWithoutImpact(4)).toBe('+ 4 without impact on the target');
-    expect(wt('design.targetAfterQuestions')).toBe('The target appears after the questions — or skip them.');
-    expect(wt('design.skipQuestions')).toBe('Skip questions');
   });
 });
 
-test.describe('2. the proposal waits for the questions', () => {
-  test('shown once every question has an answer (or none is asked), on Skip, or with a design on record', () => {
-    expect(designProposalShown({ gate: { kind: 'reading' }, skipped: false, hasDesign: false })).toBe(false);
-    expect(designProposalShown({ gate: { kind: 'open', open: 3 }, skipped: false, hasDesign: false })).toBe(false);
-    expect(designProposalShown({ gate: { kind: 'ready' }, skipped: false, hasDesign: false })).toBe(true);
-    expect(designProposalShown({ gate: { kind: 'open', open: 3 }, skipped: true, hasDesign: false })).toBe(true);
-    expect(designProposalShown({ gate: { kind: 'reading' }, skipped: true, hasDesign: false })).toBe(true);
-    expect(designProposalShown({ gate: { kind: 'open', open: 3 }, skipped: false, hasDesign: true })).toBe(true);
-  });
-
-  const BASE = {
-    evidence: { state: 'loading' },
-    model: null,
-    targetLine: 'Edition not determined',
-    targetKpi: { value: 'Not determined', sub: null },
-    confidence: null,
-    storedRoute: null,
-    confirmed: null,
-    stale: false,
-    hasDocument: false,
-    canSignOff: false,
-    signOffPanel: null,
-    locked: false,
-    onRegenerate: () => {},
-    regenerateDisabled: false,
-    regenerating: false,
-    legacyCode: '',
-    sections: [],
-    documentFallback: React.createElement('p', { 'data-test-fallback': '' }, 'Generate the design'),
-    documentNotice: null,
-    routingRationale: null,
-    view: 'canvas',
-  };
-
-  test('rendered, before: the placeholder on the canvas, the questions beside it, no proposal anywhere', async () => {
-    const mod = await load('components/design/DesignCanvasStage.tsx');
-    const Stage = mod.default as React.FC<Record<string, unknown>>;
-    const html = renderToStaticMarkup(
-      React.createElement(Stage, {
-        ...BASE,
-        proposalShown: false,
-        pending: React.createElement('p', { 'data-test-pending': '' }, 'The target appears after the questions — or skip them.'),
-        questions: React.createElement('div', { 'data-test-questions': '' }, 'Questions for the business'),
-      }),
-    );
-    expect(html).toContain('data-design-pending=""');
-    expect(html).toContain('data-test-pending=""');
-    expect(html).toContain('data-design-panel="questions"');
-    expect(html).toContain('data-design-questions="open"');
-    expect(html).toContain('data-test-questions=""');
-    expect(html).not.toContain('data-design-questions-toggle');
-    // No proposal: no route KPI, no decision, no alternatives, no drawer with the document and its comparison.
-    expect(html).not.toContain('data-design-kpi=');
-    expect(html).not.toContain('data-design-answer=');
-    expect(html).not.toContain('data-design-drawer');
-    expect(html).not.toContain('data-test-fallback');
-    expect(html).not.toContain('data-design-confirm=');
-    // The canvas comes first, the questions after it — beside it from L, below it on a phone.
-    expect(html.indexOf('aria-label="Target architecture canvas"')).toBeLessThan(html.indexOf('data-test-questions'));
-  });
-
-  test('rendered, after: the decision and the drawer, the questions folded to their line while none is open', async () => {
-    const mod = await load('components/design/DesignCanvasStage.tsx');
-    const Stage = mod.default as React.FC<Record<string, unknown>>;
-    const html = renderToStaticMarkup(
-      React.createElement(Stage, {
-        ...BASE,
-        proposalShown: true,
-        questionsSummary: 'Business questions · 7 of 7 answered',
-        questionsOpenFirst: false,
-        questions: React.createElement('div', { 'data-test-questions': '' }, 'Questions for the business'),
-      }),
-    );
-    expect(html).toContain('data-design-panel="decision"');
-    expect(html).toContain('data-design-answer=');
-    expect(html).toContain('data-design-drawer=""');
-    expect(html).toContain('data-test-fallback=""');
-    expect(html).toContain('data-design-questions="folded"');
-    expect(html).toContain('Business questions · 7 of 7 answered');
-    // Folded, still in the page: the panel keeps telling the page what is answered.
-    expect(html).toContain('data-test-questions=""');
-    expect(html).not.toContain('data-design-pending=""');
-  });
-
-  test('rendered, after a skip: the questions stay open beside the decision', async () => {
-    const mod = await load('components/design/DesignCanvasStage.tsx');
-    const Stage = mod.default as React.FC<Record<string, unknown>>;
-    const html = renderToStaticMarkup(
-      React.createElement(Stage, {
-        ...BASE,
-        proposalShown: true,
-        questionsSummary: 'Business questions · 2 of 7 answered',
-        questionsOpenFirst: true,
-        questions: React.createElement('div', { 'data-test-questions': '' }, 'Questions for the business'),
-      }),
-    );
-    expect(html).toContain('data-design-questions="open"');
-    expect(html).toContain('aria-expanded="true"');
-  });
-
-  test('the demo keeps its page: without questions the proposal always shows', async () => {
-    const demo = read('components/demo/DemoDesign.tsx');
-    expect(demo).not.toContain('proposalShown');
-    const mod = await load('components/design/DesignCanvasStage.tsx');
-    const html = renderToStaticMarkup(React.createElement(mod.default as React.FC<Record<string, unknown>>, BASE));
-    expect(html).toContain('data-design-drawer=""');
-    expect(html).not.toContain('data-design-questions');
-  });
-});
-
-test.describe('3. the page', () => {
-  test('ADR-130: the questions stand in the Business view, the canvas in IT; still written only on a click', () => {
+test.describe('2. the page', () => {
+  test('ADR-130: the questions stand in the Business view, the target architecture in IT; still written only on a click', () => {
     const page = read(PAGE);
-    const ret = page.slice(page.lastIndexOf('  return (\n    <StageFrame'));
-    // The panel is built once and mounted in every view, so its answers keep reaching the page.
-    expect(ret.indexOf('<RuleQuestions')).toBe(-1);
-    expect(page).toContain('const questionsPanel = <RuleQuestions project={project} projectId={projectId as string} onAnswers={setBusinessAnswers} />;');
-    expect(ret).toContain('id="design-questions"');
-    expect(ret).toContain('{questionsPanel}');
-    // The canvas is the IT view's: no question panel, no pending placeholder, no Canvas | List switch.
-    const canvas = ret.slice(ret.indexOf('<DesignCanvasStage'));
-    const call = canvas.slice(0, canvas.indexOf('\n              />'));
-    expect(call).toContain('layout="it"');
-    for (const prop of ['questions={', 'proposalShown={', 'pending={', 'view={']) expect(call, prop).not.toContain(prop);
+    // The answers are read once for every view, so they keep reaching the page.
+    expect(page).toContain('const rules = useRuleQuestions({ project, projectId: projectId as string, onAnswers: setBusinessAnswers });');
+    expect(read('components/design/DesignBusiness.tsx')).toContain('id="design-questions"');
+    const it = read('components/design/DesignIt.tsx');
+    expect(it).toContain('id="design-canvas"');
+    expect(it).not.toMatch(/id="design-questions"|<AnswerRow\b|<AnswerField\b/);
     expect(page).not.toMatch(/data-design-skip-questions|CcSegmentedControl|skipQuestions/);
     // ADR-102 stands: nothing starts a generation by itself.
     expect(page).not.toMatch(/generateDesign(?:Ref\.current)?\([^)]*'open'\)/);

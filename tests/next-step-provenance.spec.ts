@@ -303,9 +303,9 @@ test.describe('the card, as the reader sees it', () => {
   // The "Next step" card is gone with the workspace page (AB-11). Since ADR-145 the decision is the next step of a
   // signed program, taken on the Decide page; every tool says it in its "Next step" bar, read from the record by the
   // one rule (`journeyNext`), with the reason under it. No model wrote any of it, so no AI-generated chip.
-  // Economics and Decide lead with one main button of their own since 3.9.3; the bar is read on Design.
+  // Every page with an opening leads with one main button of its own since 3.9.3; the bar is read on Documentation.
   const tool = async (page: Page, id: string) => {
-    await page.goto(`/project/${id}/design`, { waitUntil: 'domcontentloaded' });
+    await page.goto(`/project/${id}/documentation`, { waitUntil: 'domcontentloaded' });
     await page.waitForSelector('[data-next-step-bar]', { timeout: 60000 });
   };
 

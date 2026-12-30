@@ -372,7 +372,7 @@ export default function EconomicsView(p: EconomicsViewProps) {
         />
       </div>
 
-      <Section id="economics-compare" title="The cost, year by year" sub={editable ? 'Move the figures to your own situation. Drag in the picture to look at another year.' : 'The figures the owner of this project calculates with.'}>
+      <Section id="economics-compare" data-shot="economics-chart" title="The cost, year by year" sub={editable ? 'Move the figures to your own situation. Drag in the picture to look at another year.' : 'The figures the owner of this project calculates with.'}>
         <div id="economics-assumptions" className="u3-money">
           <Try side={300} controls={controls}>
             <p className="u3-headline" aria-live="polite">

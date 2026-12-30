@@ -1,99 +1,12 @@
 import demoRelease from '@/lib/demo-release.json';
-import { landingProcess, type LandingNode } from '@/lib/landing-process';
 import { getObjectDimensions } from '@/lib/abap/catalog-service';
 
 /**
  * What the landing page (roadmap row 3.5.0, item 7) reads from the engine, so
  * nothing on it is typed that the engine could say.
  *
- * The hero (owner decision O1 = B, 13.11.2026) shows the main flow of the
- * shipped demo program being built: every step first carries the name the code
- * gives it, then the business name the engine writes. Both come out of the same
- * call the BPMN export makes (`landingProcess`, technical and plain names), so
- * the swap can never claim more than the release's engine says. A step whose
- * engine name already equals its business name does not swap.
- *
  * Server only: reads the example file.
  */
-
-export interface HeroStep {
-  id: string;
-  kind: 'start' | 'step' | 'decision' | 'end';
-  /** The name the code gives the element — a routine, an event or a condition. */
-  technical: string;
-  /** The business name the engine writes for it (`lib/abap/plain-language.ts`, no model). */
-  plain: string;
-  line: number;
-  /** Hidden on a phone, where a "more steps" line stands for it. */
-  wideOnly: boolean;
-}
-
-export interface HeroBuild {
-  program: string;
-  /** Every step of the main flow, events and decisions not counted. */
-  totalSteps: number;
-  /** The steps the hero shows. */
-  shownSteps: number;
-  /** How many steps a phone leaves out between the first and the decision step. */
-  hiddenOnPhone: number;
-  elements: HeroStep[];
-}
-
-const isStep = (n: LandingNode) => n.tag === 'task' || n.tag === 'subProcess' || n.tag === 'callActivity';
-
-/**
- * A step that only reads or writes data carries no decision of its own; the
- * hero shows the steps that check, decide and act. A rule over the engine's
- * own routine names, not a list of hand-picked labels.
- */
-const onlyMovesData = (technical: string) => /^(READ|WRITE|UPLOAD)_/.test(technical);
-
-export function heroBuild(fileName: string, program: string): HeroBuild {
-  const technical = landingProcess(fileName, program, 'technical').planes[0];
-  const plain = landingProcess(fileName, program, 'plain').planes[0];
-  const plainName = new Map(plain.nodes.map((n) => [n.id, n.name]));
-  const byLine = (a: LandingNode, b: LandingNode) => (a.anchor?.lineStart ?? 0) - (b.anchor?.lineStart ?? 0) || a.box.x - b.box.x;
-  const nodes = technical.nodes.filter((n) => n.anchor && n.tag !== 'boundaryEvent').sort(byLine);
-
-  const steps = nodes.filter(isStep);
-  const shown = steps.filter((n) => !onlyMovesData(n.name));
-  // The decision the hero names: the last one that follows a shown step
-  // directly, before the steps that act on the outcome.
-  const lastShown = shown[shown.length - 1];
-  const keyDecision = [...nodes].reverse().find(
-    (n) => n.tag === 'exclusiveGateway' && shown.some((s, i) => i > 0 && i < shown.length - 1 && n.anchor!.lineStart === s.anchor!.lineStart + 1),
-  );
-  const start = nodes.find((n) => n.tag === 'startEvent');
-  const end = [...nodes].reverse().find((n) => n.tag === 'endEvent');
-
-  const el = (n: LandingNode, kind: HeroStep['kind'], wideOnly = false): HeroStep => ({
-    id: n.id,
-    kind,
-    technical: n.name,
-    plain: plainName.get(n.id) ?? n.name,
-    line: n.anchor!.lineStart,
-    wideOnly,
-  });
-
-  const decisionStep = keyDecision ? shown.findIndex((s) => s.anchor!.lineStart + 1 === keyDecision.anchor!.lineStart) : -1;
-  const elements: HeroStep[] = [];
-  if (start) elements.push(el(start, 'start'));
-  shown.forEach((s, i) => {
-    elements.push(el(s, 'step', i > 0 && decisionStep > 0 && i < decisionStep));
-    if (i === decisionStep && keyDecision) elements.push(el(keyDecision, 'decision'));
-  });
-  if (end && end !== lastShown) elements.push(el(end, 'end'));
-
-  const firstLine = shown[0]?.anchor?.lineStart ?? 0;
-  const decisionLine = decisionStep > 0 ? shown[decisionStep].anchor!.lineStart : firstLine;
-  return {
-    program,
-    totalSteps: steps.length,
-    shownSteps: shown.length,
-    hiddenOnPhone: steps.filter((s) => s.anchor!.lineStart > firstLine && s.anchor!.lineStart < decisionLine).length,
-    elements,
-  };
-}
 
 /**
  * The figures of the demo program as the release regenerated them

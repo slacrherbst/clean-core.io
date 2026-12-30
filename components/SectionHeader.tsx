@@ -1,84 +1,45 @@
 import React from 'react';
 
 /**
- * The landing page's section header. There is exactly one.
+ * The section header of the public pages. There is exactly one.
  *
- * Every section used to write its own: three eyebrow variants, four heading
- * scales, one section with an emoji, one with an `h3` where an `h2` belonged, and
- * one — the seven steps — with no header at all, so the step that explains the
- * whole workflow read as a widget floating between two arguments. None of that
- * was a decision; it was five people's defaults accumulating in one file.
+ * Every section used to write its own: three eyebrow variants, four heading scales, one section with an emoji, one with
+ * an `h3` where an `h2` belonged, and one with no header at all. The classes live here and nowhere else, so a new
+ * section cannot drift by accident: `tests/landing-style-guard.spec.ts` reads the rendered page and compares every
+ * section heading's computed style against the first one.
  *
- * The classes live here and nowhere else, so a new section cannot drift by
- * accident: it either uses this component and matches, or it fails
- * `tests/landing-style-guard.spec.ts`, which reads the rendered page and compares
- * every section heading's computed style against the first one.
- *
- * With 3.0 (roadmap 3.0.6, `DESIGN.md` §1.7) the weights follow the product's
- * scale — nothing above 800 — and the colours are the `--cc-*` tokens: the
- * eyebrow is 12px/700 on the brand surface, the heading 800 in `--cc-ink`, the
- * lead 500 in `--cc-ink-muted`. Pill, size step and lead width stay.
- *
- * Three knobs, because the page genuinely has three cases and no more:
- * `align` for the one section that reads left, `tone` for the dark footer, and
- * `titleId` where something needs to label itself for assistive technology.
+ * Since 3.9.3 (ADR-155, DESIGN.md §1.7) it speaks the language of the tools: everything starts at the left edge of the
+ * one content width, the eyebrow is a word in the accent instead of a green pill, the heading 30 px / 800 (25 px on a
+ * phone), the lead 16 px. `titleId` names the heading where a section labels itself for assistive technology.
  */
 export default function SectionHeader({
   eyebrow,
   title,
   titleId,
-  align = 'center',
-  tone = 'light',
   children,
 }: {
-  /** The mono uppercase pill above the heading. Omit where a section has none. */
+  /** The word above the heading. Omit where a section has none. */
   eyebrow?: React.ReactNode;
   title: React.ReactNode;
   titleId?: string;
-  align?: 'center' | 'left';
-  tone?: 'light' | 'dark';
   /** The lead paragraph. */
   children?: React.ReactNode;
 }) {
-  const centered = align === 'center';
-
   return (
-    <div className={`mb-12 md:mb-14 ${centered ? 'text-center' : 'text-center md:text-left'}`}>
+    <div className="u3-sechead">
       {eyebrow && (
-        <span
-          data-section-eyebrow
-          className={`inline-flex items-center gap-2 px-3 py-1 rounded-full text-xs font-bold uppercase tracking-[0.08em] mb-4 border ${
-            tone === 'dark'
-              ? 'text-cc-brand bg-cc-brand/15 border-cc-brand/40'
-              : 'text-cc-brand-strong bg-cc-brand-surface border-cc-brand/30'
-          }`}
-        >
+        <p data-section-eyebrow className="u3-eyebrow">
           {eyebrow}
-        </span>
+        </p>
       )}
 
-      {/* `data-section-heading` is what the guard measures, so a card's own
-          heading — the benefit card's, for one — is not compared against a
+      {/* `data-section-heading` is what the guard measures, so a card's own heading is not compared against a
           section's and does not have to pretend to be one. */}
-      <h2
-        id={titleId}
-        data-section-heading
-        className={`text-3xl sm:text-4xl md:text-5xl font-extrabold mb-5 tracking-[-0.03em] leading-[1.1] text-balance ${
-          tone === 'dark' ? 'text-cc-on-dark' : 'text-cc-ink'
-        }`}
-      >
+      <h2 id={titleId} data-section-heading className="u3-h1s">
         {title}
       </h2>
 
-      {children && (
-        <p
-          className={`text-base sm:text-lg md:text-xl leading-relaxed font-medium max-w-3xl text-pretty ${
-            centered ? 'mx-auto' : ''
-          } ${tone === 'dark' ? 'text-cc-on-dark/80' : 'text-cc-ink-muted'}`}
-        >
-          {children}
-        </p>
-      )}
+      {children && <p className="u3-seclead">{children}</p>}
     </div>
   );
 }

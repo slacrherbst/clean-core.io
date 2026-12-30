@@ -455,7 +455,7 @@ test.describe('the open gaps are still open — closing one has to update the re
       // The footer names the header's flag in its comment; Analyze hands it `toMyWorkspace` (StageFooter).
       .filter((f) => f !== 'components/StageHeader.tsx' && f !== 'components/StageFooter.tsx');
     // Since 3.5.0 Analyze is the entry in every view (AB-11): its IT frame sets the flag too.
-    expect(setters.sort()).toEqual(['app/(app)/project/[projectId]/analyze/page.tsx', 'components/analyze/AnalyzeBusiness.tsx', 'components/demo/DemoAnalyzeBusiness.tsx']);
+    expect(setters.sort()).toEqual(['app/(app)/project/[projectId]/analyze/page.tsx', 'components/analyze/AnalyzeBusiness.tsx']);
   });
 
   test('WG-03: the "Why?" of a status is still its own 24-px target (3.0.4)', () => {

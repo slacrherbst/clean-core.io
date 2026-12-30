@@ -1547,6 +1547,13 @@
   .u3-statements b {
     display: block;
   }
+  .u3-statements button.u3-link {
+    display: block;
+    text-align: left;
+  }
+  .u3-statements button.u3-link[aria-pressed='true'] {
+    color: var(--cc-information);
+  }
   .u3-sbar {
     display: flex;
     gap: 2px;

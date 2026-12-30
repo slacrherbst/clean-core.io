@@ -54,9 +54,6 @@ export const RULE_QUESTION_MESSAGES = {
   'design.regenerateWaits': 'Regenerate waits for the business answers.',
   'design.writeWithoutOpenNote': 'The design then names these questions as open; answer them later and regenerate.',
   'design.readingQuestions': 'Reading the business questions first…',
-  'design.targetAfterQuestions': 'The target appears after the questions — or skip them.',
-  'design.targetAfterQuestionsNote': 'Your answers decide what the design carries. Nothing is written until you ask for it.',
-  'design.skipQuestions': 'Skip questions',
   'design.showQuestions': 'Show the questions',
   'design.hideQuestions': 'Hide the questions',
   'questions.changingNote':

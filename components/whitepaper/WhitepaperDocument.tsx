@@ -49,7 +49,7 @@ import {
 import { STARTER_EXAMPLES } from '@/lib/starter-examples';
 import { TRUST_CLAIMS, SECURITY_MODEL_URL, type TrustClaim } from '@/lib/trust-claims';
 import { DEMO_OBJECT_NAME, DEMO_PROJECT_TITLE, DEMO_SOURCE_FILE } from '@/lib/demo-marks';
-import { TOUR_STATIONS } from '@/lib/demo-tour';
+import { DEMO_GUIDE } from '@/lib/demo-guide';
 import { landingHero, landingProcess } from '@/lib/landing-process';
 import { landingStages, STAGE_WORKER_LABEL } from '@/lib/landing-stages';
 import { LANDING_FAQ, LANDING_FAQ_MORE } from '@/lib/landing-faq';
@@ -206,7 +206,7 @@ export default function WhitepaperDocument({ edition }: { edition: WhitepaperEdi
   const chain = WHITEPAPER_30.chain.map((c) => ({ ...c, d: c.d.replace('{line}', String(plantRule.line)) }));
   const startLead = WHITEPAPER_30.startLead.replace('{examples}', String(STARTER_EXAMPLES.length));
 
-  // The public showcase (roadmap row 3.5.0, item 8): no account, as on the landing page.
+  // The public demo: no account, as on the landing page.
   const demoHref = '/demo';
 
   return (
@@ -220,8 +220,6 @@ export default function WhitepaperDocument({ edition }: { edition: WhitepaperEdi
       <main id="main" tabIndex={-1}>
         {/* ─── Cover ─── */}
         <section className="hero wp-cover" aria-labelledby="wp-title">
-          <div className="mesh" aria-hidden="true" />
-          <div className="gridbg" aria-hidden="true" />
           <div className="wrap">
             <div className="hero-copy">
               <p className="kicker">
@@ -246,12 +244,12 @@ export default function WhitepaperDocument({ edition }: { edition: WhitepaperEdi
               </p>
               {print ? (
                 <p className="wp-cover-link">
-                  Read online at <a href={`${SITE}/whitepaper`}>clean-core.io/whitepaper</a> · a four-minute demo at clean-core.io/demo, no account
+                  Read online at <a href={`${SITE}/whitepaper`}>clean-core.io/whitepaper</a> · a guided demo at clean-core.io/demo, no account
                 </p>
               ) : (
                 <div className="cta-row">
                   <Link href={demoHref} className={publicButton('primary')} data-testid="wp-demo">
-                    Watch the 4-minute demo <ArrowRight size={18} aria-hidden="true" />
+                    Try the demo <ArrowRight size={18} aria-hidden="true" />
                   </Link>
                   <a href={PDF_HREF} download className={publicButton('secondary')} data-testid="wp-pdf">
                     <Download size={18} aria-hidden="true" /> Download the PDF
@@ -838,14 +836,14 @@ export default function WhitepaperDocument({ edition }: { edition: WhitepaperEdi
           </ol>
           <div className="cc2">
             <div className="pcard">
-              <h3>The demo project and its tour</h3>
+              <h3>The demo and its guide</h3>
               <p className="sub2">
-                Every account has the same demo project: the engine&apos;s reading of the example {DEMO_OBJECT_NAME} on every
-                stage — fictitious code, a guided tour, and nothing you do there is saved or counted. A demo run is never signed.
+                The demo is open to everybody, without an account: the engine&apos;s reading of the example {DEMO_OBJECT_NAME} on the
+                product&apos;s own pages. The code is fictitious, and nothing you do there is saved or counted. A demo run is never signed.
               </p>
               <ol className="stations">
-                {TOUR_STATIONS.map((s) => (
-                  <li key={s.place}>{s.title}</li>
+                {DEMO_GUIDE.map((s) => (
+                  <li key={s.key}>{s.title}</li>
                 ))}
               </ol>
             </div>
@@ -862,7 +860,7 @@ export default function WhitepaperDocument({ edition }: { edition: WhitepaperEdi
               {!print && (
                 <div className="cta-row wp-cta">
                   <Link href={demoHref} className={publicButton('primary')}>
-                    Watch the 4-minute demo <ArrowRight size={18} aria-hidden="true" />
+                    Try the demo <ArrowRight size={18} aria-hidden="true" />
                   </Link>
                   <a href={PDF_HREF} download className={publicButton('secondary')}>
                     <Download size={18} aria-hidden="true" /> Download the PDF
@@ -912,7 +910,7 @@ export default function WhitepaperDocument({ edition }: { edition: WhitepaperEdi
             {!print && (
               <div className="cta-row">
                 <Link href={demoHref} className={publicButton('primary')}>
-                  Watch the 4-minute demo <ArrowRight size={18} aria-hidden="true" />
+                  Try the demo <ArrowRight size={18} aria-hidden="true" />
                 </Link>
                 <a href={PDF_HREF} download className={publicButton('ghost')}>
                   Download the PDF

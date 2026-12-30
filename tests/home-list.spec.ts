@@ -232,6 +232,6 @@ test('an account without a reason for attention sees no attention card, and the 
   await expect(page.locator('[data-home-attention]')).toHaveCount(0);
   // Below ten projects there are no filters.
   await expect(page.locator('[data-home-filters]')).toHaveCount(0);
-  await expect(page.locator('[data-home-door="demo"] a')).toHaveAttribute('href', '/demo/workspace');
+  await expect(page.locator('[data-home-door="demo"] a')).toHaveAttribute('href', '/demo/analyze');
   await expect(page.locator('[data-home-door="examples"] a')).toHaveAttribute('href', '/admin/new-project');
 });

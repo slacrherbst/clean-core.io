@@ -37,6 +37,8 @@ export interface Fact {
   title: string;
   text?: string;
   lines?: Lines;
+  /** Names the fact in the document (`data-facet`), where a page has a fixed set of them. */
+  facet?: string;
 }
 
 /**
@@ -72,7 +74,7 @@ export function Opening({
         <h2>{factsTitle}</h2>
         <ul>
           {facts.map((f) => (
-            <li key={f.title}>
+            <li key={f.title} data-facet={f.facet}>
               <span className="u3-round">{f.icon}</span>
               <span>
                 <b>{f.text || !f.lines ? f.title : <WithLines text={f.title} lines={f.lines} />}</b>
@@ -362,7 +364,7 @@ export function AskList({
   items,
   children,
 }: {
-  items: ReadonlyArray<{ title: string; text: React.ReactNode; mark?: React.ReactNode; who?: { icon: React.ReactNode; title: string; text?: string }; side?: React.ReactNode }>;
+  items: ReadonlyArray<{ title: string; text: React.ReactNode; mark?: React.ReactNode; who?: { icon: React.ReactNode; title: string; text?: React.ReactNode }; side?: React.ReactNode }>;
   children?: React.ReactNode;
 }) {
   return (

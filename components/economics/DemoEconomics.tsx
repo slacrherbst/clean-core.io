@@ -3,7 +3,6 @@
 import React, { useCallback, useState } from 'react';
 import StageFrame from '@/components/StageFrame';
 import StageHeader from '@/components/StageHeader';
-import DemoStrip from '@/components/demo/DemoStrip';
 import EconomicsView from '@/components/economics/EconomicsView';
 import { SourceDialog } from '@/components/ui393';
 import { useBrowserReady } from '@/hooks/useBrowserReady';
@@ -26,7 +25,6 @@ export default function DemoEconomics({ title, programName, rail, source, loc, s
   const proposalsFor = useCallback((lines: number | null) => ({ effort: proposeEffort(lines), baseline: proposeMaintenanceBaseline(lines, score) }), [score]);
   return (
     <StageFrame stage="tco" className="cc pb-12" data-demo-economics="" data-demo-ready={ready ? 'true' : 'false'} data-testid="demo-stage-tco">
-      <DemoStrip />
       <StageHeader opening stage="tco" tools={{ steps: rail, base: DEMO_ROUTE }} projectName={title} />
       <EconomicsView
         programName={programName}

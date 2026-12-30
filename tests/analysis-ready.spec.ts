@@ -165,17 +165,8 @@ test.describe('the hint is an addition, never a phase state (source)', () => {
     expect(page).toMatch(/router\.push\(`\/project\/\$\{projectId\}\/analyze\?first=1`\);\s*\} else \{[\s\S]{0,300}markAnalysisRead\(projectId as string\);/);
   });
 
-  test('the demo is the twin: its Analyze stage marks it, the demo workspace\'s stage row tags it', () => {
-    expect(read('components/demo/DemoWorkspace.tsx')).toContain("if (stage === 'analyze') markAnalysisRead(DEMO_ANALYSIS_KEY);");
-    // /demo/analyze renders one of two pages by view (QA 44bb505ee725): IT and Management are DemoWorkspace above,
-    // Business is DemoAnalyzeBusiness — each marks the demo read as it opens.
-    const route = read('components/demo/DemoAnalyzeRoute.tsx');
-    expect(route).toContain("if (view === 'business') return <DemoAnalyzeBusiness data={data} />;");
-    expect(route).toContain('stage="analyze"');
-    expect(read('components/demo/DemoAnalyzeBusiness.tsx')).toMatch(/useEffect\(\(\) => \{\s*markAnalysisRead\(DEMO_ANALYSIS_KEY\);\s*\}, \[\]\);/);
-    const shell = read('components/demo/DemoWorkspaceShell.tsx');
-    expect(shell).not.toContain('AnalysisReady');
-    expect(shell).toContain("p.key === 'analyze' && !demoAnalysisRead ? <ResultReadyTag /> : null");
+  test('the demo reads its example at once and keeps nothing: it has no "Result ready" and marks nothing (3.9.3, ADR-154)', () => {
+    for (const rel of ['components/demo/DemoAnalyze.tsx', 'components/demo/DemoWorkspace.tsx']) expect(read(rel), rel).not.toMatch(/markAnalysisRead|ResultReadyTag|localStorage|sessionStorage/);
   });
 });
 

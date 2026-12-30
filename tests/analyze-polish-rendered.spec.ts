@@ -1,3 +1,4 @@
+import { openFold } from './helpers/folds';
 import { test, expect, type Page } from './helpers/test';
 import fs from 'fs';
 import path from 'path';
@@ -114,14 +115,16 @@ test('a run of the example, started on the Analyze page', async ({ page }) => {
   await page.waitForURL(new RegExp(`/project/${PROJECT_ID}/analyze\\?first=1`), { timeout: 180000 });
   // Since AB-2 the first run continues in Analyze, Business view (the map); the report is IT's, one view switch away.
   await expect(page.locator('[data-analyze-business="ready"]')).toBeVisible({ timeout: 90000 });
-  await page.locator('[data-stage-view-switch] [role="radio"]', { hasText: 'IT' }).click({ timeout: 60000 });
+  await page.locator('[data-stage-view-switch] [role="radio"][aria-label="IT"]').click({ timeout: 60000 });
   await page.waitForURL(new RegExp(`/project/${PROJECT_ID}/analyze\\?.*view=it`), { timeout: 60000 });
 
   const report = page.locator('[data-evidence-only-report]');
   await expect(report).toBeVisible({ timeout: 180000 });
+  await openFold(page, '[data-program-map]');
   await expect(page.locator('[data-program-map]')).toBeVisible({ timeout: 60000 });
   await page.locator('[data-analysis-answer]').scrollIntoViewIfNeeded();
   await shot(page, 'head', '[data-analysis-answer]');
+  await openFold(page, '[data-program-map]');
   await page.locator('[data-program-map]').scrollIntoViewIfNeeded();
   await shot(page, 'map', '[data-program-map]');
   expect(EBAN_WRITE_LINE, 'the example moved again: re-derive the EBAN write line').toBe(240);
@@ -168,13 +171,14 @@ test('a run of the example, started on the Analyze page', async ({ page }) => {
   await expect(eban).toContainText('EBAN');
   await expect(eban.locator('[data-cc-anchor]:visible')).toHaveText([`line ${EBAN_WRITE_LINE}`]);
   await expect(page.locator('[data-analyze-moves] [data-score-largest]')).toHaveAttribute('data-score-largest', 'standard-table-write');
-  await expect(page.locator('[data-analysis-answer] [data-score-run]')).toContainText(project.activeRunId!.slice(0, 8));
+  await expect(page.locator('[data-analyze-score-detail] [data-score-run]')).toContainText(project.activeRunId!.slice(0, 8));
   // The provenance stands in the score hero, beside the figure it describes (ADR-093, 11.10.2026).
   await expect(page.locator('[data-analysis-answer] [data-stage-meta-toggle]')).toHaveCount(0);
   await expect(page.locator('[data-analysis-meta]')).toContainText('Z_MM_PO_APPROVAL.abap');
   await expect(page.locator('body')).not.toContainText('manual-input.abap');
 
   // 2. The EBAN write row: its count and its dots agree.
+  await openFold(page, '[data-program-map]');
   const writeRow = page.locator('[data-program-map-row="standard-table-write"]');
   // The whole count, not a substring "11 findings" would also hold (QA review of 62eae6a082bb): one finding at one
   // place, so no "places in the code" (programMapRowCount, lib/findings-view.ts).
@@ -201,7 +205,7 @@ test('a run of the example, started on the Analyze page', async ({ page }) => {
   // and the folded "Model summary" says so. The status line is the hero's
   // provenance since ADR-093 (11.10.2026); successors are a column per kind.
   const meta = page.locator('[data-analysis-meta]');
-  await expect(meta).toContainText('no model involved');
+  await expect(meta).toContainText('No model was involved');
   await expect(meta).toContainText('signed');
   await expect(meta).not.toContainText('with a model narrative');
   await expect(page.locator('[data-analysis-status]')).toHaveCount(0);
@@ -229,13 +233,14 @@ test('with a model narrative stored, the head says which part is the proposal', 
 
   // This project has no signed run, so the hero has no score and names no score
   // provenance (ADR-093); it never borrows the narrative. The fold says whose the summary is.
-  await expect(head).toContainText('Not yet computed');
+  await expect(head).toHaveAttribute('data-analyze-score', 'none');
+  await expect(page.locator('[data-analyze-moves]')).toContainText('This run computed no score');
   await expect(head).not.toContainText('The Model summary further down');
   await expect(head).not.toContainText('with a model narrative');
   // The proposal is marked where it stands, while it is still folded.
   const summary = page.locator('#analyze-summary');
   await expect(summary).toContainText('AI-generated');
-  await expect(summary.locator('[data-cc-disclosure-trigger]').first()).toHaveAttribute('aria-expanded', 'false');
-  await summary.locator('[data-cc-disclosure-trigger]').first().click();
+  await expect(summary).not.toHaveAttribute('open', /.*/);
+  await summary.locator(':scope > summary').click();
   await expect(summary).toContainText('writes their status back to EBAN');
 });

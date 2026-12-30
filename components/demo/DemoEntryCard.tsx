@@ -44,7 +44,7 @@ export default function DemoEntryCard() {
               </span>
             </div>
             <p className="m-0 mt-1 cc-text-cell text-cc-ink-muted">
-              {DEMO_LIST_TAGLINE} — {DEMO_SUBJECT}. Click through all seven stages without touching your five free
+              {DEMO_LIST_TAGLINE} — {DEMO_SUBJECT}. Open every tool without touching your five free
               analyses; nothing you do in it is saved.
             </p>
           </div>

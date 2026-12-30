@@ -101,9 +101,9 @@ export default function KnowledgePage() {
       </div>
 
       {/* Header Banner */}
-      <div className="bg-cc-surface rounded-3xl p-8 sm:p-12 border border-cc-line">
+      <div className="bg-cc-surface rounded-cc-card p-8 sm:p-12 border border-cc-line">
         <div className="max-w-4xl space-y-6">
-          <div className="inline-flex items-center gap-2 bg-cc-brand-surface border border-cc-brand px-4 py-1 rounded-full text-xs font-bold text-cc-brand-strong tracking-wide uppercase">
+          <div className="inline-flex items-center gap-2 text-[13px] font-bold text-cc-accent">
             <BookOpen size={14} aria-hidden="true" /> Knowledge Hub
           </div>
           <h1 className="text-4xl sm:text-6xl font-extrabold tracking-tight leading-none text-cc-ink">
@@ -133,7 +133,7 @@ export default function KnowledgePage() {
       <KnowledgeClient />
 
       {/* Comparison Table Section (RAG-crawler-friendly) */}
-      <div className="bg-cc-surface rounded-3xl p-6 sm:p-8 border border-cc-line space-y-6">
+      <div className="bg-cc-surface rounded-cc-card p-6 sm:p-8 border border-cc-line space-y-6">
         <div className="space-y-1">
           <h2 className="text-2xl font-extrabold text-cc-ink flex items-center gap-3">
             <Layers className="text-cc-brand-strong" aria-hidden="true" /> Extensibility Paradigm Comparison
@@ -156,7 +156,7 @@ export default function KnowledgePage() {
       {/* How Clean-Core.io applies this — the 3.0 chain (roadmap 3.0.8, item 2).
           It replaced a "Clean Core Aligned Strategy" badge that claimed SAP Cloud SDK
           conformance the product does not establish. */}
-      <section className="bg-cc-brand-surface rounded-3xl p-8 md:p-12 border border-cc-line space-y-6" aria-labelledby="chain-title">
+      <section className="bg-cc-brand-surface rounded-cc-card p-8 md:p-12 border border-cc-line space-y-6" aria-labelledby="chain-title">
         <div className="max-w-3xl space-y-3">
           <h2 id="chain-title" className="text-2xl md:text-3xl font-extrabold text-cc-ink tracking-tight">
             How Clean-Core.io applies this to one ABAP program
@@ -178,7 +178,7 @@ export default function KnowledgePage() {
       </section>
 
       {/* Related tools & guides (internal linking) */}
-      <div className="bg-cc-surface rounded-3xl p-6 sm:p-8 border border-cc-line space-y-4">
+      <div className="bg-cc-surface rounded-cc-card p-6 sm:p-8 border border-cc-line space-y-4">
         <h2 className="text-xl font-extrabold text-cc-ink">Related tools &amp; guides</h2>
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 font-bold text-sm">
           <Link href="/clean-core-explained" className="block text-cc-brand-strong underline-offset-2 hover:underline">→ SAP Clean Core, explained from scratch</Link>
@@ -190,7 +190,7 @@ export default function KnowledgePage() {
       </div>
 
       {/* Further reading (SAP Community, external) */}
-      <div className="bg-cc-surface rounded-3xl p-6 sm:p-8 border border-cc-line space-y-3">
+      <div className="bg-cc-surface rounded-cc-card p-6 sm:p-8 border border-cc-line space-y-3">
         <h2 className="text-xl font-extrabold text-cc-ink">Further reading</h2>
         <a
           href="https://community.sap.com/t5/technology-blog-posts-by-members/you-can-t-clean-what-you-can-t-see-visibility-and-kpis-for-the/ba-p/14448151"

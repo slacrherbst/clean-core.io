@@ -87,6 +87,8 @@ export function additionFor(name: string, phrase: string | null | undefined, roo
   if (!said || said.length > room || /[()…?]|unexplained|does not describe/i.test(said) || said.split(' ').length > 8) return null;
   // A phrase that ends in the air was cut out of a longer sentence.
   if (/(?:^| )(?:not|of|to|than|the|a|an|and|or|with|for|from|by|in|is|are|per)$/i.test(said)) return null;
+  // "Authorized for sales area?" has said what is checked: that the authorization is missing adds nothing to it.
+  if (/^authori[sz]ed (?:for|to) /i.test(name) && /\bauthori[sz]/i.test(said)) return null;
   const about = contentWords(said);
   const known = new Set(wordsOf(name));
   return about.some((w) => !RESTATES.test(w) && !known.has(w) && !known.has(w.replace(/s$/, '')) && !known.has(`${w}s`)) ? said : null;

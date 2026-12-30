@@ -635,19 +635,19 @@ test.describe('owner review 10.10.2026: chapters, shared questions, appendix sum
     expect(markdownOf(doc)).toContain('Go to: What does it do?');
   });
 
-  // ADR-127: one bar, the shared one (ADR-126 (3)), drawn by the one page the stage and its demo render; the
+  // One table of contents, drawn by the one page the stage and its demo render (3.9.3); the
   // description's own chapter bar (`DocumentChapterBar`) retired with ADR-107's page.
-  test('the stage draws the one shared bar once, through the one page, and no Go to line', () => {
-    const one = fs.readFileSync(path.join(ROOT, 'components', 'documentation', 'DocumentationOnePage.tsx'), 'utf8');
-    expect(one).toContain("from '@/components/PageAnchorBar'");
-    expect(one.match(/<PageAnchorBar\b/g)?.length).toBe(1);
+  test('the stage draws the contents once, through the one page, and no Go to line', () => {
+    const one = fs.readFileSync(path.join(ROOT, 'components', 'documentation', 'DocumentationView.tsx'), 'utf8');
+    expect(one.match(/<Reader\b/g)?.length).toBe(1);
+    expect(one).not.toMatch(/<PageAnchorBar\b/);
     expect(one).not.toContain('data-doc-goto');
     expect(fs.existsSync(path.join(ROOT, 'components', 'documentation', 'ProcessDocumentView.tsx'))).toBe(false);
     const it = fs.readFileSync(path.join(ROOT, 'components', 'workspace', 'ItAnswers.tsx'), 'utf8');
     expect(it).toContain('<PageAnchorBar');
     for (const file of [['app', '(app)', 'project', '[projectId]', 'documentation', 'page.tsx'], ['components', 'demo', 'DemoDocumentation.tsx']]) {
       const src = fs.readFileSync(path.join(ROOT, ...file), 'utf8');
-      expect(src.match(/<DocumentationOnePage\b/g)?.length, file.join('/')).toBe(1);
+      expect(src.match(/<DocumentationView\b/g)?.length, file.join('/')).toBe(1);
       expect(src, file.join('/')).not.toMatch(/<DocumentChapterBar\b|<PageAnchorBar\b/);
     }
   });

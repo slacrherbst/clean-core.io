@@ -4,7 +4,6 @@ import path from 'path';
 import { contractOfProject } from '../lib/contract-build';
 import { contractFingerprint, contractForDisplay } from '../lib/architecture-contract';
 import { WORKSPACE_ANSWER_MESSAGES } from '../lib/messages/workspace-answers';
-import { TOUR_PLACES } from '../lib/demo-tour';
 import { workspaceLayers } from '../lib/workspace-model';
 
 /**
@@ -76,8 +75,7 @@ test('the IT table, its route and the demo card are gone; the address #standard 
     expect(fs.existsSync(path.join(ROOT, rel)), rel).toBe(false);
   }
   expect(read('components/workspace/ItAnswers.tsx')).toContain('<StandardTouchCard');
-  expect(read('components/demo/DemoWorkspaceShell.tsx')).not.toContain('data-demo-standard-fit');
-  expect((TOUR_PLACES as readonly string[]).includes('standard-fit')).toBe(false);
+  expect(read('components/demo/DemoAnalyze.tsx')).not.toContain('data-demo-standard-fit');
   const standard = workspaceLayers(null).find((l) => l.key === 'standard');
   expect(standard?.label).toBe('Where it touches SAP standard');
   expect(standard?.rows).toEqual([]);

@@ -57,8 +57,8 @@ AI-generated.
 - **Every project in one list.** My workspace lists an account's projects (up to 2,000) with
   their status and next step, searchable and sortable, and says when one needs attention
   and why.
-- **The seven stages as tools.** Analyze · Design · Transformation · Documentation ·
-  Testing · Economics · Delivery open from the workspace toolbar. Since 3.0 they follow
+- **Every step is a tool.** Analyze · Decide · Economics · Design · Transformation ·
+  Documentation · Testing · Delivery open from the tool bar. Since 3.0 they follow
   SAP Fiori patterns — object pages with key figures on top and details in tabs, Design
   and Documentation canvas-first — as an independent design, not affiliated with SAP.
 - **A Clean Core Score that says what it means.** Analyze puts one figure on the code,
