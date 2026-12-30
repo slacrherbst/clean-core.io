@@ -72,7 +72,12 @@ export interface DocumentationViewProps {
   analyzeHref: string | null;
   /** Design, where the questions are answered. */
   questionsHref: string | null;
-  next: { label: string; href: string } | null;
+  next: {
+    label: string;
+    href: string;
+    /** The program's one next step, where it is another one than the next tool; `line` when nothing waits for the reader. */
+    step?: { kind: string; label: string; href: string | null; line: string | null } | null;
+  } | null;
   /** The model's SOP and RACI proposal, read-only, and the owner's way to ask for one. */
   proposals?: React.ReactNode;
   appendix?: React.ReactNode;
@@ -147,6 +152,7 @@ function formats(p: DocumentationViewProps): FormatItem[] {
 export default function DocumentationView(p: DocumentationViewProps) {
   const { exports: { bpmnNote } } = p;
   const { analyzeHref } = p;
+  const step = p.next?.step ?? null;
   // Amounts as every page shows them; the files keep the code's own writing.
   const page = useMemo(() => showAmountsIn(p.page), [p.page]);
   const doc = useMemo(() => showAmountsIn(p.document), [p.document]);
@@ -422,12 +428,19 @@ export default function DocumentationView(p: DocumentationViewProps) {
         {p.next ? (
           <Closing
             data-doc-end=""
-            title="Described. Does it also work?"
-            text="Next come the cases somebody has to try, taken from these steps and rules."
+            title={!step ? 'Described. Does it also work?' : step.line ? 'The program is described.' : 'Described. One step comes first.'}
+            text={!step ? 'Next come the cases somebody has to try, taken from these steps and rules.' : step.line ? `${step.line.replace(/\.$/, '')}.` : 'It is still missing on the way to the handover. The cases to try can be read before it.'}
             actions={
-              <UiButton variant="primary" href={p.next.href} iconEnd={<ArrowRight size={20} aria-hidden={true} />}>
-                Open {p.next.label}
-              </UiButton>
+              <>
+                <UiButton variant={step ? 'secondary' : 'primary'} href={p.next.href} iconEnd={step ? undefined : <ArrowRight size={20} aria-hidden={true} />}>
+                  Open {p.next.label}
+                </UiButton>
+                {step?.href ? (
+                  <UiButton variant={step.line ? 'secondary' : 'primary'} href={step.href} iconEnd={<ArrowRight size={20} aria-hidden={true} />} data-documentation-next={step.kind}>
+                    {step.label}
+                  </UiButton>
+                ) : null}
+              </>
             }
           />
         ) : null}

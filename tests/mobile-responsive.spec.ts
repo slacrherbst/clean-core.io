@@ -633,9 +633,12 @@ test.describe('desktop: the assistant', () => {
     await page.setViewportSize({ width: 1440, height: 900 });
     await page.goto('/demo/analyze', { waitUntil: 'domcontentloaded' });
     await expect(page.locator('[data-demo-ready="true"]')).toBeAttached({ timeout: 60000 });
-    await page.evaluate(() => window.dispatchEvent(new CustomEvent('open-chatbot')));
     const panel = page.locator('#chatbot-panel');
-    await expect(panel).toBeVisible();
+    // The assistant is loaded after the page: an event sent before it listens reaches nobody.
+    await expect(async () => {
+      await page.evaluate(() => window.dispatchEvent(new CustomEvent('open-chatbot')));
+      await expect(panel).toBeVisible({ timeout: 1000 });
+    }).toPass({ timeout: 30000 });
     const box = (await panel.boundingBox())!;
     expect(box.height, 'panel height at 1440×900').toBeGreaterThanOrEqual(640);
     expect(box.width, 'panel width at 1440×900').toBeGreaterThanOrEqual(480);

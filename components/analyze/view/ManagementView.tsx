@@ -24,6 +24,7 @@ import {
   WayBars,
   WithLines,
 } from '@/components/ui393';
+import { CcCleanCoreLevelExplained } from '@/components/cc/LevelExplained';
 import { MANAGEMENT_PAGE_IDS, type ManagementRisks } from '@/lib/analyze-management';
 import { costVerdict, dayPriceRange, YEARS, type Consequence, type NeededAnswer, type Stake, type StandardRow } from '@/lib/analyze-management-view';
 import type { CostAssumptions } from '@/lib/cost-assumptions';
@@ -58,6 +59,8 @@ export interface ManagementViewProps {
   risksNote?: string | null;
   /** Score and levels in one line, for the committee's question "how far is it?". */
   distance?: string | null;
+  /** The SAP objects it uses, by SAP's levels: each letter explains itself. */
+  levels?: Readonly<Record<'A' | 'B' | 'C' | 'D', number>> | null;
   needs: readonly NeededAnswer[];
   stillOpen: ReadonlyArray<{ key: string; title: string; count: number }>;
   next: { href: string; label: string; quiet?: boolean; note?: string | null; kind?: string };
@@ -78,6 +81,12 @@ const WHO = {
   management: { icon: <Landmark size={20} aria-hidden={true} />, title: 'You', text: 'one decision' },
   business: { icon: <Users size={20} aria-hidden={true} />, title: 'The department', text: 'the people who work with it' },
 };
+const LEVELS = [
+  { level: 'A', tone: 'info' },
+  { level: 'B', tone: 'neutral' },
+  { level: 'C', tone: 'warning' },
+  { level: 'D', tone: 'error' },
+] as const;
 const NUMBERS = ['', 'One answer', 'Two answers', 'Three answers', 'Four answers'];
 
 function picture(c: Consequence) {
@@ -262,6 +271,14 @@ export default function ManagementView(p: ManagementViewProps) {
             {p.distance ? (
               <Fold title="How far it is from clean core" data-management-distance="">
                 <p className="m-0">{p.distance}</p>
+                {p.levels ? (
+                  <div className="u3-sub mt-2 flex flex-wrap items-center gap-2" data-management-levels="">
+                    The SAP objects it uses, by SAP’s levels:
+                    {LEVELS.map(({ level, tone }) => (
+                      <CcCleanCoreLevelExplained key={level} value={level} trigger={<Pill tone={tone}>{`${level} ${p.levels?.[level] ?? 0}`}</Pill>} />
+                    ))}
+                  </div>
+                ) : null}
               </Fold>
             ) : null}
           </FoldList>

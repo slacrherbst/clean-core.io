@@ -128,9 +128,13 @@ test.describe('a new project: the first look ends on the full map', () => {
     // it. AB-4 retired "Next step" on Analyze, Business (ADR-118): the endings
     // come after the walk-through, so before it nothing stands under the text.
     const order = await page.evaluate(() =>
-      ['[data-analyze-summary]', '[data-workspace-process-block]', '[data-around-the-map]'].map(
+      // `[data-around-the-map]` holds the whole view since 3.9.3 (ADR-153): the text under the map is measured at its first
+      // two parts, the points to talk about and "The process in words".
+      ['[data-analyze-summary]', '[data-workspace-process-block]', '#worth-talking-about', '[data-around-runs]'].map(
         (sel) => {
-          const el = document.querySelector(sel);
+          const at = document.querySelector(sel);
+          // The words stand in a closed fold: its line is where they are on the page.
+          const el = at?.closest('details') ?? at;
           return el ? el.getBoundingClientRect().top + window.scrollY : -1;
         },
       ),

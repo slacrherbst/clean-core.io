@@ -67,6 +67,8 @@ export interface DesignScreen {
   targetAction?: ReactNode;
   /** A rebuild is decided, and the design on record is from before 3.0 and names no target. */
   olderForm?: boolean;
+  /** The decision is still open: it is the next step before the new code, or what an invited reader waits for. */
+  decideFirst?: { text: string; label: string } | null;
   /** The reader may not decide: said in place of the button. */
   readerNote?: string | null;
 }
