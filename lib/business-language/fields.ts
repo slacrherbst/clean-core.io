@@ -1614,6 +1614,8 @@ export const DUPLICATE_FIELD_ROWS: readonly string[] = rows.map((r) => r[0]).fil
 
 /** Fields added for engine 3.9.1. Same format and provenance. */
 const ROWS_391 = `
+validto|end of validity|ends of validity
+validfrom|start of validity|starts of validity
 adat|reading date
 ahnr|request number
 abrvw|usage of the item
