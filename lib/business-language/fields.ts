@@ -20,7 +20,6 @@ fcode|user command
 answer|answer of the user
 answ|answer of the user
 antwort|answer of the user
-rfbsk|accounting status
 kdauf|sales order
 kdpos|sales order item
 lfsnr|supplier delivery note
@@ -141,7 +140,7 @@ bstdk|customer order date
 bsark|purchase order type
 ihrez|your reference
 bname_v|orderer
-telf2|mobile number
+telf2|second telephone number
 gwldt|warranty date
 guebg|valid-from date
 gueen|valid-to date
@@ -890,7 +889,7 @@ plnmg|planned quantity|planned quantities
 vervs|version active indicator
 bdart|requirement type
 stlty|bill of material category|bill of material categories
-stlkn|bill of material item node
+stlkn|bill of material item node|bill of material item nodes
 stlnr|bill of material
 stlal|alternative bill of material|alternative bills of material
 stlst|bill of material status|=
@@ -1414,7 +1413,7 @@ butxt_c|company name
 ktopl_c|chart of accounts|charts of accounts
 landx|country name
 msehi|unit of measure|units of measure
-msehl|unit of measure name
+msehl|unit of measure name|unit of measure names
 zaehl|numerator
 nennr|denominator
 gdatu|valid-from date
@@ -1498,9 +1497,16 @@ message|message text
 
 const rows = parseRows(ROWS);
 
+/** "statuses", "countries", "units of measure": the noun in front takes the plural; "hours" is one already. */
+const pluralOf = (words: string): string => {
+  const [, noun, rest] = /^(.+?)( (?:of|in|for|from|to|per|with|by|on|at) .+)?$/.exec(words)!;
+  const many = /[^su]s$/.test(noun) ? noun : /(?:s|x|z|ch|sh)$/.test(noun) ? `${noun}es` : /[^aeiou]y$/.test(noun) ? `${noun.slice(0, -1)}ies` : `${noun}s`;
+  return `${many}${rest ?? ''}`;
+};
+
 /** Field or data element → business word. Keys are lower case. */
 export const BUSINESS_FIELDS: Readonly<Record<string, FieldTerm>> = Object.freeze(Object.fromEntries(
-  rows.map(([key, singular, plural]) => [key, { singular, plural: plural === '=' ? singular : plural || `${singular}s` }]),
+  rows.map(([key, singular, plural]) => [key, { singular, plural: plural === '=' ? singular : plural || pluralOf(singular) }]),
 ));
 
 /**
@@ -1566,7 +1572,6 @@ ustyp|A=person;B=technical user;C=communication user;L=reference user;S=service 
 eqtyp|M=machine;P=production tool;F=vehicle;Q=test equipment;S=customer equipment
 msaus|X=breakdown
 steus|PP01=in-house operation;PP02=external operation
-stlal|01=first alternative
 plnty|N=routing;2=master recipe;A=maintenance task list;E=equipment task list;T=functional location task list;Q=inspection plan;R=rate routing;S=reference operation set
 mbewertg|A=accepted;R=rejected
 vbewertung|A=accepted;R=rejected

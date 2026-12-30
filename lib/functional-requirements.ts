@@ -282,6 +282,8 @@ function isEarlyEnd(node: SkeletonNode): boolean {
   return node.kind === 'end' && node.detail?.early === true;
 }
 
+const ends = (node: SkeletonNode): boolean => node.kind === 'end-error' || isEarlyEnd(node);
+
 interface Ctx {
   source: string;
   /** The facts the skeleton was built from — the nesting a rule's outer branches are read off (3.0.18 item 13). */
@@ -362,17 +364,71 @@ function reach(ctx: Ctx, start: string): string[] {
 interface Arm {
   edge: SkeletonEdge;
   nodes: SkeletonNode[];
+  /** Set by `certainPart`. */
+  ifDone?: ReadonlySet<string>;
+  looped?: ReadonlySet<string>;
 }
 
-/** The arm up to its next decision: what runs whenever the arm is taken. */
-function certainPart(ctx: Ctx, arm: Arm): Arm {
-  const certain = new Set<string>();
-  for (let id: string | undefined = arm.edge.to; id && !certain.has(id);) {
-    certain.add(id);
-    const outs: SkeletonEdge[] = (ctx.outs.get(id) ?? []).filter((e) => e.kind !== 'boundary' && e.kind !== 'loop-back');
-    id = outs.length === 1 ? outs[0].to : undefined;
+/**
+ * The steps of the arm that run whenever it is taken: no way from its start to an end of the flow goes around them.
+ * `pastStops`: a stop or an early end before a step (`MESSAGE e001` where the check fails) is a requirement of its own and
+ * no way around — for the side a rule names; "otherwise" says nothing that a further stop can still prevent.
+ * `ifDone` holds those among them that a failed step before them keeps from running (`IF sy-subrc = 0` behind a change),
+ * `looped` those that run in every pass of a loop the arm surely comes to; a loop can have no pass.
+ */
+function certainPart(ctx: Ctx, arm: Arm, pastStops = false): Arm {
+  const goesAround = (without: string, stops: boolean, failures = false): boolean => {
+    const seen = new Set([without]);
+    const open = [arm.edge.to];
+    while (open.length) {
+      const id = open.pop()!;
+      if (seen.has(id)) continue;
+      seen.add(id);
+      const outs = (ctx.outs.get(id) ?? []).filter((e) => failures || e.kind !== 'boundary');
+      // The end of a pass goes back to its loop, which has a way out of its own.
+      const node = ctx.byId.get(id);
+      if (node && ends(node)) {
+        if (stops) return true;
+        continue;
+      }
+      if (!outs.length) return true;
+      open.push(...outs.filter((e) => e.kind !== 'loop-back').map((e) => e.to));
+    }
+    return false;
+  };
+  // One pass: a way from the first step of the loop back to its head, or out of the loop, that leaves the step out.
+  const passGoesAround = (without: string, from: string, behind: ReadonlySet<string>): boolean => {
+    const seen = new Set([without]);
+    const open = [from];
+    while (open.length) {
+      const id = open.pop()!;
+      if (seen.has(id)) continue;
+      if (behind.has(id)) return true;
+      seen.add(id);
+      for (const e of ctx.outs.get(id) ?? []) {
+        if (e.kind === 'loop-back') return true;
+        if (e.kind !== 'boundary') open.push(e.to);
+      }
+    }
+    return false;
+  };
+  const sure = arm.nodes.filter((n) => !goesAround(n.id, !pastStops || ends(n)));
+  const looped = new Set<string>();
+  for (const id of reach(ctx, arm.edge.to)) {
+    if (ctx.byId.get(id)?.kind !== 'loop' || goesAround(id, !pastStops)) continue;
+    const outs = ctx.outs.get(id) ?? [];
+    const pass = outs.find((e) => e.kind === 'conditional');
+    if (!pass) continue;
+    const behind = new Set(outs.filter((e) => e !== pass && e.kind !== 'loop-back').flatMap((e) => reach(ctx, e.to)));
+    const inPass = new Set(reach(ctx, pass.to).filter((x) => !behind.has(x)));
+    for (const n of arm.nodes) if (inPass.has(n.id) && !passGoesAround(n.id, pass.to, behind)) looped.add(n.id);
   }
-  return { edge: arm.edge, nodes: arm.nodes.filter((n) => certain.has(n.id)) };
+  return {
+    edge: arm.edge,
+    nodes: arm.nodes.filter((n) => sure.includes(n) || looped.has(n.id)),
+    ifDone: new Set(sure.filter((n) => !goesAround(n.id, true) && goesAround(n.id, true, true)).map((n) => n.id)),
+    looped,
+  };
 }
 
 /** The arms of a decision, each with the nodes it runs before the paths meet again. */
@@ -395,6 +451,8 @@ function armsOf(ctx: Ctx, gatewayId: string): Arm[] | null {
 /** "run “A” and “B”, then stop with message E002". `null` when the arm does nothing named. */
 function armPhrase(ctx: Ctx, arm: Arm, step: RequirementStep | null): string | null {
   const runs: string[] = [];
+  const later: string[] = [];
+  const loop: string[] = [];
   let ending: string | null = null;
   for (const n of arm.nodes) {
     if (n.kind === 'end-error') {
@@ -406,11 +464,13 @@ function armPhrase(ctx: Ctx, arm: Arm, step: RequirementStep | null): string | n
       break;
     }
     const label = nodeLabel(ctx, n);
-    if (label && !runs.includes(q(label))) runs.push(q(label));
+    const list = arm.looped?.has(n.id) ? loop : runs.length && arm.ifDone?.has(n.id) ? later : runs;
+    if (label && ![...runs, ...later, ...loop].includes(q(label))) list.push(q(label));
   }
-  const shown = runs.length > 3 ? [...runs.slice(0, 3), `${runs.length - 3} more steps`] : runs;
+  const few = (names: string[]) => joinAnd(names.length > 3 ? [...names.slice(0, 3), `${names.length - 3} more steps`] : names);
   const parts: string[] = [];
-  if (shown.length) parts.push(`run ${joinAnd(shown)}`);
+  if (runs.length) parts.push(`run ${few(runs)}${later.length ? ` and, if that succeeds, ${few(later)}` : ''}${loop.length ? ` and, in a loop, ${few(loop)}` : ''}`);
+  else if (loop.length) parts.push(`run ${few(loop)} in a loop`);
   if (ending) parts.push(ending);
   return parts.length ? parts.join(' and ') : null;
 }
@@ -609,10 +669,10 @@ function ruleDraft(ctx: Ctx, rule: BusinessRule): Draft | null {
     const holds = arms.find((a) => a.edge.condition && target && !isNegated(a) && normaliseCond(a.edge.condition).includes(target))
       ?? (arms.length === 2 && arms.some(isNegated) ? arms.find((a) => !isNegated(a)) : undefined)
       ?? arms.find((a) => a.edge.condition) ?? arms[0];
-    // 3.9.0: `IF p_upd = 'X'. IF sy-subrc <> 0. MESSAGE e001.` — the message needs the inner decision as well.
-    const certain = ctx.run ? new Set(certainPart(ctx, holds).nodes) : null;
-    const ends = (n: SkeletonNode) => n.kind === 'end-error' || isEarlyEnd(n);
-    whenPhrase = armPhrase(ctx, certain ? { edge: holds.edge, nodes: holds.nodes.filter((n) => !ends(n) || certain.has(n)) } : holds, step);
+    // 3.9.0: `IF p_upd = 'X'. IF sy-subrc <> 0. MESSAGE e001.` — what stands behind the inner decision needs that one as
+    // well, a message and a change alike; it is said by the inner decision's requirement or keeps one of its own.
+    const said = ctx.run ? certainPart(ctx, holds, true) : holds;
+    whenPhrase = armPhrase(ctx, said, step);
     if (arms.length === 2) {
       const other = arms.find((a) => a !== holds)!;
       if (ctx.run) arms[arms.indexOf(other)] = certainPart(ctx, other);
@@ -620,7 +680,7 @@ function ruleDraft(ctx: Ctx, rule: BusinessRule): Draft | null {
     }
     // 3.9.0: what the other arm changes keeps its own requirement — it is not this rule's consequence.
     for (const a of arms) for (const n of a.nodes) {
-      if (!ctx.run || a === holds) ctx.consumed.add(n.id);
+      if (!ctx.run || (a === holds && said.nodes.includes(n))) ctx.consumed.add(n.id);
       if (n.expandsTo) opened.push(ctx.stepOfRegion.get(n.expandsTo) ?? null);
     }
   } else if (!selects) {
@@ -630,6 +690,8 @@ function ruleDraft(ctx: Ctx, rule: BusinessRule): Draft | null {
       return n ? q(nodeLabel(ctx, n)) : q(e.label);
     }))];
     if (names.length) whenPhrase = `run ${joinAnd(names.slice(0, 3))}`;
+    // 3.9.0: said here under its condition, so not once more without it.
+    if (ctx.run) for (const e of branch) ctx.consumed.add(e.nodeId);
   }
   if (isControl && !leavesUnless && whenPhrase && step && !/\bend\b|\bstop\b/.test(whenPhrase + (ctx.run && otherwise ? otherwise : ''))) whenPhrase = `${whenPhrase} and end ${q(step.label)}`;
 
@@ -641,6 +703,8 @@ function ruleDraft(ctx: Ctx, rule: BusinessRule): Draft | null {
     statement = `The system shall process only the records where ${cond} in ${where}.`;
   } else if (whenPhrase) {
     statement = `The system shall ${whenPhrase} when ${cond}${otherwise ? `; otherwise it shall ${otherwise}` : ''}.`;
+  } else if (ctx.run && otherwise && !isControl) {
+    statement = `The system shall ${otherwise} unless ${cond}.`;
   } else if (isControl) {
     statement = `The system shall end ${where} when ${cond}.`;
   } else {
@@ -698,11 +762,13 @@ function decisionDrafts(ctx: Ctx, coveredGateways: Set<string>): Draft[] {
     const cond = conditionPhrase(ctx, conditional.edge.condition, node.anchor.lineStart);
     if (!cond) continue;
     const other = arms.find((a) => a !== conditional)!;
-    const yes = armPhrase(ctx, conditional, step);
-    const no = armPhrase(ctx, other, step);
+    // 3.9.0: like a rule, a decision says only what surely runs on each side.
+    const said = ctx.run ? arms.map((a) => certainPart(ctx, a, a === conditional)) : arms;
+    const yes = armPhrase(ctx, said[arms.indexOf(conditional)], step);
+    const no = armPhrase(ctx, said[arms.indexOf(other)], step);
     if (!yes && !no) continue;
     const condLc = `${lcFirst(cond)}${withinWords(ctx, node.anchor.lineStart)}`;
-    for (const a of arms) for (const n of a.nodes) ctx.consumed.add(n.id);
+    for (const a of said) for (const n of a.nodes) ctx.consumed.add(n.id);
     const statement = yes
       ? `The system shall ${yes} when ${condLc}${no ? `; otherwise it shall ${no}` : ''}.`
       : `The system shall ${no} unless ${condLc}.`;

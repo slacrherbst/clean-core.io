@@ -858,7 +858,7 @@ export function usageRecordRows(project: Project | null): LayerRow[] {
     // that is not a finite, non-negative number is no count either.
     value:
       typeof record.callCount === 'number' && Number.isFinite(record.callCount) && record.callCount >= 0
-        ? `${plural(record.callCount, 'call')} in the measured window`
+        ? `${record.callCountIsMinimum ? 'at least ' : ''}${plural(record.callCount, 'call')} in the measured window`
         : 'no call count in the export',
     anchor: null,
   }));

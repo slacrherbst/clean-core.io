@@ -301,7 +301,7 @@ function retireSignal(subject: string, usage: UsageReport | null): Pick<OptionCa
   if (calls > 0) {
     return {
       signal: 'against',
-      reason: `The usage import counts ${plural(calls, 'execution', 'executions')} of ${subject} — it still runs.`,
+      reason: `The usage import counts ${record.callCountIsMinimum ? 'at least ' : ''}${plural(calls, 'execution', 'executions')} of ${subject} — it still runs.`,
       provenance: 'imported',
       place: 'it',
     };

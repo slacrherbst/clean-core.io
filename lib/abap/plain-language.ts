@@ -147,7 +147,7 @@ export interface PlainContext {
 
 /** What `plainContext` and `plainLabels` read besides the source. */
 export interface PlainOptions {
-  /** The engine the wording is read for (`engineVersionOfProject`); this release when absent. */
+  /** The engine the wording is read for (`engineVersionOfProject`). Absent: this release's readings, without the library (`wordingEngine`). */
   engineVersion?: string | null;
   /** 3.1.0 (H5b): the project's customer texts (`lib/abap/customer-texts.ts`); read only from that engine on. */
   customerTexts?: CustomerTexts | null;
@@ -767,7 +767,13 @@ function isReturnStem(identifier: string, ctx: PlainContext | undefined): boolea
   const stem = stemOf(identifier);
   if (!RETURN_STEM.test(stem)) return false;
   if (!ctx?.words || !/^rets?$|^returns?$/.test(stem)) return true;
-  const type = ctx.types.get(cleanIdentifier(identifier).split(/->|=>|-|~/)[0]) ?? '';
+  const base = cleanIdentifier(identifier).split(/->|=>|-|~/)[0];
+  const source = ctx.sources?.get(base) ?? '';
+  // Rows a SELECT reads from a database table are no answer of a BAPI.
+  if (ctx.selected?.has(source)) return false;
+  const declared = ctx.types.get(base) ?? '';
+  // `TYPE [STANDARD] TABLE OF gty_ret`: the row type says it, not the word "table".
+  const type = /^(?:table|standard|sorted|hashed)$/.test(declared) ? source : declared;
   return !/^(?:g|l)?(?:ty|t|s|ts|tt)_/.test(type) || /bapiret/.test(type);
 }
 
@@ -1332,6 +1338,12 @@ type Setter =
 
 const BLOCK_START = /^(?:FORM|ENDFORM|METHOD|ENDMETHOD|MODULE|ENDMODULE|FUNCTION|ENDFUNCTION|START-OF-SELECTION|END-OF-SELECTION|INITIALIZATION|AT\s|LOAD-OF-PROGRAM|TOP-OF-PAGE)\b/i;
 
+/** A method call anywhere in the statement (`lv_ok = lo_reader->read( )`); a literal and the text of a template hold none. */
+function callsMethod(text: string): boolean {
+  const code = text.replace(/'[^']*'|`[^`]*`/g, "''").replace(/\|[^|]*\|/g, (t) => (t.match(/\{[^}]*\}/g) ?? []).join(' '));
+  return /[\w)>](?:->|=>)[\w/~]+\(/.test(code);
+}
+
 /** Looks backwards from a line for the statement whose `sy-subrc` the condition reads. */
 function setterBefore(ctx: PlainContext, line: number | undefined): Setter {
   if (!line) return { kind: 'unknown' };
@@ -1361,7 +1373,7 @@ function setterBefore(ctx: PlainContext, line: number | undefined): Setter {
     // A call inside a branch that is already closed again does not count: the run need not have passed it.
     if (/^END(?:IF|CASE|TRY|LOOP|DO|WHILE)\b/i.test(text)) closed += 1;
     else if (closed > 0 && /^(?:IF|CASE|TRY|LOOP|DO|WHILE)\b/i.test(text)) closed -= 1;
-    if (ctx.reads390 && closed === 0 && /^PERFORM\b|^(?:[\w/<>]+(?:->|=>))+[\w/~]+\s*\(/i.test(text)) return { kind: 'call' };
+    if (ctx.reads390 && closed === 0 && (/^PERFORM\b/i.test(text) || callsMethod(text))) return { kind: 'call' };
     if (/^OPEN\s+DATASET\b/i.test(text)) return { kind: 'open' };
     if (/^(?:INSERT|UPDATE|MODIFY|DELETE)\b/i.test(text)) return ctx.words ? writeSetter(text, ctx) : { kind: 'write' };
     if (/^(?:LOOP\s+AT|ENDLOOP)\b/i.test(text)) return { kind: 'loop' };
@@ -2481,11 +2493,17 @@ function printsList(node: SkeletonNode, ctx: PlainContext): boolean {
   return false;
 }
 
+/** 3.9.0: a table nothing explains. `/ABC/` is a registered namespace, SAP's, a partner's or the company's: not said. */
+export function unknownTableWords(table: string): string {
+  if (table.startsWith('/')) return 'further data';
+  return /^[zy]/i.test(table) ? 'company-specific data' : 'further SAP data';
+}
+
 function readName(node: SkeletonNode, ctx?: PlainContext): string {
   const tables = Array.isArray(node.detail?.tables) ? (node.detail?.tables as string[]) : [node.label];
   const single = node.detail?.single === true;
   const first = tableTermOf(tables[0] ?? '', ctx, true);
-  if (!first && ctx?.words) return /^[zy/]/i.test(tables[0] ?? node.label) ? 'Read company-specific data' : 'Read further SAP data';
+  if (!first && ctx?.words) return `Read ${unknownTableWords(tables[0] ?? node.label)}`;
   if (!first) return `Read ${tables[0] ?? node.label}`;
   const word = (term: PlainTerm) => lcFirst(single ? term.singular : term.plural);
   // 3.1.0 (H5): a customer table said in the words of its own name keeps its code beside them.
@@ -2531,7 +2549,7 @@ function writeName(node: SkeletonNode, ctx: PlainContext): string {
   const term = tableTermOf(target, ctx, true);
   if (term && isCustomTableWord(target, ctx)) return firstFitting([`${verb} ${lcFirst(term.singular)} (${target.toUpperCase()})`, `${verb} ${lcFirst(term.singular)}`]);
   if (term) return `${verb} ${lcFirst(term.singular)}`;
-  if (ctx.words) return /^[zy/]/i.test(target) ? `${verb} company-specific data` : `${verb} further SAP data`;
+  if (ctx.words) return `${verb} ${unknownTableWords(target)}`;
   return `${verb} entry in ${target.toUpperCase()}`;
 }
 

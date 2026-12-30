@@ -168,6 +168,12 @@ function QuadrantTag({ quadrant }: { quadrant: Quadrant }) {
   );
 }
 
+/** The calls of an object; "at least" where the export leaves some of its rows uncounted. */
+function callsText(row: UsageJoinRow): string {
+  const calls = row.callCount !== null ? formatNumber(row.callCount) : null;
+  return calls ? `${row.callCountIsMinimum ? 'at least ' : ''}${calls}` : '—';
+}
+
 export default function UsageRiskMatrix({ rows, usageReport }: UsageRiskMatrixProps) {
   const [selectedCell, setSelectedCell] = useState<CellKey | null>(null);
   const [selectedRow, setSelectedRow] = useState<UsageJoinRow | null>(null);
@@ -378,7 +384,7 @@ export default function UsageRiskMatrix({ rows, usageReport }: UsageRiskMatrixPr
                     </button>
                   ),
                   quadrant: <QuadrantTag quadrant={row.quadrant} />,
-                  calls: row.callCount !== null ? formatNumber(row.callCount) : '—',
+                  calls: callsText(row),
                   findings: formatNumber(row.findingIds.length),
                 },
               };
@@ -402,7 +408,7 @@ export default function UsageRiskMatrix({ rows, usageReport }: UsageRiskMatrixPr
 
           <dl className="grid grid-cols-2 gap-3 sm:grid-cols-4">
             <DetailCard label="Usage" value={selectedRow.usage === 'unknown' ? 'Unknown' : selectedRow.usage} />
-            <DetailCard label="Call Count" value={selectedRow.callCount !== null ? formatNumber(selectedRow.callCount) ?? '—' : '—'} />
+            <DetailCard label="Call Count" value={callsText(selectedRow)} />
             <DetailCard label="Last Used" value={selectedRow.lastUsed || '—'} mono />
             <DetailCard
               label="Risk Level"
@@ -414,7 +420,9 @@ export default function UsageRiskMatrix({ rows, usageReport }: UsageRiskMatrixPr
 
           {selectedRow.usage === 'unknown' && (
             <CcMessageStrip state="warning">
-              No usage data in the imported export for this object. Missing data is not evidence of non-use — verify manually before retiring.
+              {selectedRow.callCountIsMinimum
+                ? 'The export counts calls for only some of the rows of this object, so its total is not known. Verify manually before retiring.'
+                : 'No usage data in the imported export for this object. Missing data is not evidence of non-use — verify manually before retiring.'}
             </CcMessageStrip>
           )}
           {selectedRow.usage === 'unobserved' && (

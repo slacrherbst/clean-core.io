@@ -520,7 +520,12 @@ function aggregateToObjectLevel(records: UsageRecord[]): UsageRecord[] {
     }
   }
   // No calls in the methods that were counted, and one that was not: the object's count is not known.
-  for (const [name, record] of map) if (record.callCount === 0 && uncounted.has(name)) record.callCount = null;
+  // Counted calls beside it are the least the object was called, and no total.
+  for (const name of uncounted) {
+    const record = map.get(name)!;
+    if (record.callCount === 0) record.callCount = null;
+    if (record.callCount !== null) record.callCountIsMinimum = true;
+  }
 
   return Array.from(map.values());
 }

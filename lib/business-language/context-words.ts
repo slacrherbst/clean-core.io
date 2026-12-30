@@ -235,5 +235,8 @@ export function readableDate(value: string, type?: string): string {
   // 20,201,231 pieces are no day in 2020.
   if (type && /^(?:i|int8|p|f|decfloat(?:16|34)?)\b/i.test(type)) return value;
   const m = /^((?:19|20|99)\d{2})(0[1-9]|1[0-2])(0[1-9]|[12]\d|3[01])$/.exec(value);
-  return m ? formatTextDate(new Date(Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3])))) ?? value : value;
+  if (!m) return value;
+  const day = new Date(Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3])));
+  // 31 February is no day: the value stays as the code writes it.
+  return day.getUTCDate() === Number(m[3]) ? formatTextDate(day) ?? value : value;
 }
