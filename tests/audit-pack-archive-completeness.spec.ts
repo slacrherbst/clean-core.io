@@ -340,7 +340,7 @@ test.describe('an archive whose end record is not the real one is refused', () =
     expect(duplicateEntryNames(commented)).toMatchObject({ counted: true, duplicates: [] });
   });
 
-  // QA 2d8e6cde70c7, 9c815f217613 (refuted, pinned here): a comment holding the
+  // QA 2d8e6cde70c7, 9c815f217613: a comment holding the
   // end-record signature is not a valid pack to this verifier's reader. JSZip
   // takes the last signature in the file wherever it sits, so it reads the bytes
   // in the comment as the end record and refuses the archive; the counter says

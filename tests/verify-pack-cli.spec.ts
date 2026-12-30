@@ -260,7 +260,7 @@ test('an archive whose end record is not the real one fails the pack here too', 
 });
 
 test('a comment holding the end-record signature is never verified here either, and JSZip itself refuses it', async () => {
-  // QA d95794576b4a, 6e4db9c1c496 (refuted, pinned here): JSZip takes the last
+  // QA d95794576b4a, 6e4db9c1c496: JSZip takes the last
   // signature in the file wherever it sits, so it reads the comment's bytes as
   // the end record. A plain comment verifies; one holding the signature does
   // not, whichever offset inside the comment it has. The web half is in
