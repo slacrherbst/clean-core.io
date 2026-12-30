@@ -283,7 +283,8 @@ test.describe('the route’s own derivation, on the product’s largest example'
     expect(built.rows.length).toBe(58);
     expect(built.rows.filter((r) => r.objectName !== null).length).toBe(33);
     // 17 before 3.9.0; WHERE filters and conditions without a fixed value are rules now.
-    expect(built.rulesDerived).toBe(32);
+    // 36 since 3.9.1: a failed read, a score other than zero, the export risk class and the log level ERROR decide too.
+    expect(built.rulesDerived).toBe(36);
     const batchInput = built.rows.find((r) => r.objectName === 'VBAK' && r.level === 'D');
     expect(batchInput, 'the write through batch input is not the new row').toBeTruthy();
 

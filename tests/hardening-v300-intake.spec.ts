@@ -101,7 +101,11 @@ test.describe('the administrator mail routes', () => {
       const limit = src.indexOf('await assertRateLimit(`admin_mail:${adminToken.uid}`');
       expect(limit, 'no administrator mail budget').toBeGreaterThan(0);
       expect(limit).toBeGreaterThan(src.indexOf('await assertAdminStepUp('));
-      expect(limit).toBeLessThan(src.indexOf('await request.json()'));
+      // 3.9.1 reads the body through the bounded reader; nothing else reads it.
+      expect(src).not.toMatch(/request\.(?:json|text|arrayBuffer|blob|formData)\(/);
+      const reads = src.indexOf('await readBoundedRequestJson(request');
+      expect(reads, 'the route does not read a bounded body').toBeGreaterThan(0);
+      expect(limit).toBeLessThan(reads);
     });
   }
 });
