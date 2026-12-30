@@ -15,6 +15,7 @@
  * model identifiers, and architecture decisions are included.
  */
 
+import { findingsOfRecord, findingsOfTable, findingsOfWorklistItem, reachNote, reachedCell, REACH_HEADER } from './finding-reach';
 import { engineDigestLine } from '@/lib/engine-digest';
 import type { Project, WorklistItem } from '@/lib/types';
 import { APP_VERSION, APP_RELEASE_DATE } from '@/lib/version';
@@ -552,9 +553,14 @@ export function generateArchitectureDecisionRecord(project: Project): string {
   const fully = worklist.filter((w) => lvlOf(w) === 'fully');
   const review = worklist.filter((w) => lvlOf(w) === 'review');
   const oos = worklist.filter((w) => w.level === 'out_of_scope');
+  const evidence = findingsOfRecord((project as { evidenceReport?: unknown }).evidenceReport);
+  const reach = (w: WorklistItem) => {
+    const note = reachNote(findingsOfWorklistItem(w, evidence));
+    return note ? ` (${note})` : '';
+  };
   const list = (items: WorklistItem[]) =>
     items.length
-      ? items.map((w) => `- **${mdCell(w.title)}** (${w.severity || w.effort || '—'}) — ${mdCell(w.recommendation)}${w.location ? ` — at ${mdCell(w.location)}` : ''}`).join('\n')
+      ? items.map((w) => `- **${mdCell(w.title)}** (${w.severity || w.effort || '—'}) — ${mdCell(w.recommendation)}${w.location ? ` — at ${mdCell(w.location)}${reach(w)}` : ''}`).join('\n')
       : '_None._';
 
   return `# Architecture Decision Record — ${mdCell(fp?.fileName || project.id)}
@@ -622,14 +628,16 @@ ${list(oos)}
  * run's data coupling. Both come from the run; the A-D grade is never here.
  */
 export function generateFindingsCsv(project: Project): string {
-  const header = 'Kind,Item,Severity,Location,Access Type,Is Custom,Recommendation';
+  const header = `Kind,Item,Severity,Location,Access Type,Is Custom,Recommendation,${REACH_HEADER}`;
+  const evidence = findingsOfRecord((project as { evidenceReport?: unknown }).evidenceReport);
+  const engine = project.auditMetadata?.modelCard?.engineVersion;
   const findings = (project.worklist || []).filter((w) => w && w.category === 'Finding');
   const entries = project.dataCoupling || [];
   if (findings.length === 0 && entries.length === 0) return `${header}\n(No engine findings or data coupling entries detected)\n`;
 
   const rows = [
-    ...findings.map((w) => ['Engine finding', w.title, w.severity, w.location, '', '', w.recommendation]),
-    ...entries.map((e) => ['Data coupling', e.tableName, e.riskLevel, '', e.accessType, e.isCustom ? 'Yes' : 'No', e.recommendation]),
+    ...findings.map((w) => ['Engine finding', w.title, w.severity, w.location, '', '', w.recommendation, reachedCell(findingsOfWorklistItem(w, evidence), engine)]),
+    ...entries.map((e) => ['Data coupling', e.tableName, e.riskLevel, '', e.accessType, e.isCustom ? 'Yes' : 'No', e.recommendation, reachedCell(findingsOfTable(e.tableName, e.accessType, evidence), engine)]),
   ].map((cells) => cells.map(csvCell).join(','));
   return [header, ...rows].join('\n') + '\n';
 }

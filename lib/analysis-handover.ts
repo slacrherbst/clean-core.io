@@ -38,6 +38,7 @@
  *   - **Only what the engine produces.** No work packages and no per-question route sensitivity: the engine does not
  *     compute them (owner, 13.12.2026), so the report neither shows nor promises them.
  */
+import { NOT_REACHED, reachNote, reachedCell, REACH_HEADER } from '@/lib/finding-reach';
 import type { DocBlock, DocBlockAi } from '@/lib/requirements-export';
 import type { EvidenceFinding } from '@/lib/abap/evidence-model';
 import { gradeKey, isCustomerObject, type CloudReadinessGrade } from '@/lib/abap/abcd-classification';
@@ -495,15 +496,19 @@ export interface HandoverFindingRow {
   lines: number[];
   recommendation: string;
   excerpts: string[];
+  /** 3.9.1: the cell "Reached by a run", and the remark for a table without that column (empty where a run reaches every line). */
+  reached: string;
+  reachNote: string;
   /** v2: the successor SAP names for the object, or null. */
   successor?: string | null;
   /** v2: who named it ("SAP catalog", "Candidate, not confirmed"), or null. */
   namedBy?: string | null;
 }
 
-export function handoverFindings(findings: readonly EvidenceFinding[]): HandoverFindingRow[] {
+export function handoverFindings(findings: readonly EvidenceFinding[], engineVersion: string | null = null): HandoverFindingRow[] {
   return findingRows(findings).map((r) => {
     const replacement = r.finding.sapReplacement?.objectName ? r.finding.sapReplacement : null;
+    const own = findings.filter((f) => f.kind === r.finding.kind && (f.objectName || f.title) === (r.finding.objectName || r.finding.title));
     const src = replacement ? successorSource(replacement.confidence) : null;
     return {
       severity: r.finding.severity,
@@ -513,6 +518,8 @@ export function handoverFindings(findings: readonly EvidenceFinding[]): Handover
       lines: r.lines,
       recommendation: r.finding.recommendation,
       excerpts: r.snippets,
+      reached: reachedCell(own, engineVersion),
+      reachNote: reachNote(own),
       successor: replacement?.objectName ?? null,
       namedBy: src === null ? null : src === 'unconfirmed' ? 'Candidate, not confirmed' : SUCCESSOR_SOURCE_LABEL[src],
     };
@@ -1128,13 +1135,15 @@ export function handoverDocument(input: HandoverInput, options: HandoverOptions 
       b.push({
         k: 'table',
         head: ['Severity', 'Finding', 'Object', 'Step', 'Lines'],
-        rows: rows.slice(0, cut).map((r) => [r.severity, r.finding, r.object, stepOfLines(r.lines), fewLines(r.lines)]),
+        rows: rows.slice(0, cut).map((r) => [r.severity, r.reachNote ? `${r.finding} (${r.reachNote})` : r.finding, r.object, stepOfLines(r.lines), fewLines(r.lines)]),
         muted: [4],
       });
       if (cut < rows.length) b.push({ k: 'p', em: true, text: `… ${plural(rows.length - cut, 'more row')} in ${ref('appendix')}, and in the workbook.` });
     }
     b.push({ k: 'sub', text: 'Findings by severity, counted' });
     b.push({ k: 'table', head: SEVERITY_ORDER.map((s) => s), rows: [SEVERITY_ORDER.map((s) => String(rows.filter((r) => r.severity === s).length))] });
+    const unreached = rows.filter((r) => r.reached === NOT_REACHED).length;
+    if (unreached) b.push({ k: 'p', em: true, text: `${unreached} of the ${plural(rows.length, 'finding')} ${unreached === 1 ? 'stands' : 'stand'} in code no run reaches.` });
     if (input.signedScore !== null) b.push({ k: 'p', em: true, text: `The score starts at 100; each kind of construct takes points off on its first occurrence and fewer on repeats, up to a cap. What the engine could not assess is never counted as clean. Bands: ${SCORE_BANDS_SOURCE}.` });
     push('findings', b);
   }
@@ -1296,7 +1305,7 @@ export function handoverDocument(input: HandoverInput, options: HandoverOptions 
       b.push({
         k: 'table',
         head: ['Severity', 'Finding', 'Object', 'Step', 'Lines', 'Recommendation'],
-        rows: rows.map((r) => [r.severity, r.finding, r.object, stepOfLines(r.lines), fewLines(r.lines, 6), reportRecommendation(r.recommendation, target)]),
+        rows: rows.map((r) => [r.severity, r.reachNote ? `${r.finding} (${r.reachNote})` : r.finding, r.object, stepOfLines(r.lines), fewLines(r.lines, 6), reportRecommendation(r.recommendation, target)]),
         muted: [4],
       });
     if (options.excerpts) {
@@ -1467,7 +1476,7 @@ export interface HandoverTable {
  */
 export function handoverTables(input: HandoverInput, options: Pick<HandoverOptions, 'excerpts'> = { excerpts: false }): HandoverTable[] {
   const objects = handoverObjects(input);
-  const findings = handoverFindings(input.findings);
+  const findings = handoverFindings(input.findings, input.run.engineVersion);
   const links = linkSteps({ steps: input.process?.steps ?? [], rules: input.rules, findings: input.findings, unassessed: [] });
   const stepsKnown = (input.process?.steps.length ?? 0) > 0;
   const steps = (lines: readonly number[]) => (stepsKnown ? stepWords(lines, links).replace(/^—$/, '') : '');
@@ -1488,7 +1497,7 @@ export function handoverTables(input: HandoverInput, options: Pick<HandoverOptio
     {
       name: 'Findings',
       slug: 'findings',
-      head: ['Severity', 'Finding', 'Kind', 'Object', 'Lines', 'Places', 'Recommendation', ...(options.excerpts ? ['Excerpt'] : []), 'Step', 'Successor named'],
+      head: ['Severity', 'Finding', 'Kind', 'Object', 'Lines', 'Places', 'Recommendation', ...(options.excerpts ? ['Excerpt'] : []), 'Step', 'Successor named', REACH_HEADER],
       rows: cells(
         findings.map((f) => [
           f.severity,
@@ -1501,6 +1510,7 @@ export function handoverTables(input: HandoverInput, options: Pick<HandoverOptio
           ...(options.excerpts ? [f.excerpts[0] ?? ''] : []),
           steps(f.lines),
           f.successor ?? '',
+          f.reached,
         ]),
       ),
     },
