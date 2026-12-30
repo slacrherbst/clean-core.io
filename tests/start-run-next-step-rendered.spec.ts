@@ -186,7 +186,7 @@ test.describe('a new project whose start run is held while the reader switches v
     });
 
     const switchTo = async (label: 'Business' | 'IT' | 'Management', view: string) => {
-      await page.locator('[data-stage-view-switch] [role="radio"]', { hasText: label }).click({ timeout: 60000 });
+      await page.locator(`[data-stage-view-switch] [role="radio"][aria-label="${label}"]`).click({ timeout: 60000 });
       await expect(page.locator('[data-stage-view-switch]')).toHaveAttribute('data-stage-view-switch', view, { timeout: 60000 });
       await expect(page.locator('[data-stage-title]').first()).toBeVisible({ timeout: 60000 });
     };

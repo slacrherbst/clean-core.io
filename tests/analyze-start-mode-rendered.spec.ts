@@ -128,7 +128,7 @@ for (const [name, width, height] of [
     // Analyze opens complete (owner, 14.12.2026): the map stands the moment the opening is gone — nothing loads after.
     await expect(page.locator('[data-workspace-process="ready"]')).toBeVisible({ timeout: 1_000 });
 
-    // The guide: one card between the title and the answer, markers on the page's own elements, hints in the switch.
+    // The guide: one card between the head and the page's opening card, which carries the title since 3.9.3 (ADR-153), markers on the page's own elements, hints in the switch.
     const guide = page.locator('[data-analyze-guide="business"]');
     await expect(guide).toBeVisible();
     await expect(page.locator('[data-analyze-guide-title]')).toBeFocused();
@@ -139,9 +139,10 @@ for (const [name, width, height] of [
       const g = document.querySelector('[data-analyze-guide]')!.getBoundingClientRect();
       const title = document.querySelector('[data-stage-title]')!.getBoundingClientRect();
       const answer = document.querySelector('[data-analyze-summary]')?.getBoundingClientRect();
-      return { afterTitle: g.top >= title.bottom, beforeAnswer: answer ? g.bottom <= answer.top : true };
+      const head = document.querySelector('[data-stage-head-pin]')!.getBoundingClientRect();
+      return { underHead: g.top >= head.bottom, beforeTitle: g.bottom <= title.top, beforeAnswer: answer ? g.bottom <= answer.top : true };
     });
-    expect(order).toEqual({ afterTitle: true, beforeAnswer: true });
+    expect(order).toEqual({ underHead: true, beforeTitle: true, beforeAnswer: true });
     await page.screenshot({ path: test.info().outputPath(`guide-business-${name}.png`), fullPage: false });
 
     await page.locator('[data-analyze-guide-next="it"]').click();

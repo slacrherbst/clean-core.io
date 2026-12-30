@@ -52,7 +52,7 @@ test.beforeAll(async () => {
 });
 
 const radio = (page: Page, name: string) =>
-  page.locator('[data-stage-view-switch] [data-cc-segmented][aria-label="View"] button[role="radio"]', { hasText: name });
+  page.locator(`[data-stage-view-switch] [role="radio"][aria-label="${name}"]`);
 /** The view Analyze shows: its header's switch says it (`components/StageViewSwitch.tsx`). */
 const shown = (page: Page) => page.locator('[data-stage-view-switch]');
 const KEY = { Business: 'business', IT: 'it', Management: 'management' } as const;

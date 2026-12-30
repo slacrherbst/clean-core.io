@@ -79,8 +79,8 @@ export function Records({ title, items, names, quiet = false, none, first = 10 }
   );
 }
 
-/** Statements in one column inside a fold: a heading, one sentence, its lines. Long lists open in steps. */
-export function Statements({ items, first = 12 }: { items: ReadonlyArray<{ key: string; title?: string; text: string; lines?: Lines; group?: string; [data: `data-${string}`]: string | undefined }>; first?: number }) {
+/** Statements in one column inside a fold: a heading, one sentence, its lines. Long lists open in steps. `onLight` makes the heading a button that shows the statement on the map. */
+export function Statements({ items, first = 12 }: { items: ReadonlyArray<{ key: string; title?: string; text: string; lines?: Lines; group?: string; lit?: boolean; onLight?: () => void; [data: `data-${string}`]: string | undefined }>; first?: number }) {
   const [shown, setShown] = useState(first);
   return (
     <>
@@ -92,7 +92,13 @@ export function Statements({ items, first = 12 }: { items: ReadonlyArray<{ key: 
             <React.Fragment key={s.key}>
               {heading ? <li data-heading="">{heading}</li> : null}
               <li {...data}>
-                {s.title ? <b className="u3-b">{s.title}</b> : null}
+                {s.title && s.onLight ? (
+                  <button type="button" aria-pressed={s.lit ?? false} onClick={s.onLight} title={`${s.title}: show on the map`} className="u3-link">
+                    {s.title}
+                  </button>
+                ) : s.title ? (
+                  <b className="u3-b">{s.title}</b>
+                ) : null}
                 <span>
                   <WithLines text={s.text} lines={s.lines} />
                 </span>

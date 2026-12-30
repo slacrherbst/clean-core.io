@@ -132,7 +132,7 @@ test.describe('Management: the decision first, prominent and plain', () => {
 
     await page.locator('[data-u3-way="keep"]').click();
     await page.locator('[data-decide-reason] textarea').fill('The plant keeps its own procurement process until 2028.');
-    for (const fold of await page.locator('[data-decide] details:not([open]) > summary').all()) await fold.click();
+    await page.locator('[data-decide] details').evaluateAll((els) => els.forEach((d) => { (d as HTMLDetailsElement).open = true; }));
     const text = await shell.innerText();
     expect(text).not.toMatch(SOURCE_PATH);
     expect(text).not.toContain('`');
