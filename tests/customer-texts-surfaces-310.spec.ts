@@ -138,5 +138,9 @@ test("the text around the map passes the customer texts and the project's engine
   expect(src).toContain('explainBusinessRules(source, ruleSet, input.processFacts, engineVersion, customerTexts)');
   expect(src).toMatch(/plainLabels\(skeleton, source, \{ engineVersion, \.\.\.\(customerTexts \? \{ customerTexts \} : \{\}\) \}\)/);
   const hook = fs.readFileSync(path.resolve(__dirname, '..', 'hooks', 'useAroundTheMap.ts'), 'utf8');
-  expect(hook).toMatch(/customerTexts,\s*narrative,/);
+  // Since 3.9.3 the hook reads the whole Business view in one go, off the thread; the reading hands both on.
+  expect(hook).toContain('businessViewOffThread(source, engineVersion, customerTexts, narrative)');
+  const view = fs.readFileSync(path.resolve(__dirname, '..', 'lib', 'analyze-business-view.ts'), 'utf8');
+  expect(view).toMatch(/customerTexts: input\.customerTexts \?\? null,\s*narrative: input\.narrative \?\? null,/);
+  expect(view).toContain('explainBusinessRules(source, ruleSet, proc.facts, input.engineVersion, input.customerTexts ?? null)');
 });

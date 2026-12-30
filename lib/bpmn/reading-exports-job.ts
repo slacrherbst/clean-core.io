@@ -22,7 +22,7 @@ export type ReadingJob =
   | { kind: 'summary'; source: string; fileName: string; processName?: string; project?: ProjectEngineStamp | null }
   | { kind: 'phone'; source: string; options: ReadingOptions; view: PhoneView }
   // What the Business view of Analyze says around the map (3.9.3): read here, so the opening screen keeps moving.
-  | { kind: 'business'; source: string; engineVersion: string | null; customerTexts: CustomerTexts | null; narrative: string | null };
+  | { kind: 'business'; source: string; project: ProjectEngineStamp; customerTexts: CustomerTexts | null; narrative: string | null };
 
 /** The phone's narrower layout of a reading map (`buildPhoneReadingXml`) — as long as the map's own. */
 export type PhoneView = { readingXml: string; technical: boolean; fitWidth: number };
@@ -39,7 +39,7 @@ export type ReadingResult = { bpmn: BpmnExport; technical: BpmnExport };
 /** One job, run here. Throws what the reader throws. */
 export function runReadingJob(job: ReadingJob): ReadingResult | ProcessSummary | BusinessReading | string | null {
   if (job.kind === 'reading') return buildReadingExports(job.source, job.options);
-  if (job.kind === 'business') return readBusinessView(job);
+  if (job.kind === 'business') return readBusinessView({ source: job.source, engineVersion: engineVersionOfProject(job.project), customerTexts: job.customerTexts, narrative: job.narrative });
   if (job.kind === 'phone') return buildPhoneReadingXml(job.source, job.options, job.view);
   if (job.kind === 'summary') return processSummaryOf(job.source, job.fileName, job.processName, engineVersionOfProject(job.project));
   throw new Error(`Unknown reading job: ${(job as { kind?: unknown }).kind}`);

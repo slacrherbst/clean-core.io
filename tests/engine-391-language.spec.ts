@@ -2,6 +2,7 @@ import { expect, test } from '@playwright/test';
 import { readdirSync, readFileSync } from 'fs';
 import { join } from 'path';
 import { ENGINE_READS_391_FROM } from '../lib/abap/engine-reads-391-gate';
+import { buildRequirementSet } from '../lib/functional-requirements';
 import { isListedGerman, translateGermanWords } from '../lib/abap/german-terms';
 import { plainLabels } from '../lib/abap/plain-language';
 import { buildProcessSkeleton } from '../lib/abap/process-skeleton';
@@ -187,4 +188,68 @@ test('no client component loads the part of the glossary only a reader needs', (
     return /from '[^']*\/glossary-(?:full|names\.data)'/.test(source);
   });
   expect(importers).toEqual(['lib/business-language/glossary-full.ts']);
+});
+
+test.describe('what a step leaves out leaves no trace in its label', () => {
+  const upload = (type: string, name: string) => `REPORT zp.
+DATA ${name} TYPE TABLE OF ${type}.
+PARAMETERS p_file TYPE string.
+START-OF-SELECTION.
+  CALL FUNCTION 'GUI_UPLOAD'
+    EXPORTING filename = p_file
+    TABLES data_tab = ${name}.
+`;
+  const read = (source: string) => {
+    const map = buildProcessSkeleton(source, { engineVersion: NEW });
+    const labels = plainLabels(map, source, { engineVersion: NEW });
+    const node = map.nodes.find((n) => n.label === 'GUI_UPLOAD')!;
+    return [labels.nodes.get(node.id), labels.detail?.(node.id)];
+  };
+  test('a type of the language is no unexplained name', () => {
+    expect(read(upload('string', 'gt_lines'))).toEqual(["Read a file from the user's PC", '']);
+  });
+  test('neither is a table the label does not speak of', () => {
+    expect(read(upload('zxkqv', 'gt_lines'))).toEqual(["Read a file from the user's PC", '']);
+  });
+  test('the bytes of a file are no storage bins, its lines no CSVs', () => {
+    for (const name of ['lt_bin', 'gt_csv']) expect(read(upload('solix', name))[0], name).toBe("Read a file from the user's PC");
+    expect(read(upload('ekko', 'gt_order'))[0]).not.toBe("Read a file from the user's PC");
+  });
+});
+
+test('a list sent to the printer is printed, whatever it says', () => {
+  const source = "REPORT zp.\nSTART-OF-SELECTION.\n  NEW-PAGE PRINT ON.\n  WRITE: / 'Open orders'.\n  NEW-PAGE PRINT OFF.\n";
+  const labels = (engine: string) => [...plainLabels(buildProcessSkeleton(source, { engineVersion: engine }), source, { engineVersion: engine }).nodes.values()];
+  expect(labels(NEW)).toContain('Print: open orders');
+  expect(labels(OLD)).toContain('Print the list');
+});
+
+test('a step told apart keeps the shared name for a sentence that says itself where it stands', () => {
+  const source = `REPORT zp.
+DATA gs_eban TYPE eban.
+PARAMETERS p_banfn TYPE eban-banfn.
+START-OF-SELECTION.
+  PERFORM check_authority.
+  PERFORM read_requisition.
+FORM check_authority.
+  SELECT SINGLE * FROM eban INTO gs_eban WHERE banfn = p_banfn.
+ENDFORM.
+FORM read_requisition.
+  SELECT SINGLE * FROM eban INTO gs_eban WHERE banfn = p_banfn.
+ENDFORM.
+`;
+  const map = buildProcessSkeleton(source, { engineVersion: NEW });
+  const labels = plainLabels(map, source, { engineVersion: NEW });
+  // The two reads of the table; the calls that lead to them have names of their own.
+  const reads = map.nodes.filter((n) => n.kind === 'read' && n.label === 'EBAN');
+  expect(reads.map((n) => labels.nodes.get(n.id)).sort()).toEqual(['Read purchase requisition', 'Read purchase requisition (check authority)']);
+  expect(reads.map((n) => labels.shared?.(n.id))).toEqual(['Read purchase requisition', 'Read purchase requisition']);
+});
+
+test('a requirement names the step without its addition and a tested return code by the step before it', () => {
+  const source = readFileSync(join(__dirname, '..', 'public', 'starter-examples', 'Z_MM_PO_APPROVAL.abap'), 'utf8').replace(/\r\n/g, '\n');
+  const statements = buildRequirementSet({ source, engineVersion: NEW }).requirements.map((r) => r.statement);
+  expect(statements).toContain('The system shall handle the case where no department head found separately in “Find department head”.');
+  expect(statements.filter((s) => /previous step/i.test(s))).toEqual([]);
+  expect(statements.filter((s) => /“[^”]*\([^”]*\)[^”]*”/.test(s))).toEqual([]);
 });

@@ -282,8 +282,10 @@ test.describe('the audit-pack route signs the run and nothing the owner wrote', 
     // The findings CSV is the run's engine findings, then its data coupling,
     // row for row and field for field, as the generator writes them.
     const [header, ...csvRows] = parseCsv(csv);
-    expect(header).toEqual(['Kind', 'Item', 'Severity', 'Location', 'Access Type', 'Is Custom', 'Recommendation']);
-    expect(csvRows).toEqual([
+    expect(header).toEqual(['Kind', 'Item', 'Severity', 'Location', 'Access Type', 'Is Custom', 'Recommendation', 'Reached by a run']);
+    // 3.9.1: every row says whether a run reaches its lines, in the words of `lib/finding-reach.ts`.
+    for (const row of csvRows) expect(row[7], row[1]).toMatch(/^(?:Yes$|No: |In part: |Not recorded)/);
+    expect(csvRows.map((row) => row.slice(0, 7))).toEqual([
       ...stored.worklist.map((w) => ['Engine finding', w.title, w.severity ?? '', w.location ?? '', '', '', w.recommendation]),
       ...stored.dataCoupling.map((e) => ['Data coupling', e.tableName, e.riskLevel, '', e.accessType, e.isCustom ? 'Yes' : 'No', e.recommendation]),
     ]);

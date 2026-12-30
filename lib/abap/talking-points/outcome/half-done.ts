@@ -146,9 +146,11 @@ export function inputDeleted(r: Reading): TalkingPoint[] {
   for (const d of acts) {
     if (d.kind !== 'deleteFile' || !r.whole.has(d.statement) || !isName(d.object ?? '')) continue;
     const key = keyOf(p.graph.symbols, d.object!, d.statement);
-    const read = p.list.find((s) => s.kind === 'ReadDataset' && !p.dead(s.index) && isName(p.units[s.index][2]) && keyOf(p.graph.symbols, p.units[s.index][2], s.index) === key);
-    if (!read) continue;
     const loops = new Set(p.loops(d.statement));
+    // The file is read first: a run comes from the read to the deletion within one pass.
+    const read = p.list.find((s) => s.kind === 'ReadDataset' && !p.dead(s.index) && isName(p.units[s.index][2]) && keyOf(p.graph.symbols, p.units[s.index][2], s.index) === key
+      && p.walk([s.index], { stop: (i) => loops.has(i) }).seen.has(d.statement));
+    if (!read) continue;
     const after = p.walk([d.statement], { stop: (i) => loops.has(i) }).seen;
     const next = acts.find((a) => (a.kind === 'post' || (a.kind === 'store' && !a.log)) && after.has(a.statement));
     if (!next) continue;

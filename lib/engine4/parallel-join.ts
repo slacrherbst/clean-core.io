@@ -23,7 +23,8 @@ export function callbackBody(s: Statement, graph: CallGraph, blockById: Readonly
 /**
  * From 3.9.1: does this `WAIT UNTIL` hold until every task of the group has come back? Each task's callback has to
  * write a field the condition reads, component by component, and one that shows this very task: a counter or a list
- * (`gv_done = gv_done + 1`, `APPEND … TO gt_done`) counts for all of them, a plain value (`gv_a = 'X'`) for one task.
+ * (`gv_done = gv_done + 1`, `APPEND … TO gt_done`) counts for all of them, a plain value (`gv_a = 'X'`) for one task;
+ * `gv_done = gv_done` changes nothing.
  * A condition with `OR` is met by one of its sides.
  */
 export function waitsForEach(wait: readonly string[], callbacks: readonly (readonly Statement[])[]): boolean {
@@ -37,9 +38,10 @@ export function waitsForEach(wait: readonly string[], callbacks: readonly (reado
       const u = unitsOf(s.tokens);
       const to = u[0] === 'ADD' || u[0] === 'APPEND' || u[0] === 'INSERT' ? u[u.lastIndexOf(u[0] === 'INSERT' ? 'TABLE' : 'TO') + 1]
         : u[0] === 'SUBTRACT' ? u[u.lastIndexOf('FROM') + 1] : null;
-      if (to && asked.has(to)) counts = true;
-      else if (asked.has(u[0]) && /^[-+]=$/.test(u[1] ?? '')) counts = true;
-      else if (asked.has(u[0]) && u[1] === '=') { if (u.indexOf(u[0], 2) > 0) counts = true; else plain.add(u[0]); }
+      // Adding or taking away zero changes nothing.
+      if (to && asked.has(to)) { if (!(/^(?:ADD|SUBTRACT)$/.test(u[0]) && u[1] === '0')) counts = true; }
+      else if (asked.has(u[0]) && /^[-+]=$/.test(u[1] ?? '')) counts ||= u[2] !== '0';
+      else if (asked.has(u[0]) && u[1] === '=') { if (u.indexOf(u[0], 2) > 0) counts ||= u.slice(2).some((w, k, right) => /^(?:[-+]|&&|BASE)$/.test(w) && !(/^[-+]$/.test(w) && (right[k + 1] === '0' || (w === '+' && right[k - 1] === '0' && k === 1)))); else plain.add(u[0]); }
       else if (s.kind === 'Receive') for (let k = 1; k < u.length - 1; k++) if (u[k] === '=' && asked.has(u[k + 1])) plain.add(u[k + 1]);
     }
     if (counts) continue;

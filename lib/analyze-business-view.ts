@@ -204,22 +204,22 @@ function wordsOf(facts: ProgramSummaryFacts): Record<string, string> {
 
 /** The whole reading, from the source alone. Throws what the reader throws. */
 export function readBusinessView(input: { source: string; engineVersion: string | null; customerTexts?: CustomerTexts | null; narrative?: string | null }): BusinessReading {
-  const { source, engineVersion } = input;
+  const { source } = input;
   const proc = readProcess(source);
-  const ruleSet = readRules(source, proc, engineVersion);
+  const ruleSet = readRules(source, proc, input.engineVersion);
   const text = aroundTheMap({
     source,
     skeleton: proc.skeleton,
     ruleSet,
     processFacts: proc.facts,
-    engineVersion,
+    engineVersion: input.engineVersion,
     customerTexts: input.customerTexts ?? null,
     narrative: input.narrative ?? null,
   });
-  const reading: SourceReading = { skeleton: proc.skeleton, context: proc.context, ruleSet, tables: tablesOf(readTableAccess(source, engineVersion)) };
-  const explained = explainBusinessRules(source, ruleSet, proc.facts, engineVersion, input.customerTexts ?? null);
-  const worded = new Map(editorRules(ruleSet, plainWordingFor(source, proc.skeleton, engineVersion)).map((r) => [r.id, r]));
-  const ctx = plainContext(source, { engineVersion: wordingEngine(engineVersion) });
+  const reading: SourceReading = { skeleton: proc.skeleton, context: proc.context, ruleSet, tables: tablesOf(readTableAccess(source, input.engineVersion)) };
+  const explained = explainBusinessRules(source, ruleSet, proc.facts, input.engineVersion, input.customerTexts ?? null);
+  const worded = new Map(editorRules(ruleSet, plainWordingFor(source, proc.skeleton, input.engineVersion)).map((r) => [r.id, r]));
+  const ctx = plainContext(source, { engineVersion: wordingEngine(input.engineVersion) });
   const byId = new Map<string, RuleExplanation>(explained.rules.map((r) => [r.id, r]));
   const set = new Map(ruleSet.rules.map((r) => [r.id, r]));
   const topicOf = new Map(explained.topics.flatMap((t) => t.ruleIds.map((id) => [id, t.label] as const)));
@@ -256,12 +256,12 @@ export function readBusinessView(input: { source: string; engineVersion: string 
   }
   // The rules a reader can set come first; inside each kind the weightiest stays first.
   follow.sort((a, b) => KIND_ORDER[a.control.kind] - KIND_ORDER[b.control.kind]);
-  const facts = programSummaryFactsOf(source, { engineVersion });
+  const facts = programSummaryFactsOf(source, { engineVersion: input.engineVersion });
   return {
     text,
     reading,
-    talkRead: engineReads391Apply(engineVersion),
-    talk: talkingPoints(source, { engineVersion }),
+    talkRead: engineReads391Apply(input.engineVersion),
+    talk: talkingPoints(source, { engineVersion: input.engineVersion }),
     follow,
     rules: [...lines.values()],
     limits: limitsOf(ruleSet.rules, lines, explained.order, technical),

@@ -106,7 +106,9 @@ test.describe('the first look reads the project\'s customer texts', () => {
     expect(fs.existsSync(path.join(ROOT, 'components/workspace/FirstLook.tsx'))).toBe(false);
     const hook = read('hooks/useAroundTheMap.ts');
     expect(hook).toContain('const customerTexts = useCustomerTexts(model ? projectId : null);');
-    expect(hook).toMatch(/aroundTheMap\(\{[\s\S]{0,200}?engineVersion,\s*customerTexts,/);
+    // Since 3.9.3 the hook asks for the whole Business reading off the thread; the reading hands both on.
+    expect(hook).toContain('businessViewOffThread(source, engineVersion, customerTexts, narrative)');
+    expect(read('lib/analyze-business-view.ts')).toMatch(/aroundTheMap\(\{[\s\S]{0,200}?engineVersion: input\.engineVersion,\s*customerTexts: input\.customerTexts \?\? null,/);
     const src = read('lib/around-the-map.ts');
     expect(src).toContain('processStory(skeleton, source, null, engineVersion, customerTexts)');
     expect(src).toContain('programSummaryFactsOf(source, { skeleton, ruleSet, engineVersion, customerTexts })');

@@ -503,17 +503,21 @@ export function readSecurityReviewTasksFrom(
   /** From 3.9.1: the operand itself, or the structure it is a component of. */
   const names = (checked: Set<string>, operand: string): boolean => {
     if (!options.reads391) return checked.has(baseName(operand));
-    const parts = wholeName(operand).split('-');
-    return parts.some((_, k) => checked.has(parts.slice(0, k + 1).join('-')));
+    const whole = wholeName(operand);
+    const own = whole.lastIndexOf('->') < 0 ? 0 : whole.lastIndexOf('->') + 2;
+    const parts = whole.slice(own).split('-');
+    return parts.some((_, k) => checked.has(whole.slice(0, own) + parts.slice(0, k + 1).join('-')));
   };
   const handled = (index: number) => options.precisionFixes === true && options.engineReads === true
     && /\bEXCEPTIONS\b/i.test(maskLiterals(statements[index].text));
   const writtenAt = statements.map((s) => (isFileNameCheck(s) ? new Set<string>() : writtenNames(s.text)));
   const validatedBefore = (operand: string, access: number): boolean => {
     const name = baseName(operand);
+    // From 3.9.1 the object counts too: pointing `lo_a` elsewhere changes what `lo_a->filename` is.
+    const objects = options.reads391 ? wholeName(operand).split('->').slice(0, -1).map(baseName) : [];
     return fileNameChecks.some((c) => c.index < access && names(c.names, operand)
       && (!options.reads391 || runsOnTheWayTo(paths[c.index] ?? [], paths[access] ?? []))
-      && !writtenAt.slice(c.index + 1, access).some((w) => w.has(name))
+      && !writtenAt.slice(c.index + 1, access).some((w) => w.has(name) || objects.some((o) => w.has(o)))
       && (!handled(c.index) || failureCannotReach(statements, c.index, access)));
   };
 
@@ -720,10 +724,9 @@ function runsOnTheWayTo(from: readonly string[], to: readonly string[]): boolean
   return from.every((p) => /^t\d+\.0$/.test(p) || to.includes(p));
 }
 
-/** The operand as one name: `me->ls_x-field` → `LS_X-FIELD`. */
+/** The operand as one name: `me->ls_x-field` → `LS_X-FIELD`, `lo_a->file` → `LO_A->FILE` (another object's `file` is another name). */
 function wholeName(operand: string): string {
-  const name = operand.trim().toUpperCase();
-  return name.slice(name.lastIndexOf('->') < 0 ? 0 : name.lastIndexOf('->') + 2).replace(/^!/, '');
+  return operand.trim().toUpperCase().replace(/^!/, '').replace(/^ME->/, '');
 }
 
 /**

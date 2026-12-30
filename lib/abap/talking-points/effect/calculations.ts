@@ -186,7 +186,10 @@ export function settingOverruled(source: string, options: { engineVersion: strin
 export function secondPersonByLastChange(source: string, options: { engineVersion: string | null }): TalkingPoint[] {
   const p = programOf(source, options.engineVersion);
   const asked = p.lines.filter((s) => !s.dead && ['If', 'ElseIf', 'Check'].includes(s.kind) && s.units.some((x) => x.up === 'SY-UNAME'));
-  const last = asked.find((s) => s.units.some((x) => /-(?:AENAM|CHANGED_BY|LAST_CHANGED_BY|LAEDA_BY)$/.test(x.up)));
+  // The two stand on the two sides of one `=`; both named in one condition says nothing.
+  const changedBy = /-(?:AENAM|CHANGED_BY|LAST_CHANGED_BY|LAEDA_BY)$/;
+  const last = asked.find((s) => s.units.some((x, i, u) => /^(?:=|EQ)$/.test(x.up) && u[i - 2]?.up !== 'NOT'
+    && ((u[i - 1]?.up === 'SY-UNAME' && changedBy.test(u[i + 1]?.up ?? '')) || (changedBy.test(u[i - 1]?.up ?? '') && u[i + 1]?.up === 'SY-UNAME'))));
   if (!last || asked.some((s) => s.units.some((x) => /-(?:ERNAM|CREATED_BY|ERFNAM|USNAM|ERNAME)$/.test(x.up)))) return [];
   const block = around(p, last.index)[0];
   if (!block || !body(p, block.branches[0]).some((x) => /^[EAX]$/.test(messageType(x) ?? ''))) return [];

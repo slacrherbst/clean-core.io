@@ -64,7 +64,9 @@ test('QA 2dc879a2c170: every description of the drafts names their condition —
     expect(src, file).not.toMatch(/For a rebuild, a model then drafts|for a rebuild, a model then drafts|For a rebuild, Design, Transformation and Testing carry/);
   }
   // e4a2f1170a05: Management's cost facet says the basis the cost line was computed on.
-  const management = read('components/analyze/AnalyzeManagement.tsx');
-  expect(management).toContain("${costLine.basis === 'stored' ? 'your Economics figures' : 'typical assumptions'}");
+  // Since 3.9.3 the cost section says it beside the sliders, on the basis the Decide page uses (`costBasisOf`).
+  const management = read('components/analyze/view/ManagementView.tsx');
+  expect(management).toContain("${basis === 'stored' ? 'Based on your figures in Economics.' : 'Typical figures, not yours.'}");
+  expect(read('components/analyze/AnalyzeManagement.tsx')).toContain('const cost = costBasisOf({');
   expect(management).not.toMatch(/\[focus\.option\]\}, typical assumptions/);
 });

@@ -59,17 +59,22 @@ export function messageType(s: Statement): string | null {
   if (short) return short[1];
   const ti = u.indexOf('TYPE');
   // Only a literal says the type: `TYPE lv_type` is decided at run time (review F19).
-  if (ti > 0 && u[ti + 1]) return /^'[A-Za-z]'$/.test(u[ti + 1]) ? u[ti + 1].charAt(1).toUpperCase() : null;
-  const m = /^([AEISWX])\d{3}/.exec(u[1] ?? '');
-  return m ? m[1] : null;
+  return ti > 0 && /^'[A-Za-z]'$/.test(u[ti + 1] ?? '') ? u[ti + 1].charAt(1).toUpperCase() : null;
 }
 
 /** A test for more or less than a limit (zero is none: it asks whether there is any), and the run's own counters. */
 const ORDERS = / (?:<=?|>=?|LT|LE|GT|GE) (?!0 )/;
 const COUNTS_THE_RUN = /\bSY-(?:TABIX|INDEX|DBCNT|SUBRC)\b|\b(?:LINES|STRLEN) ?\(/;
+/** Counters, positions and tries, by a word of the name's last part: they steer the run and grade no case. */
+const STEERS_THE_RUN = /(?:^|_)(?:SUBRC|RC|RETCODE|TABIX|INDEX|IDX|COUNTER|LINES|OFFSET|LOOP|ITER|RETRY|RETRIES|TRIES|ATTEMPTS?|VERSUCHE?|WAIT|TIMEOUT)(?:_|$)/i;
 const SETS_KINDS = new Set(['Assignment', 'Move', 'Add', 'Subtract', 'Perform']);
+
+/** Does the condition test how far the run has come (`lv_retry_count > 3`), not a figure of the case? */
+export function steersTheRun(condition: string): boolean {
+  return condition.split(/\s+/).some((word) => STEERS_THE_RUN.test(word.split(/->|=>|-|~/).pop() ?? ''));
+}
 
 /** An `IF` that asks for more or less than a limit and whose arm sets a field or performs a routine (engine 3.9.1). */
 export function gradesByLimit(condition: string, arm: readonly Statement[]): boolean {
-  return ORDERS.test(` ${condition} `) && !COUNTS_THE_RUN.test(condition) && arm.some((s) => SETS_KINDS.has(s.kind));
+  return ORDERS.test(` ${condition} `) && !COUNTS_THE_RUN.test(condition) && !steersTheRun(condition) && arm.some((s) => SETS_KINDS.has(s.kind));
 }

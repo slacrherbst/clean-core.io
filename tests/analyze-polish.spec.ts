@@ -130,7 +130,8 @@ test.describe('4. the head does not contradict itself about the model', () => {
     const hero = read('components/analyze/CleanCoreScoreSection.tsx');
     // The family's chips (L2) since 3.5.0; in IT the provenance line sits in the answer card (AB-9).
     expect(hero).toMatch(/<FamilyChip value="reconstructed" note="fixed rules" \/>\s*no model involved/);
-    expect(read('components/analyze/AnalyzeIt.tsx')).toMatch(/<FamilyChip kind="engine" note="fixed rules" \/>\s*no model involved/);
+    // Since 3.9.3 (ADR-153) the IT view says it once, in words, at its foot: findings and score are the engine's.
+    expect(read('components/analyze/view/ItView.tsx')).toContain("'Read from the program code by fixed rules. No model was involved in the findings or the score.'");
     expect(page).toMatch(/aside: <FamilyChip value="proposed" \/>/);
   });
 });

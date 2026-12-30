@@ -26,6 +26,7 @@ import { engineReads380Apply } from './engine-reads-380-gate';
 import { engineReads390Apply } from './engine-reads-390-gate';
 import { engineReads391Apply } from './engine-reads-391-gate';
 import { engineReads392Apply } from './engine-reads-392-gate';
+import { isCustomerLockModule } from './abcd-classification';
 import { closedNames, OPEN } from './closed-names';
 import { readReachability } from './reachability';
 import { reachedFindings } from './reached-findings';
@@ -48,7 +49,7 @@ import { readSecurityReviewTasksFrom } from './security-review';
 import { readSapCodeCopySignals } from './sap-code-copy';
 import { readLegacyTechnology } from './legacy-technology';
 import { constructFindings, constructNotes, readConstructs } from './construct-findings';
-import { isOwnEnhancementPoint, readAbapProxies, readFormOutput, readHookImplementations, readProgramUnits, readSystemTimeUses } from './engine-rules';
+import { includeNameOf, isOwnEnhancementPoint, readAbapProxies, readFormOutput, readHookImplementations, readOutputControlRoutines, readProgramUnits, readSystemTimeUses } from './engine-rules';
 
 export type EvidenceKind =
   | 'table-access'
@@ -2303,12 +2304,12 @@ function buildAbapEvidenceRead(
 
     // (2) Exit, BAdI and VOFM implementations: logic in the hook, or delegated.
     const HOOK_WORDS: Record<string, string> = {
-      'user-exit': 'user exit', 'customer-exit': 'customer exit', badi: 'BAdI implementation', vofm: 'VOFM routine',
+      'user-exit': 'user exit', 'customer-exit': 'customer exit', badi: 'BAdI implementation', vofm: 'VOFM routine', 'field-exit': 'field exit', 'idoc-inbound': 'IDoc inbound function',
     };
     // The methods of one BAdI implementation are one hook: grouped by class and
     // interface, so a BAdI with fourteen methods is one finding, not fourteen.
     const hookGroups: Array<{ kind: string; name: string; block: number; members: ReturnType<typeof readHookImplementations> }> = [];
-    for (const hook of readHookImplementations(read, fileName, { engineReads: reads, reads390 })) {
+    for (const hook of readHookImplementations(read, fileName, { engineReads: reads, reads390, reads392, ...(reads392 ? { includeName: includeNameOf(uploaded) } : {}) })) {
       const name = hook.kind === 'badi' ? `${hook.owner ? `${hook.owner} · ` : ''}${hook.name.split('~')[0]}` : hook.name;
       // One CLASS … IMPLEMENTATION block and one interface make one group.
       const block = hook.ownerBlock ?? 0;
@@ -2358,6 +2359,25 @@ function buildAbapEvidenceRead(
           : `Move the ${plural(ownLogic || inHook)} of logic into a class of your own and leave only the call in the hook. The logic can then be tested on its own, and a move to a released extension point re-points one call instead of rebuilding the hook.`,
         targetOptions: ['Developer Extensibility / RAP'],
       });
+    }
+
+    // From 3.9.2: the routine SAP's output control starts. Nothing in the source calls it, so it is named here.
+    if (reads392) {
+      for (const routine of readOutputControlRoutines(read)) {
+        addFinding({
+          kind: 'form-output',
+          title: `Processing routine of output control (${routine.name})`,
+          severity: 'Info',
+          confidence: 'Medium',
+          lineStart: routine.lineStart,
+          lineEnd: routine.lineEnd,
+          snippet: statements.find((s) => s.line === routine.lineStart)?.text.trim() ?? routine.name,
+          technicalDetail: `The routine ${routine.name} takes a return code and a screen flag: the interface SAP's output control (table NAST) calls a processing routine with. Which output type uses it stands in customizing, not in this source.`,
+          cleanCoreImpact: 'The routine runs only where the classic output control calls it. ABAP for Cloud Development has no subroutines, so on that route the output is started another way.',
+          recommendation: 'Check which output types name this program. On SAP S/4HANA output management the output type takes over the start and the form is an Adobe form; the selection of the data moves into a class.',
+          targetOptions: ['Developer Extensibility / RAP'],
+        });
+      }
     }
 
     // (3) Form output: the level follows the print program's data access.
@@ -2556,12 +2576,13 @@ function buildAbapEvidenceRead(
   const reachability = engineReads390Apply(engine) ? readReachability(code) : null;
   const gates = fixes ? readConstantGates(code, { engineReads: reads }) : null;
   const constructs = engineReads390Apply(engine)
-    ? readConstructs(code, (line) => { const why = reachability?.at(line); return why ? `${why.kind}:${'line' in why ? why.line : ''}` : ''; })
+    ? readConstructs(code, (line) => { const why = reachability?.at(line); return why ? `${why.kind}:${'line' in why ? why.line : ''}` : ''; }, engine)
     : null;
   if (constructs) {
     const before = findings.length;
     const textAt = new Map(statements.map((s) => [s.line, s.text.trim()] as const).reverse());
     const context = {
+      ...(reads392 ? { customerLocks: true } : {}),
       snippetAt: (line: number) => textAt.get(line) ?? rawLines[line - 1]?.trim() ?? '',
       released: (name: string) => getSapObjectStates(name, catalogSnapshot).releaseState === 'released',
       unlistedModule: (name: string) => gradeSapObject(name, catalogSnapshot, catalogOptions).provenance === 'catalog-residual',
@@ -2577,6 +2598,22 @@ function buildAbapEvidenceRead(
     }
     findings.forEach((finding, index) => { finding.id = `CC-${String(index + 1).padStart(3, '0')}`; });
     notes.push(...constructNotes(constructs, context));
+  }
+
+  // From 3.9.2 (`ENGINE_READS_392_FROM`): a finding about one statement marks all of its lines. A read that starts on
+  // line 78 and names its tables, joins and conditions down to line 86 pointed at line 78 alone. A finding with several
+  // places (`lines`) keeps them, a chain (`WRITE: a, b.`) is marked to the end of its first part, and a macro is not guessed.
+  if (reads392) {
+    const plain = (text: string): string => text.replace(/\s+/g, ' ').replace(/\s*\.\s*$/, '').trim();
+    const endOf = new Map<string, number>();
+    const chainEnd = new Map<number, number>();
+    for (const s of fixesRead ?? []) if (s.fromChain && s.chainHeadLine !== undefined && !chainEnd.has(s.chainHeadLine)) chainEnd.set(s.chainHeadLine, s.lineEnd);
+    for (const s of fixesRead ?? []) endOf.set(`${s.lineStart}|${plain(redactCredentials(s.text, engine))}`, s.lineEnd);
+    for (const finding of findings) {
+      if (finding.lineEnd !== undefined || finding.lines) continue;
+      const end = endOf.get(`${finding.lineStart}|${plain(finding.snippet)}`) ?? (/^\s*[\w-]+(?:\s+[\w-]+)?\s*:/.test(finding.snippet) ? chainEnd.get(finding.lineStart) : undefined);
+      if (end !== undefined && end >= finding.lineStart) finding.lineEnd = end;
+    }
   }
 
   // Calculate counts for summary
@@ -2680,7 +2717,7 @@ function buildAbapEvidenceRead(
         macroOrder: engineReads391Apply(engine),
         // A customer's module that was not uploaded stays open, whatever a finding says about the form of its call.
         answersModule: (name: string) => constructs.ownModules.has(name)
-          || (gradeSapObject(name, catalogSnapshot, catalogOptions).provenance !== 'heuristic' && findings.some((f) => f.objectName === name)),
+          || ((gradeSapObject(name, catalogSnapshot, catalogOptions).provenance !== 'heuristic' || (reads392 && isCustomerLockModule(name))) && findings.some((f) => f.objectName === name)),
       },
     } : {}),
   });
