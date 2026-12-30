@@ -51,6 +51,14 @@ export interface ProjectEngineStamp {
   auditMetadata?: { modelCard: { engineVersion?: string } | null };
 }
 
+/**
+ * The stamp of a version already named by `engineVersionOfProject`: what a job of the reading worker carries when its
+ * caller holds the version, not the project (3.9.3). `engineVersionOfProject(engineStampFor(v)) === v`, null included.
+ */
+export function engineStampFor(engineVersion: string | null): ProjectEngineStamp {
+  return { activeRunId: 'named', ...(engineVersion ? { analyzerVersion: engineVersion } : {}) };
+}
+
 export function engineStampOf(project: object | null | undefined): ProjectEngineStamp | null {
   const p = (project ?? null) as {
     activeRunId?: unknown;

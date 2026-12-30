@@ -34,7 +34,7 @@ test('from an old Business layer address, Analyze opens where its content lives,
     await page.waitForURL(new RegExp(`/project/${account.projectId}/analyze\\?view=it#it-trust$`), { timeout: 90_000 });
     await expect(page.locator('[data-stage-view-switch]')).toHaveAttribute('data-stage-view-switch', 'it', { timeout: 90_000 });
     await page.waitForTimeout(1500);
-    const stageRadio = page.locator('[data-stage-view-switch] button[role="radio"]', { hasText: 'Management' });
+    const stageRadio = page.locator('[data-stage-view-switch] [role="radio"][aria-label="Management"]');
     await stageRadio.evaluate((el) => (el as HTMLElement).click());
     await expect(page.locator('[data-stage-view-switch]')).toHaveAttribute('data-stage-view-switch', 'management', { timeout: 30_000 });
     const seen = await page.evaluate(async () => {

@@ -214,7 +214,8 @@ test.describe('rendered: the seeded PO approval project in Analyze, Business', (
       const b = document.querySelector('[data-analyze-map]')!;
       let n = a.nextElementSibling;
       const seen: string[] = [];
-      while (n && n !== b) {
+      // The map stands in its own card (3.9.3): the walk ends at the element that holds it.
+      while (n && !n.contains(b)) {
         if ((n as HTMLElement).offsetHeight > 0) seen.push(n.outerHTML.slice(0, 80));
         n = n.nextElementSibling;
       }

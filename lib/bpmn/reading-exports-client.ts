@@ -3,7 +3,7 @@ import type { BusinessReading } from '../analyze-business-view';
 import type { CustomerTexts } from '../abap/customer-texts';
 import type { PhoneView, ReadingJob, ReadingRequest, ReadingResponse, ReadingResult } from './reading-exports-job';
 import { readingExportsKey, type ReadingOptions } from './reading-key';
-import { engineStampOf, engineVersionOfProject, type ProjectEngineStamp } from '../run-engine-version';
+import { engineStampFor, engineStampOf, engineVersionOfProject, type ProjectEngineStamp } from '../run-engine-version';
 
 /**
  * The page's side of the reading worker (owner, 12.10.2026: the CO project
@@ -239,7 +239,7 @@ export function createReadingRunner(deps: ReadingRunnerDeps): ReadingRunner {
         { kind: 'phone', source, options, view },
       ) as Promise<string | null>,
     business: (source, engineVersion, customerTexts, narrative) =>
-      request(`business:${JSON.stringify([engineVersion, narrative, customerTexts, source])}`, { kind: 'business', source, engineVersion, customerTexts, narrative }) as Promise<BusinessReading>,
+      request(`business:${JSON.stringify([engineVersion, narrative, customerTexts, source])}`, { kind: 'business', source, project: engineStampFor(engineVersion), customerTexts, narrative }) as Promise<BusinessReading>,
     dispose: () => {
       if (idleTimer) clearTimeout(idleTimer);
       idleTimer = null;

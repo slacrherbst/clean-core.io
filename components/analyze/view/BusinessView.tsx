@@ -341,7 +341,7 @@ export default function BusinessView(p: BusinessViewProps) {
             {stops ? (
               <Fold title="All ways a case can end" note={String(stops.rows.length)} data-fact-chart="ends">
                 <p className="u3-sub">{stops.sentence}</p>
-                <Statements items={stops.rows.map((r) => ({ key: r.key, title: r.label, text: r.detail ?? '', lines: r.lines.slice(0, 4).map((l) => `L${l}`), 'data-fact-row': r.key }))} />
+                <Statements items={stops.rows.map((r) => ({ key: r.key, title: r.label, text: r.detail ?? '', lines: r.lines.slice(0, 4).map((l) => `L${l}`), lit: lit === r.key, onLight: onLight && r.elementIds.length ? () => light(r.key, r.label, r.elementIds) : undefined, 'data-fact-row': r.key }))} />
               </Fold>
             ) : null}
           </FoldList>
