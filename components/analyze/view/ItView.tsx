@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useState } from 'react';
+import { SEVERITY } from '@/lib/severity';
 import { ArrowRight, FileCode2, FileQuestion, Gauge, ListChecks, PackageX, Route, ScanLine, ShieldAlert } from 'lucide-react';
 import {
   BeforeAfter,
@@ -33,7 +34,8 @@ import { humaniseRoutine } from '@/lib/abap/plain-language';
 import type { ItGlance, ItObjectGroup, ItViewData } from '@/lib/analyze-it-view';
 
 const GLANCE_ICONS = { effort: Gauge, risk: ShieldAlert, coverage: ScanLine, route: Route } as const;
-const SEVERITY_TONE: Record<string, PillTone> = { Critical: 'error', High: 'warning', Medium: 'neutral', Low: 'neutral' };
+/** The colour of a severity comes from the one list (`lib/severity.ts`), as in the list of all findings. */
+const SEVERITY_TONE: Record<string, PillTone> = Object.fromEntries(Object.values(SEVERITY).map((s) => [s.value, s.state === 'information' ? 'info' : s.state]));
 const MARK_TONE = { D: 'error', C: 'warning', B: 'neutral', A: 'info', none: 'neutral', own: 'accent' } as const;
 const NUMBERS = ['Nothing', 'One thing', 'Two things', 'Three things', 'Four things'];
 const ROWS = 6;
