@@ -29,6 +29,7 @@ import {
 import {
   argumentDetail, callDetail, printedDetail, readDetail, screenEntryDetail, updatedFields, whereColumns, writtenFrom, type DetailWords,
 } from './step-detail';
+import { additionFor, isWeakName, textsOfArm, underHeading, withAddition, withoutNumbering } from './step-context';
 import { tellApart } from '@/lib/abap/tell-apart';
 import { fieldSwitchOf } from '../business-language/activities';
 import { processAreaOf } from '../business-language/areas';
@@ -2657,7 +2658,7 @@ function detailWords(ctx: PlainContext): DetailWords {
     field: (identifier) => {
       if (/^(?:abap_|sy-|syst-)/i.test(identifier)) return null;
       const said = known(variableWords(identifier, words));
-      if (ctx.reads392 && said && /^(?:zero|one|first|last|new|old|all)$/i.test(said)) return null;
+      if (ctx.reads392 && said && /^(?:zero|one|first|last|all)$/i.test(said)) return null;
       return said && !/^(?:number|value|text|result|line|counter|indicator|total|count|record|field|data|type|valid)$|(?:^| )(?:to|from|by|for|of|in)$/i.test(said) ? said : null;
     },
     item: (identifier) => knownItemOf(identifier, ctx),
@@ -2673,7 +2674,6 @@ function detailWords(ctx: PlainContext): DetailWords {
 
 /** 3.9.1: a called function module with what its call fixes, or null. */
 function functionDetail(node: SkeletonNode, name: string, ctx: PlainContext): string | null {
-  const line = node.anchor?.lineStart;
   const statement = statementOf(ctx, node);
   if (!ctx.reads391 || !ctx.words || !statement || !/^CALL\s+FUNCTION\b/i.test(statement.text)) return null;
   const wide = ctx.words.wide;
@@ -3905,12 +3905,63 @@ export function plainLabels(skeleton: ProcessSkeleton, source?: string, options:
     }
   }
 
+  /** Which routine a region's nodes belong to, by the step that opens it. */
+  const openers = new Map<string, SkeletonNode>();
+  for (const n of skeletonNodes) if (n.expandsTo && !openers.has(n.expandsTo)) openers.set(n.expandsTo, n);
+  const bareName = (n: SkeletonNode | undefined): string => (n ? (nodes.get(n.id) ?? '').replace(/ \([^()]+\)(?=\??$)/, '').replace(/\?$/, '') : '');
+  /** The part of the program a node stands in, as the map calls it; a loop's rows stand in the routine around it. */
+  const partOf = (n: SkeletonNode): string | null => {
+    let at = openers.get(n.region);
+    for (let depth = 0; at && depth < 5 && (at.kind === 'loop' || GENERIC_PART.test(bareName(at))); depth++) at = openers.get(at.region);
+    return at && at.kind !== 'loop' ? bareName(at) : null;
+  };
+
+  // 3.9.2: what a step or a decision is about, where its name says only how it is worked out (`step-context.ts`).
+  if (ctx.reads392 && ctx.words) {
+    const wide = ctx.words.wide;
+    /** Inside a name a phrase starts small, a weekday does not. */
+    const inside = (phrase: string): string => (/^(?:mon|tues|wednes|thurs|fri|satur|sun)day\b/i.test(phrase) ? phrase : lcFirst(phrase));
+    const added = new Map<string, string>();
+    for (const node of skeletonNodes) {
+      try {
+        const label = nodes.get(node.id) ?? '';
+        if (/^(?:start|end|end-error|parallel-gateway|error-boundary)$/.test(node.kind) || !label || / \([^()]+\)\??$/.test(label)) continue;
+        const stmt = statementOf(ctx, node);
+        const room = Math.min(40, MAX_LABEL + ORIGINAL_NOTE_ROOM - label.length - 3);
+        const weak = isWeakName(label);
+        let addition: string | null = null;
+        let origin: WordOrigin | null = null;
+        if (node.kind === 'gateway' && stmt && /^IF\b/i.test(stmt.text) && conditionsOf(node).length <= 1) {
+          const texts = textsOfArm(ctx.statements, ctx.statements.indexOf(stmt));
+          const reason = texts.map((t) => additionFor(label, phraseOfText(t, wide), room - 6)).find((t) => t);
+          // A question asked the positive way round has the reason on its other side.
+          const turned = conditionToQuestion(stmt.text, ctx, stmt.line).trueBranch !== 'Yes';
+          if (reason) { addition = turned ? `else: ${inside(reason)}` : reason; origin = 'text'; }
+        }
+        if (!addition && stmt && (weak || node.kind === 'gateway')) {
+          const comment = underHeading(ctx.lines, stmt.line) ? null : commentReader?.at(stmt.line, stmt.endLine);
+          addition = comment ? additionFor(label, phraseOfComment(withoutNumbering(comment.text), wide), room) : null;
+          if (addition) origin = 'comment';
+        }
+        if (!addition) continue;
+        added.set(node.id, addition);
+        nodes.set(node.id, withAddition(label, inside(addition)));
+        if (origin === 'comment') evidence.set(node.id, 'comment');
+      } catch { /* the name stays as it is */ }
+    }
+    // A stop its message does not explain is said by the check that leads to it.
+    for (const node of skeletonNodes) {
+      if (node.kind !== 'end-error' || !isWeakName((nodes.get(node.id) ?? '').replace(/^Stop(?: with)?:? ?/, ''))) continue;
+      const from = byId.get((ins.get(node.id) ?? []).filter((e) => e.kind !== 'boundary')[0]?.from ?? '');
+      const label = nodes.get(node.id) ?? '';
+      const addition = from && !/ \([^()]+\)$/.test(label) ? additionFor(label, added.get(from.id)?.replace(/^else: /, ''), MAX_LABEL + ORIGINAL_NOTE_ROOM - label.length - 3) : null;
+      if (addition) nodes.set(node.id, withAddition(label, inside(addition)));
+    }
+  }
+
   // 3.9.1: steps that share a name are told apart by what differs between them (`tell-apart.ts`).
   if (ctx.reads391 && ctx.words) {
     try {
-      const openerOf = new Map<string, SkeletonNode>();
-      for (const n of skeletonNodes) if (n.expandsTo && !openerOf.has(n.expandsTo)) openerOf.set(n.expandsTo, n);
-      const plainName = (n: SkeletonNode | undefined): string => (n ? (nodes.get(n.id) ?? '').replace(/ \([^()]+\)$/, '').replace(/\?$/, '') : '');
       const named = skeletonNodes.filter((n) => !/^(?:start|end|gateway|parallel-gateway)$/.test(n.kind));
       const names = new Map<string, number>();
       for (const n of named) names.set(nodes.get(n.id) ?? '', (names.get(nodes.get(n.id) ?? '') ?? 0) + 1);
@@ -3921,13 +3972,8 @@ export function plainLabels(skeleton: ProcessSkeleton, source?: string, options:
           if (!lead) return null;
           return conditionToPhrase(lead.truth ? lead.condition : `NOT ( ${lead.condition} )`, ctx, line);
         },
-        part: () => {
-          // The part of the program the step stands in, as the map calls it; a loop's rows stand in the routine around it.
-          let at = openerOf.get(n.region);
-          for (let depth = 0; at && depth < 5 && (at.kind === 'loop' || GENERIC_PART.test(plainName(at))); depth++) at = openerOf.get(at.region);
-          return at && at.kind !== 'loop' ? plainName(at) : null;
-        },
-        attached: () => plainName((ins.get(n.id) ?? []).filter((e) => e.kind === 'boundary').map((e) => byId.get(e.from))[0]),
+        part: () => partOf(n),
+        attached: () => bareName((ins.get(n.id) ?? []).filter((e) => e.kind === 'boundary').map((e) => byId.get(e.from))[0]),
       }) })), ORIGINAL_NOTE_ROOM - 3);
       for (const [id, name] of told) nodes.set(id, name);
     } catch { /* the names stay as they are */ }
