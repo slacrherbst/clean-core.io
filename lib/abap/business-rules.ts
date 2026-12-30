@@ -1,8 +1,10 @@
-import { decidingReading, type DecidingCondition, type RangeFill, type ValueFlow } from './deciding-conditions';
+import { decidingReading, type ArmChain, type DecidingCondition, type TableRow, type RangeFill, type ValueFlow } from './deciding-conditions';
 import { engineReads391Apply } from './engine-reads-391-gate';
 import { engineReads392Apply } from './engine-reads-392-gate';
 import { engineReads380Apply } from './engine-reads-380-gate';
 import { engineReads390Apply } from './engine-reads-390-gate';
+import { engineReads393Apply } from './engine-reads-393-gate';
+import { limitOfName } from '../business-language/resolver';
 import {
   readStatements,
   afterKeyword,
@@ -67,7 +69,8 @@ import { readControlFlowFrom, type Branch, type ControlFlowReport } from './cont
  * **From engine 3.9.0** a candidate needs no literal: `deciding-conditions.ts`
  * adds the conditions that compare the case's own data, the arms of `COND`,
  * `SWITCH`, `xsdbool` and `boolc`, and the `WHERE` that says which records are
- * processed. They are numbered after the candidates above, so those keep theirs.
+ * processed. They are numbered after the candidates above, so those keep theirs. From 3.9.3 an `ASSERT` and the row a
+ * table expression picks by a fixed value are among them.
  */
 
 /** The engine 4 reading of a source, as the statement reader hands it out. */
@@ -85,9 +88,19 @@ export type RuleOrigin = 'if' | 'elseif' | 'when' | 'check' | 'while' | 'constan
   /** From engine 3.9.0: the `WHERE` of a `SELECT`, `LOOP`, `DELETE` or `UPDATE` that says which records are processed. */
   | 'where'
   /** From engine 3.9.0: an arm of a `COND`, `SWITCH`, `xsdbool` or `boolc`. */
-  | 'expression';
+  | 'expression'
+  /** From engine 3.9.3: an `ASSERT`; the program ends with a runtime error where it does not hold. */
+  | 'assert';
 
 export type SubjectKind = 'field' | 'variable' | 'case-selector' | 'not-derivable';
+
+/** The currency an amount is meant in: said by the name of the constant or field, or asked for by the same condition. */
+export interface StatedCurrency {
+  code: string;
+  by: 'name' | 'condition';
+  /** The constant or field whose name says it, or the field the condition compares with the currency. */
+  from: string;
+}
 
 export interface RuleCandidate extends SourceRange {
   /** `RC-001`, in source order. Stable for one reading of one source. */
@@ -127,6 +140,8 @@ export interface RuleCandidate extends SourceRange {
   repeatOf?: string;
   /** What the code does not say. Never a guess, never a currency. */
   caveat?: string;
+  /** From engine 3.9.3, for an amount: the currency the code states, and where it does. Then there is no `caveat`. */
+  currency?: StatedCurrency;
   /**
    * Shared by the candidates that compare one subject against several fixed
    * values in one construct — an exception list, or an `IF`/`ELSEIF` chain that
@@ -136,7 +151,11 @@ export interface RuleCandidate extends SourceRange {
   /** From engine 3.9.0: read by `deciding-conditions.ts`. Its `values` may be empty — a comparison of two fields names none. */
   deciding?: true;
   /** For an `expression`: what the arm gives, and the expression it is an arm of. */
-  arm?: { target: string | null; value: string | null; expression: string };
+  arm?: { target: string | null; value: string | null; expression: string; chain?: ArmChain };
+  /** From engine 3.9.3, for a `where` in the brackets of a table expression: the table, and what happens without such a row. */
+  row?: TableRow;
+  /** From engine 3.9.3: the checkpoint group an `ASSERT ID …` is switched on by. */
+  checkpoint?: string;
   /** From engine 3.9.1: the range tables of a `WHERE` whose fixed values `conditionText` names. */
   ranges?: RangeFill[];
 }
@@ -414,15 +433,34 @@ function technicalValue(value: string): boolean {
 
 interface Caveat { text: string }
 
+export const CURRENCY_CAVEAT = 'the currency of the amount';
+
 function caveatFor(subject: string | null, value: string): Caveat | null {
   if (!looksNumeric(value)) return null;
   if (hits(subject, MONEY_FIELD)) {
-    return { text: 'the currency of the amount' };
+    return { text: CURRENCY_CAVEAT };
   }
   if (hits(subject, QUANTITY_FIELD)) {
     return { text: 'the unit of the quantity' };
   }
   return null;
+}
+
+const CURRENCY_FIELD = /(?:^|[-_>])(?:waers|waerk|hwaer|curr|currency|currcy|cuky|whrg|waehrung)$/i;
+
+/**
+ * The currency of an amount, where the code states one (engine 3.9.3): the name of the constant or of the compared field
+ * ends in it (`gc_limit_eur`), or the same condition asks for it as well (`amount > gc_limit AND waers = 'EUR'`).
+ */
+function statedCurrency(draft: Draft, all: readonly Draft[]): StatedCurrency | null {
+  for (const name of [draft.viaConstant?.name, draft.subject]) {
+    const unit = name ? limitOfName(name.replace(/^\w{1,3}_/, '')).unit : null;
+    if (unit && /^[A-Z]{3}$/.test(unit)) return { code: unit, by: 'name', from: name! };
+  }
+  if (/\b(?:OR|NOT)\b/i.test(draft.conditionText)) return null;
+  const asked = all.find((d) => d !== draft && d.lineStart === draft.lineStart && d.conditionText === draft.conditionText
+    && d.operator === '=' && d.values.length === 1 && /^[A-Z]{3}$/.test(d.values[0]) && !!d.subject && CURRENCY_FIELD.test(d.subject));
+  return asked ? { code: asked.values[0], by: 'condition', from: asked.subject! } : null;
 }
 
 function classOf(
@@ -476,6 +514,8 @@ interface Draft {
   /** Read by `deciding-conditions.ts` (3.9.0). */
   deciding?: true;
   arm?: RuleCandidate['arm'];
+  row?: TableRow;
+  checkpoint?: string;
   ranges?: RangeFill[];
 }
 
@@ -1073,7 +1113,7 @@ export function readBusinessRulesFrom(
     });
   }
 
-  const candidates = finish(reader.drafts, 0, reads392);
+  const candidates = finish(reader.drafts, 0, reads392, engineReads393Apply(engineVersion));
   // The engine 4 statements and the ones here are two views of one text; without that a line proves nothing.
   let more: Pick<BusinessRuleReport, 'flows' | 'screenRows' | 'meanings'> = {};
   if (parsed && parsed.compat.length === statements.length && engineReads390Apply(engineVersion)) {
@@ -1081,7 +1121,7 @@ export function readBusinessRulesFrom(
     const reading = decidingReading(parsed, engineVersion);
     more = { flows: reading.flows, screenRows: reading.screenRows, meanings: reading.meanings };
     const known = new Set(reader.drafts.map((d) => placeKey(d.origin, d.lineStart, d.conditionText)));
-    candidates.push(...finish(readDeciding(reading.conditions, parsed, statements, structure, controlFlow, index, declared, known, reads391), candidates.length, reads392));
+    candidates.push(...finish(readDeciding(reading.conditions, parsed, statements, structure, controlFlow, index, declared, known, reads391), candidates.length, reads392, engineReads393Apply(engineVersion)));
   }
 
   return {
@@ -1139,7 +1179,9 @@ function readDeciding(
         lineEnd: arm?.endRow ?? statement.lineEnd,
         scope: `D-${arm?.expression ?? at}`,
         deciding: true as const,
-        ...(arm ? { arm: { target: arm.target, value: arm.value, expression: arm.expression } } : {}),
+        ...(arm ? { arm: { target: arm.target, value: arm.value, expression: arm.expression, ...(arm.chain ? { chain: arm.chain } : {}) } } : {}),
+        ...(condition.row ? { row: condition.row } : {}),
+        ...(condition.checkpoint ? { checkpoint: condition.checkpoint } : {}),
         ...(condition.ranges ? { ranges: condition.ranges } : {}),
       };
       const values = test.values.map(({ text: written, declaredAt }) => {
@@ -1180,7 +1222,7 @@ function byPlace(a: SourceRange, b: SourceRange): number {
  * is looking for. Relational comparisons never form one: two thresholds on one
  * field are two thresholds.
  */
-function finish(drafts: Draft[], numberedBefore = 0, reads392 = false): RuleCandidate[] {
+function finish(drafts: Draft[], numberedBefore = 0, reads392 = false, reads393 = false): RuleCandidate[] {
   const ordered = [...drafts].sort(
     (a, b) => byPlace(a, b) || a.valueOffset - b.valueOffset,
   );
@@ -1205,7 +1247,11 @@ function finish(drafts: Draft[], numberedBefore = 0, reads392 = false): RuleCand
       : '';
     const set = EQUALITY_OPERATORS.has(draft.operator) ? sets.get(setKey) : undefined;
     const inValueSet = (set?.values.size ?? 0) > 1;
-    const caveat = caveatFor(draft.classifyName, draft.values[0] ?? '');
+    const unstated = caveatFor(draft.classifyName, draft.values[0] ?? '');
+    // A field that is not known as an amount is one when the constant it is compared with is (`diff > gc_limit_eur`).
+    const amount = [draft.classifyName, draft.viaConstant?.name ?? null].some((name) => caveatFor(name, draft.values[0] ?? '')?.text === CURRENCY_CAVEAT);
+    const currency = reads393 && amount ? statedCurrency(draft, ordered) : null;
+    const caveat = currency ? null : unstated;
 
     const ruleKey = draft.values.length
       ? `${(draft.subject ?? '?').toLowerCase()}|${draft.operator}|${draft.values.join(',')}`
@@ -1230,9 +1276,12 @@ function finish(drafts: Draft[], numberedBefore = 0, reads392 = false): RuleCand
       viaConstant: draft.viaConstant,
       repeatOf: first,
       caveat: caveat?.text,
+      ...(currency ? { currency } : {}),
       valueSetId: inValueSet ? setKey : undefined,
       ...(draft.deciding ? { deciding: true as const } : {}),
       ...(draft.arm ? { arm: draft.arm } : {}),
+      ...(draft.row ? { row: draft.row } : {}),
+      ...(draft.checkpoint ? { checkpoint: draft.checkpoint } : {}),
       ...(draft.ranges ? { ranges: draft.ranges } : {}),
       lineStart: draft.lineStart,
       lineEnd: draft.lineEnd,

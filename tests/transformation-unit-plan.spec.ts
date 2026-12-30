@@ -262,8 +262,8 @@ test.describe('the CO shape', () => {
     expect(validate.rules).toEqual(['BR-004', 'BR-006']);
     expect(validate.guards).not.toContain(dropped.id);
     expect(decided.digest).not.toBe(open.digest);
-    // Open: BR-002, and since 3.9.0 the conditions without a fixed value at L58 (BR-006) and L128 (BR-008).
-    expect(decided.stats.rules).toEqual({ keep: 0, change: 1, drop: 1, open: 3 });
+    // Open: BR-002, and since 3.9.0 the conditions without a fixed value at L58 (BR-006) and L128 (BR-008); since 3.9.3 also L74 (BR-007), in a routine the process view folds.
+    expect(decided.stats.rules).toEqual({ keep: 0, change: 1, drop: 1, open: 4 });
   });
 });
 

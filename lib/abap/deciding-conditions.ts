@@ -7,6 +7,7 @@ import { filledRanges, rangeCondition, type FilledRange } from './filled-ranges'
 import type { SourceRange } from './statement-reader';
 import { engineReads391Apply } from './engine-reads-391-gate';
 import { engineReads392Apply } from './engine-reads-392-gate';
+import { engineReads393Apply } from './engine-reads-393-gate';
 
 /**
  * The deciding conditions without a fixed number — engine 5 (3.9.0, ADR-151).
@@ -34,9 +35,14 @@ import { engineReads392Apply } from './engine-reads-392-gate';
  *     selection (`werks IN s_werks`), finds the record valid on a day (`datab <= d AND datbi >= d`), skips a blank mark
  *     (`loekz = space`) or asks for the type of a message: a filter decides where it names a fixed value, the date of
  *     the run or a limit.
+ *
+ * **From engine 3.9.3** three more places decide: an `ASSERT` (the program ends with a runtime error where it does not
+ * hold), the selecting condition of a table expression (`itab[ bukrs = 'DE01' belnr = p ]`) that names a fixed value,
+ * and every test of an arm of a `COND`, not its first alone. An arm carries the arms before it and what is given where
+ * none holds, so its engine case can be computed (`testing-rule-cases.ts`).
  */
 
-export type ConditionOrigin = 'if' | 'elseif' | 'check' | 'where' | 'expression';
+export type ConditionOrigin = 'if' | 'elseif' | 'check' | 'where' | 'expression' | 'assert';
 
 /** One test that decides. */
 export interface DecidingTest {
@@ -74,9 +80,30 @@ export interface DecidingCondition {
     value: string | null;
     /** The same for every arm of one expression. */
     expression: string;
+    /** From engine 3.9.3: the other arms this one stands among. */
+    chain?: ArmChain;
   };
+  /** From engine 3.9.3, for the condition in the brackets of a table expression: the table, and what happens without such a row. */
+  row?: TableRow;
+  /** From engine 3.9.3, for an `ASSERT ID …`: the checkpoint group that switches it on. */
+  checkpoint?: string;
   /** From engine 3.9.1: the range tables of a `WHERE` the code fills with fixed values; `text` and `tests` name the values. */
   ranges?: RangeFill[];
+}
+
+export interface ArmChain {
+  /** The conditions of the arms before this one, as written; only where none of them holds is this one asked. */
+  earlier: string[];
+  /** What the expression gives where no arm holds, as written; null without an `ELSE`. */
+  otherwise: string | null;
+  last: boolean;
+  /** Every arm and value of the expression in one text: two expressions written alike have the same. */
+  signature: string;
+}
+
+export interface TableRow {
+  table: string;
+  missing: 'assign' | 'exists' | 'index' | 'optional' | 'default' | 'error';
 }
 
 /** Where a range table gets the fixed values a filter reads. */
@@ -525,6 +552,8 @@ export interface ValueFlow {
   readers: number[];
   /** The rows of the branch headers the statement stands under, innermost first; an `ELSE` gives the header before it, a `COND` its arms. */
   under: number[];
+  /** From engine 3.9.3: the condition of the arm of a `COND` or `SWITCH` the value stands in (the last arm for its `ELSE`). */
+  arm?: string;
 }
 
 /** The declaration of the constant a name stands for: `gc_limit`, or `gc_level-team` of a constant structure; else null. */
@@ -567,7 +596,7 @@ function actualsOf(units: readonly Unit[]): Map<string, Unit[]> {
   return out;
 }
 
-function valueFlows(parsed: ParsedSource, known: Known): ValueFlow[] {
+function valueFlows(parsed: ParsedSource, known: Known, reads393 = false): ValueFlow[] {
   const list = parsed.statements;
   // One key per data object: a local field of one routine is not the field of the same name in another.
   const keyOf = (name: string, at: number): string => `${lookup(known.table, baseName(name), at)?.scope ?? 'global'}|${name.toUpperCase().replace(/^ME->/, '')}`;
@@ -621,24 +650,38 @@ function valueFlows(parsed: ParsedSource, known: Known): ValueFlow[] {
       // `round( val = lv_x dec = c_dec )`: how a number is written, not a value the field takes.
       const digits = right[i - 1]?.up === '=' && /^(?:DEC|PREC)$/.test(right[i - 2]?.up ?? '');
       const entry = u.kind === 'name' && !digits ? constantOf(known, u.up, s.index) : null;
-      return entry && entry.statement !== s.index ? [{ value: u.text, declaredAt: entry.row }] : [];
+      return entry && entry.statement !== s.index ? [{ value: u.text, declaredAt: entry.row, unit: u }] : [];
     });
     const literal = assignment && !constants.length ? only(right) : null;
-    const values: Array<{ value: string; declaredAt: number | null }> = literal && literal.kind !== 'name' && valued(known, literal, s.index)
+    const values: Array<{ value: string; declaredAt: number | null; unit?: Unit }> = literal && literal.kind !== 'name' && valued(known, literal, s.index)
       ? [{ value: literal.text, declaredAt: null }]
       : constants;
     if (!values.length) continue;
     const isCondition = /^(?:If|ElseIf|Check|While|When)$/.test(s.kind) || whereUnits(units, known.reads391) !== null;
-    const armRows = expressionsOf(units).flat().flatMap((arm) => arm.condition[0]?.token.row ?? []);
+    const all = expressionsOf(units);
+    const armRows = all.flat().flatMap((arm) => arm.condition[0]?.token.row ?? []);
+    // From 3.9.3 a constant belongs to the arm it is the value of, not to the first arm of the statement.
+    const armOf = (u: Unit | undefined): Arm | undefined => {
+      if (!reads393 || !u) return undefined;
+      const holding = (part: readonly Unit[] | null | undefined) => !!part?.some((x) => x.token.offset === u.token.offset);
+      // The innermost expression comes last.
+      return [...all].reverse().flatMap((arms) => arms.find((a) => holding(a.value)) ?? (holding(arms[arms.length - 1].otherwise) ? [arms[arms.length - 1]] : []))[0];
+    };
     const reading = assignment ? readersOf(assignment.target.up, s.index) : isCondition ? [s.start.row] : [];
-    out.push(...values.map((v) => ({
-      target: assignment?.target.text ?? null,
+    out.push(...values.map(({ unit, ...v }) => {
+      const arm = armOf(unit);
+      const target = assignment ? (arm ? targetOf(assignment, units, arm.at) : assignment.target.text) : null;
+      const readBy = arm && target && target !== assignment?.target.text ? readersOf(target.toUpperCase(), s.index) : reading;
+      return {
+      target,
       ...v,
       row: s.start.row,
       endRow: s.end.row,
-      readers: [...new Set(reading)].sort((a, b) => a - b),
-      under: [...armRows, ...headersAround(parsed, s.index)],
-    })));
+      readers: [...new Set(readBy)].sort((a, b) => a - b),
+      under: [...(arm ? [arm.condition[0].token.row] : armRows), ...headersAround(parsed, s.index)],
+      ...(arm ? { arm: armText(arm, parsed.source) } : {}),
+      };
+    }));
   }
   return out;
 }
@@ -657,7 +700,15 @@ function headersAround(parsed: ParsedSource, at: number): number[] {
 }
 
 /** `operand` for a `SWITCH`: the field every arm compares with its values. */
-interface Arm { condition: Unit[]; value: Unit[] | null; operand?: Unit[] }
+interface Arm {
+  condition: Unit[];
+  value: Unit[] | null;
+  operand?: Unit[];
+  /** What the `ELSE` of the expression gives; null without one. The same for every arm. */
+  otherwise?: Unit[] | null;
+  /** Where the expression begins among the units of its statement. */
+  at: number;
+}
 
 /** The arms of every `COND`, `SWITCH`, `xsdbool` and `boolc` in a statement: the condition of each and the value it gives. */
 function expressionsOf(units: readonly Unit[]): Arm[][] {
@@ -666,7 +717,7 @@ function expressionsOf(units: readonly Unit[]): Arm[][] {
     if (u.kind !== 'name') return;
     if (/^(?:XSDBOOL|BOOLC)$/.test(u.up) && units[i + 1]?.text === '(') {
       const end = closes(units, i + 1);
-      if (end > i + 2) out.push([{ condition: units.slice(i + 2, end), value: null }]);
+      if (end > i + 2) out.push([{ condition: units.slice(i + 2, end), value: null, at: i }]);
       return;
     }
     if (!/^(?:COND|SWITCH)$/.test(u.up)) return;
@@ -677,10 +728,11 @@ function expressionsOf(units: readonly Unit[]): Arm[][] {
     let depth = 0;
     let when = -1;
     let then = -1;
+    let otherwise: Unit[] | null = null;
     const first = units.findIndex((x, k) => k > open && x.up === 'WHEN');
     const operand = u.up === 'SWITCH' && first > open ? units.slice(open + 1, first) : [];
     const flush = (to: number) => {
-      if (when > 0 && then > when) arms.push({ condition: units.slice(when + 1, then), value: units.slice(then + 1, to) });
+      if (when > 0 && then > when) arms.push({ condition: units.slice(when + 1, then), value: units.slice(then + 1, to), at: i });
       when = -1;
       then = -1;
     };
@@ -690,12 +742,90 @@ function expressionsOf(units: readonly Unit[]): Arm[][] {
       if (depth > 0 || units[k].kind !== 'name') continue;
       if (units[k].up === 'WHEN') { flush(k); when = k; }
       else if (units[k].up === 'THEN') then = k;
-      else if (units[k].up === 'ELSE') flush(k);
+      else if (units[k].up === 'ELSE') { flush(k); otherwise = units.slice(k + 1, end); }
     }
     flush(end);
-    out.push(operand.length ? arms.map((arm) => ({ ...arm, operand })) : arms);
+    out.push(arms.map((arm) => ({ ...arm, otherwise, ...(operand.length ? { operand } : {}) })));
   });
   return out.filter((arms) => arms.length > 0);
+}
+
+/** The condition of an arm as one text; an arm of a `SWITCH` as the comparisons it makes. */
+function armText(arm: Arm, source: string): string {
+  if (!arm.operand) return textOf(arm.condition, source);
+  const values: Unit[][] = [[]];
+  for (const u of arm.condition) {
+    if (isWord(u, /^OR$/)) values.push([]);
+    else values[values.length - 1].push(u);
+  }
+  const subject = textOf(arm.operand, source);
+  return values.filter((v) => v.length).map((v) => `${subject} = ${textOf(v, source)}`).join(' OR ');
+}
+
+/** The bracket around a unit: where it opens, or -1. */
+function bracketAround(units: readonly Unit[], at: number): number {
+  let depth = 0;
+  for (let i = at - 1; i >= 0; i -= 1) {
+    if (units[i].text === ')') depth += 1;
+    else if (units[i].text === '(' && (depth -= 1) < 0) return i;
+  }
+  return -1;
+}
+
+/**
+ * The field an expression is written into (3.9.3): `gs_item = VALUE #( … rate = COND #( … ) )` fills `gs_item-rate`. Null
+ * where the value is handed to a call: `lv_ok = check( iv_flag = xsdbool( … ) )` puts nothing of it into `lv_ok`.
+ */
+function targetOf(assignment: { target: Unit }, units: readonly Unit[], at: number): string | null {
+  const open = bracketAround(units, at);
+  if (open < 0 || units[at - 1]?.text !== '=' || units[at - 2]?.kind !== 'name') return assignment.target.text;
+  const component = units[at - 2].text;
+  if (units[open - 2]?.up === 'VALUE') return bracketAround(units, open) < 0 ? `${assignment.target.text}-${component}` : component;
+  // `( a = COND #( … ) )`: a row of the table a VALUE builds.
+  return units[open - 1] && /^(?:\(|\))$/.test(units[open - 1].text) ? component : null;
+}
+
+/** The selecting conditions of the table expressions of a statement (3.9.3): `itab[ a = 'X' b = c ]`; an access by index has none. */
+function tableReads(s: Statement, units: readonly Unit[]): Array<{ row: TableRow; tests: Test[] }> {
+  const out: Array<{ row: TableRow; tests: Test[] }> = [];
+  units.forEach((u, i) => {
+    const table = units[i - 1];
+    if (u.text !== '[' || table?.kind !== 'name' || u.token.spaceBefore) return;
+    let end = -1;
+    for (let k = i, depth = 0; k < units.length; k += 1) {
+      if (units[k].text === '[') depth += 1;
+      else if (units[k].text === ']' && (depth -= 1) === 0) { end = k; break; }
+    }
+    if (end < 0) return;
+    const inside = units.slice(i + 1, end);
+    const starts: number[] = [];
+    inside.forEach((x, k) => {
+      if (k > 0 && x.text === '=' && inside[k - 1].kind === 'name' && balanced(inside.slice(0, k))) starts.push(k - 1);
+    });
+    // `KEY name`, `KEY name COMPONENTS` before the first pair; anything else is an index or a work area.
+    const lead = inside.slice(0, starts[0] ?? 0);
+    if (!starts.length || (lead.length > 0 && !isWord(lead[0], /^KEY$/))) return;
+    const tests = starts.map((from, k) => ({ units: inside.slice(from, starts[k + 1] ?? inside.length), negated: false }));
+    out.push({ row: { table: table.text, missing: missingRow(s, units, i - 1, end) }, tests });
+  });
+  return out;
+}
+
+const balanced = (units: readonly Unit[]): boolean => units.reduce((d, u) => d + (/^[([]$/.test(u.text) ? 1 : /^[)\]]$/.test(u.text) ? -1 : 0), 0) === 0;
+
+/** What ABAP does when the table has no such row. */
+function missingRow(s: Statement, units: readonly Unit[], at: number, end: number): TableRow['missing'] {
+  if (s.kind === 'Assign' && at === 1) return 'assign';
+  const open = bracketAround(units, at);
+  const call = open > 0 ? units[open - 1].up : '';
+  if (call === 'LINE_EXISTS' && open === at - 1) return 'exists';
+  if (call === 'LINE_INDEX' && open === at - 1) return 'index';
+  if (open > 1 && /^(?:VALUE|REF)$/.test(units[open - 2].up) && open === at - 1) {
+    const rest = units.slice(end + 1, closes(units, open));
+    if (rest.some((u) => isWord(u, /^OPTIONAL$/))) return 'optional';
+    if (rest.some((u) => isWord(u, /^DEFAULT$/))) return 'default';
+  }
+  return 'error';
 }
 
 /** Line ranges in source order, neighbours joined. */
@@ -760,6 +890,7 @@ export function decidingReading(parsed: ParsedSource, engineVersion: string | nu
   const reads391 = engineReads391Apply(engineVersion);
   const list = parsed.statements;
   const reads392 = engineReads392Apply(engineVersion);
+  const reads393 = engineReads393Apply(engineVersion);
   const known: Known = { table: symbols(list, parsed.tree), itabs: usedAsTable(list), reads391 };
   const before391: Known = { ...known, reads391: false };
   const out: DecidingCondition[] = [];
@@ -831,22 +962,77 @@ export function decidingReading(parsed: ParsedSource, engineVersion: string | nu
     }
     out.push({ statement: s.index, origin: 'where', text, tests: read, ranges });
   };
-  const addArm = (s: Statement, arm: Arm, expression: string, target: string | null) => {
+  /**
+   * The tests of an arm (3.9.3): every one that decides, not the first alone. Where none does on its own, an arm that gives
+   * a value fixed in the code is decided by what it asks, as a branch is (`settling`).
+   */
+  const armTests = (s: Statement, arm: Arm, divided: ReadonlySet<string>): Test[] => {
+    const tests = testsOf(arm.condition);
+    const deciding = tests.filter((t) => decides(known, t, s.index, divided));
+    if (deciding.length) return deciding;
+    const gives = [arm.value, arm.otherwise].some((v) => { const u = only(v ?? []); return !!u && valued(known, u, s.index); });
+    if (!gives) return [];
+    return tests.filter((test) => {
+      const names = test.units.filter((u) => u.kind === 'name');
+      if (names.some((u) => isScreenField(known, u.up, s.index) || divided.has(u.up))) return false;
+      if (names.some((u) => /^(?:SY|SYST)-SUBRC$/.test(u.up))) return asksForRecord(parsed, s);
+      const { left, op } = partsOf(test);
+      const subject = only(left);
+      if (names.some((u) => SYSTEM.test(u.up)) || /^IS (?:NOT )?(?:BOUND|ASSIGNED|SUPPLIED|REQUESTED|INSTANCE)$/.test(op)) return false;
+      return !(subject?.kind === 'name' && (subject.body || isContainer(known, subject.up, s.index) || constantOf(known, subject.up, s.index)));
+    }).slice(0, 1);
+  };
+  const addArm = (s: Statement, arm: Arm, expression: string, target: string | null, chain?: ArmChain) => {
     const divided = new Set((arm.value ?? []).filter((_, i, all) => /^(?:\/|DIV)$/.test(all[i - 1]?.up ?? '')).map((u) => u.up));
     const row = arm.condition[0]?.token.row;
     const last = arm.value?.length ? arm.value[arm.value.length - 1] : arm.condition[arm.condition.length - 1];
     if (!row) return;
-    const place = { row, endRow: last.token.row, target, value: arm.value?.length ? textOf(arm.value, parsed.source) : null, expression };
+    const place = { row, endRow: last.token.row, target, value: arm.value?.length ? textOf(arm.value, parsed.source) : null, expression, ...(chain ? { chain } : {}) };
     if (arm.operand) {
       const subject = only(arm.operand);
       const values = arm.condition.filter((u) => valued(known, u, s.index)).map((u) => namedValue(u, s.index));
       if (!subject || subject.kind !== 'name' || !values.length || isScreenField(known, subject.up, s.index)) return;
+      if (chain) {
+        const said = armText(arm, parsed.source);
+        const tests = values.map((v) => ({ subject: subject.text, operator: '=', values: [v], at: said.indexOf(`= ${v.text}`) + 2 }));
+        out.push({ statement: s.index, origin: 'expression', text: said, tests, arm: place });
+        return;
+      }
       const text = `${subject.text} = ${values.map((v) => v.text).join(` OR ${subject.text} = `)}`;
       out.push({ statement: s.index, origin: 'expression', text, tests: [{ subject: subject.text, operator: '=', values, at: subject.text.length + 3 }], arm: place });
       return;
     }
+    if (chain) {
+      const tests = armTests(s, arm, divided);
+      if (tests.length) out.push({ statement: s.index, origin: 'expression', text: textOf(arm.condition, parsed.source), tests: tests.map((t) => testOf(t, arm.condition, s.index)), arm: place });
+      return;
+    }
     const first = testsOf(arm.condition).find((t) => decides(known, t, s.index, divided));
     if (first) out.push({ statement: s.index, origin: 'expression', text: textOf(arm.condition, parsed.source), tests: [testOf(first, arm.condition, s.index)], arm: place });
+  };
+  /** An `ASSERT` (3.9.3): the program ends where its condition does not hold; one with a checkpoint group only while that is switched on. */
+  const addAssert = (s: Statement, units: readonly Unit[]) => {
+    const from = isWord(units[1], /^ID$/) ? units.findIndex((u) => isWord(u, /^CONDITION$/)) : 0;
+    const condition = units.slice(from + 1);
+    if (from < 0 || !condition.length) return;
+    const tests = testsOf(condition).filter((t) => decides(known, t, s.index, new Set()));
+    if (!tests.length) return;
+    out.push({ statement: s.index, origin: 'assert', text: textOf(condition, parsed.source), tests: tests.map((t) => testOf(t, condition, s.index)), ...(from > 0 ? { checkpoint: units[2]?.text ?? '' } : {}) });
+  };
+  /** A row picked by a fixed value (3.9.3): `itab[ bukrs = 'DE01' belnr = p_belnr ]` reads as the comparisons it makes. */
+  const addRows = (s: Statement, units: readonly Unit[]) => {
+    for (const { row, tests } of tableReads(s, units)) {
+      const deciding = filtersOf(known, tests, s.index);
+      if (!deciding.length) continue;
+      let text = '';
+      const read: DecidingTest[] = [];
+      for (const test of tests) {
+        if (text) text += ' AND ';
+        if (deciding.includes(test)) { const t = testOf(test, test.units, s.index); read.push({ ...t, at: t.at + text.length }); }
+        text += textOf(test.units, parsed.source);
+      }
+      out.push({ statement: s.index, origin: 'where', text, tests: read, row });
+    }
   };
   /** The operands of a `WHEN` that are data of the program; `business-rules.ts` reads the fixed ones. */
   const addWhen = (s: Statement, selector: readonly Unit[], units: readonly Unit[]) => {
@@ -891,11 +1077,22 @@ export function decidingReading(parsed: ParsedSource, engineVersion: string | nu
     }
     const where = whereUnits(units, known.reads391);
     if (where?.length) addWhere(s, where, reads391 && collectsRecords(s, units), reads392 && /^Select/.test(s.kind) && OWN_TABLE.test(parsed.source.slice(s.tokens[0].offset, where[0].token.offset)));
-    const target = assignmentOf(s)?.target.text ?? null;
-    expressionsOf(units).forEach((arms, k) => arms.forEach((arm) => addArm(s, arm, `${s.index}.${k}`, target)));
+    if (reads393 && s.kind === 'Assert') addAssert(s, units);
+    // The brackets in the condition of an `IF` or a `WHILE` are read with that condition.
+    if (reads393 && s.kind !== 'While' && s.kind !== 'Case' && s.kind !== 'When') addRows(s, units);
+    const assignment = assignmentOf(s);
+    const target = assignment?.target.text ?? null;
+    expressionsOf(units).forEach((arms, k) => {
+      if (!reads393) { arms.forEach((arm) => addArm(s, arm, `${s.index}.${k}`, target)); return; }
+      const into = assignment ? targetOf(assignment, units, arms[0].at) : null;
+      const texts = arms.map((arm) => armText(arm, parsed.source));
+      const otherwise = arms[0].otherwise?.length ? textOf(arms[0].otherwise, parsed.source) : null;
+      const signature = [lastPart(into ?? ''), ...arms.map((arm, i) => `${texts[i]} > ${arm.value?.length ? textOf(arm.value, parsed.source) : ''}`), otherwise ?? ''].join('|').toUpperCase();
+      arms.forEach((arm, i) => addArm(s, arm, `${s.index}.${k}`, into, { earlier: texts.slice(0, i), otherwise, last: i === arms.length - 1, signature }));
+    });
   }
   // What is written into a range table read above is its row, not a value of a field.
   const rangeNames = new Set(out.flatMap((c) => c.ranges?.map((r) => r.name.toUpperCase()) ?? []));
-  const flows = valueFlows(parsed, known).filter((f) => !f.target || !rangeNames.has(f.target.toUpperCase().replace(/-(?:SIGN|OPTION|LOW|HIGH)$/, '')));
+  const flows = valueFlows(parsed, known, reads393).filter((f) => !f.target || !rangeNames.has(f.target.toUpperCase().replace(/-(?:SIGN|OPTION|LOW|HIGH)$/, '')));
   return { conditions: out, flows, screenRows, meanings };
 }
