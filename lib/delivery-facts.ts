@@ -50,6 +50,7 @@ import { outsideCountsLine, outsideReading, outsideShortfall } from './sap-test-
 import { isAbapUnitRoute } from './test-runnability';
 import { scoreBreakdown, type ScoredFinding } from './clean-core-score';
 import { scoreHeroModel, type HeroFinding, type HeroGap } from './score-hero';
+import { unchargedFindings } from './run-readings';
 import { scoreRuleFor, signedEngineVersionOf } from './score-rule';
 import type { EconomicsRecord } from './economics-record';
 import { aiAuthorshipFactsOf } from './ai-authorship';
@@ -558,7 +559,7 @@ function testFactsWithoutOrigins(project: HandoverProject, phases: readonly Rail
 
 /** The evidence as `/api/projects/{id}/evidence` answers it — the part the score needs. */
 export interface ScoreEvidence {
-  findings: ReadonlyArray<ScoredFinding & { lineStart: number }>;
+  findings: ReadonlyArray<ScoredFinding & { lineStart: number; severity: string }>;
   coverage?: { complete: boolean; gaps: ReadonlyArray<{ label: string; count: number; firstLine: number }> } | null;
 }
 
@@ -581,6 +582,7 @@ export function scoreFactsOf(project: HandoverProject, evidence: ScoreEvidence |
     engineVersion,
     model: scoreHeroModel(breakdown, evidence.findings as readonly HeroFinding[], gaps, rule),
     unread: null,
+    uncharged: unchargedFindings(evidence.findings, rule),
   };
 }
 
