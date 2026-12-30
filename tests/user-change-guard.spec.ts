@@ -379,7 +379,12 @@ test.describe('every field carries its standing and its source, or is Not determ
     // "or capability, when no step can be assigned" — the pasted fragment
     // declares no report, so nothing in it says what anybody opens.
     const report = deriveUserChange(FRAGMENT, { catalog: REAL_CATALOG });
-    expect(report.records.map((r) => r.subject.kind)).toEqual(['capability']);
+    // 3.9.0 reads the filter `banfn = '1'` as a decision too; 3.8.0 read the IF alone.
+    expect(report.records.map((r) => [r.subject.kind, r.capabilities.map((c) => c.key)])).toEqual([
+      ['capability', ['GS_EBAN-WAERS']],
+      ['capability', ['BANFN']],
+    ]);
+    expect(deriveUserChange(FRAGMENT, { catalog: REAL_CATALOG }, '3.8.0').records.map((r) => r.subject.kind)).toEqual(['capability']);
     const record = report.records[0];
     expect(record.carrier).toBeNull();
     expect(record.carrierMode).toBeNull();
@@ -748,15 +753,25 @@ test.describe('the measured reading of the two programs that have carriers', () 
 
     const program = recordOf(po, 'UC-01');
     expect(program.subject.anchor).toBe('L11');
-    // All eleven capabilities of 7.2 stand in this program and in no routine
-    // that names a carrier of its own, so they are read here.
-    expect(program.capabilities.length).toBe(11);
+    // All capabilities of 7.2 stand in this program and in no routine
+    // that names a carrier of its own, so they are read here: 22 since 3.9.0
+    // reads conditions without a fixed value and the filters of the reads, 11 before.
+    expect(program.capabilities.length).toBe(22);
+    expect(recordOf(deriveUserChange(example(PO), { catalog: REAL_CATALOG }, '3.8.0'), 'UC-01').capabilities.length).toBe(11);
     expect(program.capabilities.map((c) => c.id)).toEqual(
       deriveStandardCoverage(example(PO), { catalog: REAL_CATALOG }).capabilities.map((c) => c.id),
     );
+    // Every table a filter of 3.9.0 decides about brings its own pointer.
     expect(program.carrierFuture.evidence.map((e) => `${e.reference}@${e.anchor}`)).toEqual([
+      'EKKO → API_PURCHASEORDER_PROCESS_SRV@L361',
+      'EKPO → API_PURCHASEORDER_PROCESS_SRV@L361',
+      'LFA1 → API_BUSINESS_PARTNER@L146',
+      'LFM1 → I_SUPPLIERPURCHASINGORG@L153',
+      'EINA → I_PurchasingInfoRecord@L260',
+      'EINE → I_PurchasingInfoRecord@L268',
       'EBAN → API_PURCHASEREQUISITION_SRV@L61',
       'MARC → I_ProductPlant@L311',
+      'CSKS → I_CostCenter@L184',
     ]);
     expect(program.carrierFuture.level).toBe('E1');
 
@@ -789,16 +804,20 @@ test.describe('the measured reading of the two programs that have carriers', () 
     // The transaction code stands in a constant, and 2.2 resolved it rather
     // than printing the constant's name at a reader.
     expect(recordOf(legacy, 'UC-02').carrierToday.statement).toContain('transaction VA02');
-    expect(recordOf(legacy, 'UC-01').capabilities.length).toBe(15);
+    // 28 since 3.9.0 (conditions without a fixed value, filters of the reads), 15 before.
+    expect(recordOf(legacy, 'UC-01').capabilities.length).toBe(28);
+    expect(recordOf(deriveUserChange(example(LEGACY), { catalog: REAL_CATALOG }, '3.8.0'), 'UC-01').capabilities.length).toBe(15);
   });
 
   test('across all eight programs: every record is a carrier or a decision, and nothing reaches E2', () => {
     let records = 0;
-    let hints = 0;
+    const hints: string[] = [];
+    let hintsBefore = 0;
     for (const name of ALL_EXAMPLES) {
       const report = deriveUserChange(example(name), { catalog: REAL_CATALOG });
       records += report.counts.records;
-      hints += report.counts.trainingHints;
+      if (report.counts.trainingHints > 0) hints.push(`${name} ${report.counts.trainingHints}`);
+      hintsBefore += deriveUserChange(example(name), { catalog: REAL_CATALOG }, '3.8.0').counts.trainingHints;
       expect(report.counts.byLevel.E2 + report.counts.byLevel.E3 + report.counts.byLevel.E4, name).toBe(0);
     }
     // Measured on 2026-09-18: fourteen records over the eight shipped
@@ -812,7 +831,12 @@ test.describe('the measured reading of the two programs that have carriers', () 
     // and a user task is a screen carrier here by this file's own rule — one
     // screen more, no hint more.
     expect(records).toBe(15);
-    expect(hints).toBe(2);
+    // 3.9.0: three more reports with a selection screen decide by the filter of a read, and the catalogue points
+    // somewhere for the table read there; before, no rule of theirs named a table.
+    expect(hintsBefore).toBe(2);
+    expect(hints).toEqual([
+      'Z_MM_PO_APPROVAL.abap 1', 'ZLEGACY_ORDER_FULFILLMENT_AUDIT_1000LOC.abap 1', 'Z_BUSINESS_PARTNER_SYNC.txt 1', 'Z_INVOICE_EXTRACTOR.txt 1', 'Z_MATERIAL_STOCK_CALC.txt 1',
+    ]);
   });
 });
 

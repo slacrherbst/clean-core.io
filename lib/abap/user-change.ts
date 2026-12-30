@@ -913,7 +913,8 @@ function userChangeFrom(
   const catalog: CatalogLookup | null = options.catalog ?? null;
   const statements = readStatements(source);
   const structure = readBlocks(statements);
-  const calls = engineReads390Apply(engineVersion) ? callsOfRun(source, engineVersion) : readCallGraphFrom(statements, structure);
+  // A carrier no run comes to is in the source, so it is in the table, with the reason (`notDrawn`): it is asked for too.
+  const calls = engineReads390Apply(engineVersion) ? callsOfRun(source, engineVersion, { unreachedToo: true }) : readCallGraphFrom(statements, structure);
   const skeleton = buildProcessSkeleton(source, { engineVersion });
   const coverage: StandardCoverage = deriveStandardCoverageFrom(source, ruleSet, options, engineVersion);
 
