@@ -140,7 +140,7 @@ for (const [name, width, height] of [
     await expect(opening).toHaveCount(0, { timeout: 15_000 });
     const phases = await page.evaluate(() => (window as unknown as { __PHASES__: { phase: string; text: string }[] }).__PHASES__);
     expect(phases.slice(-2).map((p) => p.phase), 'the opening closes from its ready frame, never before it').toEqual(['sign', 'ready']);
-    expect(phases[phases.length - 1].text, 'what the ready frame says last').toMatch(/Your analysis is ready.*Opens by itself/s);
+    expect(phases[phases.length - 1].text, 'what the ready frame says last').toMatch(/Your analysis is ready[\s\S]*Opens by itself/);
     await expect(page.locator('[data-analyze-business="ready"]')).toBeVisible();
     // Analyze opens complete (owner, 14.12.2026): the map stands the moment the opening is gone — nothing loads after.
     await expect(page.locator('[data-workspace-process="ready"]')).toBeVisible({ timeout: 1_000 });
