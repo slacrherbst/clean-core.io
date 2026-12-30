@@ -114,7 +114,13 @@ test.describe('the hero on the page', () => {
     expect(page.match(/<AnalysisAnswer\s+score=\{signedCleanCoreScore\}/g)?.length).toBe(1);
     expect(page.match(/score=\{signedCleanCoreScore\}/g)?.length).toBe(2);
     expect(read('components/analyze/AnalyzeIt.tsx')).toContain("from '@/lib/score-hero'");
-    expect(demo).toMatch(/<AnalysisAnswer\s+score=\{a\.cleanCoreScore\}\s+breakdown=\{a\.scoreBreakdown\}/);
+    // Since 3.9.3 the project and the demo draw the same IT view, with the same table of deductions behind the score.
+    const it = read('components/analyze/AnalyzeIt.tsx');
+    for (const src of [it, demo]) {
+      expect(src).toContain('<ItView');
+      expect(src).toMatch(/<ScoreDeductions\b[^>]*\bscore=\{score\}/);
+    }
+    expect(read('lib/demo-analyze.ts')).toContain("from '@/lib/score-hero'");
     const answer = read('components/analyze/AnalysisAnswer.tsx');
     expect(answer).toContain("from '@/lib/score-hero'");
     expect(answer).toMatch(/breakdown\.score === score/);
@@ -138,7 +144,7 @@ test.describe('the hero on the page', () => {
     }
     // The objects stand on the IT page itself since 3.5.0 (AB-9): What it touches in SAP.
     expect(page).toContain('href="#analyze-touch"');
-    expect(read('components/demo/DemoAnalyze.tsx')).toContain('?view=it#it-objects');
+    for (const src of ['components/analyze/AnalyzeIt.tsx', 'components/demo/DemoAnalyze.tsx']) expect(read(src), src).toContain('<ItTouches id="analyze-touch-all"');
   });
 
   test('one "Add evidence" menu; ?add=usage|atc still opens the dialog directly (Q5, ADR-081)', () => {

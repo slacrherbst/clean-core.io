@@ -154,7 +154,7 @@ test('what needs an account carries a lock and gets one answer', async ({ page }
   await locked.click();
   const dialog = page.getByRole('dialog');
   await expect(dialog).toContainText('Sign in to do this');
-  await expect(dialog.getByRole('link').first()).toHaveAttribute('href', /auth=sign(up|in)&next=\/dashboard/);
+  await expect(dialog.getByRole('link').first()).toHaveAttribute('href', /auth=sign(up|in)&next=%2Fdashboard/);
   await page.keyboard.press('Escape');
   await expect(dialog).toHaveCount(0);
 });

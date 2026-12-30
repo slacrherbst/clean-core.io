@@ -40,7 +40,7 @@ test.describe('testing page — QA full review of fc787674705f', () => {
     expect(guard).toBeLessThan(run.indexOf('runTestCases('));
     // The predicate covers both halves: upstream blockers and a stale suite.
     const s = page();
-    const pred = s.slice(s.indexOf('const testRunBlocked'), s.indexOf('const RAIL_GRID'));
+    const pred = s.slice(s.indexOf('const testRunBlocked'), s.indexOf('/** Reads of the SAP result record'));
     expect(pred.length, 'the predicate was not found where it stood').toBeGreaterThan(0);
     expect(pred.length).toBeLessThan(1200);
     expect(pred).toContain("generationBlockers(project, 'testing').length > 0");
@@ -78,8 +78,13 @@ test.describe('testing page — QA full review of fc787674705f', () => {
     expect(guard).toBeLessThan(gen.indexOf('generateTestCases()'));
     expect(gen.slice(guard, gen.indexOf('generateTestCases()'))).toMatch(/setGenError\([\s\S]*?\);\s*return;/);
     const r = rendered();
-    const btn = r.slice(r.lastIndexOf('<CcButton', r.indexOf("'Write the scenarios again'")), r.indexOf("'Write the scenarios again'"));
-    expect(btn).toContain("disabled={isGenerating || !modelAvailability.enabled('testing')");
+    // Since 3.9.3 one helper draws the button, for the first writing and for writing again.
+    const s = page();
+    const btn = s.slice(s.indexOf('const generateButton ='), s.indexOf('const runButton ='));
+    expect(btn).toContain('data-generate-scenarios=""');
+    expect(btn).toMatch(/disabled=\{isGenerating \|\|[^}]*!modelAvailability\.enabled\('testing'\)\}/);
+    expect(s.match(/data-generate-scenarios=/g)).toHaveLength(1);
+    expect(r).toContain("generateButton('secondary', () => setReplaceSuiteAsk(true))");
     expect(r).toContain('data-regenerate-unavailable');
   });
 

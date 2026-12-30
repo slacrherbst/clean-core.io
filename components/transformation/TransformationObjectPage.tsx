@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useMemo, useState } from 'react';
-import { AppWindow, Blocks, CircleHelp, Code2, Cpu, Database, FileCode2, FlaskConical, Hand, KeyRound, ListChecks, MonitorCheck, MonitorX, PencilLine, Plug, Save, ScanSearch, Server, SpellCheck, Webhook, Workflow, Box } from 'lucide-react';
+import { AppWindow, Blocks, CircleHelp, Code2, Database, FileCode2, FlaskConical, Hand, KeyRound, ListChecks, MonitorCheck, MonitorX, PencilLine, Plug, Save, ScanSearch, Server, SpellCheck, Webhook, Workflow, Box } from 'lucide-react';
 import {
   ActionNote,
   Actions,
@@ -510,7 +510,7 @@ export default function TransformationObjectPage(p: TransformationObjectPageProp
         {at?.fn || p.packageActions ? (
           <Actions>
             {at?.fn ? (
-              <UiButton icon={<Cpu size={20} aria-hidden={true} />} onClick={() => openFunction(at.fn!)} data-open-function-code={at.fn.name}>
+              <UiButton icon={<Code2 size={20} aria-hidden={true} />} onClick={() => openFunction(at.fn!)} data-open-function-code={at.fn.name}>
                 Who wrote which line
               </UiButton>
             ) : null}

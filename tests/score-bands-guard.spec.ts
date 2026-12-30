@@ -129,8 +129,9 @@ test.describe('one source for the score bands', () => {
       'lib/handover.ts',
       'lib/management-answers.ts',
       'lib/management-overview.ts',
-      // The demo's Analyze stage (it moved out of DemoWorkspace.tsx onto the real page's components).
-      'components/demo/DemoAnalyze.tsx',
+      // Analyze, IT: since 3.9.3 one view and one reading for the project and the demo.
+      'components/analyze/view/ItView.tsx',
+      'lib/analyze-it-view.ts',
       'components/analyze/CleanCoreScoreDialog.tsx',
       'app/facts/page.tsx',
       'components/whitepaper/WhitepaperDocument.tsx',

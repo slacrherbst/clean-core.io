@@ -212,16 +212,22 @@ test.describe('the way on leads through Re-design (ADR-143)', () => {
     expect(code('components/economics/EconomicsView.tsx')).not.toContain('that is taken in Management');
     const mgmt = code('components/analyze/AnalyzeManagement.tsx');
     // One primary action at most: the way on, secondary when nothing waits (owner decision 03.12.2026).
-    expect(mgmt.match(/variant="primary"/g) ?? []).toHaveLength(0);
-    expect(mgmt.match(/variant=\{wayOn\?\.quiet \? 'secondary' : 'primary'\}/g) ?? []).toHaveLength(1);
-    expect(mgmt).toContain('An indication, not a decision.');
+    // Since 3.9.3 the page is drawn by the one view the demo draws too. Its opening card jumps within the page; the
+    // only button that leads on is the closing one.
+    const view = code('components/analyze/view/ManagementView.tsx');
+    expect(mgmt).not.toMatch(/variant="primary"/);
+    expect(mgmt).toContain('quiet: wayOn?.quiet');
+    for (const line of view.split('\n').filter((l) => /<UiButton\b.*variant="primary"/.test(l))) expect(line).toContain('jump=');
+    expect(view.match(/variant=\{p\.next\.quiet \? 'secondary' : 'primary'\} href=\{p\.next\.href\}/g) ?? []).toHaveLength(1);
+    expect(view).toContain('An indication, not a decision.');
     // Mock-up screen 1 (ADR-145): the one action goes straight to the decision.
     expect(mgmt).toContain("'Decide what happens to it'");
     expect(mgmt).not.toContain('Step 1 of 7');
     // No option links into a tool: the options table has no href of a stage.
     expect(mgmt).not.toMatch(/\/(tco|design|transformation|documentation|testing|delivery)[`'"]/);
     expect(mgmt).not.toMatch(/CoachMark|DEC-\d/);
-    for (const id of Object.values(MANAGEMENT_PAGE_IDS)) expect(mgmt).toContain(`MANAGEMENT_PAGE_IDS.${Object.entries(MANAGEMENT_PAGE_IDS).find(([, v]) => v === id)![0]}`);
+    expect(view).not.toMatch(/\/(tco|design|transformation|documentation|testing|delivery)[`'"]/);
+    for (const id of Object.values(MANAGEMENT_PAGE_IDS)) expect(mgmt + view).toContain(`MANAGEMENT_PAGE_IDS.${Object.entries(MANAGEMENT_PAGE_IDS).find(([, v]) => v === id)![0]}`);
   });
 
   test('the endings, the start after a run and the tiles go to Re-design; the business questions stay direct', () => {
@@ -239,9 +245,10 @@ test.describe('the way on leads through Re-design (ADR-143)', () => {
     expect(code('components/analyze/RouteCard.tsx')).not.toContain('Re-design');
   });
 
-  test('the tool row of every tool groups the six tools under "Decide ›" (was Re-design); the Decide page is its current item', () => {
+  test('the tool row of every tool has Decide as a tool of its own right after Analyze; the Decide page is its current item', () => {
     const bar = code('components/workspace/ToolBar.tsx');
-    expect(bar).toContain('data-stage-tools-group="redesign"');
+    // Since 3.9.3 (mock-ups of 30.12.2026) no group and no arrow: Decide stands between Analyze and Economics.
+    expect(bar).toMatch(/items\.filter\(\(_, i\) => tools\[i\]\.key === 'analyze'\)\}\s*<Link\s+href=\{group\.href\}\s+data-stage-tools-group-open=""[\s\S]*?<\/Link>\s*\{items\.filter\(\(_, i\) => tools\[i\]\.key !== 'analyze'\)\}/);
     expect(bar).toContain("aria-current={group.current ? 'page' : undefined}");
     const header = code('components/StageHeader.tsx');
     // Journey review 26.11.2026 (Q7): the same row on every tool, not only on Analyze.

@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useEffect, useState } from 'react';
-import { ArrowRight, Bot, Check, Circle, CircleCheck, CircleX, ClipboardList, Download, FileCode2, FlaskConical, Info, ListChecks, Monitor, MonitorCheck, Play, ScanLine, SpellCheck, Target, Undo2, X } from 'lucide-react';
+import { ArrowRight, Check, Circle, CircleCheck, CircleX, ClipboardList, Download, FileCode2, FlaskConical, Info, ListChecks, Monitor, MonitorCheck, PencilLine, Play, ScanLine, SpellCheck, Target, Undo2, X } from 'lucide-react';
 import {
   ActionNote,
   Actions,
@@ -64,7 +64,7 @@ export interface TestingViewProps {
 
 type Filter = 'all' | 'open' | 'different';
 
-const clock = () => new Date().toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' });
+const clock = () => new Date().toLocaleTimeString('en', { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
 
 export default function TestingView(p: TestingViewProps) {
   const { cases } = p.screen;
@@ -124,8 +124,8 @@ export default function TestingView(p: TestingViewProps) {
   const facts: Fact[] = [
     { icon: <Monitor size={20} aria-hidden={true} />, title: n ? `${done} of ${n} cases tried` : 'No case to try', text: n ? 'In your SAP test system, by a person.' : 'The code shows no value to prepare.' },
     p.code === 'draft'
-      ? { icon: <Bot size={20} aria-hidden={true} />, title: 'The new code is a draft', text: 'It has to be linked to SAP before it can run.' }
-      : { icon: <Bot size={20} aria-hidden={true} />, title: 'There is no new code yet', text: 'You can try the cases with today’s program.' },
+      ? { icon: <PencilLine size={20} aria-hidden={true} />, title: 'The new code is a draft', text: 'It has to be linked to SAP before it can run.' }
+      : { icon: <PencilLine size={20} aria-hidden={true} />, title: 'There is no new code yet', text: 'You can try the cases with today’s program.' },
     p.screen.rules
       ? { icon: <ListChecks size={20} aria-hidden={true} />, title: `${p.screen.rulesWithCase} of ${p.screen.rules} rules have a case`, text: without ? `The other ${without === 1 ? 'one is' : `${without} are`} listed below.` : 'Every rule read from the code.' }
       : { icon: <ListChecks size={20} aria-hidden={true} />, title: 'No rule was found', text: 'The code decides nothing that could be read.' },
@@ -261,7 +261,7 @@ export default function TestingView(p: TestingViewProps) {
               key: 'three',
               rows: [
                 { key: 'here', icon: <SpellCheck size={20} aria-hidden={true} />, title: <b>A check here</b>, sub: 'on Clean-Core.io', cells: [p.here.tells, p.here.not, p.here.today] },
-                { key: 'draft', icon: <Bot size={20} aria-hidden={true} />, title: <b>The draft of the new code</b>, sub: 'written by a language model', cells: ['How the new version could look, routine by routine.', 'Whether a case works. The draft can be wrong.', p.draftToday] },
+                { key: 'draft', icon: <PencilLine size={20} aria-hidden={true} />, title: <b>The draft of the new code</b>, sub: 'written by a language model', cells: ['How the new version could look, routine by routine.', 'Whether a case works. The draft can be wrong.', p.draftToday] },
                 {
                   key: 'system',
                   icon: <MonitorCheck size={20} aria-hidden={true} />,

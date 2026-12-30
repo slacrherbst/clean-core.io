@@ -132,6 +132,8 @@ const NEW_RUN = new Set([
   'app/(app)/demo/[stage]/page.tsx#DemoStagePage', // 3.9.3: the demo's Documentation, read on the server by this engine
   'components/demo/DemoTesting.tsx#DemoTesting', // 3.5.0 (ADR-131 S12): the demo's rules and acceptance checks, by this engine
   'lib/demo-analyze.ts#buildDemoAnalyze', // 3.9.3 (ADR-154): the demo's three views, by this engine
+  'components/demo/DemoAnalyze.tsx#Business', // 3.9.3: the demo's Business view, by this engine
+  'components/demo/DemoMap.tsx#DemoMap', // 3.9.3: the demo's process map, by this engine
   'components/delivery/DemoDelivery.tsx#DemoDelivery', // 3.9.3: how many cases the demo has, by this engine
   'scripts/diagnose-design-pipeline.ts#main', // a diagnostic over this engine
   // 3.0.18 (`extractDataCoupling`): each reads a source no run has signed yet.

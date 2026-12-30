@@ -737,7 +737,7 @@ export default function DeliveryPage() {
   const phaseStep = (key: PhaseKey): DeliveryStep => {
     const p = phases.find((x) => x.key === key)!;
     // The tests are a result only when something checked them, and not against stand-ins: a row of "Passed" strings, or
-    // a run against mocks, leaves the question open (codex code-trust-04).
+    // a run against mocks, leaves the question open.
     const done = key === 'testing' ? testingPhase.proven && !testingPhase.mock : p.done;
     return { key: key as StepKey, detail: p.state === 'stale' ? 'Out of date: made for a previous source.' : p.detail, done: done && p.state !== 'stale' };
   };
