@@ -73,7 +73,7 @@ import { engineCasesOfFacts } from '../engine-case-provenance';
 import type { EngineCaseDerivation } from '../testing-engine-cases';
 import { defuseMarkers, findRegions, regionText, scaffoldDigest } from './markers';
 import { goldenMasterForScaffold, type GoldenMasterExpected } from './golden-master';
-import { abapEngineCaseMethods } from './abap-engine-cases';
+import { abapEngineCaseMethods, worksOutOnly, type AbapPureMethod } from './abap-engine-cases';
 import { partLocalsOf, rangeWords, staticLocalsOf, type EngineFacts } from './unit-plan';
 import { RAP_STOP_FLAG, rapStopFlagNote, stopFlagName } from './part-exit';
 import { requiredGuardsOf } from './scaffold-node';
@@ -90,7 +90,7 @@ import { rapShortName, rapTableName } from './rap-names';
 import { abapGitRepoSettingsXml, bdefXml, clasXml, dclsXml, ddlsXml, devcXml, intfXml, srvbXml, srvdXml, tablXml, type TableField } from './abapgit-files';
 import { ddicFieldName, isDdicReserved } from './ddic-reserved';
 import { ENGINE_COUNTERPART_TAG, releasedCounterpartOf, type ReleasedCounterpart } from './released-counterparts';
-import { calledFromOutsideLines, NO_ENTRY_POINT, SCAFFOLD_VERSION, type AbapRegionNames, type ContractField, type PlanGuard, type RapClassContract, type RequiredGuard, type Scaffold, type ScaffoldFile, type Unit, type UnitPlan } from './types';
+import { calledFromOutsideLines, NO_ENTRY_POINT, SCAFFOLD_VERSION, type AbapRegionNames, type ContractField, type OriginalPoint, type PlanGuard, type RapClassContract, type RequiredGuard, type Scaffold, type ScaffoldFile, type Unit, type UnitPlan } from './types';
 import { wrapAbapFiles } from './abap-line-length';
 import { hoistAccessTypes, type HoistedAccessTypes } from './access-types';
 import { originalSafetyOf, safetyNotes } from './before-write';
@@ -98,6 +98,8 @@ import { readExternalEffects, writesBesideTheCallGraph, type EffectPair } from '
 import { returnCodeAt } from './return-codes';
 import { displayBody, LIST_NOT_FILTERED } from './display-units';
 import { engineReads392Apply } from '../abap/engine-reads-392-gate';
+import { engineReads395Apply } from '../abap/engine-reads-395-gate';
+import { lastRowNote, lastRowsOfLists } from './last-row';
 import { pointsOf } from './fill-coverage';
 import { readLocalDispatch } from './local-dispatch';
 import { checklistLines, checklistOf, readListOutput, type UnitChecklist } from './unit-checklist';
@@ -1263,6 +1265,23 @@ export function buildRapScaffold(plan: UnitPlan, facts: EngineFacts, options: Ra
     if (body && (!body.includes(LIST_NOT_FILTERED) || checklists.get(u.id)?.frame.some((l) => l.includes(`${RAP_DECISION_TAG} WRITE OF `)))) displayOf.set(u.id, body);
   }
 
+  // 3.9.5: a list inside a unit with other work leaves its last row in a global a later step reads.
+  const scopeAt = (line: number) => {
+    const c = facts.blocks.containers.find((x) => (x.kind === 'form' || x.kind === 'method') && line >= x.lineStart && line <= x.lineEnd);
+    return c ? contract.scopeOf(c.name, c.lineStart) : null;
+  };
+  const lastRows = !engineReads395Apply(facts.engineVersion ?? null) ? [] : lastRowsOfLists({
+    statements: effects.live,
+    blocks: facts.blocks,
+    isGlobal: (n) => contract.globals.some((g) => g.name === n),
+    isLocal: (n, line) => { const scope = scopeAt(line); return !!scope && (scope.locals.has(n) || scope.params.some((p) => p.name === n)); },
+  });
+  const lastRowsOf = (u: Unit) => (displayOf.has(u.id) ? [] : lastRows.filter((r) => u.abap.some((a) => r.line >= a.lineStart && r.line <= a.lineEnd)));
+  for (const u of unitsWithBody) {
+    const rows = lastRowsOf(u);
+    if (rows.length > 0) checklists.get(u.id)!.keep = rows.map(lastRowNote);
+  }
+
   // A macro is defined away from the unit's lines: what each call of one stands for (scaffold version 29).
   const macroLines = (u: Unit): string[] => {
     const at = new Map<number, string[]>();
@@ -1277,7 +1296,8 @@ export function buildRapScaffold(plan: UnitPlan, facts: EngineFacts, options: Ra
     const said = new Set((list?.frame ?? []).flatMap((l) => (l.includes(' DISPATCH OF ') ? [] : [Number(/ \(L(\d+)\):/.exec(l)?.[1])])));
     const guards = plan.guards.filter((g) => u.guards.includes(g.id) || g.unitId === u.id);
     const inside = (r: { lineStart: number; lineEnd: number }, line: number) => line >= r.lineStart && line <= r.lineEnd;
-    return pointsOf({
+    const kept = lastRowsOf(u).map((r): OriginalPoint => ({ line: r.line, what: `the last row of ${r.table} in ${r.row}, which L${r.readAt} reads`, kind: 'value', target: r.row.toLowerCase(), names: [], literals: [] }));
+    return [...kept, ...pointsOf({
       statements: effects.live.filter((st) => u.abap.some((a) => inside(a, st.lineStart)) && ![...droppedRanges, ...clickEvents].some((r) => inside(r, st.lineStart))),
       program: facts.statements,
       blocks: facts.blocks,
@@ -1295,7 +1315,7 @@ export function buildRapScaffold(plan: UnitPlan, facts: EngineFacts, options: Ra
         return t ? methodOf.get(t.id) ?? null : null;
       },
       unresolved: dispatch.unresolved.get(u.id) ?? [],
-    });
+    })];
   };
 
   for (const u of [...unitsWithBody, ...parentsOfParts]) {
@@ -1305,7 +1325,7 @@ export function buildRapScaffold(plan: UnitPlan, facts: EngineFacts, options: Ra
     const stmt = methodsStatement(name, params, { raising, ...(returning ? { returning: `${returning.name} ${returning.phrase}` } : {}) });
     signatures[u.id] = signatureLine(stmt);
     defs.push(...unitDoc(u), ...stmt);
-    impls.push(`  METHOD ${name}.`, ...(checklists.get(u.id)?.frame ?? []).map((l) => `    ${l}`));
+    impls.push(`  METHOD ${name}.`, ...[...(checklists.get(u.id)?.frame ?? []), ...(checklists.get(u.id)?.keep ?? [])].map((l) => `    ${l}`));
     // Guards the engine calls at the entry, before the body.
     for (const id of u.guards) {
       if (engineCalled.get(id) !== 'entry') continue;
@@ -2419,7 +2439,19 @@ export function buildRapScaffold(plan: UnitPlan, facts: EngineFacts, options: Ra
     if (def === 'STRUCTURE') return 'structure';
     return def ? shapeOf(def, depth + 1) : null;
   };
+  // 3.9.5: a method that is one expression on its parameters and constants: a case on an arm of it can call it.
+  const pureMethods = plan.units.flatMap((u): AbapPureMethod[] => {
+    const returning = returningOf.get(u.id);
+    const params = paramsOf.get(u.id) ?? [];
+    const from = Math.min(...u.abap.map((a) => a.lineStart));
+    const to = Math.max(...u.abap.map((a) => a.lineEnd));
+    if (!returning || u.part || params.some((p) => p.direction !== 'importing' || shapeOf(p.phrase) !== 'elementary')) return [];
+    const inside = facts.statements.filter((s) => s.lineStart >= from && s.lineEnd <= to && !/^(?:METHOD|ENDMETHOD)$/i.test(s.keyword));
+    const known = new Set([returning.name.toLowerCase(), ...params.map((p) => p.name.toLowerCase()), ...[...contract.constantNames].map((n) => n.toLowerCase())]);
+    return inside.length === 1 && worksOutOnly(inside[0].text, returning.name, known) ? [{ name: methodOf.get(u.id)!, params: params.map((p) => ({ name: p.name, phrase: p.phrase })), lineStart: from, lineEnd: to }] : [];
+  });
   const engineCases = abapEngineCaseMethods(cases.cases, {
+    pureMethods,
     logicClass: logic,
     accessDouble: hasAccess ? 'ltd_access' : null,
     nofill: cx,

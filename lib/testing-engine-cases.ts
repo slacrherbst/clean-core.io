@@ -115,6 +115,11 @@ export interface EngineCaseExample {
    * machine form): the model's test is then the only assertion.
    */
   call?: EngineCaseCall;
+  /**
+   * From engine 3.9.5, for an arm of a `COND` or `SWITCH`: the names of the original with the values this example gives
+   * them, and the value the expression gives then. ABAP Unit calls the method with it where the method does nothing else.
+   */
+  result?: { set: Array<{ field: string; value: string }>; gives: string };
 }
 
 export interface EngineCaseData {
@@ -173,6 +178,8 @@ export interface EngineCaseReading {
   resultChecksFirst?: boolean;
   /** From engine 3.9.3: a condition inside an expression, an ASSERT and the row a table expression picks have cases as well. */
   expressions?: boolean;
+  /** From engine 3.9.5: a rule that is a read and the question on its answer has a case for each, and an arm says the value it gives (`EngineCaseExample.result`). */
+  results?: boolean;
 }
 
 /* ---------------------------------------------------------------- limits */
@@ -1222,7 +1229,7 @@ export function deriveEngineCases(source: string, rules: readonly BusinessRule[]
     const input = { statements: readStatements(source), sourceLines: source.split(/\r\n|\r|\n/), notCarried: reading.notCarried };
     // A guard case breaks its rule at a value only where the condition is one readable comparison.
     const guarded = new Set([...chosenGuards].flatMap((g) => (g.ruleId && g.operator && (g.numeric || !g.operandIsField) ? [g.ruleId] : [])));
-    const byRule = ruleBoundaryCases({ ...input, ...(reading.filters ? { filters: true } : {}), ...(reading.expressions ? { expressions: true } : {}), rules, guarded, packed: new Map(packed.map((f) => [f.name.toUpperCase(), f.decimals])) });
+    const byRule = ruleBoundaryCases({ ...input, ...(reading.filters ? { filters: true } : {}), ...(reading.expressions ? { expressions: true } : {}), ...(reading.results ? { results: true } : {}), rules, guarded, packed: new Map(packed.map((f) => [f.name.toUpperCase(), f.decimals])) });
     drafted.push(...byRule.cases.map(makeCase));
     rulesWithoutCase = byRule.without;
     const past = byRule.without.filter((r) => r.reason.startsWith('past the first')).map((r) => r.ruleId);
@@ -1278,6 +1285,8 @@ export function engineCaseOf(tc: Record<string, unknown> | null | undefined): En
     .map((x) => {
       const out: EngineCaseExample = { input: x.input, expected: x.expected };
       if (isPlainObject(x.call) && typeof x.call.op === 'string' && Array.isArray(x.call.set) && isPlainObject(x.call.expect)) out.call = x.call as unknown as EngineCaseCall;
+      const r = x.result;
+      if (isPlainObject(r) && typeof r.gives === 'string' && Array.isArray(r.set) && r.set.every((v) => isPlainObject(v) && typeof v.field === 'string' && typeof v.value === 'string')) out.result = { set: r.set, gives: r.gives };
       return out;
     });
   const t = e.trace;

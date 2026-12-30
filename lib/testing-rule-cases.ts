@@ -751,6 +751,8 @@ export interface RuleCaseInput {
   filters?: boolean;
   /** From engine 3.9.3: an arm of a COND or SWITCH, an `xsdbool`, an ASSERT and a table expression have cases as well. */
   expressions?: boolean;
+  /** From engine 3.9.5: a read and the question on its answer have a case each, and an arm says the value it gives. */
+  results?: boolean;
 }
 
 /** What the original does with a record its filter selects, and with one it leaves out. */
@@ -776,8 +778,14 @@ export function ruleBoundaryCases(input: RuleCaseInput): { cases: EngineCaseDraf
   const cases: EngineCaseDraft[] = [];
   const without: RuleWithoutCase[] = [];
   const out = (line: number) => notCarried.find((n) => line >= n.lineStart && line <= n.lineEnd) ?? null;
-  for (const rule of rules) {
-    if (guarded.has(rule.id)) continue;
+  const isAnswer = (p: RuleParameter) => p.origin !== 'where' && /^sy-subrc$/i.test(p.subject ?? '');
+  // 3.9.5: a read and the question on its answer are one rule with two conditions; a guard case breaks the second of them.
+  const asked = rules.flatMap((rule): BusinessRule[] => {
+    const answers = input.results && rule.parameters.some((p) => p.origin === 'where') ? rule.parameters.filter(isAnswer) : [];
+    if (!answers.length) return guarded.has(rule.id) ? [] : [rule];
+    return [{ ...rule, parameters: rule.parameters.filter((p) => !isAnswer(p)) }, ...(guarded.has(rule.id) ? [] : [{ ...rule, parameters: answers }])];
+  });
+  for (const rule of asked) {
     const tested = rule.parameters.filter((p) => p.operator.toUpperCase() !== 'VALUE' && ((input.expressions ? KEYWORD_393 : KEYWORD_OF)[p.origin] || (input.filters && p.origin === 'where') || (input.expressions && p.origin === 'expression')));
     const inside = input.filters && tested.length === 0 ? rule.parameters.find((p) => p.origin === 'expression') : undefined;
     if (inside) {
@@ -828,7 +836,23 @@ export function ruleBoundaryCases(input: RuleCaseInput): { cases: EngineCaseDraf
     if (made && input.expressions && arms.size > 0 && reasons.length > 0) cases[cases.length - 1].description += ` Without a case of its own: ${reasons.slice(0, 3).join('; ')}.`;
     if (!made) without.push({ ruleId: rule.id, reason: `no boundary case: ${reasons.slice(0, 3).join('; ')}` });
   }
-  return { cases, without };
+  const covered = new Set(cases.map((c) => c.trace.ruleId));
+  return { cases, without: input.results ? without.filter((w, i) => !covered.has(w.ruleId) && !guarded.has(w.ruleId) && without.findIndex((o) => o.ruleId === w.ruleId) === i) : without };
+}
+
+/** What an arm gives at a point, as a plain value: a literal, a constant's, or a field the example sets; null where the engine does not know it. */
+function resultAt(first: RuleParameter, point: Boundary['points'][number], constants: ReadonlyMap<string, string>): { set: Array<{ field: string; value: string }>; gives: string } | null {
+  const arm = first.arm;
+  if (!arm || point.earlier !== null || point.atoms.length > 0 || (!point.condition && !arm.last)) return null;
+  const set = point.set.map(([field, value]) => ({ field, value }));
+  if (arm.value === null) return { set, gives: point.condition ? 'X' : '' };
+  const written = point.condition ? arm.value : arm.otherwise;
+  if (written === null) return { set, gives: '' };
+  const literal = /^(?:'((?:[^']|'')*)'|`([^`]*)`|(-?\d+))$/.exec(written.trim());
+  if (literal) return { set, gives: (literal[1]?.replace(/''/g, "'") ?? literal[2] ?? literal[3]) };
+  const name = written.trim().toUpperCase();
+  const gives = constants.get(name) ?? FLAGS[name] ?? set.find((s) => s.field === name)?.value;
+  return gives === undefined ? null : { set, gives };
 }
 
 /** What the code says about the currency of the amounts a case is built from; nothing where the engine reads no amount. */
@@ -975,7 +999,8 @@ function boundaryCaseAt(input: RuleCaseInput, declared: Declared, rule: Business
           : first.origin === 'while'
             ? `the loop condition at ${where} ${point.condition ? 'holds: the loop runs another pass' : 'does not hold: the loop ends'}`
             : `the CHECK at ${where} ${point.condition ? 'holds: processing goes on' : 'does not hold: the original leaves the loop pass or the routine there'}`;
-      examples.push({ input: `${set}${atoms ? `; ${atoms}` : ''}`, expected: result });
+      const given = input.results && inArm && rows.size === 0 ? resultAt(first, point, declared.constants) : null;
+      examples.push({ input: `${set}${atoms ? `; ${atoms}` : ''}`, expected: result, ...(given ? { result: given } : {}) });
     }
   }
   if (examples.length === 0) return said[0] ?? `the test at ${where} is not a comparison the engine computes values for (${cut(text, 100)})`;

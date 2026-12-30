@@ -158,6 +158,8 @@ export interface UnitChecklist {
   items: ChecklistItem[];
   /** What the frame says itself, as comment lines without indentation. */
   frame: string[];
+  /** Rows a list leaves in a global work area for a later step (engine 3.9.5): what the body keeps, as comment lines. */
+  keep?: string[];
 }
 
 /** The checklist of one unit: every effect in its lines, by the routine it stands in. */
@@ -221,6 +223,7 @@ export function checklistLines(u: Unit, list: UnitChecklist): string[] {
   const said = list.frame.filter((l) => !todo.has(Number(/ \(L(\d+)\):/.exec(l)?.[1])) && !l.includes(` ${EMPTY_DRIVER} `));
   for (const l of list.frame) if (l.includes(` ${EMPTY_DRIVER} `)) out.push(`" ${l.replace(/^" @cc-\w+ /, '')} Do not add that check yourself.`);
   if (said.length > 0) out.push(`" The frame already says what becomes of these, write nothing for them: ${said.map((l) => l.replace(/^" @cc-\w+ (.*? \(L\d+\)):[\s\S]*$/, '$1')).join('; ')}.`);
+  out.push(...(list.keep ?? []));
   return out;
 }
 

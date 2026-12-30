@@ -20,6 +20,9 @@
  *     or the job convert the input before `run( )` sees it, and the class keeps no run id. It keeps a skip that says
  *     exactly that.
  *
+ *   - **a rule example** (engine 3.9.5) whose condition is an arm of a `COND` or `SWITCH` in a method that does nothing but
+ *     work out its RETURNING value from its parameters and constants calls that method and asserts the value.
+ *
  * An example the module cannot make executable is named in a comment with the reason (which value or input is not
  * known); a case none of whose examples is executable skips with those reasons — never a pass without a
  * comparison. Derived from the engine's cases, never a model's: deterministic. Pure: no I/O.
@@ -35,6 +38,15 @@ export interface AbapPredicate {
   params: ReadonlyArray<{ name: string; phrase: string; arg: string }>;
   /** True when the engine wrote the condition; false when the predicate is a fill region (a stub until filled). */
   engineWritten: boolean;
+}
+
+/** A method that only works out its RETURNING value in one statement from its parameters and constants (3.9.5). */
+export interface AbapPureMethod {
+  name: string;
+  /** Its elementary IMPORTING parameters, lower case, with their declaration. */
+  params: ReadonlyArray<{ name: string; phrase: string }>;
+  lineStart: number;
+  lineEnd: number;
 }
 
 /** A check of the original as the plan carries it. */
@@ -59,6 +71,7 @@ export interface AbapEngineCaseContext {
   /** Guard id (`G-0061`) → its predicate. Only carried guards have one. */
   predicates: ReadonlyMap<string, AbapPredicate>;
   guards: readonly AbapCaseGuard[];
+  pureMethods?: readonly AbapPureMethod[];
   /** Attributes of the logic class a case may set (selection inputs, globals), lower case → declaration phrase. */
   attributes: ReadonlyMap<string, string>;
   /** Constants of the logic class, lower case: never set by a case. */
@@ -187,6 +200,17 @@ function noForm(c: EngineTestCase): string {
   if (c.engineCase.family !== 'guard') return 'the engine names no value for it';
   const at = t.lines[0] ? `L${t.lines[0].start}` : 'the check';
   return `the engine derives no single input value from the condition at ${at} (${(t.quote ?? '').slice(0, 70)})`;
+}
+
+/** Words of a constructor expression and the numeric and text functions of ABAP: they read nothing. */
+const EXPRESSION_WORD = /^(?:COND|SWITCH|WHEN|THEN|ELSE|AND|OR|NOT|IS|INITIAL|BETWEEN|IN|EQ|NE|LT|LE|GT|GE|CP|NP|CS|NS|CO|CN|CA|NA|DIV|MOD|CONV|XSDBOOL|BOOLC|ABAP_TRUE|ABAP_FALSE|SPACE|VAL[1-9]|NMIN|NMAX|ABS|SIGN|CEIL|FLOOR|TRUNC|FRAC|ROUND|DEC|STRLEN|TO_UPPER|TO_LOWER)$/i;
+
+/** Whether a statement gives `target` a value and reads nothing but the names in `known`: no attribute, no system field, no call. */
+export function worksOutOnly(statement: string, target: string, known: ReadonlySet<string>): boolean {
+  const text = statement.replace(/'(?:[^']|'')*'|`[^`]*`/g, "''").trim().replace(/\.$/, '');
+  const set = /^(\w+)\s*=\s*([\s\S]+)$/.exec(text);
+  if (!set || set[1].toLowerCase() !== target.toLowerCase() || /->|=>|\||\[|~|@/.test(set[2])) return false;
+  return (set[2].match(/[A-Za-z_][\w-]*/g) ?? []).every((w) => EXPRESSION_WORD.test(w) || (known.has(w.split('-')[0].toLowerCase()) && w.toLowerCase() !== target.toLowerCase()));
 }
 
 /** Writes the case examples as ABAP Unit methods — see the file comment. */
@@ -422,6 +446,42 @@ export function abapEngineCaseMethods(cases: readonly EngineTestCase[], ctx: Aba
     ];
   }
 
+  /** An arm of an expression: the method that is nothing but this expression, called with the example's values. */
+  const resultExample = (c: EngineTestCase, result: NonNullable<EngineTestCase['engineCase']['examples'][number]['result']>, what: string): string[] | { why: string } => {
+    const line = c.engineCase.trace.lines[0]?.start ?? 0;
+    const m = ctx.pureMethods?.find((x) => line >= x.lineStart && line <= x.lineEnd);
+    if (!m) return { why: noForm(c) };
+    const args = new Map<string, string>(m.params.map((p) => [p.name, 'VALUE #( )']));
+    // The amount of a value is asked for: the case calls the method with the value and with its negative.
+    const amounts = new Map<string, string>();
+    for (const { field, value } of result.set) {
+      const amount = /^abs\(\s*(\w+)\s*\)$/i.exec(field)?.[1];
+      const name = (amount ?? field).toLowerCase();
+      if (amount && !/^\d+(?:\.\d+)?$/.test(value)) return { why: `${field} is never ${value === '' ? 'empty' : value}` };
+      if (amount && Number(value) !== 0) amounts.set(name, `CONV #( ${lit(`-${value}`)} )`);
+      if (!args.has(name)) return { why: `${field} is no parameter of ${m.name}` };
+      args.set(name, value === '' ? 'VALUE #( )' : `CONV #( ${lit(value)} )`);
+    }
+    friends = true;
+    const calls = amounts.size > 0 ? [[...args], [...args].map(([k, v]): [string, string] => [k, amounts.get(k) ?? v])] : [[...args]];
+    return calls.flatMap((list, call) => {
+      const act = `lv_act_${++variable}`;
+      return [
+        `    lo_cut = ${create}.`,
+        '    TRY.',
+        ...(list.length === 0
+          ? [`        DATA(${act}) = lo_cut->${m.name}( ).`]
+          : [`        DATA(${act}) = lo_cut->${m.name}(`, ...list.map(([k, v], i) => `          ${k} = ${v}${i === list.length - 1 ? ' ).' : ''}`)]),
+        `        DATA(${act}_exp) = ${act}.`,
+        result.gives === '' ? `        CLEAR ${act}_exp.` : `        ${act}_exp = ${lit(result.gives)}.`,
+        ...assertion(`cl_abap_unit_assert=>assert_equals( act = ${act} exp = ${act}_exp`, `${c.engineCase.trace.ruleId ?? c.id} (L${line}): ${call === 1 ? 'with the negative value: ' : ''}${what}`, '        '),
+        `      CATCH ${ctx.nofill}.`,
+        ...assertion('cl_abap_unit_assert=>fail(', `${m.name} is still a stub - the original's expression at L${line} is not implemented`, '        '),
+        '    ENDTRY.',
+      ];
+    });
+  };
+
   for (const c of cases) {
     const m = c.id.toLowerCase();
     defs.push(`    METHODS ${m} FOR TESTING.`);
@@ -429,6 +489,7 @@ export function abapEngineCaseMethods(cases: readonly EngineTestCase[], ctx: Aba
     const notRun: string[] = [];
     let ran = 0;
     let usesCut = false;
+    let asksCheck = false;
     variable = 0;
     // A rule's branch or a failing call (engine 3.9.0) has one reason for all its examples; the lines of the original it
     // quotes are marked as such, so no reader (and no check for commented-out code) takes them for code of this class.
@@ -436,10 +497,12 @@ export function abapEngineCaseMethods(cases: readonly EngineTestCase[], ctx: Aba
     const channel = CHANNEL_WHY[c.engineCase.kind] ?? (inside ? noForm(c) : undefined);
     for (const [index, e] of c.engineCase.examples.entries()) {
       body.push(`    " given/when: ${comment(e.input).slice(0, 200)}`, `    " then: ${comment(e.expected).slice(0, 200)}${inside ? ' (as the original does it)' : ''}`);
-      if (channel) continue;
+      if (channel && !e.result) continue;
       const what = `${shortInput(e.input)} - ${e.expected}`;
       const own = !e.call && c.engineCase.family === 'guard' ? fromCondition(c, ctx.guards, ctx.constants)?.[index] : undefined;
-      const lines = e.call
+      const lines = e.result
+        ? resultExample(c, e.result, what)
+        : e.call
         ? c.engineCase.family === 'guard' && e.call.check
           ? guardExample(e.call.check, e.call.set, what)
           : precisionExample(e.call, what)
@@ -450,19 +513,20 @@ export function abapEngineCaseMethods(cases: readonly EngineTestCase[], ctx: Aba
         body.push(...lines);
         ran++;
         if (lines.some((l) => l.includes('lo_cut'))) usesCut = true;
+        if (lines.some((l) => l.includes('lv_holds'))) asksCheck = true;
       } else {
-        body.push(`    " Not run in ABAP: ${comment(lines.why).slice(0, 200)}.`);
+        if (!channel) body.push(`    " Not run in ABAP: ${comment(lines.why).slice(0, 200)}.`);
         notRun.push(lines.why);
       }
     }
     impls.push(`  METHOD ${m}.`, `    " ${comment(c.name)}`);
-    if (usesCut) impls.push(`    DATA lo_cut TYPE REF TO ${ctx.logicClass}.`, '    DATA lv_holds TYPE abap_bool.');
+    if (usesCut) impls.push(`    DATA lo_cut TYPE REF TO ${ctx.logicClass}.`, ...(asksCheck ? ['    DATA lv_holds TYPE abap_bool.'] : []));
     impls.push(...body);
     if (ran === 0) {
-      const why = channel ?? [...new Set(notRun)].join('; ');
+      const why = (notRun.length === 0 ? channel : undefined) ?? [...new Set(notRun)].join('; ');
       impls.push(...assertion('cl_abap_unit_assert=>skip(', `${c.id}: not run in ABAP - ${why}`));
       tally.skipped.push({ id: c.id, why });
-    } else if (notRun.length > 0) tally.partial.push(c.id);
+    } else if (notRun.length > 0 || (channel && ran < c.engineCase.examples.length)) tally.partial.push(c.id);
     else tally.executable.push(c.id);
     impls.push('  ENDMETHOD.', '');
   }
