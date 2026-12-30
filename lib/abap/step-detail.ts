@@ -194,21 +194,39 @@ export function callDetail(
   return null;
 }
 
+/** What a person keeps on the screens of SAP's own dialog programs, by general knowledge of the transactions. */
+const SCREEN_OF: Readonly<Record<string, string>> = {
+  SAPMV45A: 'sales order', SAPMV50A: 'delivery', SAPMV60A: 'billing document', SAPMF05A: 'accounting document', SAPLF040: 'accounting document',
+  SAPMF02D: 'customer', SAPMF02K: 'supplier', SAPLMGMM: 'material', SAPMM06E: 'purchase order', SAPMM06B: 'purchase requisition', SAPMM07M: 'goods movement',
+  SAPMM07R: 'reservation', SAPLCOKO: 'production order', SAPLCOKO1: 'production order', SAPLCSDI: 'bill of material', SAPLCPDI: 'routing', SAPLIQS0: 'notification',
+  SAPLCOIH: 'maintenance order', SAPMIEQ0: 'equipment', SAPMV13A: 'price condition', SAPMP50A: 'personnel master data', SAPLAIST: 'fixed asset', SAPMQEEA: 'inspection result',
+  SAPLKMA1: 'cost center', SAPMKAUF: 'internal order', SAPLGL_ACCOUNT_MASTER_MAINTAIN: 'G/L account', SAPML03T: 'transfer order',
+};
+
+const literalsOf = (text: string): string[] => [...text.matchAll(/'((?:[^']|'')*)'/g)].map((m) => m[1].trim());
+/** A field of a screen as a simulated entry names it, or the key pressed on it. */
+const SCREEN_FIELD = /^(?:BDC_OKCODE|[A-Z][A-Z0-9_]{2,}-[A-Z][A-Z0-9_]+(?:\(\d+\))?)$/;
+const helperOf = (text: string): string | undefined => /^(?:PERFORM\s*:?\s*)?(\w+)\s+USING\b/i.exec(text)?.[1]?.toLowerCase();
+const openedScreen = (text: string): string | undefined => {
+  const literals = literalsOf(text);
+  return literals.some((l) => /^\d{3,4}$/.test(l)) ? literals.find((l) => /^SAP(?:M|L)[A-Z0-9_]+$/i.test(l))?.toUpperCase() : undefined;
+};
+
 /**
- * A call of a routine that fills one line of a simulated entry (`PERFORM dynpro USING ' ' 'BKPF-BLDAT' g_date`): the
- * screen it opens, the field it fills, the command it sends. Null for every other call.
+ * One line of a simulated entry — `PERFORM dynpro USING ' ' 'BKPF-BLDAT' g_date` — by the screen it fills in: "Fill in the
+ * screen of the sales order". The helper is known by one of its calls opening a screen; every line of one screen has the
+ * same name, so the map draws them as one step. A second helper that fills in the fields is known by the screen field it
+ * is given (`'BKPF-BLDAT'`, `'BDC_OKCODE'`). Null for every other statement.
  */
-export function screenEntryDetail(text: string, words: DetailWords): string | null {
-  const literals = [...text.matchAll(/'((?:[^']|'')*)'/g)].map((m) => m[1].trim());
-  if (literals.some((l) => /^SAP(?:M|L)[A-Z0-9_]+$/i.test(l)) && literals.some((l) => /^\d{3,4}$/.test(l))) return 'Open the next screen of the entry';
-  const at = literals.findIndex((l) => /^BDC_OKCODE$/i.test(l));
-  if (at >= 0) {
-    const code = (literals[at + 1] ?? '').replace(/^[=/]+/, '').toUpperCase();
-    return /^(?:BU|SICH|SAVE|UPDA)$/.test(code) ? 'Save the entry' : /^(?:00|ENTR|ENTER)$/.test(code) ? 'Confirm the screen' : code ? 'Send a command to the screen' : null;
-  }
-  const field = literals.find((l) => /^[A-Z][A-Z0-9_]{2,}-[A-Z0-9_]+(?:\(\d+\))?$/i.test(l))?.replace(/\(\d+\)$/, '');
-  const said = field ? words.field(field.toLowerCase()) : null;
-  return said ? `Enter ${lower(said)}` : field ? 'Fill a field of the screen' : null;
+export function screenEntryDetail(text: string, line: number, statements: readonly DetailStatement[]): string | null {
+  const helper = helperOf(text);
+  if (!helper) return null;
+  const opened = statements.filter((s) => helperOf(s.text) && openedScreen(s.text));
+  const fills = statements.some((s) => helperOf(s.text) === helper && literalsOf(s.text).some((l) => SCREEN_FIELD.test(l)));
+  if (!fills && !opened.some((s) => helperOf(s.text) === helper)) return null;
+  const before = opened.filter((s) => s.line <= line).pop();
+  const kept = before ? SCREEN_OF[openedScreen(before.text) ?? ''] : undefined;
+  return kept ? `Fill in the screen of the ${kept}` : 'Fill in the next screen';
 }
 
 /** What tells one call of a routine from another: a text or a field it is called with. */

@@ -994,12 +994,17 @@ export function translateGermanText(text: string, sources: WordSources = {}): Ge
         list.splice(i - 1, 1, { kind: 'de', entry: aux('be', 'werden') }, participle);
       }
     }
+    // "Buchungsdatum muss Monatsletzter sein": the infinitive follows its modal verb.
+    const modal = sources.glossary ? list.findIndex((t) => /^(?:must|can|may|should)(?: not)?$/.test(t.entry.en)) : -1;
+    if (modal >= 0 && modal < list.length - 2 && list[list.length - 1].entry.en === 'be') list.splice(modal + (list[modal + 1].entry.de === 'nicht' ? 2 : 1), 0, list.pop() as Token);
     const out: string[] = [];
     for (let i = 0; i < list.length; i++) {
       const t = list[i];
       const prev = list[i - 1];
       if (t.entry.pos === 'verb' && prev?.entry.en === 'when') out.push(gerund(t.entry.en));
       else if (t.entry.pos === 'action') out.push(t.entry.noun ?? t.entry.en);
+      // "zu hoch": too high.
+      else if (sources.glossary && t.entry.de === 'zu' && list[i + 1]?.entry.pos === 'adj') out.push('too');
       else out.push(t.entry.en);
     }
     const english = sentenceCase(out.filter(Boolean).join(' '));

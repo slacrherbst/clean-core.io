@@ -204,7 +204,8 @@ cost element||r2r|object||Kostenart
 internal order||r2r|object||Innenauftrag; CO-Auftrag
 cost allocation||r2r|activity|assessment; distribution of costs|Kostenumlage; Umlage; Kostenverteilung
 overhead surcharge||r2r|measure|overhead rate|Gemeinkostenzuschlag; Gemeinkosten
-activity price||r2r|measure|activity rate|~Tarif; Leistungstarif; Stundensatz
+activity price||r2r|measure|activity rate|~Tarif; Leistungstarif
+hourly rate||hr|measure|rate per hour|Stundensatz; Stundenlohn; Stundensätze
 planned costs|=|r2r|measure|plan costs|Plankosten
 actual costs|=|r2r|measure||Istkosten
 target costs|=|r2r|measure||Sollkosten

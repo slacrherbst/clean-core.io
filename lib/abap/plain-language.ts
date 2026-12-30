@@ -33,7 +33,7 @@ import { fieldSwitchOf } from '../business-language/activities';
 import { processAreaOf } from '../business-language/areas';
 import { glossaryGermanIn } from '../business-language/glossary';
 import {
-  germanSources, isThing, libraryFieldTerm, libraryTableTerm, phraseOfText, pluralPhrase, singularPhrase as singularWords, UNKNOWN_FLAG, UNKNOWN_VALUE, wordsOfVariable, type WordOrigin,
+  germanSources, isThing, libraryFieldTerm, libraryTableTerm, phraseOfComment, phraseOfText, pluralPhrase, singularPhrase as singularWords, UNKNOWN_FLAG, UNKNOWN_VALUE, wordsOfVariable, type WordOrigin,
 } from '../business-language/resolver';
 import { authorCommentsOf, type AuthorComment } from './author-comments';
 import { CUSTOMER_TEXT_LABEL, isCustomerTexts, type CustomerTexts } from './customer-texts';
@@ -2304,6 +2304,11 @@ export function conditionToQuestion(condition: string, ctx?: PlainContext, line?
         const about = c.words ? subjectsOf(parsed, { ctx: c, line, short: true }) : null;
         if (about) return { ...NEUTRAL_QUESTION, question: `Rule on ${about} met?` };
       }
+      if (c.reads391) {
+        const r = render(parsed, { ctx: c, line, short: true });
+        const question = r.question.replace(/unexplained field of the .+?(?= (?:at (?:most|least)|above|below|equals|differs|given|set|starts|contains|only|not|[A-Z0-9]))/gi, (m) => `${m[0]}nexplained value`);
+        if (question.length <= MAX_LABEL) return { question, yes: 'Yes', no: 'No', trueBranch: r.inverted ? 'No' : 'Yes', falseBranch: r.inverted ? 'Yes' : 'No' };
+      }
     }
     const literal = literalRendering(condition, c);
     if (literal && literal.length <= 40) return { ...NEUTRAL_QUESTION, question: `${literal}?` };
@@ -2562,7 +2567,7 @@ function detailWords(ctx: PlainContext): DetailWords {
     field: (identifier) => {
       if (/^(?:abap_|sy-|syst-)/i.test(identifier)) return null;
       const said = known(variableWords(identifier, words));
-      return said && !/^(?:number|value|text|result|line|counter|indicator|total|count|record|field|data|type)$/i.test(said) ? said : null;
+      return said && !/^(?:number|value|text|result|line|counter|indicator|total|count|record|field|data|type|valid)$|(?:^| )(?:to|from|by|for|of|in)$/i.test(said) ? said : null;
     },
     item: (identifier) => knownItemOf(identifier, ctx),
     items: (identifier) => {
@@ -2596,13 +2601,29 @@ function unknownTableDetail(node: SkeletonNode, verb: string, ctx: PlainContext)
   if (verb === 'Read') {
     const into = /\bINTO\s+(?:CORRESPONDING\s+FIELDS\s+OF\s+)?@?([\w<>]+)(?=\s|$)/i.exec(text)?.[1];
     const target = into && !/^table$/i.test(into) ? knownItemOf(into, ctx) : null;
-    return readDetail(text, words, MAX_LABEL) ?? (target && isBusinessItem(target) ? `Read ${target}` : null);
+    if (target && isBusinessItem(target)) return readDetail(text, words, MAX_LABEL) ?? `Read ${target}`;
+    // `SELECT *`: the fields the program uses of the row, beside the keys it reads by.
+    const row = into && !/^table$/i.test(into) ? into : /\bINTO\s+TABLE\b/i.test(text) ? null : node.label;
+    const used = row ? usedFields(row, ctx, whereColumns(text), words) : [];
+    return readDetail(text, words, MAX_LABEL) ?? (used.length ? firstFitting([`Read ${joinList(used.slice(0, 2), 'and')}`, `Read ${used[0]}`]) : null);
   }
   const source = writtenFrom(text);
   const item = source ? knownItemOf(source, ctx) : null;
   if (item && isBusinessItem(item)) return `${verb} ${item}`;
-  const fields = updatedFields(text, words);
+  const set = updatedFields(text, words);
+  if (!set.length) {
+    const used = usedFields(source ?? node.label, ctx, [], words);
+    return used.length > 1 ? firstFitting([`${verb} entry: ${joinList(used.slice(0, 3), 'and')}`, `${verb} entry: ${joinList(used.slice(0, 2), 'and')}`, `${verb} entry: ${used[0]}`]) : null;
+  }
+  const fields = set;
   return fields.length ? firstFitting([`${verb} ${joinList(fields.slice(0, 2).map(lcFirst), 'and')}`, `${verb} ${lcFirst(fields[0])}`]) : null;
+}
+
+/** The explained fields of a row, in the order the program names them (`ls_tol-limit`), without those it is read by. */
+function usedFields(row: string, ctx: PlainContext, keys: readonly string[], words: DetailWords): string[] {
+  const field = new RegExp(String.raw`(?:^|[^\w-])${row.replace(/[^\w<>/]/g, '')}-(\w+)`, 'gi');
+  const names = ctx.statements.filter((s) => !/^(?:DATA|TYPES|TABLES|WRITE)\b/i.test(s.text)).flatMap((s) => [...s.text.matchAll(field)].map((m) => m[1].toLowerCase()));
+  return [...new Set([...new Set(names)].filter((n) => !keys.includes(n)).flatMap((n) => words.field(n) ?? []).map(lcFirst))];
 }
 
 /** A structure's name that says what one row is, not only that it is one. */
@@ -2698,7 +2719,8 @@ function callSiteName(node: SkeletonNode, c: PlainContext): string {
   const list = c.words ? listClassStep(node, own, c) : null;
   if (list) return list;
   if (c.reads391 && c.words) {
-    const entry = screenEntryDetail(statementAt(c, node.anchor?.lineStart)?.text ?? '', detailWords(c));
+    const call = statementAt(c, node.anchor?.lineStart);
+    const entry = call ? screenEntryDetail(call.text, call.line, c.statements) : null;
     if (entry) return entry;
   }
   // A constructor prepares the object the run works with; its class name is the developer's, not the business's.
@@ -3039,6 +3061,8 @@ function flagStepName(node: SkeletonNode, ctx: PlainContext): string {
   const participle = isParticiple(field, ctx);
   if (TRUE_VALUES.has(lower)) return participle ? `Mark as ${lcFirst(subject)}` : `Set ${lcFirst(subject)}`;
   if (FALSE_VALUES.has(lower)) return participle ? `Mark as not ${lcFirst(subject)}` : `Clear ${lcFirst(subject)}`;
+  // 3.9.1: a German sentence nobody can read here stays out of the label; the element's detail keeps it.
+  if (ctx.reads391 && literal && /\s/.test(literal.trim()) && germanUntranslated(literal, ctx)) return `Set ${lcFirst(subject)}`;
   const shown = literal ?? (/^-?\d+(?:\.\d+)?$/.test(value) ? value : (ctx.constants.get(value.toLowerCase()) ?? humaniseField(value, ctx)));
   const meaning = literal !== null ? valueMeaning(field, literal, ctx) : null;
   return firstFitting([`Set ${lcFirst(subject)} to ${shown}${meaning ? ` (${meaning})` : ''}`, `Set ${lcFirst(subject)} to ${shown}`]);
@@ -3122,8 +3146,20 @@ export function messageWordsAt(ctx: PlainContext, line: number | undefined): str
 const GERMAN_HINT = /[äöüßÄÖÜ]|\b(?:nicht|kein|keine|keinen|keiner|f(?:ue|ü)r|der|die|das|ist|sind|nur|und|oder|bitte|vorhanden|gefunden|fehlt|wurde|wurden|werden|mit|zum|zur|bei|auf|ung(?:ue|ü)ltig|fehler|konnte|nicht)\b/i;
 
 /** 3.1.0: a text in German the engine cannot put into English word for word. */
-function germanUntranslated(text: string): boolean {
+function germanUntranslated(text: string, ctx?: PlainContext): boolean {
+  if (ctx?.reads391 && ctx.words && !GERMAN_HINT.test(text)) {
+    // 3.9.1: "Sperrfrist Handel 31 Tage" carries no small word that gives it away; the vocabulary knows its nouns.
+    return hasGermanWord(text, germanSources(ctx.words.wide ?? false)) && phraseOfText(text, ctx.words.wide) === null;
+  }
   return GERMAN_HINT.test(text) && translateGermanText(text, FIELD_SOURCES) === null;
+}
+
+/** 3.9.1: a message with its texts in English where the whole vocabulary reads them; an untranslated one stays as written. */
+function inEnglish(message: MessageInfo, ctx: PlainContext): MessageInfo {
+  if (!ctx.reads391 || !ctx.words) return message;
+  const wide = ctx.words.wide;
+  const say = (text: string | undefined) => (text && (GERMAN_HINT.test(text) || hasGermanWord(text, germanSources(wide ?? false))) ? phraseOfText(text, wide) ?? text : text);
+  return { ...message, text: say(message.text), withText: say(message.withText) };
 }
 
 function messageAt(ctx: PlainContext, line: number | undefined): MessageInfo {
@@ -3142,6 +3178,15 @@ function messageAt(ctx: PlainContext, line: number | undefined): MessageInfo {
   const withText = /\bWITH\s+('(?:[^']|'')*'|`[^`]*`)/i.exec(text)?.[1];
   if (withText) info.withText = unquote(withText);
   return info;
+}
+
+/** 3.9.1: the words of the exception a stop raises (`RAISE partner_unknown`, `RAISING …`, `textid = zcx=>no_stock`), or null. */
+function raisedWords(end: SkeletonNode, ctx: PlainContext): string | null {
+  if (!ctx.words) return null;
+  const text = (statementAt(ctx, end.anchor?.lineStart)?.text ?? '').replace(/'(?:[^']|'')*'/g, "''");
+  const name = /\btextid\s*=\s*[\w/]+=>(\w+)/i.exec(text)?.[1] ?? /^RAISE\s+(?!EXCEPTION\b|EVENT\b|SHORTDUMP\b)(\w+)$/i.exec(text)?.[1] ?? /\bRAISING\s+(\w+)$/i.exec(text)?.[1];
+  const said = name ? exceptionWords(name) : null;
+  return said && !/unexplained|^(?:error|exception|general|failed|others|application error|internal error|error message|error with message|not found|no data)$/i.test(said) ? lcFirst(said) : null;
 }
 
 /**
@@ -3177,16 +3222,16 @@ export function outcomeName(
       return parsed && parsed.k !== 'cmp' ? shortGist(parsed.parts, parsed.k, { ctx: c, line: options?.line, short: true }, room) : null;
     };
     if (end.kind === 'end-error') {
-      const message = messageAt(c, end.anchor?.lineStart);
+      const message = inEnglish(messageAt(c, end.anchor?.lineStart), c);
       // 3.1.0 (owner decision E2): a German text the engine cannot put into English stays out of the label; the
       // element's detail keeps it word for word (`PlainLabels.technical`).
-      const germanText = c.reads310 && !!message.text && germanUntranslated(message.text);
+      const germanText = c.reads310 && !!message.text && germanUntranslated(message.text, c);
       if (message.text && !germanText) return fit(`Stop: ${lcFirst(shortText(englishText(message.text)))}`);
       if (message.leaveProgram) return 'Program ends';
       const id = c.words ? '' : message.id ?? (/^[AEIWSX]\d{3}$/i.test(end.label) ? end.label.toUpperCase() : '');
       // 3.1.0: the program's own words on the message (`MESSAGE e002 WITH 'No authorization for purchasing group'`)
       // say why it stops better than a reading of the condition before it.
-      if (c.reads310 && message.withText && !germanUntranslated(message.withText) && /\s/.test(message.withText.trim())
+      if (c.reads310 && message.withText && !germanUntranslated(message.withText, c) && /\s/.test(message.withText.trim())
         // 3.9.0: "Maximum amount is" goes on with a value the text does not hold: the condition says more.
         && !(c.words && /\b(?:is|are|of|for|than|to|in|at|by|from|with|ist|von|bis|für|mit)\s*:?$/i.test(message.withText.trim()))) {
         const said = lcFirst(englishText(message.withText).replace(/\s+/g, ' ').trim().replace(/[.:;,]+$/, ''));
@@ -3196,6 +3241,9 @@ export function outcomeName(
           `Stop: ${lcFirst(shortText(said, 5))}${id ? ` (${id})` : ''}`,
         ]);
       }
+      // 3.9.1: a condition that says little is said by the exception the program raises: "Stop: partner unknown".
+      const named = c.reads391 ? raisedWords(end, c) : null;
+      if (named && (VAGUE_CONDITION.test(phraseOf(true)) || /^$|^nothing found|^type\b|^condition met/i.test(phraseOf(true)))) return fit(`Stop: ${named}`);
       for (const short of [false, true]) {
         const phrase = phraseOf(short);
         if (!phrase || phrase === 'Condition met') continue;
@@ -3208,7 +3256,7 @@ export function outcomeName(
       if (gist) return `Stop: ${lcFirst(gist)}`;
       if (message.withText) {
         // 3.1.0: a German WITH text the engine cannot put into English stays out of the label here too.
-        if (c.reads310 && germanUntranslated(message.withText)) return id ? `Stop with a message in German (${id})` : 'Stop with a message in German';
+        if (c.reads310 && germanUntranslated(message.withText, c)) return id ? `Stop with a message in German (${id})` : 'Stop with a message in German';
         return fit(`Stop: ${lcFirst(shortText(englishText(message.withText), 5))}${id ? ` (${id})` : ''}`);
       }
       if (message.raised && c.words) {
@@ -3692,6 +3740,13 @@ export function plainLabels(skeleton: ProcessSkeleton, source?: string, options:
     try {
       if (isDecision(node)) {
         label = plans.get(node.id)?.question ?? 'Condition met?';
+        // 3.9.1: a check neither its names nor SAP explain is named by the author's comment on it, where that reads as a name.
+        if (ctx.reads391 && ctx.words && node.kind === 'gateway' && /^(?:Condition met|Which case applies|Unexplained (?:value|indicator)[^,]*)\?$/.test(label)) {
+          const stmt = statementAt(ctx, lineOf(node));
+          const comment = stmt ? commentReader?.at(stmt.line, stmt.endLine) : null;
+          const said = comment ? phraseOfComment(comment.text, ctx.words.wide) : null;
+          if (said && said.length <= 40 && !/unexplained/i.test(said)) label = `Check: ${lcFirst(said)}`;
+        }
         for (const [code, text] of planCustomer.get(node.id) ?? []) ctx.customerUsed?.set(code, text);
       } else if (node.kind === 'end-error' || (node.kind === 'end' && node.detail?.early === true)) {
         const { lead, rejected, line } = leadingOf(node);
@@ -3713,7 +3768,7 @@ export function plainLabels(skeleton: ProcessSkeleton, source?: string, options:
     // 3.1.0: a stop whose German text stays out of the label keeps it, word for word, in its detail.
     const stopMessage = ctx.reads310 && node.kind === 'end-error' ? messageAt(ctx, lineOf(node)) : undefined;
     const germanText = stopMessage?.text ?? (stopMessage && !stopMessage.raised ? stopMessage.withText : undefined);
-    const german = germanText && germanUntranslated(germanText) ? statementAt(ctx, lineOf(node))?.text : undefined;
+    const german = germanText && germanUntranslated(germanText, ctx) ? statementAt(ctx, lineOf(node))?.text : undefined;
     technical.set(node.id, german ?? technicalOf(node));
     try {
       technique.set(node.id, techniqueOf(node, ctx));
@@ -3854,10 +3909,13 @@ function traitsOf(node: SkeletonNode, ctx: PlainContext, around: { arm(): string
     const two = `by ${joinList(said.slice(0, 2), 'and')}`;
     return two.length <= ORIGINAL_NOTE_ROOM - 3 ? two : `by ${said[0]}`;
   };
+  // The lines of one simulated entry are one step of the map, which draws steps of the same name as one.
+  if (screenEntryDetail(text, node.anchor?.lineStart ?? 0, ctx.statements)) return [];
   const attempt = (find: () => string | null): string | null => { try { return find() || null; } catch { return null; } };
   const arm = attempt(around.arm);
   return [
     attempt(() => argumentDetail(text, words)),
+    node.kind === 'end-error' ? attempt(() => raisedWords(node, ctx)) : null,
     node.kind === 'error-boundary' ? attempt(around.attached)?.replace(/^\w/, (c) => c.toLowerCase()) ?? null : null,
     attempt(() => listedFields(whereColumns(text))),
     arm && !VAGUE_CONDITION.test(arm) ? lcFirst(arm) : null,

@@ -44,6 +44,8 @@ export function libraryFieldTerm(field: string, wide: Wide = false): PlainTerm |
   // The period columns of a totals table: `wkg001`, `meg012`.
   const period = /^(wkg|wog|wtg|meg)(0\d\d)$/.exec(key);
   if (period) return sentenceTerm({ singular: `${period[1] === 'meg' ? 'quantity' : 'value'} in period ${Number(period[2])}`, plural: `${period[1] === 'meg' ? 'quantities' : 'values'} in period ${Number(period[2])}` });
+  // `art` is a field of the inspection lot, and the German word every other program uses for "type".
+  if (wide && key === 'art') return { singular: 'Type', plural: 'Types' };
   return own(FIELD_TERMS_EN, key) ?? own(SAP_FIELDS, key) ?? sentenceTerm(businessFieldOf(key) ?? (wide ? businessFieldOf391(key) : undefined));
 }
 
@@ -79,6 +81,12 @@ export function businessWords(wide: Wide = false): ReadonlySet<string> {
 /** How a German word is read: with the vocabulary of 3.1.0, from 3.9.1 with the glossary behind it. */
 export const germanSources = (wide: Wide): Pick<WordSources, 'reads310' | 'glossary'> =>
   (wide ? { reads310: true, glossary: typeof wide === 'function' ? wide : glossaryGerman } : { reads310: true });
+
+/** The same for a comment or a text: an abbreviation of up to three letters with a second meaning is read in names only. */
+const textSources = (wide: Wide): Pick<WordSources, 'reads310' | 'glossary'> => {
+  const { reads310, glossary } = germanSources(wide);
+  return glossary ? { reads310, glossary: (word) => (word.length > 3 ? glossary(word) : glossaryGerman(word)) } : { reads310 };
+};
 
 const abbreviations = new Map<string, Readonly<Record<string, string>>>();
 function abbreviationsOf(routine: boolean, wide: Wide): Readonly<Record<string, string>> {
@@ -267,6 +275,11 @@ export function wordsOfRoutine(name: string, wide: Wide = false): string | null 
   // `F02_CHECK_POLICY`: a numbered module or function group.
   if (parts.length > 1 && /^[a-z]{1,3}\d{2,3}$/.test(parts[0])) parts = parts.slice(1);
   while (parts.length > 1 && /^(?:v?\d+|new|neu|old|alt|durchfuehren|ausfuehren)$/.test(parts[parts.length - 1])) parts = parts.slice(0, -1);
+  // "Mappe auf", "Datei zu": a German routine opens and closes with a small word at the end.
+  if (wide && parts.length === 2 && /^(?:auf|zu)$/.test(parts[1])) {
+    const what = wordsOfName(parts[0], 'field', wide);
+    if (what) return `${parts[1] === 'auf' ? 'Open' : 'Close'} ${lower(what)}`;
+  }
   // `A`, `P1`: a letter is no name.
   return parts.join('').replace(/\d/g, '').length < 2 ? null : wordsOfName(parts.join('_'), 'routine', wide);
 }
@@ -327,7 +340,7 @@ export function phraseOfComment(comment: string | null | undefined, wide: Wide =
   if (!text || text.length > 60 || /[_=<>{}[\]|&@#$%]|->|\*|'|"|\bsy-|\b(?:abap|bapi|hardcoded|hard-coded|obsolete|legacy|old|wrong|bug|fix|test|temp|dummy|local|global|variable|structure|internal table|work ?area|flag|type|counter)\b/i.test(text)) return null;
   const list = text.split(' ');
   if (list.length > 8 || /\b[A-Z][A-Z0-9]{3,}\b/.test(text) || /[?]/.test(text)) return null;
-  const sources: WordSources = { abbreviations: abbreviationsOf(false, wide), acronyms: ACRONYMS, ...germanSources(wide) };
+  const sources: WordSources = { abbreviations: abbreviationsOf(false, wide), acronyms: ACRONYMS, ...textSources(wide) };
   if (hasGermanWord(text, sources) || /[äöüß]/i.test(text)) return translateGermanText(text, sources)?.english ?? null;
   const known = list.filter((w) => {
     const bare = w.toLowerCase().replace(/[^a-z]/g, '');
@@ -337,11 +350,19 @@ export function phraseOfComment(comment: string | null | undefined, wide: Wide =
   return known >= list.length - (list.length > 3 ? 1 : 0) ? capital(text.replace(/^(?:the|a|an) /i, '')) : null;
 }
 
+/** Small words of an English sentence, which no name carries and the word lists therefore leave out. */
+const TEXT_WORDS: ReadonlySet<string> = new Set((
+  'the and for from with without into onto over under than then that this these those there here have has had been being was were are not nor but '
+  + 'its his her their your our they them who which what when where why how will would can could may might must shall should does did done only '
+  + 'also too very just yet still again both either neither one two three four five six ten count counter field record file line user name number '
+  + 'first last next new old same other some none row list table test result error message please until while because per via'
+).split(' '));
+
 /** The start of a text a program shows, in English, or null: German the vocabulary reads in full, or English words. */
 export function phraseOfText(text: string, wide: Wide = false): string | null {
-  const bare = text.replace(/&\d?/g, ' ').replace(/\s+/g, ' ').trim().replace(/^[\s*:;.,!=>-]+|[\s*:;.,!=>-]+$/g, '');
+  const bare = (wide ? text.replace(/\s[-–]\s/g, ' ') : text).replace(/&\d?/g, ' ').replace(/\s+/g, ' ').trim().replace(/^[\s*:;.,!=>-]+|[\s*:;.,!=>-]+$/g, '');
   if (!bare || bare.length > 90 || /[_<>{}[\]|]/.test(bare)) return null;
-  const sources: WordSources = { abbreviations: abbreviationsOf(false, wide), acronyms: ACRONYMS, ...germanSources(wide) };
+  const sources: WordSources = { abbreviations: abbreviationsOf(false, wide), acronyms: ACRONYMS, ...textSources(wide) };
   if (/[äöüß]/i.test(bare) || hasGermanWord(bare, sources)) {
     const said = translateGermanText(bare, sources)?.english ?? null;
     if (said || !wide) return said;
@@ -350,7 +371,7 @@ export function phraseOfText(text: string, wide: Wide = false): string | null {
     return first !== bare && first.includes(' ') ? translateGermanText(first, sources)?.english ?? null : null;
   }
   const list = bare.split(' ');
-  const known = list.filter((w) => { const letters = w.toLowerCase().replace(/[^a-z]/g, ''); return letters.length < 3 || isEnglish(letters, wide); }).length;
+  const known = list.filter((w) => { const letters = w.toLowerCase().replace(/[^a-z]/g, ''); return letters.length < 3 || isEnglish(letters, wide) || (!!wide && TEXT_WORDS.has(letters)); }).length;
   return known >= list.length - (list.length > 3 ? 1 : 0) ? capital(bare) : null;
 }
 
