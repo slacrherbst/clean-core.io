@@ -243,7 +243,16 @@ export function filledRanges(parsed: ParsedSource, known: Known): (name: string,
     const fold = (start: FilledRange, of: readonly Event[]): FilledRange => of.reduce<FilledRange>((state, e) => (
       e.kind === 'reset' ? { rows: [], open: false } : e.kind === 'open' ? { ...state, open: true } : { ...state, rows: [...state.rows, e.row] }
     ), start);
-    const elsewhere = [...others.values()].map((of) => (
+    const routines = [...others.values()];
+    // One of them empties the table: only their order in the run tells what is left of the other rows.
+    if (routines.length > 1 && all.some((e) => e.kind === 'reset' && known.table.routineScope[e.at] !== routine)) {
+      const runsBefore = (a: readonly Event[], b: readonly Event[]) => a.every((x) => b.every((y) => before(x.at, y.at)));
+      const ordered = [...routines].sort((a, b) => (runsBefore(a, b) ? -1 : runsBefore(b, a) ? 1 : 0));
+      const inOrder = ordered.every((of, k) => of.every((e) => before(e.at, at)) && (k === 0 || runsBefore(ordered[k - 1], of)));
+      const left = inOrder ? fold(fold({ rows: [], open: false }, ordered.flat()), local) : null;
+      return left?.rows.length ? left : null;
+    }
+    const elsewhere = routines.map((of) => (
       of.every((e) => before(e.at, at)) ? fold({ rows: [], open: false }, of) : { rows: [], open: true }
     ));
     const filled = fold({ rows: elsewhere.flatMap((f) => f.rows), open: elsewhere.some((f) => f.open) }, local);

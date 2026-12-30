@@ -1,4 +1,5 @@
 import { execFileSync } from 'node:child_process';
+import { templateText } from '../scripts/glossary/template-text';
 import fs from 'node:fs';
 import Module from 'node:module';
 import os from 'node:os';
@@ -50,6 +51,13 @@ ${forms}`;
   test('does not count where it runs later or nothing calls it', () => {
     expect(labels(report('START-OF-SELECTION.\n  PERFORM read_items.\n  PERFORM fill.'))).not.toContain(FILLED);
     expect(labels(report('START-OF-SELECTION.\n  PERFORM read_items.'))).not.toContain(FILLED);
+  });
+
+  test('keeps no row another routine cleared before the read', () => {
+    const forms = 'FORM reset.\n  CLEAR r_x[].\nENDFORM.';
+    const run = (order: string[]) => labels(report(['START-OF-SELECTION.', ...order.map((f) => `  PERFORM ${f}.`)].join('\n'), forms));
+    expect(run(['fill', 'reset', 'read_items'])).not.toContain(FILLED);
+    expect(run(['reset', 'fill', 'read_items'])).toContain(FILLED);
   });
 
   test('names a condition only where every row stands under it', () => {
@@ -131,7 +139,7 @@ test('a callback that only copies a field onto itself counts no task', () => {
   const wait = unitsOf(parsedSourceOf('REPORT z.\nWAIT UNTIL gv_done >= 2.').statements[1].tokens);
   const both = (line: string) => waitsForEach(wait, [body(line), body(line)]);
   expect(both('gv_done = gv_done + 1.')).toBe(true);
-  expect(both('gv_done = gv_done.')).toBe(false);
+  for (const line of ['gv_done = gv_done.', 'gv_done = gv_done + 0.', 'gv_done = gv_done - 0.', 'gv_done += 0.', 'ADD 0 TO gv_done.']) expect(both(line), line).toBe(false);
 });
 
 test.describe('points worth a conversation', () => {
@@ -186,7 +194,7 @@ test('an ATC file with a comment or CDATA section that never ends is refused', (
 
 test('a finding without a line says so in the architecture decision record', () => {
   const record = generateArchitectureDecisionRecord({ id: 'p', worklist: [{ id: 'w', title: 'No place', level: 'partial', severity: 'High', recommendation: 'Check.' }] } as unknown as Project);
-  expect(record).toMatch(/\*\*No place\*\*.*no line recorded/);
+  expect(record).toMatch(/\*\*No place\*\*.*no line recorded, so not recorded whether a run reaches it/);
 });
 
 test('an empty list of findings is not "code no run reaches"', () => {
@@ -279,4 +287,9 @@ test('an unsubscribe leaves a profile alone whose address changed since the quer
   const request = Object.assign(new Request('http://localhost/api/unsubscribe', { method: 'POST', body: JSON.stringify({ t: 'x' }) }), { nextUrl: new URL('http://localhost/api/unsubscribe') });
   expect((await POST(request)).status).toBe(200);
   expect(updated).toEqual(['same']);
+});
+
+test('a collected term cannot end or run inside the generated glossary file', () => {
+  const rows = ['a`b|${1 + 1}|c\\d', 'plain|$5'];
+  expect(new Function(`return \`${templateText(rows)}\`;`)()).toBe(rows.join('\n'));
 });

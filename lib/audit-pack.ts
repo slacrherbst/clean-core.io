@@ -560,7 +560,7 @@ export function generateArchitectureDecisionRecord(project: Project): string {
   };
   const list = (items: WorklistItem[]) =>
     items.length
-      ? items.map((w) => `- **${mdCell(w.title)}** (${w.severity || w.effort || '—'}) — ${mdCell(w.recommendation)}${w.location ? ` — at ${mdCell(w.location)}${reach(w)}` : ' — no line recorded'}`).join('\n')
+      ? items.map((w) => `- **${mdCell(w.title)}** (${w.severity || w.effort || '—'}) — ${mdCell(w.recommendation)}${w.location ? ` — at ${mdCell(w.location)}${reach(w)}` : ' — no line recorded, so not recorded whether a run reaches it'}`).join('\n')
       : '_None._';
 
   return `# Architecture Decision Record — ${mdCell(fp?.fileName || project.id)}
