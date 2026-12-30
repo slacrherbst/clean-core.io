@@ -21,6 +21,8 @@ import {
 import { engineReads310Apply } from './engine-reads-310-gate';
 import { ENGINE_READS_390_FROM, engineReads390Apply } from './engine-reads-390-gate';
 import { engineReads391Apply } from './engine-reads-391-gate';
+import { engineReads395Apply } from './engine-reads-395-gate';
+import { nameOfContent, saysWork, type ContentStep } from './step-content';
 import { engineReads392Apply } from './engine-reads-392-gate';
 import {
   authorizationWords, callOutcome, constantMeaning, exceptionWords, functionWords, limitWords, newTrace, readableDate, reportWords, routineWordsOf,
@@ -139,6 +141,8 @@ export interface PlainContext {
   readonly reads393?: boolean;
   /** From 3.9.2: a step reads its own statement where several stand on one line, and says what it is about (`step-context.ts`). */
   readonly reads392?: boolean;
+  /** From 3.9.5: a step whose name explains nothing is named by what its routine does (`step-content.ts`). */
+  readonly reads395?: boolean;
   /** 3.9.2: what the rows of an internal table are, where the WHERE that fills it fixes the document category. */
   readonly categories?: ReadonlyMap<string, PlainTerm>;
   /**
@@ -321,6 +325,7 @@ export function plainContext(source: string, options: PlainOptions = {}): PlainC
     // The words of 3.9.1 go to a reader that says which engine it reads for, like those of 3.9.0 (`wordingEngine`).
     const reads391 = engineReads391Apply(wordingEngine(options.engineVersion));
     const reads392 = engineReads392Apply(wordingEngine(options.engineVersion));
+    const reads395 = engineReads395Apply(wordingEngine(options.engineVersion));
     const sources = new Map<string, string>();
     const selected = new Set<string>();
     /** Tables whose `sources` entry is only their declared row type: a `SELECT` that fills them says more. */
@@ -375,7 +380,7 @@ export function plainContext(source: string, options: PlainOptions = {}): PlainC
     const words = wordingEngine(options.engineVersion)
       ? { words: sourceWords(lines, statements, { constants, types, flags, sources }, reads391 ? [...selected] : null, reads392) } : {};
     return reads310
-      ? { lines, statements, selections, constants, types, tables, flags, reads310, ...(reads390 ? { reads390 } : {}), ...(reads391 ? { reads391 } : {}), ...(reads392 ? { reads392, categories: readCategories(statements, constants) } : {}), sources, selected, stateMachine, ...words, ...(customer ? { customer, customerUsed: new Map<string, string>() } : {}) }
+      ? { lines, statements, selections, constants, types, tables, flags, reads310, ...(reads390 ? { reads390 } : {}), ...(reads391 ? { reads391 } : {}), ...(reads392 ? { reads392, categories: readCategories(statements, constants) } : {}), ...(reads395 ? { reads395 } : {}), sources, selected, stateMachine, ...words, ...(customer ? { customer, customerUsed: new Map<string, string>() } : {}) }
       : { lines, statements, selections, constants, types, tables, flags };
   } catch {
     return EMPTY_CONTEXT;
@@ -3984,6 +3989,35 @@ export function plainLabels(skeleton: ProcessSkeleton, source?: string, options:
     return at && at.kind !== 'loop' ? bareName(at) : null;
   };
 
+  // 3.9.5: a step nothing explains is named by what it does, from the inside out: a routine is named after the ones it calls.
+  if (ctx.reads395 && ctx.words) {
+    const stepsOf = (region: string): ContentStep[] => (inRegion.get(region) ?? []).map((n) => ({
+      kind: n.kind, name: nodes.get(n.id) ?? '', opens: n.expandsTo ?? null, parallel: n.detail?.startingNewTask === true,
+    }));
+    for (const node of skeletonNodes) {
+      if (nodes.get(node.id) !== UNKNOWN_STEP) continue;
+      try {
+        const said = (node.expandsTo ? nameOfContent(node.expandsTo, stepsOf, MAX_LABEL) : null) ?? nameOfCall(node, ctx);
+        if (!said) continue;
+        nodes.set(node.id, said);
+        evidence.set(node.id, 'name');
+      } catch { /* the name stays as it is */ }
+    }
+    // A switch nobody explains is asked by what it switches on, where that is the one step behind its yes.
+    for (const node of skeletonNodes) {
+      const asked = /^Unexplained indicator (selected|set)\?$/.exec(nodes.get(node.id) ?? '')?.[1];
+      if (!asked || node.kind !== 'gateway') continue;
+      const yes = (outs.get(node.id) ?? []).filter((e) => plans.get(node.id)?.arm(e) === 'Yes');
+      const step = yes.length === 1 ? byId.get(yes[0].to) : undefined;
+      if (!step || (ins.get(step.id) ?? []).length !== 1 || !/task$|^(?:write|read|output|sub-process|call-activity|transaction)$/.test(step.kind)) continue;
+      const name = bareName(step);
+      const said = `${asked === 'selected' ? 'Option selected' : 'Indicator set'}: ${lcFirst(name)}?`;
+      if (isWeakName(name) || !saysWork(name) || /^Set |:/i.test(name) || said.length > MAX_LABEL + ORIGINAL_NOTE_ROOM) continue;
+      nodes.set(node.id, said);
+      evidence.set(node.id, 'name');
+    }
+  }
+
   // 3.9.2: what a step or a decision is about, where its name says only how it is worked out (`step-context.ts`).
   if (ctx.reads392 && ctx.words) {
     const wide = ctx.words.wide;
@@ -4094,6 +4128,25 @@ export function plainLabels(skeleton: ProcessSkeleton, source?: string, options:
     },
     workflow: ctx.reads310 && ctx.stateMachine ? workflowLabelsOf(ctx.stateMachine(), ctx) : null,
   };
+}
+
+/**
+ * 3.9.5: a call whose routine is not in the program, or draws no step of its own, is named by what the call statement
+ * shows: the value it works out, a class or a method chosen at runtime, or the other program it goes to.
+ */
+function nameOfCall(node: SkeletonNode, ctx: PlainContext): string | null {
+  const text = statementOf(ctx, node)?.text ?? '';
+  if (/^CREATE\s+OBJECT\b[\s\S]*\bTYPE\s*\(/i.test(text) || /(?:->|=>)\s*\(\s*[\w<>-]+\s*\)/.test(text)) return 'Run program logic chosen at runtime';
+  const result = /^([\w<>]+(?:-\w+)*)\s*=\s*[\w<>~/]+(?:\(|->|=>)/.exec(text)?.[1]
+    ?? /^PERFORM\b[\s\S]*\bCHANGING\s+([\w<>]+(?:-\w+)*)$/i.exec(text)?.[1];
+  if (result) {
+    const said = humaniseField(result, ctx);
+    if (!/unexplained|…/i.test(said) && !isWeakName(said)) return firstFitting([`Work out ${lcFirst(said)}`]);
+  }
+  const program = /^PERFORM\s+[\w/]+\s*\(\s*([\w/]+)\s*\)|^PERFORM\s+[\w/]+\s+IN\s+PROGRAM\s+([\w/]+)/i.exec(text);
+  const other = program?.[1] ?? program?.[2];
+  if (other) return /^(?:SAPM?[ZY]|[ZY]|SAPL[ZY])/i.test(other) ? 'Run a routine of another company program' : 'Run a routine of a standard SAP program';
+  return /^(?:CL_|\/)/i.test(node.label) ? 'Run a routine of a standard SAP class' : null;
 }
 
 /** Names of a part of the program that say nothing about what it does. */
