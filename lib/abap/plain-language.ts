@@ -20,6 +20,7 @@ import {
 } from './german-terms';
 import { engineReads310Apply } from './engine-reads-310-gate';
 import { ENGINE_READS_390_FROM, engineReads390Apply } from './engine-reads-390-gate';
+import { engineReads391Apply } from './engine-reads-391-gate';
 import {
   authorizationWords, callOutcome, constantMeaning, exceptionWords, functionWords, limitWords, newTrace, readableDate, reportWords, routineWordsOf,
   tableWords, transactionWords, valueWords, variableWords, variableWordsOrUnknown, type SourceWords, type WordTrace,
@@ -296,6 +297,7 @@ export function plainContext(source: string, options: PlainOptions = {}): PlainC
     const flags = new Set<string>();
     const reads310 = engineReads310Apply(options.engineVersion === undefined ? APP_VERSION : options.engineVersion);
     const reads390 = engineReads390Apply(options.engineVersion === undefined ? APP_VERSION : options.engineVersion);
+    const reads391 = engineReads391Apply(options.engineVersion === undefined ? APP_VERSION : options.engineVersion);
     const sources = new Map<string, string>();
     const selected = new Set<string>();
     /** Tables whose `sources` entry is only their declared row type: a `SELECT` that fills them says more. */
@@ -346,7 +348,7 @@ export function plainContext(source: string, options: PlainOptions = {}): PlainC
     }
     const customer = reads310 && isCustomerTexts(options.customerTexts) ? options.customerTexts : undefined;
     let machine: StateMachine | null | undefined;
-    const stateMachine = () => (machine === undefined ? (machine = readStateMachine(lines.join('\n'))) : machine);
+    const stateMachine = () => (machine === undefined ? (machine = readStateMachine(lines.join('\n'), undefined, { reads391 })) : machine);
     const words = wordingEngine(options.engineVersion)
       ? { words: sourceWords(lines, statements, { constants, types, flags, sources }) } : {};
     return reads310

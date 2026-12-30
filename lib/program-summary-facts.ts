@@ -19,6 +19,7 @@ import { engineReads3020Apply } from '@/lib/abap/engine-reads-3020-gate';
 import { engineReads3021Apply } from '@/lib/abap/engine-reads-3021-gate';
 import { engineReads310Apply } from '@/lib/abap/engine-reads-310-gate';
 import { engineReads390Apply } from '@/lib/abap/engine-reads-390-gate';
+import { engineReads391Apply } from '@/lib/abap/engine-reads-391-gate';
 import { sourceForEngine } from '@/lib/abap/input-hygiene';
 import { reachedSource, readReachability } from '@/lib/abap/reachability';
 import { callsOfRun, tablesOfRun } from '@/lib/abap/run-reading';
@@ -572,8 +573,8 @@ function shapeFacts(text: string, engineVersion?: string | null): Pick<ProgramSu
  * name still opens on what it does, instead of "A report that reads no table by name". Nothing when the code holds
  * no such workflow.
  */
-function workflowFacts(text: string): Pick<ProgramSummaryFacts, 'workflow'> {
-  const machine = readStateMachine(text);
+function workflowFacts(text: string, engineVersion: string | null): Pick<ProgramSummaryFacts, 'workflow'> {
+  const machine = readStateMachine(text, undefined, { reads391: engineReads391Apply(engineVersion) });
   if (!machine || machine.states.length < 2) return {};
   const states = [...new Set(machine.states.map((s) => stateWords(s.value, s.constant)))];
   const lines = [...new Set(machine.transitions.map((t) => t.line))].sort((a, b) => a - b);
@@ -804,7 +805,7 @@ export function programSummaryFactsOf(source: string, readers: ProgramSummaryRea
     // 3.1.0 (H8) — present only from that engine and only for a program of one of the shapes `readProgramShape` knows.
     ...(reads310 ? shapeFacts(runText, engineVersion) : {}),
     // 3.1.0 (AB-15a) — the status workflow, present only from that engine and only where the code holds one.
-    ...(reads310 ? workflowFacts(text) : {}),
+    ...(reads310 ? workflowFacts(text, engineVersion) : {}),
     // 3.1.0 (H5b) — the customer's words the facts use, so each line that says one carries its provenance.
     ...(texts310 ? { customerWords: customerWordsOf(texts310, [...capability.reads, ...capability.writes].map((o) => o.name), [...ctx.selections.keys()]) } : {}),
     ...headerRuleFacts(ruleSet),

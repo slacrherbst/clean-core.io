@@ -102,6 +102,15 @@ export interface SecurityReviewOptions {
    *     (`ls_filter-where = 'X'.`) clears that component.
    */
   engineReads?: boolean;
+  /**
+   * From engine 3.9.1 (`ENGINE_READS_391_FROM`; only together with `precisionFixes`):
+   *
+   *   - of several AUTHORITY-CHECKs on one line each is read with the statement behind it;
+   *   - a validation covers the operand it was given, or a component of the structure it was given, and only on the
+   *     ways that run through it;
+   *   - `ASSIGN … TO <fs>` hands on what the source operand holds.
+   */
+  reads391?: boolean;
 }
 
 /**
@@ -370,8 +379,16 @@ export function readSecurityReviewTasksFrom(
   statements.forEach((s, i) => {
     if (s.keyword === 'AUTHORITY-CHECK' && !indexAt.has(s.lineStart)) indexAt.set(s.lineStart, i);
   });
+  const sameLine = new Map<string, number[]>();
+  if (options.reads391) {
+    statements.forEach((s, i) => {
+      if (s.keyword !== 'AUTHORITY-CHECK') return;
+      const key = `${s.lineStart}|${s.text}`;
+      sameLine.set(key, [...(sameLine.get(key) ?? []), i]);
+    });
+  }
   for (const check of graph.authorityChecks) {
-    const index = indexAt.get(check.lineStart);
+    const index = sameLine.get(`${check.lineStart}|${check.text}`)?.shift() ?? indexAt.get(check.lineStart);
     if (index === undefined) continue;
     const statement = statements[index];
     const object = check.object ?? (check.objectExpression || undefined);
@@ -440,7 +457,7 @@ export function readSecurityReviewTasksFrom(
   }
 
   /* ------------------------------------------- input and what it reaches */
-  const tainted = taintedNames(source, statements, graph.forms.flatMap((f) => f.parameters.map((p) => p.name)), options.precisionFixes === true);
+  const tainted = taintedNames(source, statements, graph.forms.flatMap((f) => f.parameters.map((p) => p.name)), options.precisionFixes === true, options.reads391 === true);
   // From 3.0.13 a tainted name the source overwrites unconditionally with a
   // value from no input, before the clause, no longer reaches it
   // (`overwrittenCleanBefore`; QA leftovers of hotfix 2, roadmap 3.0.13).
@@ -481,14 +498,21 @@ export function readSecurityReviewTasksFrom(
   // (`failureCannotReach`) — a decision that logs or warns and goes on leaves
   // the path as unvalidated as no call.
   const fileNameChecks = statements.flatMap((s, index) => isFileNameCheck(s) && validationDecided(index)
-    ? [{ index, names: new Set([...maskLiterals(s.text).matchAll(new RegExp(String.raw`=\s*(${OPERAND})`, 'g'))].map((m) => baseName(m[1]))) }]
+    ? [{ index, names: new Set([...maskLiterals(s.text).matchAll(new RegExp(String.raw`=\s*(${OPERAND})`, 'g'))].map((m) => (options.reads391 ? wholeName(m[1]) : baseName(m[1])))) }]
     : []);
+  /** From 3.9.1: the operand itself, or the structure it is a component of. */
+  const names = (checked: Set<string>, operand: string): boolean => {
+    if (!options.reads391) return checked.has(baseName(operand));
+    const parts = wholeName(operand).split('-');
+    return parts.some((_, k) => checked.has(parts.slice(0, k + 1).join('-')));
+  };
   const handled = (index: number) => options.precisionFixes === true && options.engineReads === true
     && /\bEXCEPTIONS\b/i.test(maskLiterals(statements[index].text));
   const writtenAt = statements.map((s) => (isFileNameCheck(s) ? new Set<string>() : writtenNames(s.text)));
   const validatedBefore = (operand: string, access: number): boolean => {
     const name = baseName(operand);
-    return fileNameChecks.some((c) => c.index < access && c.names.has(name)
+    return fileNameChecks.some((c) => c.index < access && names(c.names, operand)
+      && (!options.reads391 || runsOnTheWayTo(paths[c.index] ?? [], paths[access] ?? []))
       && !writtenAt.slice(c.index + 1, access).some((w) => w.has(name))
       && (!handled(c.index) || failureCannotReach(statements, c.index, access)));
   };
@@ -661,10 +685,10 @@ const BRANCHES = /^(?:ELSE|ELSEIF|WHEN|CATCH(?!\s+SYSTEM-EXCEPTIONS\b)|CLEANUP)\
  * Every block has its own number, so a statement whose path is a prefix of
  * another's runs on every way to it inside the same routine — an
  * unconditional statement before it. A `SELECT … ENDSELECT` loop is not
- * read as a block.
+ * read as a block. `t` marks a TRY, whose first part always starts, `r` a routine.
  */
 function controlPaths(statements: readonly AbapStatement[]): string[][] {
-  const stack: Array<{ id: number; branch: number }> = [];
+  const stack: Array<{ id: string; branch: number }> = [];
   let next = 0;
   return statements.map((s) => {
     const code = maskLiterals(s.text).trim();
@@ -679,10 +703,27 @@ function controlPaths(statements: readonly AbapStatement[]): string[][] {
     // `AT SELECTION-SCREEN` and `AT LINE-SELECTION` are events, not blocks with ENDAT.
     if (OPENS.test(code) && !/^AT\s+(?:SELECTION-SCREEN|LINE-SELECTION|USER-COMMAND|PF\d+)\b/i.test(code)
       && !/^(?:METHOD|FORM|FUNCTION|MODULE)\b[\s\S]*\bDEFINITION\b/i.test(code)) {
-      stack.push({ id: next++, branch: 0 });
+      const kind = /^TRY\b/i.test(code) ? 't' : /^(?:FORM|METHOD|FUNCTION|MODULE)\b/i.test(code) ? 'r' : '';
+      stack.push({ id: `${kind}${next++}`, branch: 0 });
     }
     return stack.map((f) => `${f.id}.${f.branch}`);
   });
+}
+
+/**
+ * True when every way to `to` runs through the statement with the path `from`, which stands before it. Between two
+ * routines the paths say nothing about each other: the order of the source counts there, as before 3.9.1.
+ */
+function runsOnTheWayTo(from: readonly string[], to: readonly string[]): boolean {
+  const routine = (path: readonly string[]) => path.find((p) => p.startsWith('r'));
+  if (routine(from) !== routine(to)) return true;
+  return from.every((p) => /^t\d+\.0$/.test(p) || to.includes(p));
+}
+
+/** The operand as one name: `me->ls_x-field` → `LS_X-FIELD`. */
+function wholeName(operand: string): string {
+  const name = operand.trim().toUpperCase();
+  return name.slice(name.lastIndexOf('->') < 0 ? 0 : name.lastIndexOf('->') + 2).replace(/^!/, '');
 }
 
 /**
@@ -809,7 +850,7 @@ function mentions(text: string, names: Set<string>): boolean {
  * run until nothing grows — at most one per flow, plus the one that finds
  * nothing new. Before, they stopped after eight, as runs of engine 3.0.12 signed it.
  */
-function taintedNames(source: string, statements: AbapStatement[], formParameters: string[], toFixedPoint: boolean): Set<string> {
+function taintedNames(source: string, statements: AbapStatement[], formParameters: string[], toFixedPoint: boolean, reads391: boolean): Set<string> {
   const names = new Set<string>(formParameters.map((n) => n.toUpperCase()));
 
   for (const statement of statements) {
@@ -852,6 +893,8 @@ function taintedNames(source: string, statements: AbapStatement[], formParameter
     } else if ((m = new RegExp(String.raw`^INSERT\b([\s\S]*?)\bINTO\s+TABLE\s+(${OPERAND})`, 'i').exec(code))) {
       flows.push({ target: target(m[2]), from: m[1] });
     } else if ((m = new RegExp(String.raw`^MOVE\b([\s\S]*?)\bTO\s+(${OPERAND})`, 'i').exec(code))) {
+      flows.push({ target: target(m[2]), from: m[1] });
+    } else if (reads391 && (m = /^ASSIGN\b([\s\S]*?)\bTO\s+(?:FIELD-SYMBOL\(\s*)?(<[\w/]+>)/i.exec(code))) {
       flows.push({ target: target(m[2]), from: m[1] });
     }
   }

@@ -140,6 +140,8 @@ interface Constants {
   value(name: string): string | null;
   /** The class or interface (lower case) whose code is read now; null at program level or in a FORM. */
   scope: string | null;
+  /** The routine whose code is read now (`routineKeys`), for the constants it declares itself. Engine 3.9.1. */
+  routine: string | null;
   /**
    * The status words the code writes into more than one field (`ms_order-status`, `ms_payment-status`): each of
    * those fields is a status of its own, keyed by its word and the field (`statusKeyOf`), never merged by the word.
@@ -147,16 +149,18 @@ interface Constants {
   split: ReadonlySet<string>;
 }
 
-function readConstants(statements: readonly AbapStatement[]): Constants {
+function readConstants(statements: readonly AbapStatement[], routines: ReadonlyArray<string | null> | null): Constants {
   /** The constants declared outside any class or interface. */
   const values = new Map<string, string>();
   /** Per class or interface (lower case), the constants it declares — what `zif_x=>c_approved` resolves against. */
   const owned = new Map<string, Map<string, string>>();
   /** Per name, every value a declaration of that name gives it, whoever declares it. */
   const declared = new Map<string, Set<string>>();
+  /** Per routine, the constants it declares for itself: another method's constant of the same name is another one. */
+  const local = new Map<string, Map<string, string>>();
   let group: string[] = [];
   let owner: string | null = null;
-  for (const s of statements) {
+  for (const [i, s] of statements.entries()) {
     const opens = /^(?:INTERFACE\s+([\w/]+)(?!\s+(?:DEFERRED|LOAD)\b)|CLASS\s+([\w/]+)\s+(?:DEFINITION(?!\s+(?:DEFERRED|LOAD)\b)|IMPLEMENTATION)\b)/i.exec(s.text);
     if (opens) { owner = (opens[1] ?? opens[2]).toLowerCase(); continue; }
     if (/^END(?:INTERFACE|CLASS)\b/i.test(s.text)) { owner = null; continue; }
@@ -170,17 +174,23 @@ function readConstants(statements: readonly AbapStatement[]): Constants {
     const name = [...group, m[1].toLowerCase()].join('-');
     const value = unquote(m[2]);
     declared.set(name, (declared.get(name) ?? new Set<string>()).add(value));
-    if (owner) owned.set(owner, (owned.get(owner) ?? new Map<string, string>()).set(name, value));
+    // An event block declares for the whole program; its key begins with `@`.
+    const routine = routines?.[i];
+    if (routine && !routine.startsWith('@')) local.set(routine, (local.get(routine) ?? new Map<string, string>()).set(name, value));
+    else if (owner) owned.set(owner, (owned.get(owner) ?? new Map<string, string>()).set(name, value));
     else values.set(name, value);
   }
   return {
     scope: null,
+    routine: null,
     split: new Set<string>(),
     value(name: string) {
       const key = name.toLowerCase();
       // An unqualified name is the one the code being read sees: its own class's or interface's, else the
       // program's, else the one value every declaration agrees on — never whichever declaration came last.
       if (!key.includes('=>')) {
+        const own = this.routine ? local.get(this.routine)?.get(key) : undefined;
+        if (own !== undefined) return own;
         const mine = this.scope ? owned.get(this.scope)?.get(key) : undefined;
         if (mine !== undefined) return mine;
         if (values.has(key)) return values.get(key) ?? null;
@@ -433,18 +443,19 @@ function routineKeys(statements: readonly AbapStatement[]): Array<string | null>
 
 /**
  * Reads the status workflow of a source, or null when the code shows none (see the module comment for what counts).
- * Never throws: a source it cannot read has no state machine.
+ * Never throws: a source it cannot read has no state machine. `reads391` (engine 3.9.1): a constant a routine declares
+ * is known in that routine only.
  */
-export function readStateMachine(source: string, statementsIn?: readonly AbapStatement[]): StateMachine | null {
+export function readStateMachine(source: string, statementsIn?: readonly AbapStatement[], options: { reads391?: boolean } = {}): StateMachine | null {
   try {
     const statements = (statementsIn ?? readStatements(String(source ?? ''))).filter((s) => !s.nativeSql);
-    const constants = readConstants(statements);
     const routines = routineKeys(statements);
+    const constants = readConstants(statements, options.reads391 ? routines : null);
     const scopeOf = (i: number) => (routines[i]?.includes('=>') ? routines[i]!.split('=>')[0].toLowerCase() : null);
     // A status word written into two different fields makes each field a status of its own (`Constants.split`).
     const fieldsByWord = new Map<string, Set<string>>();
     statements.forEach((s, i) => {
-      constants.scope = scopeOf(i);
+      constants.scope = scopeOf(i); constants.routine = routines[i];
       const a = assignmentOf(s, constants);
       if (a?.field) fieldsByWord.set(a.word, (fieldsByWord.get(a.word) ?? new Set<string>()).add(fieldIdentity(a.field)));
     });
@@ -500,7 +511,7 @@ export function readStateMachine(source: string, statementsIn?: readonly AbapSta
       const s = statements[i];
       const t = s.text.trim();
       const kw = (/^[\w-]+/.exec(t)?.[0] ?? '').toUpperCase();
-      constants.scope = scopeOf(i);
+      constants.scope = scopeOf(i); constants.routine = routines[i];
       if (routines[i] !== currentRoutine || /^(?:METHOD|FORM)$/.test(kw)) {
         currentRoutine = routines[i];
         frames = [];

@@ -4,6 +4,7 @@ import type { SubjectKind } from './business-rules';
 import type { StandardEvidence } from '../evidence-level';
 import type { TestRunReceipt, TestRunVerdict } from '../test-receipt';
 import { APP_VERSION } from '../version';
+import { engineReads391Apply } from './engine-reads-391-gate';
 
 /**
  * Counter-check scenarios — roadmap 7.3, mockup screen `s3`.
@@ -251,11 +252,12 @@ export function deriveCounterCheckScenarios(source: string, engineVersion: strin
       noSource: true,
     };
   }
-  return deriveCounterCheckScenariosFrom(deriveBusinessRules(source, engineVersion));
+  return deriveCounterCheckScenariosFrom(deriveBusinessRules(source, engineVersion), engineVersion);
 }
 
 /** The same scenarios for a caller that already derived the rules. */
-export function deriveCounterCheckScenariosFrom(ruleSet: BusinessRuleSet): CounterCheckScenarios {
+export function deriveCounterCheckScenariosFrom(ruleSet: BusinessRuleSet, engineVersion: string | null = APP_VERSION): CounterCheckScenarios {
+  const reads391 = engineReads391Apply(engineVersion);
   const scenarios: CounterCheckScenario[] = [];
   const withoutScenario: CounterCheckScenarios['withoutScenario'] = [];
 
@@ -270,7 +272,7 @@ export function deriveCounterCheckScenariosFrom(ruleSet: BusinessRuleSet): Count
       });
       continue;
     }
-    for (const arm of ARMS) scenarios.push(buildScenario(rule, arm, scenarios.length + 1));
+    for (const arm of ARMS) scenarios.push(buildScenario(rule, arm, scenarios.length + 1, reads391));
   }
 
   const blocked: Record<ScenarioBlockedReason, number> = { 'subject-not-named': 0, 'value-not-named': 0, 'condition-partly-read': 0 };
@@ -435,7 +437,7 @@ function combinationOf(rule: BusinessRule, arm: ScenarioArm, needs: number): Nee
  * errs upwards on purpose — a comparison miscounted as present says "the engine
  * read only part of this", which is the safe half of being wrong.
  */
-function conditionPartlyRead(rule: BusinessRule): boolean {
+function conditionPartlyRead(rule: BusinessRule, reads391: boolean): boolean {
   // Per condition, not over the rule: a condition copied into fourteen routines
   // has fourteen sets of parameters, and summing them would hide an unread
   // operand behind the copies.
@@ -448,7 +450,9 @@ function conditionPartlyRead(rule: BusinessRule): boolean {
     byCondition.set(parameter.conditionText, values);
   }
   for (const [condition, values] of byCondition) {
-    if ((outsideLiterals(condition).match(COMPARISONS) ?? []).length > values.size) return true;
+    // From 3.9.1 the arrow of a component (`lo_order->status`) or of a class (`zcl_a=>c_new`) is no comparison.
+    const compared = reads391 ? outsideLiterals(condition).replace(/(?<=\w)[-=]>(?=\w)/g, '.') : outsideLiterals(condition);
+    if ((compared.match(COMPARISONS) ?? []).length > values.size) return true;
   }
   return false;
 }
@@ -613,7 +617,7 @@ const ARM_TITLE: Readonly<Record<ScenarioArm, string>> = Object.freeze({
   'does-not-apply': 'the test does not hold — counter-check',
 });
 
-function buildScenario(rule: BusinessRule, arm: ScenarioArm, index: number): CounterCheckScenario {
+function buildScenario(rule: BusinessRule, arm: ScenarioArm, index: number, reads391: boolean): CounterCheckScenario {
   const id = `CCS-${String(index).padStart(3, '0')}`;
   // A constant's declaration is not a place the record is tested; the conditions
   // that read it are. A rule that has only a declaration produced no scenario at
@@ -628,7 +632,7 @@ function buildScenario(rule: BusinessRule, arm: ScenarioArm, index: number): Cou
       `${rule.withoutProcessElement.detail} The scenario checks the routine, not a step of the drawn process.`,
     );
   }
-  if (conditionPartlyRead(rule)) {
+  if (conditionPartlyRead(rule, reads391)) {
     notes.push(
       'The condition compares more than the engine could read out of it, so the values below are not the whole of it. Read the anchored line before preparing the record.',
     );
@@ -644,7 +648,7 @@ function buildScenario(rule: BusinessRule, arm: ScenarioArm, index: number): Cou
   // has a hole in it.
   const blocked: CounterCheckScenario['blocked'] =
     blockedOf(data) ??
-    (conditionPartlyRead(rule)
+    (conditionPartlyRead(rule, reads391)
       ? {
           reason: 'condition-partly-read',
           detail:
@@ -746,7 +750,9 @@ export type DemonstrationRefusal =
   /** The runner reported it, and the verdict is not a pass. */
   | 'not-passed'
   /** The scenario cannot be run as written, so no execution of it exists. */
-  | 'blocked';
+  | 'blocked'
+  /** The rule names no field, so no capability can hold the evidence. */
+  | 'no-capability';
 
 export interface RefusedDemonstration {
   scenarioId: string;
@@ -774,6 +780,7 @@ const REFUSAL_DETAIL: Readonly<Record<DemonstrationRefusal, string>> = Object.fr
     'The runner reported no result for this case. A case nothing was said about is not a case that ran.',
   'not-passed': 'The runner reported this case, and what it reported is not a pass.',
   blocked: 'The scenario cannot be run as written, so there is nothing an execution could attest to.',
+  'no-capability': 'The runner reported a pass, but the rule names no field the engine could read, so no capability can hold the evidence.',
 });
 
 /**
@@ -847,7 +854,7 @@ export function scenarioDemonstrations(
       // The rule has no readable subject, so `deriveStandardCoverage` files it
       // under `unassigned` and there is no capability for the evidence to stand
       // on. Recorded as a refusal rather than dropped.
-      refuse(scenario, 'blocked', verdict);
+      refuse(scenario, 'no-capability', verdict);
       continue;
     }
     const list = evidence[scenario.capabilityKey] ?? [];

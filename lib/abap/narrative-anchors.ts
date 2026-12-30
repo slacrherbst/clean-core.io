@@ -182,6 +182,7 @@ export function checkModelLineRefs(text: string, index: LineAnchorIndex | null):
  * `e.g.`, `I_SalesDocument`, `Rel. 2023` — and a splitter that invents sentence
  * boundaries would invent unevidenced sentences along with them.
  */
+const MARKS_BEFORE_NEXT = new RegExp(String.raw`^(?:\s*(?:${ANCHOR_PATTERN.source}))+(?=\s+["'(]?[A-Z0-9])`, 'i');
 const ABBREVIATIONS = new Set(['e.g', 'i.e', 'etc', 'vs', 'cf', 'approx', 'no', 'fig', 'rel', 'st', 'dr', 'mr', 'ms']);
 
 export function splitSentences(text: string): string[] {
@@ -192,7 +193,9 @@ export function splitSentences(text: string): string[] {
     if (ch !== '.' && ch !== '!' && ch !== '?') continue;
 
     const after = text.slice(i + 1);
-    const boundary = /^\s+["'(]?[A-Z0-9]/.test(after) || /^\s*$/.test(after);
+    // An anchor written behind the full stop belongs to the sentence before it: `… data. [CC-001] It then …`.
+    const marks = MARKS_BEFORE_NEXT.exec(after)?.[0] ?? '';
+    const boundary = marks !== '' || /^\s+["'(]?[A-Z0-9]/.test(after) || /^\s*$/.test(after);
     if (!boundary) continue;
 
     if (ch === '.') {
@@ -202,6 +205,7 @@ export function splitSentences(text: string): string[] {
       if (ABBREVIATIONS.has(lastWord.replace(/\.$/, '')) || /^[a-z]$/i.test(lastWord)) continue;
     }
 
+    i += marks.length;
     const sentence = text.slice(start, i + 1).trim();
     if (sentence) out.push(sentence);
     start = i + 1;

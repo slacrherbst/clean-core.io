@@ -114,7 +114,6 @@ export function statementKind(text: string): StatementKind {
   if (/^The (?:function module|method|class method|program|routine) \S+(?: of \S+)? is called\.?$/i.test(t)) return 'call';
   if (/^The code passes \S+ to \S+ and takes its output into \S+\.?$/i.test(t)) return 'call';
   if (/^\S+ is called and a row is added\.?$/i.test(t)) return 'call';
-  if (/^The return value of the method /i.test(t) || /^The value \S+ is formatted into \S+/i.test(t)) return 'assignment';
   if (/^A row (?:of the internal table \S+ is changed; nothing is written to the database|is added\b)/i.test(t)) return 'assignment';
   if (/^A matching row is searched for in the table /i.test(t)) return 'assignment';
   if (/^The field (\S+) is set to /i.test(t)) {
