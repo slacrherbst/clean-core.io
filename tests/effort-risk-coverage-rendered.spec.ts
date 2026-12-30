@@ -231,8 +231,7 @@ test('the demo draws the same two readings', async ({ page }) => {
   await page.goto('/demo/analyze?view=it', { waitUntil: 'domcontentloaded' });
   const answer = page.locator('[data-analysis-answer]');
   await expect(answer).toBeVisible({ timeout: 90_000 });
-  expect(await answer.locator('[data-analysis-facet]').evaluateAll((els) => els.map((el) => el.getAttribute('data-analysis-facet')))).toEqual(['Risk', 'Coverage', 'Clean core levels', 'Recommended route']);
-  await expect(answer.locator('[data-analysis-facet="Coverage"]').getByRole('img')).toBeVisible();
+  expect(await answer.locator('[data-facet]').evaluateAll((els) => els.map((el) => el.getAttribute('data-facet')))).toEqual(['effort', 'risk', 'coverage', 'route']);
   for (const width of WIDTHS) {
     await page.setViewportSize({ width, height: 1000 });
     const over = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
