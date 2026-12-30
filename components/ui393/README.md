@@ -65,6 +65,13 @@ out and keeps the title block.
 | `BeforeAfter` | `code`, `after` | today's code and what replaces it |
 | `Fold`, `FoldList` | `title`, `note` | details one click away |
 | `Honest`, `Why` | `title`, `text`, `lines`, `next` / `reasons` | missing, unreadable, not possible: say it, never drop the block |
+| `WayPicker`, `WayDetail` | `ways[{key,icon,title,sub,note}]`, `value`, `onPick` / `groups[{kind,title,items}]` | look at one of several ways and weigh its reasons |
+| `PickRow`, `PickedBox` | `action`, children / `title`, `text`, `actions` | the one button that records a choice; what was chosen and the way back |
+| `NextStations`, `CompareWays` | `items[{title,text,here}]` / `ways`, `rows`, `value`, `onPick` | what follows a choice; the same questions put to every way |
+| `DefList`, `ResultStrip`, `TextArea` | `items[{term,text,lines}]` / children / `label`, `help`, `value`, `onChange` | term and text inside a fold; what the answers amount to; one sentence from a person |
+| `CostChart`, `YearCards`, `DriverBars` | `lines[{from,to,colour}]`, `span`, `year`, `onYear`, `mark` / `items` / `rows[{amount,part}]` | cost over the years as bands; the amounts of one year; an amount taken apart |
+| `LimitTrack`, `ControlNote`, `SelectField` | `value`, `limit` / `own` / `label`, `value`, `options`, `onChange` | how far a figure is from its limit; whose figure it is; a list with a label |
+| `FigureRows`, `FigureInput` | `rows[{title,groups,note}]` / `value`, `read`, `onCommit`, `own` | exact figures to type, in rows |
 | `Closing`, `FootNotes` | `title`, `text`, `actions` / `items` | end of every page |
 | `ViewSwitch`, `ViewGuide` | drawn by `StageHeader`; the guide by the page | the three views |
 

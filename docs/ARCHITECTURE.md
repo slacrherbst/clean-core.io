@@ -39,7 +39,7 @@ Under `app/(app)/project/[projectId]/`, each stage is its own `page.tsx` (`'use 
 | # | Stage | Route | Purpose |
 |---|-------|-------|---------|
 | 1 | Analyze | `analyze/` | Upload ABAP → run static evidence engine → code inventory + findings → create Run |
-| 2 | Economics | `tco/` | The options of the program decision priced on the reader's own figures — one money model, `lib/cost-assumptions.ts`, answered first (`lib/economics-answer.ts`, `components/tco/EconomicsObjectPage.tsx`); second since ADR-128 (5), it prices the program decision before Design, which shows the priced range as its guard rail (`lib/economics-guard-rail.ts`) |
+| 2 | Economics | `tco/` | The options of the program decision priced on the reader's own figures — one money model, `lib/cost-assumptions.ts`, answered first on typical figures until the reader enters their own (`lib/economics-view.ts`, `components/economics/EconomicsView.tsx`, drawn by the product and the demo); second since ADR-128 (5), it prices the program decision before Design, which shows the priced range as its guard rail (`lib/economics-guard-rail.ts`) |
 | 3 | Design | `design/` | Target architecture (RAP/CAP/…), topology, roadmap |
 | 4 | Transformation | `transformation/` | Gemini-generated modern code |
 | 5 | Documentation | `documentation/` | Process docs / BPMN |

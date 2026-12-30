@@ -358,7 +358,23 @@ tool row — and is described in §2.12. Every stage stands in the **same frame*
 row, title and content start at the same x on all seven tools and the demo at every width; a stage sets no width of its
 own, a narrower block is left-aligned to the frame. The seven-circle stepper, its rail and the "Proceed to …" footer are
 gone (ADR-061). A tool with more than one section carries the **"On this page" bar** (ADR-091, ADR-126 (3)),
-`PageAnchorBar`, the same on every tool (§2.12).
+`PageAnchorBar`, the same on every tool (§2.12). Decide and Economics have none (3.9.3): their opening card carries
+the two jumps that matter.
+
+**Decide and Economics** (3.9.3; mock-ups `decide.html` and `economics.html`). One page each for everybody, no view
+switch, built from the kit (`components/ui393`), one pure view for the product and the demo
+(`components/decide/DecideView.tsx`, `components/economics/EconomicsView.tsx`).
+*Decide*: the four ways at the left, the reasons of the one looked at on the right (speaks for it, speaks against it, not
+known yet). Looking and choosing are two things: the way looked at is ink, and only the one green button records it, in
+one click without a dialog, because it can be taken back with one click. Beside the button stands what the click does, or
+the one thing that is still missing. A sentence is asked for only where the record needs it: against the evidence, or
+another place to build than the analysis names. The three answers about the program live on the page only and are never
+stored. What a choice rests on, its history and the self-declaration are one fold away.
+*Economics*: an answer on the first look. A figure nobody entered is a typical one, calculated with at once and named as
+typical under its control, in the opening card and in print; a figure the reader enters is marked as theirs and is never
+overwritten. Nothing is stored by looking: the figures become part of the project with the first change, or when they are
+kept. The exact fields (days per way, prices, size) are in the fold "Change the effort in days". A save that works is
+said in one quiet line; a save that failed stands above the answer until it succeeds.
 
 **The Design tool shows a different page per view, from the program decision** (ADR-130, replacing ADR-106's canvas
 first; `docs/roadmap/design-next-mockup.html`). Every view opens on the family's answer card (the decided program

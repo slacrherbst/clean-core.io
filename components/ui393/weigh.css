@@ -8,7 +8,9 @@
   }
   .u3-waylist {
     display: grid;
-    grid-auto-rows: 1fr;
+    /* As tall as the reasons beside them, but no taller than a card needs: an open fold does not stretch them. */
+    grid-auto-rows: minmax(auto, 176px);
+    align-content: start;
     gap: 8px;
     border-right: 1px solid var(--cc-line);
     padding: 14px;
