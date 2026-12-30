@@ -3,6 +3,7 @@ import { buildProcessSkeleton } from '../lib/abap/process-skeleton';
 import { plainLabels } from '../lib/abap/plain-language';
 import { buildBpmnExport } from '../lib/bpmn/export';
 import { parseBpmn } from '../lib/process-map';
+import { since390 } from './helpers/reads-390';
 
 /**
  * Owner, 11.10.2026: "Does a business consumer understand something like
@@ -129,7 +130,9 @@ test.describe('process steps say what they do for the business (owner, 11.10.202
       expect(id, row.token).not.toBe('');
       const element = new RegExp(`<bpmn:\\w+ id="${id}" name="([^"]*)"[^>]*>([\\s\\S]*?)<bpmn:extensionElements`).exec(plain.xml);
       expect(element, row.token).not.toBeNull();
-      expect(decode(element?.[1] ?? ''), row.token).toBe(row.label);
+      // The export names this release's engine: from 3.9.0 a customer's report and routine are said by their own words.
+      const now: Record<string, string> = { ZMM_FOLLOW_UP: 'Start the report “Follow up”', ZFI_UNKNOWN_THING: 'Unknown thing' };
+      expect(decode(element?.[1] ?? ''), row.token).toBe(since390(now[row.token], row.label) ?? row.label);
       const documentation = /<bpmn:documentation>([\s\S]*?)<\/bpmn:documentation>/.exec(element?.[2] ?? '')?.[1] ?? '';
       const anchor = nodeOf(row.token).anchor;
       const lines = anchor && anchor.lineEnd !== anchor.lineStart ? `${anchor.lineStart}–${anchor.lineEnd}` : `${row.line}`;

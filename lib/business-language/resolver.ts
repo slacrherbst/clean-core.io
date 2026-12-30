@@ -32,6 +32,9 @@ export const UNKNOWN_FLAG = 'Unexplained indicator';
 /** A field's or data element's word: the glossaries every engine reads, then the library. */
 export function libraryFieldTerm(field: string): PlainTerm | undefined {
   const key = field.trim().toLowerCase();
+  // The period columns of a totals table: `wkg001`, `meg012`.
+  const period = /^(wkg|wog|wtg|meg)(0\d\d)$/.exec(key);
+  if (period) return sentenceTerm({ singular: `${period[1] === 'meg' ? 'quantity' : 'value'} in period ${Number(period[2])}`, plural: `${period[1] === 'meg' ? 'quantities' : 'values'} in period ${Number(period[2])}` });
   return own(FIELD_TERMS_EN, key) ?? own(SAP_FIELDS, key) ?? sentenceTerm(businessFieldOf(key));
 }
 
@@ -63,7 +66,7 @@ export function businessWords(): ReadonlySet<string> {
 }
 
 /** SAP field names that are also everyday words in a name (`name`, `text`): read as the word. */
-const PLAIN_KEYS = new Set(['where', 'form', 'case', 'func', 'rows', 'keys', 'text', 'type', 'name', 'land', 'kind', 'mode', 'menu', 'data']);
+const PLAIN_KEYS = new Set(['where', 'form', 'case', 'func', 'rows', 'keys', 'text', 'type', 'name', 'land', 'kind', 'mode', 'menu', 'data', 'direct']);
 
 /** One part of a name in English, or null. `routine`: the part stands in a routine's name. */
 function partWord(part: string, routine: boolean): string | null {
@@ -109,8 +112,18 @@ const VERBS: ReadonlySet<string> = new Set([
 const NOUN_VERBS: ReadonlySet<string> = new Set(
   ('order block release report count number level price value rate charge flag list index project label transport score load place view query trace '
     + 'stamp group net claim test work record total plan park book process write run schedule match split copy change update display show print approve '
-    + 'invoice bill document supply offer stage').split(' '),
+    + 'invoice bill document supply offer stage credit log screen view stock text review report sum estimate forecast request reserve issue cover demand '
+    + 'market mail email force measure level link map mark notice need queue rank return search sort store track').split(' '),
 );
+
+/** Verbs that end a name as its action even after a noun that is also a verb: `PRICE_CALCULATE`, `ORDER_CREATE`. */
+const ACTIONS: ReadonlySet<string> = new Set(
+  ('create delete update change check calculate compute determine read get set save select send post confirm convert validate verify maintain modify '
+    + 'cancel close fill clear insert add remove display show print process approve reject park reverse write build find fetch collect receive request').split(' '),
+);
+
+/** Whether the last word of a routine's name is what it does: `write_log` ends with a noun, `log_write` with the action. */
+const standsForAction = (word: string): boolean => VERBS.has(word) && (ACTIONS.has(word) || !NOUN_VERBS.has(word));
 
 /**
  * The words of a name (prefix already gone), or null when one part is not known. `field`: a variable; `item`: one row of
@@ -126,8 +139,18 @@ export function wordsOfName(name: string, mode: 'field' | 'item' | 'routine'): s
     return twoParts(p, routine) ?? [p];
   });
   if (!parts.length || parts.every((p) => /^\d+$/.test(p))) return null;
+  // `url_sperre`: a leave or a web address — beside German words the three letters do not say which.
+  if (parts.includes('url') && parts.some((p) => p !== 'url' && hasGermanWord(p, { reads310: true }))) return null;
   // `no_more_items` says there are none; `item_no` is a number.
   const known = parts.map((p, i) => (/^\d+$/.test(p) ? p : p === 'no' && i === 0 && parts.length > 1 ? 'no' : /^write-/.test(p) ? p : partWord(p, routine)));
+  // The head of a department, not the header of a document.
+  known.forEach((w, i) => { if (w === 'header' && /^(?:department|unit|team|section|division|group|project|cost center)$/.test(known[i - 1] ?? '')) known[i] = 'head'; });
+  // `chargeable_kg`: the weight in that unit, not a thing called "kg".
+  if (known.length > 1 && known[known.length - 1] === 'kg' && !/^(?:in|to|per|into)$/.test(known[known.length - 2] ?? '')) {
+    known.splice(-1, 1, ...(/^(?:gross|net|total|maximum|minimum)$/.test(known[known.length - 2] ?? '') ? ['weight in kg'] : ['in kg']));
+  }
+  // `to_kg`: a conversion.
+  if (routine && known.length > 1 && known[0] === 'to') known.unshift('convert');
   if (known.every((w): w is string => w !== null)) return joinWords(known, routine);
   // One part is no English word and no stem: German, read as German — or not read at all.
   const sources: WordSources = {
@@ -143,12 +166,17 @@ export function wordsOfName(name: string, mode: 'field' | 'item' | 'routine'): s
 }
 
 function joinWords(list: readonly string[], routine: boolean): string {
-  const out = [...list];
+  let out = [...list];
+  // `BDC_CLOSE_GROUP`: closes a group of simulated entries.
+  if (routine && out.length > 2 && out[0] === 'simulated entry' && out[1] !== 'to') out = [...out.slice(1), out[0]];
   // `price_calc`, `order_create`: the verb stands last and is said first; a first word that is also a noun is no verb there.
   const [first, last] = [out[0].split(' ')[0], out[out.length - 1].split(' ')[0]];
-  if (routine && out.length > 1 && !out.includes('and') && !out.includes('or') && VERBS.has(last) && (!VERBS.has(first) || (NOUN_VERBS.has(first) && !NOUN_VERBS.has(last)))) out.unshift(out.pop() as string);
+  if (routine && out.length > 1 && !out.includes('and') && !out.includes('or') && standsForAction(last)
+    && (!VERBS.has(first) || (NOUN_VERBS.has(first) && !ACTIONS.has(first) && ACTIONS.has(last)))) out.unshift(out.pop() as string);
   // `cnt_items`, `anz_tage`: a number of them.
   if (!routine && out.length === 2 && out[0] === 'number' && /[^s]s$/.test(out[1])) out.splice(0, 1, 'number of');
+  // `change_order_bdc`: by simulated entry, not an entry that is changed; `fill_bdc` fills the entry itself.
+  if (routine && out.length > 2 && out[out.length - 1] === 'simulated entry') out[out.length - 1] = 'by simulated entry';
   return collapse(out.join(' '));
 }
 
@@ -174,6 +202,9 @@ export function wordsOfVariable(name: string, mode: 'field' | 'item' = 'field'):
   if (parts.length === 1 && CURRENCIES.has(parts[0]) && parts[0] !== 'try') return `Amount in ${parts[0].toUpperCase()}`;
   const whole = libraryFieldTerm(parts.join('_'));
   if (whole && !PLAIN_KEYS.has(parts.join('_'))) return whole.singular;
+  if (parts.length === 1 && parts[0] === 'kg') return 'Weight in kg';
+  // `p_test`: a run for test.
+  if (parts.length === 1 && parts[0] === 'test') return 'Test run';
   // `pv_act`: what is to be done; `act_qty` is the actual quantity.
   if (parts.length === 1 && parts[0] === 'act') return 'Action';
   // `gc_act_del`: the action itself; `gc_max_hr`: a limit in hours, not human resources.
@@ -199,7 +230,15 @@ export function wordsOfRoutine(name: string): string | null {
   let parts = name.trim().toLowerCase().replace(/^\/\w+\//, '').split(/[_\s-]+/).filter(Boolean);
   if (parts.length > 1 && /^[zy]{1,2}$/.test(parts[0])) parts = parts.slice(1);
   else if (parts.length > 1 && /^[zy][a-z]{1,4}$/.test(parts[0]) && (MODULE_PREFIXES.has(parts[0].slice(1)) || partWord(parts[0], true) === null)) parts = parts.slice(1);
-  if (parts.length > 1 && (MODULE_PREFIXES.has(parts[0]) || /^(?:f|frm|sub|lcl|lif|zcl|zif|cl|if|do|execute|run|perform|sr|fm)$/.test(parts[0]))) parts = parts.slice(1);
+  if (parts.length > 1 && (MODULE_PREFIXES.has(parts[0]) || /^(?:f|frm|sub|lcl|lif|zcl|zif|cl|if|do|execute|run|perform|sr|fm)$/.test(parts[0]))) {
+    // `execute_bapi_creation`: without another verb behind it, it is the verb.
+    const rest = parts.slice(1);
+    const verb = /^(?:execute|run|perform)$/.test(parts[0]);
+    const acts = (part: string) => VERBS.has((partWord(part, true) ?? part).split(' ')[0]);
+    if (!verb || acts(rest[0]) || acts(rest[rest.length - 1])) parts = rest;
+  }
+  // `F02_CHECK_POLICY`: a numbered module or function group.
+  if (parts.length > 1 && /^[a-z]{1,3}\d{2,3}$/.test(parts[0])) parts = parts.slice(1);
   while (parts.length > 1 && /^(?:v?\d+|new|neu|old|alt|durchfuehren|ausfuehren)$/.test(parts[parts.length - 1])) parts = parts.slice(0, -1);
   // `A`, `P1`: a letter is no name.
   return parts.join('').replace(/\d/g, '').length < 2 ? null : wordsOfName(parts.join('_'), 'routine');

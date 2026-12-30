@@ -1686,7 +1686,7 @@ function humaniseOperand(operand: string, ctx: PlainContext, short = false): str
     if (/^line_exists$/i.test(fn)) return 'Entry exists';
     if (/^lines$/i.test(fn)) {
       const inner = /\(\s*([\w<>\-[\]]+)\s*\)/.exec(text)?.[1];
-      return inner ? `Number of ${itemsOf(inner, ctx)}` : 'Number of entries';
+      return inner ? `Number of ${ctx.words ? itemsOf(inner, ctx).replace(/ \([^()]*\)$/, '') : itemsOf(inner, ctx)}` : 'Number of entries';
     }
     const name = fn.split(/->|=>/).pop() ?? fn;
     // 3.1.0 (AB-15a): a getter is the value it gets — `get_status( )` is the status, not "Get status".
@@ -3145,7 +3145,8 @@ function caseQuestion(conditions: readonly string[], env: Env): string {
     const parsed = conditions.map((c) => parseCondition(tightSubstrings(c)));
     if (parsed.every((p): p is Cond => p !== null)) {
       const about = subjectsOf({ k: 'or', parts: parsed }, { ...env, short: true });
-      if (about) return `Which case by ${about}?`;
+      // What a case looks at is a thing, not an outcome ("nothing found").
+      if (about && !/\b(?:found|failed|missing|succeeded)\b/i.test(about)) return `Which case by ${about}?`;
     }
   }
   return 'Which case applies?';

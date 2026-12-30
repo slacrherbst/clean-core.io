@@ -208,6 +208,8 @@ export interface SummaryLine {
   basis: SummaryBasis;
   /** Roadmap 3.0.20: the purpose as the program's names say it — a `purpose` line before the one on what it reads and changes. */
   aim?: true;
+  /** 3.9.0: names the business process the program works in. */
+  area?: true;
   /** 3.1.0 (H5b): "Customer text: CODE “text”" when the line says a customer text; absent otherwise. */
   customerText?: string;
 }
@@ -752,7 +754,7 @@ export function programSummary(f: ProgramSummaryFacts, options: ProgramSummaryOp
     if (sentence) lines.push({ key: 'purpose', text: sentence, anchors: [{ lineStart: list.lineStart, lineEnd: list.lineEnd }], basis: 'reconstructed' });
   }
   if (f.area) {
-    lines.push({ key: 'purpose', text: `It works in ${f.area.name}, judged by the SAP data it uses.`, anchors: anchorsOf(f.area.lines), basis: 'reconstructed' });
+    lines.push({ key: 'purpose', text: `Business process: ${f.area.name}.`, anchors: anchorsOf(f.area.lines), basis: 'reconstructed', area: true });
   }
   lines.push(changesLine(f));
   const reads = readsLine(f);
@@ -786,6 +788,9 @@ export function programSummary(f: ProgramSummaryFacts, options: ProgramSummaryOp
 
 /* -------------------------------------------------------------- renderings */
 
+/** The most sentences the short form holds. */
+const MAX_SHORT_FORM = 5;
+
 /**
  * The Business view's short form: purpose, what it changes, the result and who
  * starts it — two to four sentences, then the level. Simple on top; the reads,
@@ -798,7 +803,9 @@ export function businessInShort(summary: ProgramSummary, options: { codes?: bool
   // A purpose that already says what it changes ("Posts goods movements in SAP") needs no second sentence on it.
   const main = summary.lines.find((l) => !l.aim);
   const changesSaid = !!main?.text && !/^An? /.test(main.text) && changes[0]?.basis !== 'not-determined';
-  const lines = [...purpose, ...(changesSaid ? [] : changes), ...pick('result'), ...pick('trigger')];
+  const all = [...purpose, ...(changesSaid ? [] : changes), ...pick('result'), ...pick('trigger')];
+  // Five sentences at most: the business process gives way first, it also stands in the full summary.
+  const lines = all.length > MAX_SHORT_FORM ? all.filter((l) => !l.area) : all;
   return options.codes === false ? lines.map((l) => ({ ...l, text: withoutCodes(l.text) })) : lines;
 }
 

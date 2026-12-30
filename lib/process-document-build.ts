@@ -1,4 +1,6 @@
 import type { CustomerTexts } from '@/lib/abap/customer-texts';
+import { APP_VERSION } from './version';
+import { engineReads390Apply } from './abap/engine-reads-390-gate';
 import { aiModelWords, UNRECORDED_AI } from '@/lib/ai-marking';
 import { readCallGraph, type CallGraphReport } from '@/lib/abap/call-graph';
 import { readTableDependencies } from '@/lib/abap/table-dependencies';
@@ -352,6 +354,7 @@ export function buildProcessDocument(input: ProcessDocumentInput): ProcessDocume
   const allSites = objectSites(tables, calls);
   const sites = sitesByElement(map, nav, allSites, calls);
   // Engine 3.9.0 (ADR-151): the business language library beside the glossary.
+  const inWords = engineReads390Apply(input.engineVersion === undefined ? APP_VERSION : input.engineVersion);
   const tableMeaning = (name: string): string | null => (wordingEngine(input.engineVersion)
     ? businessTableTerm(name, { engineVersion: input.engineVersion })
     : TABLE_TERMS_EN[name.toLowerCase()])?.singular ?? null;
@@ -691,7 +694,7 @@ export function buildProcessDocument(input: ProcessDocumentInput): ProcessDocume
       const statement = statementId ? statementById.get(statementId) : undefined;
       if (!statement) continue;
       const key = sentenceKey(statement.text);
-      if (usedSentences.has(key) || !isBusinessStatement(statement.text)) continue;
+      if (usedSentences.has(key) || !isBusinessStatement(statement.text, inWords)) continue;
       usedSentences.add(key);
       does.push({ text: statement.text, anchors: statement.anchors.map(copy) });
       if (does.length >= 2) break;

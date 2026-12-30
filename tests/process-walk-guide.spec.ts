@@ -13,6 +13,7 @@ import {
   type WalkLine,
 } from '../lib/process-walk-guide';
 import { readExample } from './helpers/starter-example-files';
+import { since390 } from './helpers/reads-390';
 
 /**
  * Roadmap "3.0.20 — with it", part (1) — owner report of 21.10.2026: the
@@ -96,7 +97,7 @@ test.describe('every step of the walk is said in plain words, anchored to its li
     const outer = order.decides.find((d) => d.text.startsWith('Only when'))!;
     expect(outer.anchor).toEqual({ lineStart: 205, lineEnd: 205 });
     // 3.1.0 (E1): "Not authorized?" is asked as "Authorized?".
-    const auth = BIG_GUIDE.byId[Object.keys(BIG_GUIDE.byId).find((id) => BIG_GUIDE.byId[id].title === 'Authorized?' && BIG_GUIDE.byId[id].anchor?.lineStart === 211)!];
+    const auth = BIG_GUIDE.byId[Object.keys(BIG_GUIDE.byId).find((id) => BIG_GUIDE.byId[id].title === since390('Authorized for sales area?', 'Authorized?') && BIG_GUIDE.byId[id].anchor?.lineStart === 211)!];
     expect(auth.decides.map((d) => d.text)).toContain('Only when update selected.');
   });
 
@@ -128,15 +129,15 @@ test.describe('phases and technical steps', () => {
     expect(groups.files).toEqual(expect.arrayContaining(['File given?', 'Save a file to the user\'s PC']));
     expect(groups.switches).toEqual(expect.arrayContaining(['Update selected?', 'Trace selected and background run not set?']));
     // 3.1.0: an internal table is named after where its rows come from — gt_orders is selected from VBAK.
-    expect(groups.setup).toEqual(expect.arrayContaining(['Initialize run', 'For each sales order']));
+    expect(groups.setup).toEqual(expect.arrayContaining([since390('Prepare run', 'Initialize run'), 'For each sales order']));
     const business = BIG_GUIDE.business.map((id) => BIG_GUIDE.byId[id].title);
-    expect(business).toEqual(expect.arrayContaining(['Sales organization given?', 'Action?', 'Display result list', 'Credit exposure read']));
+    expect(business).toEqual(expect.arrayContaining(['Sales organization given?', 'Action?', 'Display result list', since390('Read credit exposure', 'Credit exposure read')]));
     // "Not found, or stock below the ordered quantity" is a rule, though its first arm is a technical check.
     const stock = Object.values(BIG_GUIDE.byId).find((s) => s.anchor?.lineStart === 333)!;
     expect(stock.technical).toBeNull();
     expect(stock.happens.text).toContain('unrestricted stock below order quantity');
     // A permission check is the business's, not a technical guard.
-    expect(Object.values(PO_GUIDE.byId).find((s) => s.title === 'Authorized?')!.technical).toBeNull();
+    expect(Object.values(PO_GUIDE.byId).find((s) => s.title === since390('Authorized for purchasing group?', 'Authorized?'))!.technical).toBeNull();
   });
 
   test('deterministic: the same source says the same thing', () => {
@@ -154,12 +155,12 @@ test.describe('what it writes', () => {
   test('every step says what it is for the business — what the tour picks its stations by', () => {
     const roles = (title: string) => step(BIG_GUIDE, title).role;
     expect(roles('Process actions')).toBe('change');
-    expect(roles('Credit exposure read')).toBe('remote');
+    expect(roles(since390('Read credit exposure', 'Credit exposure read'))).toBe('remote');
     expect(roles('Sales organization given?')).toBe('control');
     expect(roles('Send summary mail')).toBe('mail');
     expect(roles('Display result list')).toBe('output');
     // 3.1.0 (E1): "Not authorized?" is asked as "Authorized?".
-    expect(step(PO_GUIDE, 'Authorized?').role).toBe('permission');
+    expect(step(PO_GUIDE, since390('Authorized for purchasing group?', 'Authorized?')).role).toBe('permission');
     expect(step(PO_GUIDE, 'Read purchase requisition').role).toBe('read');
   });
 });

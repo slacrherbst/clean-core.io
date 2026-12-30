@@ -17,6 +17,7 @@ import { checkPurposeProposal } from '../lib/program-summary-check';
 import { scoreBreakdown } from '../lib/clean-core-score';
 import { scoreHeroModel, type HeroFinding } from '../lib/score-hero';
 import { scoreRuleFor } from '../lib/score-rule';
+import { since390 } from './helpers/reads-390';
 
 /**
  * Roadmap 3.0.13 — the analysis findings of the two external reviews of an SD
@@ -193,8 +194,9 @@ test.describe('claims and readings (CR-A4/D01, D02)', () => {
   });
 
   test('a three-state flag check names the values it lets through', () => {
-    expect(md).toContain('the field ls_claim-discrete is neither X nor blank');
+    expect(md).toContain(since390('the value "discrete" is neither X nor blank', 'the field ls_claim-discrete is neither X nor blank'));
     expect(md).not.toMatch(/discrete is not set and the field ls_claim-discrete is set/);
+    expect(md).not.toMatch(/"discrete" is not set and the value "discrete" is set/);
   });
 });
 

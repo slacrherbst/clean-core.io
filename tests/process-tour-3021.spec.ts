@@ -12,6 +12,7 @@ import { buildWalkGuide, CASE_LIST_BRIEF_FROM, type WalkGuide } from '../lib/pro
 import { buildProcessTour, countSentence, OVERVIEW_PARTS, tourReadingOf, type ProcessTour } from '../lib/process-tour';
 import { walkPlainSentences } from '../lib/plain-wording';
 import { readExample } from './helpers/starter-example-files';
+import { since390 } from './helpers/reads-390';
 
 /**
  * Roadmap 3.0.21, the guided tour — owner decisions 22.10.2026 on the phone
@@ -71,6 +72,7 @@ test.describe('the overview: what this process is about, engine-written, before 
     expect(o.purpose.map((l) => l.text)).toEqual([
       'Covers the approval of purchase orders and purchase requisitions.',
       'Creates purchase orders and starts workflows in SAP, reading purchase requisitions and suppliers, selected by purchase requisition number.',
+      ...since390(['Business process: purchasing and supplier invoices (purchase to pay).'], []),
     ]);
     // The 3.0.20 engine reads no approval aim from the names: the purpose sentence alone.
     expect(PO_3020.tour.overview.purpose.map((l) => l.text)).toEqual([
@@ -120,7 +122,7 @@ test.describe('the overview: what this process is about, engine-written, before 
 
 test.describe('the card says less; "More about it" says the rest', () => {
   test('a long case list is said short on the card, the full list one level down', () => {
-    const cases = station(PO.tour, 'Which case applies?');
+    const cases = station(PO.tour, since390('Which case by emergency, amount and skip limit?', 'Which case applies?'));
     expect(cases.happens.text).toBe('It tells 3 cases apart.');
     expect(cases.cases?.text).toMatch(/^It tells 3 cases apart, in this order — /);
     expect(cases.cases!.text.length).toBeGreaterThan(CASE_LIST_BRIEF_FROM);
@@ -171,12 +173,12 @@ test.describe('the card says less; "More about it" says the rest', () => {
     // 3.1.0 (E1): "Not authorized?" is asked as "Authorized?". Its stops say the messages' own WITH texts (E2): the
     // authorization stop is no longer worded like the old title "Not authorized?", so it stands, with what the
     // program says about it ("for purchasing group").
-    const authority = station(PO.tour, 'Authorized?');
+    const authority = station(PO.tour, since390('Authorized for purchasing group?', 'Authorized?'));
     expect(authority.story).toEqual([{ step: 'Check authority', checks: [], stops: ['purchase requisition not found', 'no authorization for purchasing group'] }]);
     // A story step off the walk goes where the one before it went, and says which it is.
     const info = station(PO.tour, 'Found and price unit above 0?');
     expect(info.story.map((n) => n.step)).toEqual(['Read info record', 'Check price']);
-    expect(info.story[1].checks).toEqual(['Reference price above 0', 'Deviation percent above 5']);
+    expect(info.story[1].checks).toEqual(['Reference price above 0', since390('Deviation percentage above 5', 'Deviation percent above 5')]);
     // A station that is the story step itself names no step.
     const scores = station(BIG.tour, 'Calculate risk scores');
     expect(scores.story[0].step).toBeNull();
@@ -257,7 +259,7 @@ test.describe('on screen (server-free render)', () => {
       expect(more.indexOf('Checks:')).toBeLessThan(more.indexOf('Lines in the code'));
     }
 
-    const caseAt = PO.tour.stations.findIndex((s) => s.title === 'Which case applies?');
+    const caseAt = PO.tour.stations.findIndex((s) => s.title === since390('Which case by emergency, amount and skip limit?', 'Which case applies?'));
     const caseHtml = renderToStaticMarkup(React.createElement(Layer, { tour: PO.tour, model: PO.model, onClose: () => {}, initialStation: caseAt }));
     const caseText = textOf(caseHtml);
     const caseCard = caseText.slice(0, caseText.indexOf('More about it'));

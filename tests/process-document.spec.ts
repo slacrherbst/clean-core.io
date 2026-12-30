@@ -28,6 +28,7 @@ import { blocksMarkdown, blocksDocxParts } from '../lib/requirements-export';
 import { escapeHtml } from '../lib/export-safety';
 import { figureCaption, figureParts, processFigure, processFigureSvg } from '../lib/process-figure';
 import { EXAMPLES_DIR, pinnedExamplePath } from './helpers/starter-example-files';
+import { since390 } from './helpers/reads-390';
 
 /**
  * The process description of the Documentation stage — as data, over the two
@@ -286,7 +287,7 @@ test.describe('Z_MM_PO_APPROVAL reads like a process description', () => {
     // 23.10.2026: shortened, not the limit raised). It was 408; the answer on S/4HANA no longer repeats the change
     // line word for word, and the caveat lines say once what they said twice. Pinned exactly, so it cannot grow unnoticed.
     expect(wordCount(page), 'the business page is one page').toBeLessThanOrEqual(400);
-    expect(wordCount(page), 'the whole 3.0.21 business page').toBe(378);
+    expect(wordCount(page), 'the whole 3.0.21 business page').toBe(since390(377, 378));
     // What it changes stands once on the page: under "What it does", and the S/4HANA answer points to it.
     const changes = 'It creates purchase orders (BAPI_PO_CREATE1)';
     expect(page.split(changes).length - 1, 'the change line stands once').toBe(1);

@@ -604,10 +604,10 @@ xzahl|payment indicator
 xauto|automatically created item
 xopvw|open item management|=
 xkres|line item display allowed|=
-xspeb|blocked for posting|=
-xspea|blocked for creation|=
-xspep|blocked for planning|=
-xloev|marked for deletion|=
+xspeb|posting block|=
+xspea|creation block|=
+xspep|planning block|=
+xloev|deletion mark|=
 xbilk|balance sheet account indicator
 gvtyp|profit and loss account type
 ktoks|account group
@@ -708,8 +708,8 @@ verak_user|user responsible|users responsible
 abtei|department
 kosar|cost center category|cost center categories
 khinr|cost center group
-bkzkp|locked for primary postings|=
-bkzks|locked for secondary postings|=
+bkzkp|lock for primary postings|=
+bkzks|lock for secondary postings|=
 kstar_n|cost element
 katyp|cost element category|cost element categories
 lstar|activity type

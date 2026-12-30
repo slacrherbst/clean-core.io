@@ -96,7 +96,10 @@ class StatementWords {
     if (/^\s*[\w~]+ (?:IN|EQ|NE|LIKE|BETWEEN|=)\s|~\w+ AS /i.test(literal)) return 'a condition built in the code';
     if (/ |[a-z]{3}/.test(literal)) return `"${literal}"`;
     if (/^[A-Z]\w*_\w+$/.test(literal)) {
-      const words = reportWords(literal, this.ctx.words);
+      // A state of the program's own in English (`SECONDARY_LOCK`): its words as they stand, never turned round.
+      const state = literal.toLowerCase().split('_').filter(Boolean);
+      if (!/^[ZY]_?/.test(literal) && state.every((w) => /^\d+$/.test(w) || isEnglish(w))) return `"${uc(state.join(' '))}"`;
+      const words = /^[ZY]_?/.test(literal) ? reportWords(literal, this.ctx.words) : wordsOfVariable(literal);
       return words ? `"${words}"` : 'a technical name';
     }
     const said = valueWords(parts[parts.length - 1].replace(/^[a-z]{1,2}_/, ''), literal, parts.length > 1 ? parts[0] : null);
@@ -220,7 +223,7 @@ class StatementWords {
       .replace(/^A Native SQL block is executed\b/, 'The database is accessed directly')
       .replace(/^The local structure contains the components of the (?:structure|type) (\S+) \(a component include\)/, (_, type: string) => {
         const term = businessTableTerm(type, { engineVersion: ENGINE_READS_390_FROM });
-        return `The work area holds the fields of ${term ? `the ${lc(term.singular)}` : 'another structure'}`;
+        return `The work area holds every column of ${term ? `the ${lc(term.singular)}` : 'another structure'}`;
       })
       .replace(/ via batch input(?: in (?:the )?mode (?:from )?\S+?)?(?: and updated (?:synchronously|asynchronously|locally))?(?=[ .;,])/g, ' by simulated entry')
       .replace(/(\bthe [\w /-]+ of the [\w /-]+) \([A-Z0-9_]+-[A-Z0-9_]+\)/g, '$1')
@@ -297,7 +300,10 @@ class StatementWords {
       .replace(re(String.raw`\b([Tt])he field (ID) is set to (X)?(?=[.,;]|$| and )`), (_, t: string, name: string, x: string | undefined) => `${said(this.at(t, this.noun(name)))} is ${x ? 'set' : 'cleared'}`)
       .replace(re(String.raw`\b([Tt])he field (ID) is set to (.+?)(?=[,;] |\.$|\. |$| and )`), (_, t: string, name: string, value: string) => `${said(this.at(t, this.noun(name)))} is set to ${said(this.value(name, value))}`)
       .replace(re(String.raw`\b([Tt])he field (ID) is (not |less than |greater than |at least |at most )?(?!set\b|empty\b|initial\b|not\b|none\b|neither\b|in\b|read\b|changed\b|output\b|placed\b|cleared\b|passed\b|converted\b)(\S+?)(?=[,;:]|\.?$|\. | and | or | \()`),
-        (_, t: string, name: string, op: string | undefined, value: string) => `${said(this.at(t, this.noun(name)))} is ${op ?? ''}${said(this.value(name, value))}`)
+        (_, t: string, name: string, op: string | undefined, value: string) => {
+          const flag = (!op || op === 'not ') && (this.ctx.constants.get(value.toLowerCase()) ?? value) === 'X';
+          return `${said(this.at(t, this.noun(name)))} is ${op ?? ''}${flag ? 'set' : said(this.value(name, value))}`;
+        })
       .replace(re(String.raw`\b([Tt])he fields? (ID)`), (all, t: string, name: string) => (this.isName(name) || /^[A-Z0-9_]+$/i.test(name) ? said(this.at(t, this.noun(name))) : all))
       .replace(re(String.raw`\bis (not )?in the selection (ID)`), (_, not: string | undefined, name: string) => `is ${not ?? ''}among the entered values for ${said(this.noun(name))}`)
       .replace(re(String.raw`\bThe content of (ID) is converted to (?:upper|lower) case`), (_, name: string) => `${said(uc(this.noun(name)))} is brought into one spelling`)

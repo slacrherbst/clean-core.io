@@ -12,6 +12,7 @@ import { programSummaryFactsOf } from '../lib/program-summary-facts';
 import { businessJargon } from '../lib/program-summary-text';
 import { STARTER_EXAMPLES } from '../lib/starter-examples';
 import { APP_VERSION } from '../lib/version';
+import { since390 } from './helpers/reads-390';
 
 /**
  * "What this program does" says what the program is for before what it touches (owner, 14.12.2026: "the reader must
@@ -38,7 +39,7 @@ const EXPECTED: Record<string, string> = {
   'Z_INVOICE_EXTRACTOR.txt': 'Exports billing documents and billing document items to the application server. [L31-32] A user starts it from a selection screen with 3 inputs, or it runs as a background job. [L25]',
   'Z_SALES_ORDER_CREATOR.txt': 'Creates sales orders in SAP. [L71] The result is a list on screen. [L67]',
   'Z_SD_DELIVERY_PRIORITY.abap': 'Collects totals of the sales orders. [L95] The result is a list on screen. [L127]',
-  'Z_MM_PO_APPROVAL.abap': 'Decides the approval of a purchase requisition after checking it, the vendor and the price. [L44-53] It asks the department head or the manager for approval; if approved, it creates a purchase order. [L326-337]',
+  'Z_MM_PO_APPROVAL.abap': `Decides the approval of a purchase requisition after checking it, the ${since390('supplier', 'vendor')} and the price. [L44-53] It asks the department head or the manager for approval; if approved, it creates a purchase order. [L326-337]`,
   'Z_SD_FREIGHT_RATE_CHECK.abap': 'Checks the deliveries: it calculates the expected charge, requests the carrier quote and rates the deviation. [L137-144] Records entries in a custom table in SAP. [L366]',
   'ZLEGACY_ORDER_FULFILLMENT_AUDIT_1000LOC.abap': 'Calculates risk scores and decides actions for each sales order. [L169-172] Changes sales orders in SAP. [L476]',
 };

@@ -12,6 +12,7 @@ import { buildProcessMapModel } from '../lib/process-map';
 import { buildProcessDocumentation } from '../lib/process-documentation-build';
 import { docStepName, processDocumentationToMarkdown, type DocStep } from '../lib/process-documentation';
 import { isListedStep, readingPath } from '../lib/process-documentation-path';
+import { since390 } from './helpers/reads-390';
 import { programSummaryFactsOf } from '../lib/program-summary-facts';
 
 /**
@@ -220,6 +221,7 @@ test.describe('(c) a component include is a structure definition, not a missing 
     const business = md.slice(0, md.indexOf('<a id="appendix"></a>'));
     expect(business).not.toMatch(/include STRUCTURE|include TYPE|components of the (?:structure|type)/i);
     const appendix = md.slice(md.indexOf('<a id="appendix"></a>'));
-    expect(appendix).toContain('The local structure contains the components of the structure BDCDATA (a component include).');
+    expect(business).not.toContain('every column of another structure');
+    expect(appendix).toContain(since390('The work area holds every column of another structure', 'The local structure contains the components of the structure BDCDATA (a component include).'));
   });
 });

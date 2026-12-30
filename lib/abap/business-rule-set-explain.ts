@@ -587,12 +587,18 @@ function patternWords(value: string): string {
 
 const valueWords = (v: string): string => (isNumeric(v) ? numberWords(v) : v);
 
+/** The longest condition a sentence says in full; beyond it the first part and how many follow. */
+const MAX_SENTENCE_CONDITION = 180;
+
 /** The condition of a test in words — the engine's phrase, lower-cased, never the code. */
 function phraseOf(condition: string, ctx: PlainContext, line: number): string {
   const phrase = conditionToPhrase(condition, ctx, line);
-  if (phrase !== 'Condition met') return lcFirst(phrase);
+  // 3.9.0: a label's short form ("…, and 2 more conditions") leaves out what a sentence has room for.
+  const cut = !!ctx.words && /\b(?:and|or) \d+ more\b|^Rule on /.test(phrase);
+  if (phrase !== 'Condition met' && !cut) return lcFirst(phrase);
   // Too long for a label: the whole condition in words, without a length limit.
   const full = ruleConditionText(condition, ctx, line).full;
+  if (cut && (!full || full.length > MAX_SENTENCE_CONDITION)) return lcFirst(phrase);
   return full ? lcFirst(full) : 'its condition holds';
 }
 
