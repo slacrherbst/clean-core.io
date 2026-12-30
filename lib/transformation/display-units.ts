@@ -69,6 +69,8 @@ export function displayBody(input: DisplayInput): string[] | null {
   /** The loop over some rows, where its work area is read after it. */
   let lastRow: string[] | null = null;
   let someRows = false;
+  /** Fixed texts the original writes only under a condition: named in the body, or the condition would be lost without a word. */
+  const conditional: string[] = [];
   for (const s of input.statements) {
     let text = blank(s.text);
     const display = afterDisplay;
@@ -90,6 +92,7 @@ export function displayBody(input: DisplayInput): string[] | null {
       if (/\sTO\s+<?[a-z_]/i.test(text)) return null;
       // A row or a value under a condition: the app would show it always.
       if (open > 0 && /[a-z_]/i.test(text.replace(/^[\w-]+/, '').replace(/''/g, ''))) return null;
+      if (open > 0) conditional.push(...(s.text.match(/'(?:[^']|'')*'|`(?:[^`]|``)*`/g) ?? []).filter((x) => /[\p{L}\d]/u.test(x)));
       wrote = true;
       if (loop) shown.add(loop.table);
       continue;
@@ -161,6 +164,6 @@ export function displayBody(input: DisplayInput): string[] | null {
   }
   if ((shown.size === 0 && !wrote) || loop || inCheck || open > 0) return null;
   const names = shown.size > 0 ? [...shown].map((t) => t.toUpperCase()).join(', ') : 'lines of its list';
-  if (shaped) return [`" Written by the engine: the original only prints ${names} here.`, shown.size > 0 ? '" The rows are the result of the run, and the app shows them; headings and totals of the list belong to the app.' : '" Lines of a list belong to the app.', ...(someRows ? [LIST_NOT_FILTERED] : []), ...body];
+  if (shaped) return [`" Written by the engine: the original only prints ${names} here.`, shown.size > 0 ? '" The rows are the result of the run, and the app shows them; headings and totals of the list belong to the app.' : '" Lines of a list belong to the app.', ...(conditional.length > 0 ? [`" The original writes this only under a condition; decide where the app says it: ${[...new Set(conditional)].join(', ')}`] : []), ...(someRows ? [LIST_NOT_FILTERED] : []), ...body];
   return [`" Written by the engine: the original only shows ${names} here, and the app does that.`, ...body];
 }

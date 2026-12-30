@@ -294,7 +294,7 @@ ENDFORM.
       loop(`CHECK gs_item-menge > 0.\n${row}`), loop(`IF gs_item-menge = 0.\nCONTINUE.\nENDIF.\n${row}`), `IF gv_n > 0.\n${loop(row)}\nENDIF.`,
       `${loop(row)}\nIF gv_n > 0.\nWRITE: / gv_n.\nENDIF.`, `${loop(row)}\nIF gv_n > 0.\nCALL FUNCTION 'REUSE_ALV_GRID_DISPLAY' TABLES t_outtab = gt_item.\nENDIF.`,
     ]) expect(written(body), body).toBeNull();
-    expect(written(`${loop(row)}\nIF sy-subrc <> 0.\nWRITE: / 'Nothing found'.\nENDIF.`)).not.toBeNull();
+    expect(written(`${loop(row)}\nIF sy-subrc <> 0.\nWRITE: / 'Nothing found'.\nENDIF.`)!.join('\n')).toContain("only under a condition; decide where the app says it: 'Nothing found'");
     // In the package: the routine has a region for the model, and the decision stands above it.
     const body = show('.\n    IF gs_item-menge > 0.\n      WRITE: / gs_item-matnr.\n    ELSE.\n      WRITE: / gs_item-matkl.\n    ENDIF.');
     expect(body).toContain('@cc-fill');
