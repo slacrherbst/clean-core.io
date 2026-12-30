@@ -5,6 +5,27 @@ All notable changes to the Clean-Core.io platform are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased] — v3.9.5
+
+What the engine reads and writes beyond 3.9.4. It applies to new runs; a run signed before keeps its reading.
+
+### Changed — steps say what they do
+
+- A step whose own name explains nothing is named by what its routine does: "Start the report “Next” and update sales order". A comment never enters a step name.
+- A call that is chosen only at run time says so: "Run program logic chosen at runtime". A call into a standard SAP class or program is called that.
+- A decision about an unexplained indicator names the step it leads to.
+
+### Changed — the register of business rules (ADR-157)
+
+- **A read and the question right behind it are one rule.** "Read the customer from the list; if it is not there, stop" was two entries. The rule keeps the lower number and says both halves with their lines.
+- **Three more kinds of limit are rules**: a question whether a row is in a table (`line_exists`), a record somebody else has locked, and a cap or a floor written as `nmin( )` or `nmax( )`.
+- A `CASE` that only chooses a colour, and turning a negative amount into a positive one, are not listed as business rules.
+
+### Added — generated tests that run
+
+- In the RAP package a boundary case of a rule calls the method and compares the value, where the method does nothing but work out its return value from its parameters and constants. An amount is tested with its negative as well. Other rule cases keep saying why they do not run.
+- A list that is folded into its caller leaves its last row in a global work area. Where a later step reads that row, the generated class says it, and a body that never fills the work area is not complete.
+
 ## [v3.9.4] — 2026-12-31
 
 Engine 6b: what it reads and says beyond engine 6. It applies to new runs; a run signed before keeps its reading.

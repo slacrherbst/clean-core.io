@@ -154,6 +154,8 @@ Three more parts of engine 5. **Reach** (`lib/abap/reachability.ts`): one readin
 
 From engine 6b (3.9.4, `ENGINE_READS_394_FROM`, `engine-reads-394-gate.ts`, ADR-156): statements on RAP business objects (`entity-statements.ts`) are steps and changes named after their object, `COMMIT ENTITIES` ends the unit of work, a background unit of bgRFC (`background-units.ts`) is background work and, with an outbound destination, a call to another system; `sql-limits.ts` adds the fixed values of a `HAVING` and a SQL `CASE` to the rules. `lib/decision-criteria.ts` lists reasons for and against each of the four ways; no way is proposed.
 
+From engine 3.9.5 (`ENGINE_READS_395_FROM`, `engine-reads-395-gate.ts`, ADR-157): `step-content.ts` names a step by what its routine does; `business-rule-set.ts` joins a read and the question on its answer; `deciding-conditions.ts` reads `line_exists`, a foreign lock and `nmin`/`nmax`. In the RAP scaffold a rule case calls a pure method (`abap-engine-cases.ts`) and `last-row.ts` names the row a folded list leaves behind.
+
 The `catalog-residual` case is not a guess: "SAP internal objects, not classified or intended for customer use" is what the clean core level concept defines level C to be.
 
 **The use moves the level in three places** (`gradeFromSapStatesForUse`, published as the access table on `/method/levels`, held by `tests/level-rule-page-guard.spec.ts`). The table above answers for the *name*; the analysis also knows how the code touches a data object:
