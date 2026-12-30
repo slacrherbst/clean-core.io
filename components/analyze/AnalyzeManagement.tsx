@@ -224,7 +224,7 @@ export default function AnalyzeManagement({ projectId, fallback }: { projectId: 
       label: 'Risk if nothing changes',
       value: risks ? String(risks.total) : '…',
       unit: risks ? (risks.total === 1 ? 'serious finding' : 'serious findings') : undefined,
-      note: risks?.worst ? `worst: ${risks.worst}` : risks ? 'No critical or high finding.' : 'Reading the findings.',
+      note: risks?.worst ? `worst: ${risks.worst}` : risks ? 'No critical or high finding in what the engine checks.' : 'Reading the findings.',
       href: `#${MANAGEMENT_PAGE_IDS.risk}`,
     },
     {

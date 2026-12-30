@@ -1,6 +1,7 @@
 import { test, expect } from '@playwright/test';
 import { finishDeliveryPackage, type BundleEntry, type DeliveryFacts } from '../lib/delivery-package';
-import { deliveryFactsOf, ruleFactsFromSource } from '../lib/delivery-facts';
+import { deliveryFactsOf, ruleFactsFromSource, scoreFactsOf } from '../lib/delivery-facts';
+import { buildAbapEvidence } from '../lib/abap/evidence-model';
 import { proofRows, travelsOpen, type DeliveryFacts as ViewFacts } from '../lib/delivery-view';
 import { generateUserAttestations } from '../lib/audit-pack';
 import { attestationsOf } from '../lib/audit-pack-build';
@@ -221,5 +222,57 @@ test.describe('dates in the rule register', () => {
 
   test('a run of 3.8.0 reads as before', () => {
     expect(register(DATED, 'v3.8.0')).toContain('20,201,231');
+  });
+});
+
+/** 3.9.1: what a package calls itself while its way to the SAP data is open, and the three readings beside the score. */
+test.describe('a package that is not connected to SAP', () => {
+  const access = "CLASS zcl_pay_access DEFINITION PUBLIC.\nENDCLASS.\nCLASS zcl_pay_access IMPLEMENTATION.\n  METHOD read_items.\n    RAISE EXCEPTION NEW zcx_pay_access( object = 'BSIK' ).\n  ENDMETHOD.\nENDCLASS.\n";
+  const packageOf = (files: BundleEntry[], engineVersion: string | null, over: Partial<DeliveryFacts> = { generation: generation(2) }) => {
+    const facts = factsOf(JOINED, over);
+    const out = finishDeliveryPackage({ entries: files, facts: { ...facts, run: { ...facts.run, engineVersion } }, layout: 'package' });
+    return ['README.md', 'STATUS.md', 'manifest.json'].map((path) => out.files.find((f) => f.path === path)!.content);
+  };
+  const open: BundleEntry[] = [...entries, { path: 'src/zcl_test_pay.clas.abap', content: access }];
+  const DRAFT = 'Rebuild draft, SAP connection open';
+
+  test('it is a rebuild draft in README, STATUS and manifest, and never a delivered implementation', () => {
+    for (const text of packageOf(open, 'v3.9.1')) {
+      expect(text).toContain(DRAFT);
+      expect(text).not.toMatch(/delivered implementation/i);
+    }
+  });
+
+  test('connected accesses, an unfinished generation and an older run keep their own words', () => {
+    for (const text of packageOf(entries, 'v3.9.1')) expect(text).not.toContain(DRAFT);
+    for (const text of packageOf(open, 'v3.9.1', { generation: generation(1) })) expect(text).toContain('Incomplete scaffold');
+    for (const text of packageOf(open, 'v3.9.0')) expect(text).toContain('Delivered implementation');
+    for (const text of packageOf(open, null)) expect(text).not.toContain(DRAFT);
+  });
+
+  test('a Node package without an SAP client follows the same rule', () => {
+    const node: BundleEntry[] = [
+      { path: 'package.json', content: JSON.stringify({ name: 'pay', scripts: { start: 'node server.js' }, dependencies: { express: '4.0.0' } }) },
+      { path: 'server.js', content: "const app = require('express')();\napp.get('/items', (q, r) => r.json([]));\napp.listen(3000);\n" },
+    ];
+    for (const text of packageOf(node, 'v3.9.1', { route: 'side-by-side' })) {
+      expect(text.toLowerCase()).toContain(DRAFT.toLowerCase());
+      expect(text).not.toMatch(/delivered implementation/i);
+    }
+    for (const text of packageOf(node, 'v3.9.0', { route: 'side-by-side' })) expect(text).not.toMatch(/rebuild draft/i);
+  });
+
+  test('decision.md tells effort, risk and coverage apart, for a run of 3.9.1', () => {
+    const source = "REPORT zr.\nDATA gt TYPE TABLE OF lfa1.\nREAD TABLE gt INTO DATA(ls) INDEX 1.\nUPDATE lfa1 SET name1 = 'X' WHERE lifnr = '1'.\nWRITE ls-name1.\n";
+    const findings = buildAbapEvidence(source, 'ZR.abap').findings;
+    const decision = (engineVersion: string) => {
+      const score = scoreFactsOf(
+        { id: 'p', name: 'ZR', legacyCode: source, activeRunId: 'run', cleanCoreScore: 1 } as unknown as HandoverProject,
+        { findings, coverage: null } as unknown as Parameters<typeof scoreFactsOf>[1],
+      );
+      return build(factsOf(source, { score: { ...score, signed: score.signed ?? 80, engineVersion } }))('docs/decision.md');
+    };
+    expect(decision('v3.9.1')).toMatch(/The score measures effort: .* It is no statement about risk\. \d+ findings? in code a run reaches carr(?:y|ies) no points .*: \d+ (?:Critical|High|Medium|Low)/);
+    expect(decision('v3.9.0')).not.toContain('The score measures effort');
   });
 });

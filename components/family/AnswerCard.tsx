@@ -33,6 +33,8 @@ export interface FacetProps {
   value: React.ReactNode;
   /** A small unit after the figure, e.g. "days". */
   unit?: React.ReactNode;
+  /** A slim chart between the figure and its note, with its own words (spans only: a facet can be a link). */
+  bar?: React.ReactNode;
   /** One line under the figure: where it comes from, or what it counts. */
   note?: React.ReactNode;
   /** A family chip in the label row (`components/family/FamilyChip.tsx`). */
@@ -51,7 +53,7 @@ const FACET_CLASS =
   'border-r last:border-r-0 max-[1100px]:[&:nth-child(2n)]:border-r-0 max-[1100px]:[&:nth-child(-n+2)]:border-b';
 
 /** One facet. Inside `Facets` or `AnswerCard`'s `facets`. */
-export function Facet({ label, value, unit, note, chip, href, onClick, id }: FacetProps) {
+export function Facet({ label, value, unit, bar, note, chip, href, onClick, id }: FacetProps) {
   const body = (
     <>
       <span className="flex flex-wrap items-center gap-2 cc-text-meta text-cc-ink-muted">
@@ -64,6 +66,7 @@ export function Facet({ label, value, unit, note, chip, href, onClick, id }: Fac
         <span className="whitespace-nowrap max-[720px]:whitespace-normal">{value}</span>
         {unit ? <small className="ml-1 cc-text-identifier tracking-normal text-cc-ink-muted">{unit}</small> : null}
       </span>
+      {bar}
       {note ? <span className="mt-1 block cc-text-cell text-cc-ink-muted">{note}</span> : null}
     </>
   );

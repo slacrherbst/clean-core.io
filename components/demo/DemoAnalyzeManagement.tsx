@@ -109,7 +109,7 @@ export default function DemoAnalyzeManagement({
       label: 'Risk if nothing changes',
       value: String(risks.total),
       unit: risks.total === 1 ? 'serious finding' : 'serious findings',
-      note: risks.worst ? `worst: ${risks.worst}` : 'No critical or high finding.',
+      note: risks.worst ? `worst: ${risks.worst}` : 'No critical or high finding in what the engine checks.',
       href: `#${MANAGEMENT_PAGE_IDS.risk}`,
     },
     {

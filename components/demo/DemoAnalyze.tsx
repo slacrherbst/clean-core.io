@@ -15,7 +15,8 @@ import CoverageVerdict from '@/components/analyze/CoverageVerdict';
 import ConstructFindings from '@/components/analyze/ConstructFindings';
 import ReviewTasks, { reviewTasksTitle } from '@/components/ReviewTasks';
 import { countFindings, groupEvidenceFindings, shortRoute } from '@/components/analyze/analysis-answer';
-import { accessUseOfKind, findingRows, levelFacetCounts, SEVERITY_ORDER } from '@/lib/findings-view';
+import { accessUseOfKind, findingRows, levelFacetCounts } from '@/lib/findings-view';
+import { missingParts, statementsRead } from '@/lib/run-readings';
 import { routeDrivers } from '@/lib/abap/extensibility-router';
 import { gradeKey, type CloudReadinessGrade } from '@/lib/abap/abcd-classification';
 import type { EvidenceFinding } from '@/lib/abap/evidence-model';
@@ -101,6 +102,9 @@ export default function DemoAnalyze({ demo }: { demo: DemoProject }) {
   }, [source, fileName]);
   const reviewTasks = useMemo(() => deriveReviewTasks(source), [source]);
 
+  const missing = useMemo(() => missingParts(missingDeps, a.coverage), [missingDeps, a.coverage]);
+  const statements = useMemo(() => statementsRead(source, APP_VERSION), [source]);
+
   const openItems: OpenItem[] = [];
   if (coverageCaveat(a.coverage)) {
     openItems.push({
@@ -158,8 +162,9 @@ export default function DemoAnalyze({ demo }: { demo: DemoProject }) {
           catalog: catalog && catalog.includes('@') ? catalog.split(' + ')[0] : catalog,
           target: `${demo.deployment === 'public' ? 'SAP S/4HANA Cloud Public Edition' : 'SAP Cloud ERP Private'} assumed for the demo`,
         }}
-        severities={SEVERITY_ORDER.map((key) => ({ key, count: rows.filter((r) => r.finding.severity === key).length }))}
         findingCount={findingCounts.total}
+        missingParts={missing}
+        statements={statements}
         levels={levelFacet}
         route={route}
         routeChosenByReader={false}

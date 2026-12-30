@@ -170,10 +170,10 @@ const RULES_OPEN: ProcessStateView = {
 
 const EVIDENCE: ScoreEvidence = {
   findings: [
-    { kind: 'standard-table-read', objectName: 'BSID', lineStart: 2 },
-    { kind: 'standard-table-read', objectName: 'BSAD', lineStart: 40 },
-    { kind: 'rfc-call', objectName: 'FI_TERMS_OF_PAYMENT', lineStart: 560 },
-    { kind: 'gui-download', lineStart: 1200 },
+    { kind: 'standard-table-read', objectName: 'BSID', severity: 'Medium', lineStart: 2 },
+    { kind: 'standard-table-read', objectName: 'BSAD', severity: 'Medium', lineStart: 40 },
+    { kind: 'rfc-call', objectName: 'FI_TERMS_OF_PAYMENT', severity: 'High', lineStart: 560 },
+    { kind: 'gui-download', severity: 'Medium', lineStart: 1200 },
   ],
   coverage: { complete: false, gaps: [{ label: 'Dynamic calls', count: 2, firstLine: 900 }] },
 };

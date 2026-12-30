@@ -11,6 +11,7 @@ import FoldedSection, { FoldedPart } from '@/components/analyze/FoldedSection';
 import EvidenceFindingsTable, { openSourceLine, type LevelLookup } from '@/components/analyze/EvidenceFindingsTable';
 import NotDeterminedSide, { type NotDeterminedSummary, type OpenItem } from '@/components/analyze/NotDeterminedSide';
 import ItTouches from '@/components/analyze/ItTouches';
+import { CoverageBar, RiskBar } from '@/components/analyze/ReadingBars';
 import { EditionRule, ScoreDeductions, ScoreScale, type ScoreProvenance } from '@/components/analyze/CleanCoreScoreSection';
 import OpenQuestions, { type OpenAnswerOverlay } from '@/components/workspace/OpenQuestions';
 import ItRail, { useContract } from '@/components/workspace/ItRail';
@@ -42,6 +43,7 @@ import { scoreBand, type ScoreBreakdown } from '@/lib/clean-core-score';
 import { scoreRuleFor } from '@/lib/score-rule';
 import { editionName, otherEditionFigure, scoreHeroModel, type Edition, type HeroFinding, type HeroGap } from '@/lib/score-hero';
 import { scoreBandChartColor } from '@/lib/chart-colors';
+import { coverageNote, coverageReading, riskNote, riskReading, riskUnit, statementsRead } from '@/lib/run-readings';
 import { findingRows, lookHereFirst, type ProcessStepBand } from '@/lib/findings-view';
 import { itObjects } from '@/lib/it-objects';
 import { catalogProfile } from '@/lib/it-view';
@@ -54,7 +56,7 @@ import { engineVersionOfProject } from '@/lib/run-engine-version';
 import { humaniseRoutine } from '@/lib/abap/plain-language';
 import { wt } from '@/lib/workspace-messages';
 import { shortRoute } from './analysis-answer';
-import type { LevelFacet, SeverityPart } from './AnalysisAnswer';
+import type { LevelFacet } from './AnalysisAnswer';
 import type { EvidenceFinding, EvidenceNote } from '@/lib/abap/evidence-model';
 import type { Project } from '@/lib/types';
 
@@ -65,7 +67,7 @@ import type { Project } from '@/lib/types';
  *   ┌ answer card: How far is this code from clean core? [From the engine · fixed rules]          ┌ score box ┐
  *   │ <band label>: 40 of 100.      The direct write … carry most of the distance.               │ 40 of 100 │
  *   │ why, with the lines · signed run · Details                                                   │ [Add evidence] [Export]
- *   ├ Findings │ Clean core levels │ Recommended route │ Not determined ─────────────────────────────┘
+ *   ├ Risk │ Coverage │ Clean core levels │ Recommended route ─────────────────────────────────────────┘
  *   On this page: Score · First look · Findings · SAP objects · Summary · Detail                 [Export]
  *   ┌ main ──────────────────────────────────────────────┐ ┌ side (340 px, from 1100 px) ──────────┐
  *   │ What moves the score (the score's own table)        │ │ Route (the router's, fixed rules)    │
@@ -92,8 +94,9 @@ export interface AnalyzeItScore {
   engineVersion: string | null;
   onExplainScore: () => void;
   provenance: ScoreProvenance;
-  severities: readonly SeverityPart[];
   findingCount: number;
+  /** The parts the code refers to that are not in the upload, by name. */
+  missingParts: readonly string[];
   levels: LevelFacet;
   decideHref: string | null;
   questionsHref: string | null;
@@ -127,7 +130,6 @@ export default function AnalyzeIt({
   inShort,
   addEvidence,
   exportMenu,
-  missingObjects,
   publicCloudFit,
 }: {
   projectId: string;
@@ -160,8 +162,6 @@ export default function AnalyzeIt({
   inShort: React.ReactNode;
   addEvidence: React.ReactNode;
   exportMenu: React.ReactNode;
-  /** Objects the code refers to that were not supplied. */
-  missingObjects: number;
   /** The Public-Cloud-Fit card (`PublicCloudFitPanel`, ADR-033): the four buckets, in *Technical detail*. */
   publicCloudFit?: React.ReactNode;
 }) {
@@ -229,8 +229,8 @@ export default function AnalyzeIt({
   );
   const sequence = useMemo(() => mainSequence(reading?.skeleton ?? null), [reading]);
   const risks = useMemo(
-    () => changeRisks({ model: addsUp ? model : null, missingObjects, notAssessedPlaces: notDeterminedSummary.places }),
-    [addsUp, model, missingObjects, notDeterminedSummary.places],
+    () => changeRisks({ model: addsUp ? model : null, missingObjects: hero.missingParts.length, notAssessedPlaces: notDeterminedSummary.places }),
+    [addsUp, model, hero.missingParts.length, notDeterminedSummary.places],
   );
 
   // ── The open questions (ADR-081): the project's one list, in the side column. ──
@@ -274,15 +274,38 @@ export default function AnalyzeIt({
   // ── The four facets (ADR-140): each jumps to its section. ──
   const graded = hero.levels.dist.A + hero.levels.dist.B + hero.levels.dist.C + hero.levels.dist.D;
   const worst = (['D', 'C', 'B', 'A'] as const).find((g) => hero.levels.dist[g] > 0) ?? null;
-  const ndPlaces = notAssessed.reduce((n, g) => n + (g.count > 0 ? g.count : 0), 0);
+  // Risk and coverage beside the score (3.9.1). Without the engine's findings neither is a zero: it is not read.
+  const risk = useMemo(() => (hero.breakdown ? riskReading(findings, hero.engineVersion) : null), [hero.breakdown, findings, hero.engineVersion]);
+  const coverage = useMemo(
+    () =>
+      hero.breakdown
+        ? coverageReading({
+            gaps: notAssessed,
+            points: notDeterminedSummary.points,
+            statements: statementsRead(source, hero.engineVersion),
+            missing: hero.missingParts,
+          })
+        : null,
+    [hero.breakdown, hero.engineVersion, hero.missingParts, notAssessed, notDeterminedSummary.points, source],
+  );
   const facets: FacetProps[] = [
     {
-      id: 'findings',
-      label: 'Findings',
-      value: hero.findingCount,
-      unit: hero.findingCount === 1 ? 'finding' : 'findings',
-      note: hero.severities.filter((s) => s.count > 0).map((s) => `${s.key} ${s.count}`).join(' · ') || 'none in what the engine checks',
+      id: 'risk',
+      label: 'Risk',
+      value: risk ? risk.serious : '—',
+      unit: risk ? riskUnit(risk) : undefined,
+      bar: risk ? <RiskBar risk={risk} /> : undefined,
+      note: risk ? riskNote(risk) : 'The findings could not be read.',
       href: `#${ANALYZE_IT_IDS.kinds}`,
+    },
+    {
+      id: 'coverage',
+      label: 'Coverage',
+      value: coverage ? coverage.places : '—',
+      unit: coverage ? `${coverage.places === 1 ? 'place' : 'places'} not assessed` : undefined,
+      bar: coverage ? <CoverageBar coverage={coverage} /> : undefined,
+      note: coverage ? coverageNote(coverage) : 'What the engine could not assess was not read.',
+      href: `#${ANALYZE_IT_IDS.notDetermined}`,
     },
     {
       id: 'levels',
@@ -303,17 +326,6 @@ export default function AnalyzeIt({
       value: shortRoute(route) ?? 'Not determined',
       note: routeChosenByReader ? 'stored by an earlier build; the rules recommended the other route' : 'fixed rules · decided on the Decide page',
       href: `#${ANALYZE_IT_IDS.route}`,
-    },
-    {
-      id: 'not-determined',
-      label: 'Not determined',
-      value: ndPlaces,
-      unit: ndPlaces === 1 ? 'place' : 'places',
-      note:
-        ndPlaces === 0 && missingObjects === 0
-          ? 'Every construct read was within the engine’s checks.'
-          : `${notAssessed.length ? `${notAssessed.length} ${notAssessed.length === 1 ? 'kind' : 'kinds'}` : 'none assessed out'}${missingObjects ? ` · plus ${missingObjects} ${missingObjects === 1 ? 'part' : 'parts'} not in the upload` : ''}`,
-      href: `#${ANALYZE_IT_IDS.notDetermined}`,
     },
   ];
 
@@ -363,7 +375,8 @@ export default function AnalyzeIt({
 
   const scoreBox = (
     <div data-analyze-it-scorebox="" className="rounded-cc-row border border-cc-line bg-cc-surface-muted px-4 py-3">
-      <p className="m-0 cc-text-meta text-cc-ink-muted">Clean Core Score of the signed run</p>
+      <p className="m-0 cc-text-h3 text-cc-ink">Effort to reach clean core</p>
+      <p className="m-0 cc-text-meta font-medium text-cc-ink-muted">Clean Core Score of the signed run</p>
       {score !== null ? (
         <>
           <p className="m-0 mt-1 flex items-baseline gap-2">
@@ -387,7 +400,7 @@ export default function AnalyzeIt({
         <p className="m-0 mt-1 cc-text-h2 text-cc-ink">Not yet computed</p>
       )}
       <p className="m-0 mt-2 cc-text-meta font-medium text-cc-ink-muted">
-        A grade, not a compliance percentage.{' '}
+        Higher means less rework. A grade, not a compliance percentage, and it does not measure risk.{' '}
         <button type="button" onClick={hero.onExplainScore} className="font-semibold text-cc-ink underline underline-offset-2">
           How it is computed
         </button>

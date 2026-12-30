@@ -3,6 +3,7 @@
  * Pure: the rows of `GET /api/projects/{id}/findings`, nothing else. A view: never stored, never signed.
  */
 import type { ItFindingRow } from './it-findings';
+import { isSerious, isUnreached } from './run-readings';
 
 /** The sections of the page, in "On this page" order. */
 export const MANAGEMENT_PAGE_IDS = Object.freeze({
@@ -12,7 +13,6 @@ export const MANAGEMENT_PAGE_IDS = Object.freeze({
   open: 'mgmt-still-open',
 });
 
-const SERIOUS = new Set<ItFindingRow['severity']>(['Critical', 'High']);
 const SEVERITY_RANK: Record<ItFindingRow['severity'], number> = { Critical: 0, High: 1, Medium: 2, Low: 3, Info: 4 };
 
 export interface ManagementRiskGroup {
@@ -37,14 +37,18 @@ export interface ManagementRisks {
 /**
  * "Risk if nothing changes": the critical and high findings of the signed run, grouped by kind, worst first, then by
  * count. Each group keeps its first three places as line anchors. No finding is invented or weighed: the engine's own
- * severity decides.
+ * severity decides. Counted as the IT view's Risk counts (`riskReading`): one per pattern and object, and only in code a
+ * run reaches, so the two views name one figure.
  */
 export function managementRisks(rows: readonly ItFindingRow[]): ManagementRisks {
   const by = new Map<string, ManagementRiskGroup>();
+  const seen = new Set<string>();
   for (const r of rows) {
-    if (!SERIOUS.has(r.severity)) continue;
+    if (!isSerious(r.severity) || isUnreached(r)) continue;
     const g = by.get(r.kind) ?? { kind: r.kind, label: plainKind(r.kindLabel ?? r.kind), count: 0, severity: r.severity, lines: [] };
-    g.count += 1;
+    const key = `${r.kind}::${r.objectName || r.title}`;
+    if (!seen.has(key)) g.count += 1;
+    seen.add(key);
     if (SEVERITY_RANK[r.severity] < SEVERITY_RANK[g.severity]) g.severity = r.severity;
     if (g.lines.length < 3 && !g.lines.some((l) => l.start === r.lineStart)) g.lines.push({ start: r.lineStart, end: r.lineEnd });
     by.set(r.kind, g);

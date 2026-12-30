@@ -80,6 +80,8 @@ import { RAP_OPEN_DECISIONS_LEAD, rapOpenDecisionsIn } from './transformation/ra
 import { designPackageLines, readDesignAgainstPackage, type DesignPackageReading } from './design-package-gap';
 import { blockerLine, incompleteGenerationOf, type IncompleteGeneration } from './generation-completeness';
 import { abaplintCoverageOf, abaplintWords, authorshipRows, functionLines, incompleteTag, whoWroteWhatLines, type AbaplintCoverage } from './delivery-truth';
+import { engineReads391Apply } from './abap/engine-reads-391-gate';
+import { threeReadingsParagraph, type unchargedFindings } from './run-readings';
 import { linesWithFiles, sourceFilesTable, uploadWords, withFileLines, type SourceFile } from './source-files';
 
 /* ------------------------------------------------------------------ types */
@@ -339,6 +341,8 @@ export interface ScoreFacts {
   model: ScoreHeroModel | null;
   /** Why there is no table, when there is none. */
   unread: string | null;
+  /** 3.9.1: the findings the table does not charge (`unchargedFindings`); absent on facts built before it. */
+  uncharged?: ReturnType<typeof unchargedFindings>;
 }
 
 export interface DeliveryFacts {
@@ -511,6 +515,8 @@ export interface PackageReading {
   capDatabase: boolean;
   /** Remote service definitions marked as placeholders (`@cc.placeholder`, `cap-shell.ts`). */
   placeholderRemote: string[];
+  /** ABAP methods that only raise: accesses still to be bound to a released API (`abapUnfinishedMethods`). */
+  openAccesses: number;
 }
 
 export function readPackage(entries: readonly BundleEntry[], route: DeliveryFacts['route']): PackageReading {
@@ -560,6 +566,9 @@ export function readPackage(entries: readonly BundleEntry[], route: DeliveryFact
       /"db"\s*:/.test(JSON.stringify((pkg as { cds?: unknown } | null)?.cds ?? {})) ||
       ['@cap-js/sqlite', '@cap-js/hana', '@cap-js/postgres', '@sap/hana-client', 'sqlite3', 'better-sqlite3'].some((d) => d in (pkg?.dependencies ?? {})),
     placeholderRemote: cds.filter((e) => /^srv\/external\//.test(e.path) && /@cc\.placeholder\b/.test(e.content)).map((e) => e.path),
+    openAccesses: entries
+      .filter((e) => /^src\/.+\.abap$/i.test(e.path) && !/\.testclasses\.abap$/i.test(e.path))
+      .reduce((n, e) => n + abapUnfinishedMethods(e.content).filter((m) => m.why === 'raises').length, 0),
   };
 }
 
@@ -1228,10 +1237,21 @@ function capArchitectureProposed(reading: PackageReading, facts: DeliveryFacts):
   );
 }
 
+/**
+ * Is the way to the SAP data still open (3.9.1)? In an ABAP package an access method that only raises, in a Node
+ * package no SAP client, or one that talks to placeholder definitions. Such a package is a draft of the rebuild: it
+ * cannot run on SAP data yet, whatever else is written. A run before 3.9.1 keeps the words its package always had.
+ */
+function sapConnectionOpen(reading: PackageReading, facts: DeliveryFacts): boolean {
+  if (!engineReads391Apply(facts.run.engineVersion)) return false;
+  if (reading.kind === 'abap') return reading.openAccesses > 0;
+  return reading.kind === 'node' && (reading.sapClient.length === 0 || reading.placeholderRemote.length > 0);
+}
+
 /** What was built, in one sentence — the reviewer's "Mock-backed Express prototype; CAP architecture proposed, not implemented". */
 export function implementationStatement(reading: PackageReading, facts: DeliveryFacts): string {
   // 3.9.0: a scaffold with functions missing, or one its own checks refuse, is not called an implementation.
-  const what = incompleteTag(facts) ? 'Incomplete scaffold' : 'Delivered implementation';
+  const what = incompleteTag(facts) ? 'Incomplete scaffold' : sapConnectionOpen(reading, facts) ? 'Rebuild draft, SAP connection open' : 'Delivered implementation';
   if (reading.kind === 'abap') {
     return `${what}: ABAP objects for an abapGit import — not imported into, activated in or run in an SAP system.`;
   }
@@ -2105,6 +2125,8 @@ export function buildDecisionRecord(facts: DeliveryFacts): string {
       '',
     );
   }
+  // 3.9.1: effort, risk and coverage are three statements; the score is only the first.
+  if (s.uncharged && engineReads391Apply(s.engineVersion)) lines.push(threeReadingsParagraph({ uncharged: s.uncharged, notAssessed: m.notAssessed }), '');
   lines.push('Start at 100. Each kind of finding costs its first-finding points, then its additional points per further finding, up to its cap.', '');
   lines.push('| Deduction | Findings | First | Each further | Cap | Points | Lines |', '|---|---:|---:|---:|---:|---:|---|');
   for (const x of m.deductions) {
