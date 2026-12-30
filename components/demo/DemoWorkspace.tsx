@@ -16,7 +16,7 @@ import CcAnchor from '@/components/cc/Anchor';
 import CcMessageStrip from '@/components/cc/MessageStrip';
 import CcTable from '@/components/cc/Table';
 import { CcTag } from '@/components/cc/Tag';
-import DemoEconomics from '@/components/tco/DemoEconomics';
+import DemoStrip from '@/components/demo/DemoStrip';
 import type { PhaseKey } from '@/lib/workflow-steps';
 import type { CostAssumptions } from '@/lib/cost-assumptions';
 import { routeLabel } from '@/lib/sap-naming';
@@ -72,12 +72,7 @@ interface DemoState {
    */
   worklist: WorklistItem[] | null;
   targetConfirmed: boolean;
-  /**
-   * The Economics tool's assumptions as the reader stated them (ADR-128) — `null` until anything is entered. The
-   * demonstration forecast's fields of earlier versions (`devRate`, `userRate`, `upgradeFreq`, `fpFreq`,
-   * `oneTimeCost`) may still sit in a stored state; nothing reads them.
-   */
-  economics: CostAssumptions | null;
+  // `economics` moved out with 3.9.3: the tool has its own page (`app/(app)/demo/tco`) and keeps nothing here.
   // `decision` and `decisionNote` were a Delivery decision the real product
   // does not have (decision-input audit, De2, 10.10.2026). A state stored by an
   // earlier version may still carry them; nothing reads them.
@@ -86,7 +81,6 @@ interface DemoState {
 const EMPTY_STATE: DemoState = {
   worklist: null,
   targetConfirmed: false,
-  economics: null,
 };
 
 function readState(): DemoState {
@@ -210,58 +204,9 @@ export default function DemoWorkspace({
         {stage === 'transformation' && <Transformation demo={demo} />}
         {stage === 'documentation' && <Documentation demo={demo} source={source} />}
         {stage === 'testing' && <DemoTesting demo={demo} />}
-        {stage === 'tco' && (
-          <DemoEconomics
-            loc={demo.economics.loc}
-            scoreBefore={demo.economics.scoreBefore}
-            route={demo.design.recommendedRoute ? routeLabel(demo.design.recommendedRoute) : null}
-            value={state.economics}
-            onChange={(economics) => patch({ economics })}
-          />
-        )}
         {stage === 'delivery' && <Delivery demo={demo} state={state} />}
       </div>
     </StageFrame>
-  );
-}
-
-/**
- * The strip that sits above every demo screen.
- *
- * It carries the three things a reader has to know before anything else on the
- * page means something: this is a demo, nothing is kept, and nothing here is
- * signed. The invitation lives in it too — one per screen, an inline link, never
- * a dialog and never in the way (`DESIGN.md` §6.1.2). A message strip that was
- * on the page all along, so it does not take the focus (§2.6).
- */
-function DemoStrip({ onReset }: { onReset: () => void }) {
-  return (
-    <div data-testid="demo-strip" className="mt-6 mb-4">
-      <CcMessageStrip
-        state="information"
-        headline={<span data-testid="demo-notice">{DEMO_STRIP_NOTICE}</span>}
-        actions={
-          <CcButton onClick={onReset} data-testid="demo-reset" icon={<RotateCcw size={14} aria-hidden={true} />}>
-            {DEMO_RESET_LABEL}
-          </CcButton>
-        }
-      >
-        {/* One line under the notice (journey review 26.11.2026, Q1): it stood in four and pushed every tool's answer
-            down by a third of the screen. "About the demo" still opens below. */}
-        <span data-demo-strip-line="" className="mt-1 flex flex-wrap items-start gap-x-4 gap-y-1">
-          <span data-testid="demo-unsigned">{DEMO_UNSIGNED_NOTICE}</span>
-          <Link
-            href="/dashboard"
-            data-demo-invitation
-            data-testid="demo-invitation"
-            className="inline-flex items-center gap-1 font-semibold text-cc-ink underline underline-offset-2"
-          >
-            {DEMO_INVITATION} <ArrowRight size={14} aria-hidden={true} />
-          </Link>
-        </span>
-        <DemoAbout />
-      </CcMessageStrip>
-    </div>
   );
 }
 
