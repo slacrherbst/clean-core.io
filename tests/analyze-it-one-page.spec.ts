@@ -104,7 +104,9 @@ test.describe('the rules of the page (server-free)', () => {
     expect(at).toEqual([...at].sort((a, b) => a - b));
     expect(view.indexOf('<Opening')).toBeLessThan(at[0]);
     // What was a section or the side column of its own is a fold: every list in full, the route, the summary, the detail.
-    for (const k of ['kinds', 'sequence', 'risks', 'route', 'summary', 'detail']) expect(view, k).toContain(`<Fold id={ANALYZE_IT_IDS.${k}}`);
+    for (const k of ['kinds', 'sequence', 'risks', 'route', 'summary', 'detail']) expect(view, k).toMatch(new RegExp(`<Fold\\s+id=\\{ANALYZE_IT_IDS\\.${k}\\}`));
+    // The list inside its fold does not repeat the fold's id: one address, one place.
+    expect(code('components/analyze/EvidenceFindingsTable.tsx')).toContain("id={layout === 'list' ? 'analyze-kinds-list' : 'analyze-kinds'}");
     for (const slot of ['{p.scoreDetail}', '{p.findingsDetail}', '{p.objectsDetail}', '{p.openDetail}', '{p.routeDetail}', '{p.technical}', '{p.exportMenu}', '{p.addEvidence}']) expect(view, slot).toContain(slot);
     // Every place an old workspace address sends to IT stands in a fold, and a fold opens for an address inside it.
     expect(code('components/ui393/Fold.tsx')).toContain('useRevealOnHash(');

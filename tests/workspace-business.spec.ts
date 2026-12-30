@@ -70,6 +70,16 @@ test.describe('the head and the signed source, as pure functions', () => {
 // The Business view is Analyze's page since v3.1.0 (plan AB-2, ADR-109): the map
 // is the page, its code opens beside it on a click, and the workspace's head
 // (eyebrow, read access, Export, Invite) is IT's and Management's.
+/** A part of Delivery's package. Since 3.9.3 the parts stand in folders: the reader opens the folder that holds it. */
+async function packagePart(page: Page, key: string) {
+  const part = page.locator(`li[data-package-part="${key}"]`);
+  await expect(part).toHaveCount(1, { timeout: 120_000 });
+  const folder = await part.evaluate((el) => el.closest('[data-folder-detail]')?.getAttribute('data-folder-detail'));
+  await page.locator(`[data-folder="${folder}"]`).click();
+  await expect(part).toBeVisible();
+  return part;
+}
+
 test.describe('the Business view of a real project (Analyze, Business; mockup states 3, 7)', () => {
   test.describe.configure({ mode: 'serial' });
 
@@ -187,7 +197,8 @@ test.describe('the Business view of a real project (Analyze, Business; mockup st
     await page.goto(`/project/${signed}?view=it`, { waitUntil: 'domcontentloaded' });
     await expect(page).toHaveURL(new RegExp(`/project/${signed}/analyze\\?view=it$`), { timeout: 60_000 });
     await expect(page.locator('[data-stage-title]').first()).toBeVisible({ timeout: 90_000 });
-    await expect(page.locator('[data-stage-tool]').first()).toContainText('Analyze');
+    // The tool row says which tool this is (ADR-153: no eyebrow above a title of the screen kit).
+    await expect(page.locator('[data-stage-tools="open"] a[data-workspace-tool="analyze"]')).toHaveAttribute('aria-current', 'page');
     await expect(page.locator('[data-stage-program]').first()).toHaveText(FILE.replace(/\.abap$/, ''), { timeout: 60_000 });
     // Invite opens the dialog that says what it gives away.
     await page.locator('[data-family-invite]').first().click();
@@ -195,9 +206,7 @@ test.describe('the Business view of a real project (Analyze, Business; mockup st
     await page.keyboard.press('Escape');
     // The signed BPMN, as a file.
     await page.goto(`/project/${signed}/delivery`, { waitUntil: 'domcontentloaded' });
-    const bpmn = page.locator('li[data-package-part="bpmn"]');
-    await expect(bpmn).toBeVisible({ timeout: 120_000 });
-    await bpmn.locator('summary').click();
+    const bpmn = await packagePart(page, 'bpmn');
     const download = page.waitForEvent('download');
     await bpmn.locator('[data-handover-bpmn]').click();
     expect((await download).suggestedFilename()).toMatch(/\.bpmn$/);
@@ -212,9 +221,7 @@ test.describe('the Business view of a real project (Analyze, Business; mockup st
     await expect(page.locator('[data-process-map]')).toHaveCount(0);
     // And the handover (Delivery's package since 3.5.0) does not offer a BPMN file of bytes nobody signed, and says why.
     await page.goto(`/project/${moved}/delivery`, { waitUntil: 'domcontentloaded' });
-    const bpmn = page.locator('li[data-package-part="bpmn"]');
-    await expect(bpmn).toBeVisible({ timeout: 120_000 });
-    await bpmn.locator('summary').click();
+    const bpmn = await packagePart(page, 'bpmn');
     await expect(bpmn.locator('[data-handover-bpmn]')).toHaveCount(0);
     await expect(bpmn).toContainText('Not available: the source on this project no longer matches the one the signed run read');
   });

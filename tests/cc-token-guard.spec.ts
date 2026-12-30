@@ -579,7 +579,7 @@ test.describe('the tokens as the browser sees them', () => {
     test.setTimeout(180 * 1000);
     await page.setViewportSize({ width: 1440, height: 1200 });
     await page.goto('/');
-    await page.click('[data-header-sign-in]');
+    await page.locator('[data-header-sign-in]:visible, [data-header-start]:visible').first().click();
     await page.waitForSelector('input[type="email"]');
     await page.fill('input[type="email"]', admin.email);
     await page.fill('input[type="password"]', admin.password);

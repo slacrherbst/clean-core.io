@@ -159,7 +159,7 @@ const documentOf = (uid: string) => `users/${uid}`;
  * all.
  */
 async function signInOnCurrentPage(page: Page, account: Account) {
-  await page.click('[data-header-sign-in]');
+  await page.locator('[data-header-sign-in]:visible, [data-header-start]:visible').first().click();
   await page.waitForSelector('input[type="email"]');
   await page.fill('input[type="email"]', account.email);
   await page.fill('input[type="password"]', PASSWORD);

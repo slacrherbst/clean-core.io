@@ -58,7 +58,8 @@ export interface FullScreenBarProps {
   extra?: React.ReactNode;
   /** Disabled with this sentence (a phone, an invited reader); null when *Edit* can be switched. */
   editBlocked: string | null;
-  onEditingChange: (on: boolean) => void;
+  /** Switches *Edit*; null where the map can only be read (the demo), and then no switch is drawn. */
+  onEditingChange: ((on: boolean) => void) | null;
   /**
    * While editing: what the page's own row offers and the editor's does not — the *Technical names* switch, which the
    * page keeps behind full screen, so editing could not reach it.
@@ -129,16 +130,18 @@ function WideFullScreenBar({
         )}
         {editing && editingTools ? <div className="flex flex-wrap items-center gap-2">{editingTools}</div> : null}
         {gap}
-        <div data-map-fullscreen-edit={editBlocked ? 'blocked' : editing ? 'on' : 'off'} className="min-w-0">
-          <CcSwitch
-            data-map-fullscreen-edit-switch=""
-            label={wt('fullScreen.edit')}
-            checked={editing}
-            disabled={editBlocked !== null}
-            onChange={onEditingChange}
-            help={editBlocked ?? undefined}
-          />
-        </div>
+        {onEditingChange ? (
+          <div data-map-fullscreen-edit={editBlocked ? 'blocked' : editing ? 'on' : 'off'} className="min-w-0">
+            <CcSwitch
+              data-map-fullscreen-edit-switch=""
+              label={wt('fullScreen.edit')}
+              checked={editing}
+              disabled={editBlocked !== null}
+              onChange={onEditingChange}
+              help={editBlocked ?? undefined}
+            />
+          </div>
+        ) : null}
         {onWalk ? (
           <CcButton data-map-fullscreen-walk="" icon={<Play size={16} aria-hidden={true} />} onClick={onWalk}>
             {wt('abiz.walk')}
@@ -273,16 +276,18 @@ function CompactFullScreenBar({
               <MapIcon size={16} aria-hidden={true} />
             </CcIconButton>
           </div>
-          <div data-map-fullscreen-edit={editBlocked ? 'blocked' : editing ? 'on' : 'off'} className="min-w-0">
-            <CcSwitch
-              data-map-fullscreen-edit-switch=""
-              label={wt('fullScreen.edit')}
-              checked={editing}
-              disabled={editBlocked !== null}
-              onChange={onEditingChange}
-              help={editBlocked ?? undefined}
-            />
-          </div>
+          {onEditingChange ? (
+            <div data-map-fullscreen-edit={editBlocked ? 'blocked' : editing ? 'on' : 'off'} className="min-w-0">
+              <CcSwitch
+                data-map-fullscreen-edit-switch=""
+                label={wt('fullScreen.edit')}
+                checked={editing}
+                disabled={editBlocked !== null}
+                onChange={onEditingChange}
+                help={editBlocked ?? undefined}
+              />
+            </div>
+          ) : null}
         </div>
       ) : null}
     </div>

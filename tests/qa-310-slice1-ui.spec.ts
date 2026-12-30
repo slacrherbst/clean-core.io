@@ -57,8 +57,10 @@ test('the process map is keyed by the engine version too, so a version change is
 
 test('the home example button names the ran-before mark in its accessible name', () => {
   const src = read('components/StarterExamples.tsx');
-  expect(src).toContain('label={startLabel(account, name)}');
-  expect(src).toMatch(/cost\.free \? `Start \$\{name\}` : `Start \$\{name\} \(\$\{cost\.badge\}\)`/);
+  expect(src).toContain('label={startLabel(account, name, spoken)}');
+  // `spoken` is the example's name; a short snippet adds that it is one, so no two buttons sound the same (3.9.3).
+  expect(src).toContain("const spoken = item.kind === 'example' ? name : `${name}, short snippet`;");
+  expect(src).toMatch(/cost\.free \? `Start \$\{spoken\}` : `Start \$\{spoken\} \(\$\{cost\.badge\}\)`/);
 });
 
 test.describe('the naming status line', () => {

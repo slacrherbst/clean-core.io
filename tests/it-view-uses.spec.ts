@@ -12,6 +12,7 @@ import '../lib/abap/catalog-snapshots';
 import { notDetermined } from '../lib/workspace-model';
 import { itOpening, itState, usesSummary } from '../lib/it-state';
 import type { Project } from '../lib/types';
+import { openFold } from './helpers/folds';
 import { signInViaLanding } from './helpers/sign-in';
 import { itvUsesCoverage } from '../lib/messages/workspace-it';
 import type { ItUseRow } from '../lib/it-findings';
@@ -208,6 +209,9 @@ test.describe('the IT view after a signed run of Z_SALES_ORDER_CREATOR', () => {
     await expect(page.locator('[data-analysis-answer]')).not.toContainText('No findings in the staged source');
     await expect(page.locator('#analyze-touch')).toHaveAttribute('data-analyze-touch', '3', { timeout: 60000 });
 
+    // Since 3.9.3 the page names each object with its level and successor, and folds the statements behind them.
+    for (const name of BAPIS) await expect(page.locator('#analyze-touch code', { hasText: name }).first()).toBeVisible();
+    await openFold(page, '#analyze-touch [data-cc-table]');
     // (1) The called BAPIs, each with its line anchor (one notation, UX review Q11) and its level.
     for (const name of BAPIS) {
       const row = touchRow(page, name);
@@ -221,6 +225,7 @@ test.describe('the IT view after a signed run of Z_SALES_ORDER_CREATOR', () => {
     // stepped over.
     // The seeded run names no engine, so the page reads it as an earlier one.
     const engine = notDetermined({ legacyCode: SALES_ORDER, activeRunId: RUN_ID } as Project).count;
+    await openFold(page, '#not-determined [data-open-questions]');
     const list = page.locator('#not-determined [data-open-questions]');
     await expect(list).toBeVisible({ timeout: 30000 });
     expect(await page.locator('#not-determined [data-not-determined-item]').count()).toBeLessThanOrEqual(engine);
@@ -245,7 +250,9 @@ test.describe('the IT view after a signed run of Z_SALES_ORDER_CREATOR', () => {
     const answerBox = await page.locator('[data-analysis-answer]').boundingBox();
     const usesBox = await page.locator('#analyze-touch').boundingBox();
     expect(answerBox && usesBox && answerBox.y < usesBox.y).toBe(true);
+    await expect(page.locator('#analyze-touch').getByText('SAP objects sorted by SAP’s levels')).toBeVisible();
     await expect(page.locator('#analyze-touch')).toContainText('Every object with the statement that touches it.');
+    await expect(page.locator('#not-determined').getByText('Nothing found here does not mean nothing is there.')).toBeVisible();
     await expect(page.locator('#not-determined [data-open-questions-line]')).toBeVisible();
   });
 
@@ -253,6 +260,7 @@ test.describe('the IT view after a signed run of Z_SALES_ORDER_CREATOR', () => {
     test.setTimeout(240 * 1000);
     await page.setViewportSize({ width: 390, height: 844 });
     await openIt(page);
+    await openFold(page, '#analyze-touch [data-cc-table]');
     await expect(touchRow(page, 'BAPI_SALESORDER_CREATEFROMDAT2')).toBeVisible({ timeout: 60000 });
     const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
     expect(overflow).toBeLessThanOrEqual(0);

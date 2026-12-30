@@ -116,6 +116,8 @@ test.describe('the gallery at the start of an analysis', () => {
     await adminSetDoc('users', cred.user.uid, {
       firstName: 'Ex', lastName: 'Amples', email: EMAIL, tier: 'pilot', status: 'approved', activatedAt: new Date(),
       termsVersionAccepted: TERMS_VERSION, mfaEnabled: false, transformationsUsed: 0, transformationsLimit: 5,
+      // Every example was run once: each row says that starting it again uses a run, so there are tags to lay out.
+      starterExamplesUsed: Object.fromEntries(STARTER_EXAMPLES.map((x) => [x.name, true])),
       createdAt: new Date(),
     });
   });
@@ -125,6 +127,8 @@ test.describe('the gallery at the start of an analysis', () => {
     await page.setViewportSize({ width: 390, height: 844 });
     await signInViaLanding(page, EMAIL, PASSWORD);
     await page.goto('/admin/new-project', { waitUntil: 'domcontentloaded' });
+    // Since 3.9.3 "Add a program" asks first where the code comes from; the examples are one of its answers.
+    await page.locator('[data-start-choice="example"]').click({ timeout: 90000 });
     const panel = page.locator('[data-new-project-examples] [data-testid="starter-examples"]');
     await expect(panel).toBeVisible({ timeout: 60000 });
 
@@ -135,14 +139,19 @@ test.describe('the gallery at the start of an analysis', () => {
     await dialog.getByRole('button', { name: 'Got it' }).click();
 
     // Every tag group sits on one line: its tags share a top edge.
-    const spread = await panel.locator('[data-example-tags]').evaluateAll((groups) =>
-      groups.map((g) => {
+    await expect(panel.locator('[data-example-kind="example"] [data-testid="starter-example-ran-before"]')).toHaveCount(STARTER_EXAMPLES.length);
+    const spread = await panel.locator('[data-example-kind="example"] [data-example-tags]').evaluateAll((groups) =>
+      groups.filter((g) => g.children.length > 0).map((g) => {
         const tops = [...g.children].map((c) => Math.round(c.getBoundingClientRect().top));
         return Math.max(...tops) - Math.min(...tops);
       }),
     );
     expect(spread.length).toBeGreaterThanOrEqual(4);
     expect(Math.max(...spread), 'a badge wrapped onto a line of its own').toBeLessThanOrEqual(4);
+    // No two rows answer to one name: a short snippet defines the same object as an example.
+    const names = await panel.locator('[data-example-take]').evaluateAll((els) => els.flatMap((el) => [el.getAttribute('data-example-take'), el.getAttribute('aria-label')]));
+    expect(names.length).toBeGreaterThan(STARTER_EXAMPLES.length * 2);
+    expect(new Set(names).size, 'two examples answer to the same name').toBe(names.length);
     const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
     expect(overflow).toBeLessThanOrEqual(0);
   });

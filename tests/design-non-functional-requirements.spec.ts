@@ -1,3 +1,4 @@
+import { openFold } from './helpers/folds';
 import { test, expect, type Locator, type Page } from './helpers/test';
 import fs from 'fs';
 import path from 'path';
@@ -256,6 +257,8 @@ test.describe('a real project', () => {
     // carrying the prose: the group "How it is secured and run" links to its
     // card on Design (03.10.2026; the module since ADR-078, 04.10.2026).
     await page.goto(`/project/${PROJECT}/design?view=it`, { waitUntil: 'domcontentloaded' });
+    // The written document stands in a fold of the IT view since 3.9.3.
+    await openFold(page, '[data-design-group-toggle="secure"]', 120_000);
     await page.locator('[data-design-group-toggle="secure"]').click({ timeout: 120_000 });
     await expect(page.locator('[data-design-group="secure"] [data-nfr-moved] a[href="#requirements"]')).toBeVisible();
     await expect(page.locator('#requirements[data-spec-card]')).toBeVisible();

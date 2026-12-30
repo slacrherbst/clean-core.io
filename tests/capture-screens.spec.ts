@@ -248,7 +248,7 @@ test.describe('capture', () => {
     const notes: string[] = [];
     await page.setViewportSize({ width: 1440, height: 1000 });
     await page.goto('/');
-    await page.click('[data-header-sign-in]');
+    await page.locator('[data-header-sign-in]:visible, [data-header-start]:visible').first().click();
     await page.waitForSelector('input[type="email"]');
     // The access dialog is the first thing a new user fills in.
     await page.waitForTimeout(800);

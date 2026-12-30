@@ -392,13 +392,19 @@ test.describe('the first look on screen', () => {
     const around = page.locator('[data-around-the-map]');
     await expect(around).toHaveAttribute('data-around-the-map', 'ready', { timeout: 60000 });
     await expect(page.locator('[data-first-look], [data-first-look-buildup], [data-first-look-skip], [data-first-look-stage], [data-first-look-figure]')).toHaveCount(0);
-    // Nothing on it borrows the stage header of Analyze (roadmap 3.0.7, owner 10.10.2026).
-    await expect(around.locator('[data-stage-title]')).toHaveCount(0);
+    // Nothing on it borrows the stage header of Analyze (roadmap 3.0.7, owner 10.10.2026). Since 3.9.3 (ADR-153) the
+    // opening card of this view carries the page's one title, and no second one stands beside it.
+    await expect(around.locator('[data-stage-header]')).toHaveCount(0);
+    await expect(page.locator('[data-stage-title]')).toHaveCount(1);
+    await expect(around.locator('[data-u3-opening] [data-stage-title]')).toHaveCount(1);
     // Every sentence carries its line — the summary above the map too.
     const sentences = page.locator('[data-around-sentence]');
-    expect(await sentences.count(), 'no sentence rendered — the check would be vacuous').toBeGreaterThan(3);
+    // Three for this program: what it does in two sentences and what a step does; the talk cards and the rules under them
+    // carry their lines on their own (3.9.3).
+    expect(await sentences.count(), 'no sentence rendered — the check would be vacuous').toBeGreaterThanOrEqual(3);
+    expect(await around.locator('[data-u3-line]').count(), 'the statements under the map name their lines').toBeGreaterThan(3);
     for (let k = 0; k < (await sentences.count()); k += 1) {
-      await expect(sentences.nth(k).locator('[data-cc-anchor]').first()).toBeAttached();
+      await expect(sentences.nth(k).locator('[data-u3-line]').first()).toBeAttached();
     }
     // A project with no run reports no finding count and paints no zero.
     const visible = await page.locator('[data-analyze-business]').evaluate((el) => (el as HTMLElement).innerText);

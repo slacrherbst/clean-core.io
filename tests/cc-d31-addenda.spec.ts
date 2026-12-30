@@ -57,8 +57,13 @@ test.describe('D.31 in the source', () => {
     const header = code('components/StageHeader.tsx');
     // One form: the link. The placeholder that held its place while the
     // profile loaded went with roadmap 3.0.1 — the way back no longer waits.
-    expect(header.match(/BACK_LINK_CLASS\} cc-no-print/g) ?? [], 'StageHeader: the back link prints').toHaveLength(1);
-    expect(header, 'StageHeader: a back link without cc-no-print').not.toMatch(/BACK_LINK_CLASS\}(?! cc-no-print)/);
+    // Since 3.9.3 the row that holds it does not print, so neither the link nor a choice's way back in it can.
+    expect(header.match(/BACK_LINK_CLASS/g) ?? [], 'StageHeader: the import and one back link').toHaveLength(2);
+    const row = header.match(/<div data-stage-head-row="" className=\{`cc-no-print [^`]*`\}>([\s\S]*?)<\/div>/);
+    expect(row, 'StageHeader: the row of the way back prints').not.toBeNull();
+    expect(row![1], 'StageHeader: the back link stands outside the row that does not print').toContain('BACK_LINK_CLASS');
+    expect(row![1]).toContain('<ChoiceBackLink');
+    expect(code('components/StageFooter.tsx')).toMatch(/<div data-stage-footer="" className="cc-no-print /);
     const tco = read('app/(app)/project/[projectId]/tco/page.tsx');
     expect(tco, 'Economics still hides the back link by itself').not.toContain('[data-stage-back]');
   });
@@ -271,12 +276,20 @@ test.describe('D.31 on paper', () => {
 
     await signInViaLanding(page as Page, email, password);
     await page.goto(`/project/${id}/tco`, { waitUntil: 'domcontentloaded' });
-    // The way back stands in the header and, since 3.5.0, once more in the tool's footer: neither prints.
+    // The way back stands in the header (3.9.3: drawn on a phone; from 640 px up it is the shell bar's path) and once
+    // more in the tool's footer: none of them prints, at either width.
     const back = page.locator('[data-stage-back]');
-    await expect(back.first(), 'the stage has no way back on screen — the print check would prove nothing').toBeVisible({ timeout: 60000 });
-    await expect(back).toHaveCount(2);
-    await page.emulateMedia({ media: 'print' });
-    for (const one of await back.all()) await expect(one, '"Back to workspace" prints').toBeHidden();
-    await expect(page.locator('[data-stage-title]')).toBeVisible();
+    const shell = page.locator('[data-shell-path-home]');
+    for (const width of [1280, 390]) {
+      await page.emulateMedia({ media: 'screen' });
+      await page.setViewportSize({ width, height: 800 });
+      const top = width === 390 ? back.first() : shell;
+      await expect(top, `${width}: the stage has no way back on screen, the print check would prove nothing`).toBeVisible({ timeout: 60000 });
+      await expect(back).toHaveCount(2);
+      await expect(back.last(), `${width}: no way back at the end of the page`).toBeVisible();
+      await page.emulateMedia({ media: 'print' });
+      for (const one of [shell, ...(await back.all())]) await expect(one, `${width}: a way back prints`).toBeHidden();
+      await expect(page.locator('[data-stage-title]')).toBeVisible();
+    }
   });
 });

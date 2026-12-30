@@ -32,6 +32,7 @@ import { coverageNote, coverageReading, riskNote, riskReading, riskUnit, stateme
 import { findingRows, findingTotals, type ProcessStepBand } from '@/lib/findings-view';
 import { itObjects } from '@/lib/it-objects';
 import { catalogProfile } from '@/lib/it-view';
+import { familyTitleOf } from '@/lib/family-title';
 import { runTrust } from '@/lib/it-sections';
 import { standardTouch } from '@/lib/standard-touch';
 import { notDetermined } from '@/lib/workspace-model';
@@ -412,6 +413,7 @@ export default function AnalyzeIt({
     <>
       <ItView
         data={data}
+        programId={familyTitleOf(project)?.programId ?? null}
         glance={glance}
         source={source}
         objectsState={objects === undefined ? 'reading' : objects === null ? 'failed' : 'ready'}
