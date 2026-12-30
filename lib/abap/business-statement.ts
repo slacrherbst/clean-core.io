@@ -61,9 +61,11 @@
 import { statementWords } from './business-statement-words';
 import { engineReads390Apply } from './engine-reads-390-gate';
 import { engineReads391Apply } from './engine-reads-391-gate';
+import { engineReads392Apply } from './engine-reads-392-gate';
 import { plainContext } from './plain-language';
 import { readStatements, withParsedSource, type AbapStatement, type SourceRange } from './statement-reader';
-import { genitivePhrase, isKnownField, nounPhrase, tableTerm, termFor, type BusinessTerm } from './business-glossary';
+import * as glossary from './business-glossary';
+import { genitivePhrase, type BusinessTerm } from './business-glossary';
 import { buildProcessFacts } from './process-facts';
 import { readLuwStates, type LuwModel } from './luw-states';
 import { engineReads352FixesApply } from './engine-reads-352-fixes-gate';
@@ -147,6 +149,12 @@ function escapeForRegExp(text: string): string {
  * about a change says that it reaches the rows that match.
  */
 let reads391 = false;
+/** Engine 3.9.2, set the same way: the glossary is read without the stems that name anything (`GENERIC_STEMS`). */
+let reads392 = false;
+const termFor = (identifier: string): BusinessTerm => glossary.termFor(identifier, reads392);
+const tableTerm = (name: string): BusinessTerm | null => glossary.tableTerm(name, reads392);
+const isKnownField = (identifier: string): boolean => glossary.isKnownField(identifier, reads392);
+const nounPhrase = (identifier: string): string => glossary.nounPhrase(identifier, reads392);
 
 /**
  * Look up the value of an identifier in the supplied excerpt — step 1.
@@ -3276,11 +3284,13 @@ export function buildBusinessStatements(source: string, options: { engineVersion
   const reads352Fixes = options.engineVersion !== undefined && engineReads352FixesApply(options.engineVersion);
   const reads390 = options.engineVersion !== undefined && engineReads390Apply(options.engineVersion);
   reads391 = options.engineVersion !== undefined && engineReads391Apply(options.engineVersion);
+  reads392 = options.engineVersion !== undefined && engineReads392Apply(options.engineVersion);
   let built: BusinessStatement[];
   try {
     built = withParsedSource(() => buildBusinessStatementsRead(read, reads352Fixes, reads390));
   } finally {
     reads391 = false;
+    reads392 = false;
   }
   // Engine 3.9.0 (ADR-151): the same statements in business words. Only for a run that names its engine.
   if (!reads390) return built;
