@@ -1,4 +1,6 @@
 import { engineReads380Apply } from './engine-reads-380-gate';
+import { engineReads392Apply } from './engine-reads-392-gate';
+import { withFromInDeletes } from './delete-without-from';
 import { withoutNativeSchemas } from './input-hygiene';
 import { readStatements, withParsedSource, type AbapStatement } from './statement-reader';
 import { readBlocks, type BlockStructure } from './block-structure';
@@ -40,10 +42,12 @@ export function buildProcessFacts(source: string): ProcessFacts {
 
 /**
  * The facts of `source` as the given engine reads them: from 3.8.0 a schema in native SQL is no table
- * (`withoutNativeSchemas`). For a caller that reads the facts of a signed run; lines and offsets are those of `source`.
+ * (`withoutNativeSchemas`), from 3.9.2 `DELETE dbtab WHERE …` has its FROM (`withFromInDeletes`). For a caller that reads the
+ * facts of a signed run; the lines are those of `source`.
  */
 export function buildProcessFactsFor(source: string, engineVersion: string | null | undefined): ProcessFacts {
-  return buildProcessFacts(engineReads380Apply(engineVersion) ? withoutNativeSchemas(source) : source);
+  const native = engineReads380Apply(engineVersion) ? withoutNativeSchemas(source) : source;
+  return buildProcessFacts(engineReads392Apply(engineVersion) ? withFromInDeletes(native) : native);
 }
 
 /** The text each `ProcessFacts` built here was read from — kept beside it, so the facts' own shape is unchanged. */

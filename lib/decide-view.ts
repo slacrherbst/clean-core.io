@@ -240,6 +240,8 @@ export interface KnownFunction {
   where: string | null;
   check: string | null;
   lines: DecideLines;
+  /** Where the function is known from, each source once. */
+  sources: { label: string; url: string | null }[];
 }
 
 /** The functions of SAP standard our library finds in what the program does (`lib/abap/standard-answer.ts`). */
@@ -250,6 +252,7 @@ export function knownFunctions(f: Pick<DecideFacts, 'findings'>): KnownFunction[
     where: m.where || null,
     check: m.check[0] ?? null,
     lines: single([...new Set(m.signs.flatMap((s) => s.lines.slice(0, 1)))].sort((x, y) => x - y)).slice(0, 4),
+    sources: m.sources.filter((s, i) => m.sources.findIndex((x) => x.label === s.label && x.url === s.url) === i).map(({ label, url }) => ({ label, url })),
   }));
 }
 

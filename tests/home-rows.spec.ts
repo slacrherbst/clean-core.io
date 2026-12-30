@@ -228,9 +228,10 @@ test.describe('the rows — lib/home-rows.ts (H-O9: every project, lean)', () =>
     expect(lib).toContain('needsAttention(r.tile)');
     expect(lib).toContain('needsAttention(row.tile)');
     expect(lib).not.toContain('status.attention');
-    const card = code('components/workspace/HomeAttentionCard.tsx');
-    expect(card).toContain('attentionOf(row.tile)');
-    expect(card).toContain('ATTENTION_REASON_LABEL[reason]');
+    // What waits stands in the card "Continue where you left off" since 3.9.3, each with the tile's own reason.
+    const card = code('components/workspace/WorkspaceTiles.tsx');
+    expect(card).toContain('const reason = attentionOf(w);');
+    expect(card).toContain('wsWaitingWhy(reason ?? { tool: TOOL_LABEL[s.key] })');
   });
 
   test('the Next step column reads the tile\'s own next step and goes through the Decide page (owner decisions 22.11., 23.11. and 25.11.2026)', () => {
@@ -238,10 +239,10 @@ test.describe('the rows — lib/home-rows.ts (H-O9: every project, lean)', () =>
     // the Decide page (the route keeps its segment, `redesign`) as the tile does, never straight into a tool.
     // Since 3.5.6 the target is the one rule table's: the decision itself (`redesign#decide`), as every tool's bar.
     expect(programNextLink(thirty[0].tile)).toEqual({ label: 'Re-design this program', tool: 'Decide', path: 'redesign#decide', run: false, note: null });
-    // A retired one: "Open the decision", with the tile's "Not needed — decided: Retire" under it.
+    // A retired one: "Open the decision", with the tile's "Not needed, decided: Retire" under it.
     const record = { status: 'confirmed', bindings: [{ key: 'option', revision: 'retire' }] };
     const retired = toHomeRow(analysed('r1', { targetArchitecture: 'retire', approvedByArchitect: true, decision: record } as unknown as Partial<Project>));
-    expect(programNextLink(retired.tile)).toEqual({ label: 'Open the decision', tool: 'Decide', path: 'redesign#decide', run: false, note: 'Not needed — decided: Retire' });
+    expect(programNextLink(retired.tile)).toEqual({ label: 'Open the decision', tool: 'Decide', path: 'redesign#decide', run: false, note: 'Not needed, decided: Retire' });
     // Chosen and never recorded: the decision is recorded first, on the Decide page.
     const chosen = toHomeRow(analysed('r2', { targetArchitecture: 'retire' } as Partial<Project>));
     expect(programNextLink(chosen.tile)).toMatchObject({ label: 'Record the decision', tool: 'Decide', path: 'redesign#decide', run: false });
@@ -252,7 +253,9 @@ test.describe('the rows — lib/home-rows.ts (H-O9: every project, lean)', () =>
     // No code at all: add it, nothing to run.
     expect(programNextLink(toHomeRow(base('n1')).tile)).toMatchObject({ label: 'Upload the code', path: 'analyze', run: false });
     const list = code('components/workspace/WorkspaceListReport.tsx');
-    expect(list).toContain('next={programNextLink(row.tile)}');
+    expect(list).toContain('programNextLink(row.tile).run && runnable(row)');
+    // The row's button is the card's own (`Action`), so tile and row cannot differ (3.9.3).
+    expect(code('components/workspace/WorkspaceTiles.tsx')).toContain('programNextHref(tile.href, step)');
     expect(list).not.toContain('row.status.next');
   });
 
@@ -319,7 +322,7 @@ test.describe('the row source — app/api/workspace-rows/route.ts and the list',
     const list = code('components/workspace/WorkspaceListReport.tsx');
     expect(read('lib/workspace-row-flow.ts')).toContain('apply.rows(uid, rows, body?.truncated === true);');
     expect(list).toContain('setLoaded({ uid, rows, truncated });');
-    expect(list).toMatch(/\{loaded\?\.truncated \? \(\s*<p[^>]*data-home-truncated=""[^>]*>\{homeTruncated\(projects\.length\)\}<\/p>/);
+    expect(list).toMatch(/\{loaded\?\.truncated \? <p data-home-truncated="">\{homeTruncated\(projects\.length\)\}<\/p>/);
     expect(read('CHANGELOG.md')).toContain('My workspace lists every project up to 2,000');
   });
 
@@ -365,9 +368,8 @@ test.describe('the row source — app/api/workspace-rows/route.ts and the list',
     // 3.3.0 (ADR-123): the head is the tiles' head in both modes, and the page's one filled action is the next step
     // (`tests/workspace-tiles.spec.ts`), so the list adds none.
     expect(list.match(/variant="primary"/g) ?? []).toHaveLength(0);
-    expect(list).toContain('showOpen={false}');
-    expect(code('components/workspace/HomeAttentionCard.tsx')).not.toContain('variant="primary"');
-    expect(code('components/workspace/HomeDoors.tsx')).not.toContain('variant="primary"');
+    expect(code('components/ui393/Programs.tsx')).not.toContain("'primary'");
+    expect(code('components/workspace/WorkspaceRowActions.tsx')).not.toMatch(/Open project|row\.open'/);
   });
 
   test('the "Figures" switch stores nothing: component state only (owner decision 15.11.2026)', () => {

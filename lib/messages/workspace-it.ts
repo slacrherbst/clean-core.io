@@ -163,9 +163,9 @@ export const WORKSPACE_IT_MESSAGES = {
   // (`components/TargetEditionChoice.tsx`, `lib/start-release-handoff.ts`).
   // The start screens show the target as one line until the reader asks to
   // change it (roadmap 3.0.21 (12)): "Assessed against SAP Cloud ERP Private · Change".
-  'tgt.assessedAgainst': 'Assessed against',
-  'tgt.changeAtStart': 'Change',
-  'tgt.changeAtStartLabel': 'Change the target system',
+  'tgt.question': 'Which SAP system is it for?',
+  'tgt.questionHint':
+    'Not there yet? Take the public rule and see the gap. You can switch later in the program: that takes a new run, which is not counted.',
   'tgt.releaseLabel': 'Release (optional)',
   'tgt.releaseLatest': 'Not sure — use SAP’s latest list',
   'tgt.releaseHelp':

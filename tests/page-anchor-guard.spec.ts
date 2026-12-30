@@ -11,7 +11,7 @@ import {
   type PageAnchor,
 } from '../lib/page-anchors';
 import { IT_ANCHORS } from '../lib/it-sections';
-import { analyzeItAnchors } from '../lib/analyze-it';
+import { ANALYZE_IT_IDS, analyzeItAnchors } from '../lib/analyze-it';
 import { DOC_CHAPTERS } from '../lib/documentation-page';
 import { NAVIGATION_MESSAGES } from '../lib/messages/navigation';
 
@@ -50,7 +50,6 @@ const PAGE = (stage: string) => `app/(app)/project/[projectId]/${stage}/page.tsx
 const BAR_CALLERS = [
   'components/analyze/EvidenceFindingsTable.tsx', // AnalyzeAnchorBar — Analyze's demo
   'components/workspace/ItAnswers.tsx', // the IT view (ADR-086)
-  'app/(app)/settings/page.tsx', // Profile settings in the tools' family (ADR-139 (3))
   // Analyze's three views carry none since 3.9.3 (ADR-153): the opening card's buttons lead to the sections, the rest is folded.
 ];
 
@@ -59,7 +58,7 @@ const RENDERERS: Record<keyof typeof PAGE_ANCHOR_IDS, { real: string[] | null; d
   analyze: {
     // The project page draws no bar since 3.9.3 (ADR-153); its places are held by `tests/analyze-it-one-page.spec.ts`.
     real: null,
-    demo: ['components/demo/DemoAnalyze.tsx', 'components/analyze/EvidenceFindingsTable.tsx'],
+    demo: ['components/demo/DemoAnalyze.tsx', 'components/analyze/view/ItView.tsx', 'components/analyze/EvidenceFindingsTable.tsx'],
     // The demo has no model summary, and so no anchor for it. No anchor for the
     // score: it is the hero above the bar, the page's top (ADR-093).
     demoIds: ['focus', 'where', 'kinds', 'detail'],
@@ -83,9 +82,14 @@ const RENDERERS: Record<keyof typeof PAGE_ANCHOR_IDS, { real: string[] | null; d
   },
 };
 
-/** The section's element carries the id as written — `id="analyze-focus"`, or as one arm of `id={… ? 'audit-pack' : …}`. */
-const rendersId = (files: string[], id: string) =>
-  files.some((f) => code(f).includes(`id="${id}"`) || new RegExp(`\\bid=\\{[^}\\n]*'${id}'[^}\\n]*\\}`).test(code(f)));
+/**
+ * The section's element carries the id as written — `id="analyze-focus"`, as one arm of `id={… ? 'audit-pack' : …}`,
+ * or by its name in the IT view's own list: `id={ANALYZE_IT_IDS.detail}`.
+ */
+const rendersId = (files: string[], id: string) => {
+  const named = Object.entries(ANALYZE_IT_IDS).filter(([, value]) => value === id).map(([key]) => `id={ANALYZE_IT_IDS.${key}}`);
+  return files.some((f) => code(f).includes(`id="${id}"`) || named.some((n) => code(f).includes(n)) || new RegExp(`\\bid=\\{[^}\\n]*'${id}'[^}\\n]*\\}`).test(code(f)));
+};
 /** The tools whose opening card took the bar's place (3.9.3): no bar, but every id still lands. */
 const NO_BAR: ReadonlyArray<keyof typeof PAGE_ANCHOR_IDS> = ['transformation', 'testing', 'delivery'];
 
@@ -107,9 +111,11 @@ test.describe('one bar', () => {
     // A hand-made anchor bar marks its link `aria-current="location"`; only the
     // one bar may (the landing page's process explorer is a breadcrumb).
     const ownBars = files.filter(
-      (f) => f !== 'components/PageAnchorBar.tsx' && !f.startsWith('components/landing/') && /aria-current=\{[^}]*'location'/.test(code(f)),
+      (f) => f !== 'components/PageAnchorBar.tsx' && f !== 'components/ui393/AnchorChips.tsx' && !f.startsWith('components/landing/') && /aria-current=\{[^}]*'location'/.test(code(f)),
     );
     expect(ownBars, 'a tool draws an anchor bar of its own').toEqual([]);
+    // The kit's row of section links is for a page outside the tools (DESIGN.md §2.13): Profile settings, and nobody else yet.
+    expect(files.filter((f) => /<AnchorChips\b/.test(code(f)))).toEqual(['app/(app)/settings/page.tsx']);
     for (const gone of ['components/testing/SectionAnchorBar.tsx']) expect(fs.existsSync(path.resolve(ROOT, gone)), gone).toBe(false);
 
     // No tool of the seven draws one since 3.9.3 (the screen kit's opening card and the Reader's contents replace it).

@@ -68,7 +68,7 @@ import {
 } from '@/lib/delivery-view';
 import DeliveryView, { deliveryFacts, type FileExtra } from '@/components/delivery/DeliveryView';
 import InviteButton from '@/components/delivery/InviteButton';
-import { ActionNote, Actions, ChipButton, Definitions, Fold, InlineLink, LineList, SourceDialog, UiButton } from '@/components/ui393';
+import { ActionNote, Actions, ChipButton, Definitions, Fold, WordLink, LineList, SourceDialog, UiButton } from '@/components/ui393';
 import { deliveryFolders, deliveryOpening, firstPage, plainDash, type DeliveryStep, type StepKey } from '@/lib/delivery-screen';
 import { buildTestingScreen } from '@/lib/testing-screen';
 import { useProjectEvidence } from '@/hooks/useProjectEvidence';
@@ -379,7 +379,7 @@ export default function DeliveryPage() {
     if (source.kind !== 'package') return none;
     return {
       incomplete: incompleteGenerationOf(storedGenerationRecord((project as HandoverProject).generationBinding), source.files),
-      designGap: isAbapCloud ? readDesignAgainstPackage(project.solutionDesign, source.files, project.legacyCode) : null,
+      designGap: isAbapCloud ? readDesignAgainstPackage(project.solutionDesign, source.files, project.legacyCode, engineVersionOfProject(project)) : null,
     };
   }, [project, isAbapCloud]);
   const uploadedFiles = useMemo(() => (signedSource ? sourceFilesOf(signedSource.source) : null), [signedSource]);
@@ -1043,7 +1043,7 @@ export default function DeliveryPage() {
             The slides show no verdict, not a clean one.
             <span className="block mt-1">
               Check the source in Analyze and run the analysis again; if it happens again, write to{' '}
-              <InlineLink href="mailto:info@clean-core.io">info@clean-core.io</InlineLink> with the project name.
+              <WordLink href="mailto:info@clean-core.io">info@clean-core.io</WordLink> with the project name.
             </span>
             {/* The raw error is for whoever debugs it, not for the board (UX-090). */}
             <details className="mt-2">
@@ -1073,9 +1073,9 @@ export default function DeliveryPage() {
               downloaded. Run the transformation again and check the source it was generated from.
             </span>
             <span className="block mt-2">
-              <InlineLink href={`${base}/transformation`} data-bundle-rejected-link="">
+              <WordLink href={`${base}/transformation`} data-bundle-rejected-link="">
                 Open the Transformation stage
-              </InlineLink>
+              </WordLink>
             </span>
             <ul className="list-disc pl-4 mt-2 space-y-1">
               {rejectedPaths.map((r) => (
@@ -1218,7 +1218,7 @@ export default function DeliveryPage() {
             ) : (
               <>
                 <b>{words(nextStep.headline)}.</b> {words(nextStep.reason)}{' '}
-                {nextStep.kind === 'open' && somethingToPackage ? <InlineLink href={nextStep.href}>{nextStep.action}</InlineLink> : null}
+                {nextStep.kind === 'open' && somethingToPackage ? <WordLink href={nextStep.href}>{nextStep.action}</WordLink> : null}
               </>
             ),
         }}

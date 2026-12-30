@@ -3,9 +3,7 @@
 import React, { useEffect, useState } from 'react';
 import { onAuthStateChanged, type User } from 'firebase/auth';
 import { getAuth } from '@/lib/firebase';
-import CcCard from '@/components/cc/Card';
-import CcLinkButton from '@/components/cc/LinkButton';
-import CcMessageStrip from '@/components/cc/MessageStrip';
+import { Card, Page, PageTop, PlainText, Strip, UiButton } from '@/components/ui393';
 import PortfolioOverview from './PortfolioOverview';
 import { portfolioApi, type OverviewState } from '@/lib/portfolio/client';
 import { signInLinkFor } from '@/lib/return-path';
@@ -44,36 +42,24 @@ export default function PortfolioShared({ selectionId }: { selectionId: string }
   }, [user, selectionId]);
 
   return (
-    <div className="cc min-h-screen bg-cc-page px-4 py-6 sm:px-6 print:bg-white print:p-0" data-cc-portfolio-shared="">
-      <div className="mx-auto flex max-w-[1280px] flex-col gap-4">
-        <div className="print:hidden">
-          <h1 className="m-0 text-[22px] font-extrabold tracking-[-0.02em] text-cc-ink">
-            {wt('portfolio.sharedTitle')}
-            {answer?.name ? ` · ${answer.name}` : ''}
-          </h1>
-          <p className="m-0 mt-1 max-w-3xl text-[14px] font-medium text-cc-ink-muted">{wt('portfolio.sharedLead')}</p>
-        </div>
-        {checked && !user ? (
-          <CcCard level={2}>
-            <CcLinkButton href={signInLinkFor(`/portfolio/shared/${selectionId}`)} variant="primary">
-              {wt('portfolio.invitationAccept')}
-            </CcLinkButton>
-          </CcCard>
-        ) : null}
-        {error ? (
-          <CcMessageStrip state="error" announce>
-            {error}
-          </CcMessageStrip>
-        ) : null}
-        {user && !answer && !error ? (
-          <p role="status" className="m-0 text-[13px] font-medium text-cc-ink-muted">
-            {wt('portfolio.viewLoading')}
-          </p>
-        ) : null}
-        {answer ? (
-          <PortfolioOverview view={answer.view} openable={answer.openable} truncated={answer.truncated} title={answer.name ?? ''} />
-        ) : null}
+    <Page data-cc-portfolio-shared="">
+      <div className="print:hidden">
+        <PageTop title={`${wt('portfolio.sharedTitle')}${answer?.name ? ` · ${answer.name}` : ''}`} sub={wt('portfolio.sharedLead')} />
       </div>
-    </div>
+      {checked && !user ? (
+        <Card pad>
+          <UiButton href={signInLinkFor(`/portfolio/shared/${selectionId}`)} variant="primary">
+            {wt('portfolio.invitationAccept')}
+          </UiButton>
+        </Card>
+      ) : null}
+      {error ? <Strip tone="error" announce>{error}</Strip> : null}
+      {user && !answer && !error ? <PlainText role="status">{wt('portfolio.viewLoading')}</PlainText> : null}
+      {answer ? (
+        <div className="mt-5">
+          <PortfolioOverview view={answer.view} openable={answer.openable} truncated={answer.truncated} title={answer.name ?? ''} />
+        </div>
+      ) : null}
+    </Page>
   );
 }

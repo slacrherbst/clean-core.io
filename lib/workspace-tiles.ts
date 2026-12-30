@@ -85,7 +85,7 @@ const dayLabel = (iso: string | null | undefined): string | null => {
   if (!iso) return null;
   const d = new Date(iso);
   if (Number.isNaN(d.getTime())) return null;
-  return new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short' }).format(d);
+  return new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }).format(d);
 };
 
 /** The decision on record: the architect's confirmed target first, else the run's proposal (W5). */
@@ -388,6 +388,28 @@ export function tileMatches(tile: ProgramTile, filter: TileFilter): boolean {
   }
 }
 
+/** The clean core score as a choice above the list. A program without a score fits "any" only. */
+export type ScoreBand = 'any' | 'low' | 'high';
+
+export function scoreMatches(tile: Pick<ProgramTile, 'score'>, band: ScoreBand): boolean {
+  if (band === 'any') return true;
+  if (tile.score === null) return false;
+  return band === 'low' ? tile.score < 50 : tile.score >= 50;
+}
+
+export type TileSort = 'last-change' | 'name';
+
+/** Newest change first (no date goes last), or by the name the card carries. */
+export function sortTiles<T extends Pick<ProgramTile, 'sortKey' | 'title'>>(tiles: readonly T[], sort: TileSort): T[] {
+  return [...tiles].sort((a, b) => (sort === 'name' ? a.title.localeCompare(b.title, 'en', { sensitivity: 'base' }) : b.sortKey.localeCompare(a.sortKey)));
+}
+
+/** Search over everything a card names: the process, the project, the program. */
+export function searchMatches(tile: Pick<ProgramTile, 'title' | 'projectName' | 'objectName'>, search: string): boolean {
+  const needle = search.trim().toLowerCase();
+  return !needle || `${tile.title} ${tile.projectName} ${tile.objectName ?? ''}`.toLowerCase().includes(needle);
+}
+
 export interface TileCounts {
   all: number;
   analysed: number;
@@ -432,6 +454,9 @@ export const COUNTS_FROM = 3;
 
 /* ------------------------------------------------------------------ next step */
 
+/** The most programs named under "Also waiting". */
+export const ALSO_WAITING = 2;
+
 export type NextStep =
   | { kind: 'continue'; tile: ProgramTile; key: PhaseKey }
   | { kind: 'start-redesign'; tile: ProgramTile }
@@ -441,10 +466,10 @@ export type NextStep =
 /**
  * The one next step of the page: the newest re-design under way, else the newest analysed program a re-design
  * could start on, else the newest out-of-date analysis, else the newest program with code nobody analysed. Own
- * programs only — a shared one is read, not worked on. Also returned: one more program that waits (out of date or
- * not analysed), for the "Also waiting" line.
+ * programs only — a shared one is read, not worked on. Also returned: at most two more programs that wait, for "Also
+ * waiting": those out of date or not analysed first, then those with a re-design under way.
  */
-export function nextStepOf(tiles: readonly ProgramTile[]): { next: NextStep | null; alsoWaiting: ProgramTile | null } {
+export function nextStepOf(tiles: readonly ProgramTile[]): { next: NextStep | null; alsoWaiting: ProgramTile[] } {
   const own = [...tiles].filter((t) => t.access === 'own').sort((a, b) => b.sortKey.localeCompare(a.sortKey));
   // Every program's own next step, from the one function its tile and its list row read (`programNextStep`).
   const steps = own.map((tile) => ({ tile, step: programNextStep(tile) }));
@@ -462,6 +487,12 @@ export function nextStepOf(tiles: readonly ProgramTile[]): { next: NextStep | nu
       if (pick) next = { kind: pick.step.kind as 'rerun' | 'analyse', tile: pick.tile };
     }
   }
-  const alsoWaiting = own.find((t) => needsAttention(t) && t.id !== next?.tile.id) ?? null;
+  const others = steps.filter((s) => s.tile.id !== next?.tile.id);
+  const alsoWaiting = [
+    ...others.filter((s) => needsAttention(s.tile)),
+    ...others.filter((s) => !needsAttention(s.tile) && (s.step.kind === 'continue' || s.step.kind === 'hand-over')),
+  ]
+    .slice(0, ALSO_WAITING)
+    .map((s) => s.tile);
   return { next, alsoWaiting };
 }

@@ -1196,19 +1196,21 @@ test.describe('G4 path 4 — undecidable (CC-021: the deciding logic is in an IN
   test('design and delivery pages: nothing reads as decided', async ({ page }) => {
     test.setTimeout(300_000);
     await signInThroughForm(page, owner);
-    // Design in its three views since ADR-130: the answer card names the program decision first (read on the server,
-    // "Reading the decision…" until then), and the IT view holds the route evidence. Neither may read as decided.
-    await page.goto(`/project/${projectId}/design`);
-    const decision = page.locator('[data-design-decision]').first();
-    await expect(decision).toHaveAttribute('data-design-decision', 'none', { timeout: 120_000 });
-    await expect(decision).toContainText('Not taken yet');
+    // Design in its three views since ADR-130: Management says whether a way is chosen, and the IT view holds the route
+    // evidence (3.9.3). Neither may read as decided.
+    await page.goto(`/project/${projectId}/design?view=management`);
+    await expect(page.locator('[data-design-view="management"]')).toHaveAttribute('data-design-case', 'none', { timeout: 120_000 });
+    const decision = page.locator('#design-check');
+    await expect(decision).toContainText('Not chosen');
+    await expect(page.locator('[data-design-opening="management"]')).not.toContainText(/Yes\.|Recorded:|Decided:/);
     await expect(page.locator('main')).not.toContainText(/Confirmed by|Confirmed in /);
     // Recorded for the protocol (finding G4-F2): what the Design stage says about a case it cannot decide.
     test.info().annotations.push({ type: 'design-on-undecidable', description: (await decision.innerText()).replace(/\s+/g, ' ') });
     await page.goto(`/project/${projectId}/design?view=it`);
     await expect(page.locator('#design-canvas')).toBeVisible({ timeout: 120_000 });
     await expect(page.locator('main')).not.toContainText(/Confirmed by|Confirmed in /);
-    await expect(page.locator('[data-design-answer="confirmed"]')).toHaveCount(0);
+    await expect(page.locator('[data-design-opening="it"]')).not.toContainText(/\. Confirmed|Recorded on Decide/);
+    await expect(page.locator('[data-design-opening="it"]')).toContainText('Draft');
 
     await page.goto(`/project/${projectId}/delivery`);
     await expect(page.locator('[data-handover-step="decision"]')).toContainText('not confirmed', { timeout: 90_000 });

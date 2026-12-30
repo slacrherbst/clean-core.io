@@ -186,16 +186,17 @@ test('recording a Rebuild calls no model; Design writes it once, on the click; a
   await signInThroughForm(page, seeded);
   await recordRebuild(page, seeded.projectId);
 
-  // Design, Management: the recorded Rebuild without a design offers to write it, in the Business view.
+  // Design, Management: the recorded Rebuild without a design offers to write it, in the IT view, where the document stands (3.9.3).
   await page.goto(`/project/${seeded.projectId}/design?view=management`, { waitUntil: 'domcontentloaded' });
-  await expect(page.locator('#design-answer [data-answer]')).toContainText('Decided: Rebuild as', { timeout: 120_000 });
+  await expect(page.locator('[data-design-opening="management"]')).toContainText(/Recorded: Rebuild (on|beside) your SAP system/, { timeout: 120_000 });
   await expect(page.locator('[data-design-write-link]')).toHaveText('Write the design');
-  await expect(page.locator('[data-design-write-link]')).toHaveAttribute('href', `/project/${seeded.projectId}/design?view=business#design-questions`);
+  await expect(page.locator('[data-design-write-link]')).toHaveAttribute('href', `/project/${seeded.projectId}/design?view=it#design-document`);
 
   // The way on from Decide opens Design, which starts nothing by itself.
   await page.goto(`/project/${seeded.projectId}/redesign`, { waitUntil: 'domcontentloaded' });
   await page.locator('[data-decide-next="design"]').click();
   await page.waitForURL(/\/design/, { timeout: 120_000 });
+  await page.locator('[data-design-write-link]').click();
   const write = page.locator('[data-design-generate], [data-design-generate-without]').last();
   await expect(write).toBeVisible({ timeout: 120_000 });
   await page.waitForTimeout(3000);
@@ -213,7 +214,7 @@ test('recording a Rebuild calls no model; Design writes it once, on the click; a
 
   // A reload starts nothing.
   await page.reload({ waitUntil: 'domcontentloaded' });
-  await expect(page.locator('#design-answer')).toBeVisible({ timeout: 120_000 });
+  await expect(page.locator('[data-design-opening]')).toBeVisible({ timeout: 120_000 });
   await page.waitForTimeout(5000);
   expect(gemini.count()).toBe(1);
 });
@@ -272,6 +273,7 @@ test('the design written after the decision: exactly two model calls, the design
   await signInThroughForm(page, seeded);
   await recordRebuild(page, seeded.projectId);
   await page.goto(`/project/${seeded.projectId}/design?view=business`, { waitUntil: 'domcontentloaded' });
+  await page.locator('[data-design-write-link]').click();
   const write = page.locator('[data-design-generate], [data-design-generate-without]').last();
   await expect(write).toBeVisible({ timeout: 120_000 });
   expect(calls, 'a model call before the click').toBe(0);
@@ -284,7 +286,7 @@ test('the design written after the decision: exactly two model calls, the design
   expect(calls, 'the design and its proposals: two calls').toBe(2);
 
   await page.reload({ waitUntil: 'domcontentloaded' });
-  await expect(page.locator('#design-answer')).toBeVisible({ timeout: 120_000 });
+  await expect(page.locator('[data-design-opening]')).toBeVisible({ timeout: 120_000 });
   await page.waitForTimeout(5000);
   expect(calls, 'a reload writes nothing again').toBe(2);
 });

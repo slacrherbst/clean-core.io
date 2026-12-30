@@ -233,16 +233,24 @@ const HOOK_END: Record<HookKind, string> = {
 
 /**
  * From 3.9.2: is this `FUNCTION` the posting function of an inbound IDoc? The interface is fixed by SAP: the control
- * record comes in as `IDOC_CONTRL`, the segments as `IDOC_DATA`, and the result goes back in `IDOC_STATUS`.
+ * record comes in as `IDOC_CONTRL`, the segments as `IDOC_DATA`, and the result goes back in `IDOC_STATUS`. A function
+ * that builds an outbound IDoc often calls its own tables the same, so the control record and the data alone say no
+ * direction: only what the inbound interface hands back does, and a function that sends an IDoc is none.
  */
+const INBOUND_RESULT = /\b(?:IDOC_STATUS|WORKFLOW_RESULT|RETURN_VARIABLES|APPLICATION_VARIABLE|IN_UPDATE_TASK|CALL_TRANSACTION_DONE)\b/i;
+const SENDS_IDOC = /^CALL\s+FUNCTION\s+'(?:MASTER_IDOC_DISTRIBUTE|EDI_DOCUMENT_OPEN_FOR_CREATE)'/i;
 function idocInboundAt(statements: readonly AbapStatement[], at: number): { kind: HookKind; name: string } | null {
   const name = /^FUNCTION\s+([\w\/]+)/i.exec(statements[at].text)?.[1];
   if (!name) return null;
-  const seen = new Set<string>();
+  let control = false;
+  let result = false;
   for (let i = at + 1; i < statements.length && statements[i].keyword !== 'ENDFUNCTION'; i++) {
-    for (const m of maskLiterals(statements[i].text).matchAll(/\bIDOC_(CONTRL|DATA|STATUS)\b/gi)) seen.add(m[1].toUpperCase());
+    if (SENDS_IDOC.test(statements[i].text)) return null;
+    const code = maskLiterals(statements[i].text);
+    control ||= /\bIDOC_CONTRL\b/i.test(code);
+    result ||= INBOUND_RESULT.test(code);
   }
-  return seen.has('CONTRL') && seen.size > 1 ? { kind: 'idoc-inbound', name: name.toUpperCase() } : null;
+  return control && result ? { kind: 'idoc-inbound', name: name.toUpperCase() } : null;
 }
 
 /**
@@ -329,12 +337,14 @@ function measureHook(kind: HookKind, name: string, lineStart: number, lineEnd: n
 /**
  * From 3.9.2: the processing routines of output control. SAP calls them from the output type's customizing (table NAST
  * holds the message) and passes a return code and a screen flag: `FORM entry USING return_code us_screen`. Nothing in
- * the source calls them, so their two parameters are what identifies them.
+ * the source calls them, so their two parameters are what identifies them. Any routine may name its parameters so:
+ * `certain` only where the program reads NAST, the record output control hands over.
  */
-export function readOutputControlRoutines(statements: readonly AbapStatement[]): Array<{ name: string; lineStart: number; lineEnd: number }> {
+export function readOutputControlRoutines(statements: readonly AbapStatement[]): Array<{ name: string; lineStart: number; lineEnd: number; certain: boolean }> {
+  const certain = statements.some((s) => /(?<![\w-])NAST(?!\w)/i.test(maskLiterals(s.text)));
   return statements.flatMap((s) => {
     const m = /^FORM\s+([\w\/]+)\s+USING\s+(?:VALUE\()?\w*RETURN_?CODE\w*[\s\S]*\b\w*SCREEN\b/i.exec(s.text);
-    return m ? [{ name: m[1].toUpperCase(), lineStart: s.lineStart, lineEnd: s.lineEnd }] : [];
+    return m ? [{ name: m[1].toUpperCase(), lineStart: s.lineStart, lineEnd: s.lineEnd, certain }] : [];
   });
 }
 

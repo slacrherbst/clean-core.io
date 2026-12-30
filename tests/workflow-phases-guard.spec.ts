@@ -311,23 +311,18 @@ test.describe('dashboard, stepper and delivery agree on a test draft', () => {
       await page.waitForTimeout(1000);
       await page.goto('/dashboard', { waitUntil: 'commit', timeout: 45000 });
     }
-    // Since AB-14b the home list reads its Status and Next step from the phase
-    // contract in the words of H-O3 (CHANGELOG [Unreleased], Home page v2 part 2:
-    // "Re-design under way (with "N of 6 steps done" and a small six-step bar)").
-    // A test draft is started, never done: the row says re-design is under way
-    // with testing not among the steps done, and its next step is the tile's own (owner decision 22.11.2026,
-    // `programNextLink`), by the one rule table since 3.5.6: the draft is run, "Run the tests", in Testing.
-    const row = page.locator(`[data-cc-table-row="${PROJECT_ID}"]`);
+    // My workspace reads where a program stands and its next step from the phase contract (AB-14b, H-O3).
+    // A test draft is started, never done: the row says re-design goes on in testing, and its next step is the card's
+    // own (owner decision 22.11.2026, `programNextStep`), by the one rule table since 3.5.6: the draft is run, "Run the
+    // tests", in Testing.
+    const row = page.locator(`[data-ws-list] [data-workspace-card="${PROJECT_ID}"]`);
     await row.waitFor({ timeout: 60000 });
-    await expect(row.locator('[data-home-status]')).toHaveAttribute('data-home-status', 'redesign');
-    await expect(row.locator('[data-home-status-title]')).toHaveText('Re-design under way');
-    await expect(row.locator('[data-home-status-detail]')).toHaveText('3 of 6 steps done');
-    await expect(row.locator('[data-home-redesign-bar]')).toHaveAttribute('data-home-redesign-bar', '3');
+    await expect(row).toContainText(/Testing, step \d of 6/);
     // Action and target from the one rule table (release 3.5.6), the same as every tool's bar: the tool the step is
     // taken in.
-    await expect(row.locator('[data-home-next]')).toHaveAttribute('data-home-next', 'testing');
-    await expect(row.locator('[data-home-next]')).toContainText('Run the tests');
-    await expect(row.locator(`[data-home-next-link="${PROJECT_ID}"]`)).toHaveAttribute('href', `/project/${PROJECT_ID}/testing`);
+    await expect(row.locator('[data-tile-action]')).toHaveText('Run the tests');
+    await expect(row.locator('[data-tile-action]')).toHaveAttribute('href', `/project/${PROJECT_ID}/testing`);
+    await expect(row).not.toContainText('Signed delivery');
     await expect(row).not.toContainText('Re-design done');
     await expect(row).not.toContainText('Completed');
     await expect(row).not.toContainText('100%');

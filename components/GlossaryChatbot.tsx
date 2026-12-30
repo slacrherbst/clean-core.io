@@ -524,6 +524,7 @@ export default function GlossaryChatbot() {
           a question the page asks is never covered by it. */}
       <span
         ref={toggleRef}
+        data-assistant-launcher=""
         className={cn(
           'fixed right-4 bottom-4 z-cc-float inline-flex rounded-cc-row shadow-cc-dialog sm:right-6 sm:bottom-6',
           floatingOffOnDesktop && 'sm:hidden',

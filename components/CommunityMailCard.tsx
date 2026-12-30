@@ -1,16 +1,10 @@
 'use client';
 
 import { useState } from 'react';
-import Link from 'next/link';
-import CcCard from '@/components/cc/Card';
-import CcSwitch from '@/components/cc/Switch';
-import CcMessageStrip from '@/components/cc/MessageStrip';
+import { Hint, SavedNote, Strip, Switch, SwitchRows, WordLink, type SwitchRow } from '@/components/ui393';
 import CcDateText from '@/components/cc/DateText';
 import { getAuth } from '@/lib/firebase';
 import type { CommunityMailConsent } from '@/lib/community-mail';
-
-/** A link in running text — the same class as on /settings. */
-const TEXT_LINK = 'font-semibold text-cc-brand-strong underline underline-offset-2 hover:text-cc-brand-deep';
 
 /**
  * The consent to community mail — surveys and community updates.
@@ -25,8 +19,10 @@ const TEXT_LINK = 'font-semibold text-cc-brand-strong underline underline-offset
  * browser may write (`firestore.rules`, `userClientUpdateKeys()`). The profile
  * listener on /settings then carries the stored state back in through
  * `consent`; until it does, the answer of the POST is shown.
+ *
+ * `more`: the other small switches of the section, in the same card.
  */
-export default function CommunityMailCard({ consent, level = 2 }: { consent?: CommunityMailConsent | null; level?: 2 | 3 }) {
+export default function CommunityMailCard({ consent, more = [] }: { consent?: CommunityMailConsent | null; more?: readonly SwitchRow[] }) {
   const stored = consent?.optIn === true;
   // The POST's answer, with the stored value it was given against.
   const [answered, setAnswered] = useState<{ value: boolean; against: boolean } | null>(null);
@@ -67,47 +63,46 @@ export default function CommunityMailCard({ consent, level = 2 }: { consent?: Co
   const since = on ? consent?.consentedAt : consent?.withdrawnAt;
 
   return (
-    <div data-community-mail-card="">
-      <CcCard level={level} title="Community mail">
-      <p className="m-0 mb-4 cc-text-body text-cc-ink-muted">
-        Surveys about what to build next and the occasional community update. We send them only if you switch
-        this on, and you can switch it off here or with the unsubscribe link in any of those mails. Mails about
-        your own account — confirmations, invitations you send, security notices — are not affected. Details in
-        the{' '}
-        <Link href="/datenschutz" className={TEXT_LINK}>
-          privacy policy
-        </Link>
-        .
-      </p>
-
-      {error && (
-        <div className="mb-4">
-          <CcMessageStrip state="error" headline="The setting was not saved." announce>
-            {error}
-          </CcMessageStrip>
-        </div>
-      )}
-
-      <div data-community-mail-on={on ? 'true' : 'false'} className="rounded-cc-row border border-cc-line px-4 py-3">
-        <CcSwitch
-          label="Send me surveys and community updates"
-          help={
-            since ? (
+    <>
+      {error ? (
+        <Strip tone="error" title="The setting was not saved." announce>
+          {error}
+        </Strip>
+      ) : null}
+      <SwitchRows
+        data-community-mail-card=""
+        rows={[
+          {
+            key: 'community-mail',
+            title: 'Send me surveys and community updates',
+            data: { 'data-community-mail-on': on ? 'true' : 'false' },
+            text: (
               <>
-                {on ? 'Switched on' : 'Switched off'} <CcDateText value={since} format="text" />
+                Surveys about what to build next and the occasional community update. We send them only if you switch
+                this on, and you can switch it off here or with the unsubscribe link in any of those mails. Mails about
+                your own account — confirmations, invitations you send, security notices — are not affected. Details in
+                the <WordLink href="/datenschutz">privacy policy</WordLink>.
               </>
-            ) : (
-              'Off unless you switch it on.'
-            )
-          }
-          checked={on}
-          onChange={toggle}
-          disabled={saving}
-          valueState={saving ? 'information' : saved ? 'success' : undefined}
-          message={saving ? 'Saving…' : saved ? `Saved — ${on ? 'on' : 'off'}` : undefined}
-        />
-      </div>
-      </CcCard>
-    </div>
+            ),
+            note: (
+              <>
+                <Hint>
+                  {since ? (
+                    <>
+                      {on ? 'Switched on' : 'Switched off'} <CcDateText value={since} format="text" />
+                    </>
+                  ) : (
+                    'Off unless you switch it on.'
+                  )}
+                </Hint>
+                <SavedNote saving={saving} saved={saved} on={on} />
+              </>
+            ),
+            control: <Switch label="Send me surveys and community updates" checked={on} onChange={() => void toggle()} disabled={saving} />,
+          },
+          ...more,
+        ]}
+      />
+    </>
   );
 }

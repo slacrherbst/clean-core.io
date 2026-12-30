@@ -376,6 +376,11 @@ export default function DesignIt({ ctx, board, decisions }: { ctx: DesignViewCon
                 })),
             ]}
           />
+          {screen.routeNote ? (
+            <p className="u3-sub mt-3" data-design-stored-route={screen.routeNote.source}>
+              {screen.routeNote.text}
+            </p>
+          ) : null}
         </Section>
       ) : null}
 
@@ -500,12 +505,13 @@ export default function DesignIt({ ctx, board, decisions }: { ctx: DesignViewCon
               <p>The contract could not be derived from the code of this project.</p>
             </Fold>
           )}
-          <Fold id="design-requirements" title="Requirements" note={requirements.state} data-spec-card="">
+          <Fold id="requirements" title="Requirements" note={requirements.state} data-spec-card={requirements.kind}>
             <DefList
               items={[
                 ...(r?.functional ? [{ term: `${r.functional.total} from the code`, text: `${r.functional.must} of them must be met. One per rule, decision, exit, effect and input, each with its lines. ${plural(r.functional.open, 'point is', 'points are')} open.` }] : []),
                 { term: 'Your rule answers', text: board.answered > 0 ? `${board.kept} kept, ${board.changed} changed, ${board.dropped} dropped, ${board.open} open.` : board.total > 0 ? `None yet. All ${board.total} rules stand as the code has them.` : 'The code sets no rule.' },
                 { term: 'What it is', text: 'One document an external team can build from: every requirement with its reason, its acceptance criteria and its lines. Word, Markdown and Confluence. Not part of the signed audit pack.' },
+                { term: 'What it costs', text: <span data-spec-card-cost="">Reading the code calls no model and costs nothing. A model can reword it on your click, and that is not counted against analysis runs.</span> },
               ]}
             />
             <div className="u3-acts mt-4">

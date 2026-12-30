@@ -61,7 +61,7 @@ test.describe('the withdrawal function', () => {
     const src = read('app/(app)/settings/page.tsx');
     expect(src).toContain('id={END_CONTRACT_ID}');
     const entry = src.slice(src.indexOf('data-settings-end-contract=""'), src.indexOf('Danger Zone — the name'));
-    expect(entry).toMatch(/<CcButton variant="secondary" onClick=\{openWithdrawal\}[^\n]{0,120}data-settings-end-contract-button=""/);
+    expect(entry).toMatch(/<UiButton onClick=\{openWithdrawal\}[^\n]{0,120}data-settings-end-contract-button=""/);
     expect(entry).not.toContain('openDeleteAccount');
     expect(entry).toContain('{END_CONTRACT_LABEL}');
     expect(entry).toContain('{END_CONTRACT_LABEL_DE}');

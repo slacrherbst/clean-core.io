@@ -46,13 +46,13 @@ export const DEMO_GUIDE: readonly DemoGuideStep[] = [
     title: 'The same program for IT',
     text: (f) => `${f.score} of 100 points for a clean core. Tick a problem to see what solving it would bring.`,
   },
-  { key: 'decide', path: `${DEMO_ROUTE}/redesign`, target: `#${REDESIGN_DECIDE_ID}`, title: 'Four ways, one decision', text: () => 'Keep, rebuild, SAP standard or retire, each with reasons and cost. The tool gives a hint, a person decides.' },
+  { key: 'decide', path: `${DEMO_ROUTE}/redesign`, target: `#${REDESIGN_DECIDE_ID}`, title: 'Four ways, one decision', text: () => 'Each with its reasons and its cost. The tool gives a hint, a person decides.' },
   {
     key: 'build',
     path: `${DEMO_ROUTE}/transformation`,
-    target: '#tf-side',
-    title: 'The old code, and what has to change',
-    text: () => 'Routine by routine, with its lines. In your own project a language model writes the draft beside it. The demo writes none.',
+    target: '#tf-compare',
+    title: 'Old code, and what changes',
+    text: () => 'Routine by routine. In your own project a language model writes the draft beside it.',
   },
   { key: 'hand-over', path: `${DEMO_ROUTE}/delivery`, target: '#before-go-live', title: 'What you hand over', text: () => 'The first page says what is done, what is open and what has to be decided. Then it is your turn.' },
 ];

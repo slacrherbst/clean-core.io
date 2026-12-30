@@ -70,22 +70,22 @@ export const CARD_SHOTS = {
   design: {
     id: 'design',
     name: 'Design',
-    alt: 'A question to the department: is the limit for an emergency still the right one? The answers are keep, change and drop.',
+    alt: 'A question to the department: is the limit in this rule still right? The answers are keep, change and drop.',
   },
   transformation: {
     id: 'transformation',
     name: 'Transformation',
-    alt: 'Today’s ABAP routine and the draft that takes its place, marked as a draft.',
+    alt: 'One routine of today’s ABAP program: where it comes from, what has to change, and its old code.',
   },
   testing: {
     id: 'testing',
     name: 'Testing',
-    alt: 'A test case at the limit for an emergency: what goes in and what should come out.',
+    alt: 'A test case: what to take, what should happen with its program line, and a question to the department.',
   },
   delivery: {
     id: 'delivery',
     name: 'Delivery',
-    alt: 'The parts of the package with their state: done, open or not run.',
+    alt: 'The first folder of the package: the first page, a guide, and the list of all files with a fingerprint for each.',
   },
 } as const satisfies Record<string, Shot>;
 

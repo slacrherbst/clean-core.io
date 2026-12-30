@@ -203,6 +203,9 @@ function bySource(said: readonly string[]): string {
   return listed([...by].map(([where, words]) => `${listed(words, 'or')}${where}`));
 }
 
+/** `INSERT wa INTO TABLE itab`, `INSERT LINES OF … INTO itab`: without a word before INTO, or without INTO, it is a database row. */
+const intoAList = (s: Line): boolean => s.units.findIndex((x) => x.kind !== 'text' && x.up === 'INTO') > 1;
+
 /**
  * A finding that stops nothing.
  *
@@ -226,7 +229,7 @@ export function onlyAWarning(source: string, options: Options): TalkingPoint[] {
     if (at.block.branches.some((b) => b.head !== null && p.lines[b.head].kind === 'Else' && body(p, b).some((x) => ['Perform', 'CallFunction', 'Update', 'Modify', 'Insert', 'LeaveToScreen'].includes(x.kind)))) continue;
     const lines = body(p, at.branch);
     const own = /-(?:TYPE|MSGTY|ID|MSGID|NUMBER|MSGNO|MESSAGE|MSGV\d|MESSAGE_V\d|MSGTX|TEXT|WARNUNG)$/;
-    if (lines.some((x) => leaves(x) || !['Message', 'Write', 'Append', 'Clear', 'Insert'].includes(x.kind) && !(x.kind === 'Assignment' && own.test(x.units[0].up)))) continue;
+    if (lines.some((x) => leaves(x) || (x.kind === 'Insert' && !intoAList(x)) || !['Message', 'Write', 'Append', 'Clear', 'Insert'].includes(x.kind) && !(x.kind === 'Assignment' && own.test(x.units[0].up)))) continue;
     const c = condition(head);
     // "It worked", "nothing found": no finding about a record.
     if (tests(c).some((t) => { const n = subjectOf(t); return n === 'SY-SUBRC' || (n !== null && /\[\]|^[GLI]?T_/.test(n)); })) continue;

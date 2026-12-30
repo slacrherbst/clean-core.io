@@ -120,7 +120,7 @@ test.describe('the legal pages are reachable without an account', () => {
     expect(s).not.toContain('/settings#legal');
     // The footer is not conditional on anything but the branch: one of the two
     // renders on every route.
-    const branches = s.match(/\{isAppPage \? \(([\s\S]*?)\) : \(([\s\S]*?)\)\}\s*<div className="cc-no-print">/);
+    const branches = s.match(/\{isAppPage \|\| isDemo \? \(([\s\S]*?)\) : \(([\s\S]*?)\)\}\s*<div className="cc-no-print">/);
     expect(branches, 'the footer branch of the shell was not found').not.toBeNull();
     const [, stepFooter, otherFooter] = branches!;
     expect(stepFooter).toContain('<footer');

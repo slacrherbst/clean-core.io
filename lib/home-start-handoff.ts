@@ -16,7 +16,13 @@
  * loses it, and the page then simply asks for the file. Taken once.
  */
 
-export type HomeStartHandoff = { kind: 'files'; files: File[] } | { kind: 'paste' };
+/** The SAP system chosen beside the file on the first view, so it is not asked and answered twice. */
+export interface HomeStartTarget {
+  edition: 'private' | 'public';
+  release: string;
+}
+
+export type HomeStartHandoff = ({ kind: 'files'; files: File[] } | { kind: 'paste' }) & { target?: HomeStartTarget };
 
 let pending: HomeStartHandoff | null = null;
 

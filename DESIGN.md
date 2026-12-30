@@ -256,15 +256,10 @@ Fiori app and never says so.
 | **Object page** | the workspace of a project | Header, toolbar, anchor bar, sections, footer only when editing (§2.3) |
 | **Overview** | Management view of a project | Cards with one answer each, every number with "Why?" |
 
-**An account without a project has no list yet** (ADR-110, home mockup v2.1 state 1, accepted 06.11.2026). "My
-workspace" shows it a first view instead: the welcome, one heading and two sentences on what the product does; the
-seven tools in one quiet line (Analyze outlined as "A complete result on its own", the six after it dashed as
-"Optional, if you want to re-design it"; names and order from `lib/workflow-steps.ts`); and the start built in, with
-two ways side by side — *Try an example* (the recommended example carries the page's only filled button, "Start this
-example"; the other shipped examples as a compact list) and *Analyse your own program* (a drop area, "Choose a file",
-"Paste the code", which open today's own-code start with the file preset, and a live slice of the demo map drawn by
-the map's own renderer). The demo is a line, not a row. No duration is claimed. The first project ends the view: from
-then on the list report above applies.
+**My workspace, Add a program and the account pages are built from the screen kit** (3.9.3, `components/ui393/`; §2.13).
+An account without a project sees the first view instead of a list: what the product does in two steps, then *Start
+here* with the reader's own program and three examples side by side, and the demo at the end. No duration is claimed.
+The first project ends the view.
 
 **With 3.0 everything is new, all of a piece** (ADR-052, Sonny 24.09.2026). No old interface is removed instead
 of being rebuilt: the **old dashboard** (`/dashboard`) and the **old stage demo** (`/demo/[stage]`) are rebuilt according to
@@ -625,6 +620,24 @@ limits built in, questions, the process in words. *IT*: the score with the point
 by routine with its findings, what to solve first, the objects and their successors, what could not be read. *Management*:
 what it is and what is at stake, *Could SAP standard do this?*, what the four ways cost, what happens if nothing changes,
 what is needed from the reader. No code in Management, no score in Business.
+
+### 2.13 My workspace, Add a program, Profile settings (3.9.3)
+
+One set of parts (`components/ui393/README.md`), no page with a card, heading or button of its own:
+
+- **My workspace.** The title with the two starts, then one opening card: where the reader left off, with the process as
+  it stands in the code and what else waits. While an analysis runs in the page, the same card shows its real stages and
+  says that leaving stops it. A stopped analysis is a strip above the card with "Try again"; it never replaces the list.
+  Below: five counts that filter, tiles or list, search, score and order; sharing folded; one closing card.
+- **A program tile** says where Analyze and Re-design stand, each with an icon and a word, and has one button. The word
+  on the button comes from the one next-step rule.
+- **Add a program** is one page on both addresses: the program (file, paste, example), the SAP system, what the start
+  does and what it uses, and one start button in the closing card. The notice of the start stands at that button.
+- **Profile settings** has one opening card with the state of the account, a row of links to its six sections that stays
+  in reach while scrolling (`AnchorChips`, in place of `PageAnchorBar` and the side column), and the sections in one
+  column. A setting that is one switch is saved when it is flipped and says so.
+- **Portfolio, invitation, first run** use the same parts. A signed-in page ends in the one-line footer.
+- One filled button **per card** (§1.5), so a page with three cards that each start something has three.
 
 ### 2.11 Show less, lose nothing
 
@@ -1292,77 +1305,17 @@ and a process owner or manager does not know it for certain:
 
 ### 6.1.1 "New project" — understand first, then start
 
-Whoever clicks "New project" in "My workspace" first gets, in a few seconds, **what Clean-Core.io is and what it does
-differently**, sees **the three views in motion** and then chooses **example or own code** (ADR-038, Sonny
-15.09.2026). One page, two parts, no wizard with a progress bar.
+Since 3.9.3 the page is "Add a program" (§2.13), and an example is one of its three sources: file, paste, example. What
+the introduction said (ADR-038, ADR-040) stays one click away in the fold "New to clean core?": what clean core means,
+the four levels, where the evidence comes from, and one fact through the three views, Business, IT and Management. Its rules hold there unchanged:
+every statement with its source, the date of the last sync read from the catalog and never fixed in the text, no
+staged picture, nothing moves with reduced motion.
 
-**Part 1 — What it is** (open the first time; afterwards one line "What is Clean-Core.io? · Show", remembered in the
-browser):
-
-- **One core sentence:** *"Understand a piece of custom ABAP and decide what happens to it — every statement tied to a line
-  of your code."*
-- **Three lines on what is different**, each with an icon, no words from the style list (§3.1):
-  1. *"Reads your code before any model does. Every finding points to a line."*
-  2. *"Says what it could not determine — and never passes an assumption off as a fact."*
-  3. *"One case, three views: Business, IT and Management see the same facts, each answering its own question."*
-- **Clean Core at three glances** — visible the first time, without a click; one line high where possible (ADR-040,
-  Sonny 15.09.2026). Factual, in the language of the SAP community, every statement with a source:
-  1. **What clean core means.** One sentence — *"Keep the SAP core standard: extensions use only released, upgrade-stable
-     interfaces — in-app with ABAP Cloud or side-by-side on SAP BTP."* — and a small diagram: the SAP core as a
-     block with its boundary of released interfaces, next to it *in-app* and *side-by-side*, a modification
-     as an intrusion into the core.
-  2. **The four levels.** A ladder A → D with identifiers and colours per §1.8 (A `information`, B `neutral`, C
-     `warning`, D `error`) and one line each: **A** released SAP APIs and extension points · **B** classic SAP APIs
-     following SAP's recommendations · **C** internal SAP objects — only with a changelog check before each upgrade ·
-     **D** not recommended — modifications, implicit enhancements, writes to SAP tables. Below it: *"Levels follow
-     SAP's clean core level concept. The level shown for an SAP object is our reading of SAP's published data; your
-     own objects, which SAP has not classified, are graded from your code and labelled as such. Either way it is an
-     orientation, never part of a signed audit pack. Confirm with ABAP Test Cockpit."*
-  3. **Where the evidence comes from.** A flow in reading direction — side by side where the width allows, otherwise from
-     top to bottom —, every station with a provenance chip (§4):
-     *Your ABAP source* (every statement with a line anchor) → *deterministic engine* (rule version) → *SAP's published
-     data*: Cloudification Repository — release states and successors — and SAP's classification file, with
-     count and **date of the last sync** from the catalog, never fixed in the text (*Imported*) → *your imports*,
-     optional: ATC results, usage data (*Imported*) → *a language model* only for names and wording (*Model
-     proposal*). Own Z objects without a catalog entry carry *"estimated from the code, no SAP catalog entry"*.
-  On L three columns, on M two plus one, on S stacked — the ladder stays vertical, the flow runs from
-  top to bottom. No illustrations with people, no stock photos, no gradients; lines in `--cc-field-border`,
-  identifiers as in the workspace.
-- **The three views in motion** — the only thing that moves on this page:
-  - A compact stage with the **real** view switcher above it (the same component as in the workspace — whoever has
-    seen it here knows it there).
-  - **One fact travels through three views.** From the example "Emergency purchase approval", the rule *Vendor
-    block list* with its anchor `L231`. The anchor stays fixed in its place — it is the sign that it is the same
-    fact —, only the content around it changes:
-    - **Business** — *"Do I still need this?"* · "Rejects requisitions for vendors on the block list" · Tag *hard-coded
-      in program* · Keep · Change · Drop
-    - **IT** — *"What exactly, where to?"* · `Z_MM_PO_APPROVAL` `L225–234` · reads the own table
-      `ZMM_VEND_BLOCK` directly · *"estimated from the code, no SAP catalog entry"* — no level letter, because a
-      customer object has no catalog entry
-    - **Management** — *"What do I risk, what do I decide?"* · "Rebuild — part of decision DEC-1" · costs only with
-      *Simulation*
-  - **Sequence:** the switcher marker glides, the content cross-fades (200 ms each), each view stays 3.5 s. **One
-    pass** Business → IT → Management, then the stage stays on Business, with "Replay". No
-    endless loop.
-  - **Operation:** hover or focus pauses; a click on a view takes over and ends the automatic switching.
-    "Skip intro" is always visible.
-  - **`prefers-reduced-motion` and S:** no automatic switching. With reduced motion the three views stand
-    as three narrow columns side by side; on S one chooses via the switcher.
-  - **Screen reader:** the switcher is a tab list, the stage its panel; automatic switching announces nothing.
-  - **Honest:** all content from the real run of the example, labelled *"Example · Emergency purchase approval ·
-    fictitious code"* — no staged marketing picture.
-
-**Part 2 — How to start?** Two selection cards, one primary action whose label follows the choice:
-
-- **"Try an example"** — preselected the first time. The eight examples as short lines from
-  `lib/starter-examples.ts`: name, one sentence on what it shows, lines, *small*/*large*; the 1,000-line example with
-  *"large — shows how big processes stay readable"*. Primary action "Open example" → build-up (§5.2).
-- **"Use your own code"** — primary action "Continue to upload" → import dialog (§6.1, "Import, before it happens").
-- Under both it says what is counted (§2.8, roadmap 0.9): for an example *"Free — examples don't use your
-  analysis runs the first time"*; for an example already run, before the start, the warning *"You ran this
-  example before. Running it again uses 1 of your 5 free analysis runs once the analysis completes."* as a Message Strip
-  `warning` with "Run again" and "Open the earlier result"; for own code *"Uses 1 of your 5 free analysis runs (4
-  left)"* or the own Gemini key.
+- **The examples** come from `lib/starter-examples.ts`: name, one sentence, lines, "View code", "Take this one". The
+  first time is free; a repeat says at its row, before the start, that it uses a run.
+- **The start** says what is counted (§2.8, roadmap 0.9) in one table: the reading by the engine, the summary in words,
+  the business names, each with who does it and whether it counts.
+- **The SAP system** is asked once for all three sources; Private is preselected, as before.
 
 ### 6.1.2 The demo — the product on an example, with a guide (3.9.3, ADR-154)
 
@@ -1419,7 +1372,7 @@ Sonny 15.09.2026):
     (`https://github.com/sonnyfrenzel-rgb/clean-core.io/blob/main/SECURITY.md`)
 - **No commercial project:** *"Clean-Core.io is a free community project. There is no paid tier, we accept no
   payment, and we do not sell, rent or commercially use your code."* (Terms §2, Privacy Policy)
-- **Form:** a card "Your code and your trust" in the side column of the import dialog, statements as short lines
+- **Form** (since 3.9.3 a fold of "Add a program", the four main facts stand open in its opening card; before that:) a card "Your code and your trust" in the side column of the import dialog, statements as short lines
   with an icon, links as text; on S below the form; collapsed on every size with "Why you can trust this · Show" (Sonny 30.09.2026: on the desktop too). No seals,
   no certificate logos, no superlatives.
 
@@ -1491,6 +1444,7 @@ Sonny 15.09.2026):
 
 | Version | Date | What |
 |---|---|---|
+| 1.9.0 | 30.12.2026 | The screens of 3.9.3, first part: My workspace, Add a program, Profile settings, portfolio, invitation and first run on the screen kit (§2.13); §2.2 the first view, §6.1.1 the introduction becomes a fold and an example a source of "Add a program", §6.1.3 the trust statements a fold with four facts open |
 | 1.8.22 | 24.12.2026 | Analyze's opening without Skip or Esc, with one progress rail and the moment's detail, no time on the screen (ADR-149, owner 24.12.2026): §1.7 and §5.4 record it as the one exception to "Skip always visible" |
 | 1.8.21 | 13.12.2026 | Analyze start mode (ADR-146, owner decisions 13.12.2026): the opening screen on a project's first open in a browser and after a start — the engine's four stages replayed from the signed run, about 5 s, skippable, still under reduced motion — and the guide through the three views; §1.7 allows a third staging, §5.4 records the fixed-pace replay as its one exception, §5 says Analyze's start mode replaces no coach mark |
 | 1.8.20 | 27.11.2026 | Decide in one go (ADR-145, owner decisions 25.11.2026): §2.12 the Decide page (was Re-design) with the cost line, the four options as one choice, route and business questions or reason, one bar and one dialog, and the result that ends; Design's Management view shows the decided option (no *Confirm target*, no checklist, no four options); §5 Analyze, Management's one action *Decide what happens to it* |
