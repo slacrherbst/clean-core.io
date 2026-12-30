@@ -150,7 +150,8 @@ function wholeChain(list: ReadonlyArray<{ chain: { index: number; count: number 
  * modules, so there a FORM nothing performs is performed by nobody.
  */
 function poolOfForms(statements: readonly AbapStatement[]): boolean {
-  if (!statements.some((s) => /^(?:REPORT|PROGRAM|FUNCTION-POOL)\b/i.test(s.text))) return true;
+  // `trim` also takes a byte-order mark off the first statement: with it no program head would be seen.
+  if (!statements.some((s) => /^(?:REPORT|PROGRAM|FUNCTION-POOL)\b/i.test(s.text.trim()))) return true;
   if (statements.some((s) => /^FUNCTION\s/i.test(s.text))) return false;
   return calledFromOutside(statements, { conventions: false });
 }
