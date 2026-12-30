@@ -2,6 +2,7 @@ import fs from 'fs';
 import path from 'path';
 import { test, expect, type Page } from './helpers/test';
 import { openUi, sideways } from './helpers/ui393-harness';
+import { economicsFigures, expectEconomicsAmounts } from './helpers/economics';
 import { buildDemoWorkspace } from '../lib/demo-workspace';
 import { economicsWhereNext } from '../lib/next-step-rule';
 import { economicsPlanOf } from '../lib/economics-plan';
@@ -61,6 +62,7 @@ test.describe('Economics, rendered', () => {
       await expect(page.locator('[data-economics-page]')).toHaveAttribute('data-economics-page', 'priced');
       await expect(page.locator('[data-economics-page]')).toHaveAttribute('data-economics-typical', 'all');
       await expect(page.locator('[data-economics-cost]')).toHaveCount(4);
+      await expectEconomicsAmounts(page, economicsFigures(552, 40));
       await expect(page.locator('[data-economics-figure-state="typical"]')).toHaveCount(4);
       expect(await sideways(page)).toBeLessThanOrEqual(0);
       await page.screenshot({ path: path.join(SHOTS, `demo-${width}.png`), fullPage: true });
@@ -73,6 +75,8 @@ test.describe('Economics, rendered', () => {
     await expect(page.locator('[data-economics-figure="devDayRate"]')).toHaveAttribute('data-economics-figure-state', 'stated');
     await expect(page.locator('[data-economics-figure="testDayRate"]')).toHaveAttribute('data-economics-figure-state', 'typical');
     expect(await page.locator('[data-economics-cost]').allInnerTexts()).not.toEqual(before);
+    const typical = economicsFigures(552, 40);
+    await expectEconomicsAmounts(page, { ...typical, devDayRate: typical.devDayRate! + 50 });
     await page.getByRole('button', { name: 'Back to the typical figures' }).click();
     await expect(page.locator('[data-economics-figure-state="typical"]')).toHaveCount(4);
     expect(await page.locator('[data-economics-cost]').allInnerTexts()).toEqual(before);

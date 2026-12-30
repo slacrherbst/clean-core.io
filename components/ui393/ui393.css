@@ -1257,6 +1257,11 @@
     text-decoration: none;
     white-space: nowrap;
   }
+  @media (pointer: coarse) {
+    .u3-tool {
+      min-height: 44px;
+    }
+  }
   .u3-tool:not([aria-current='page']):hover {
     border-color: var(--cc-field-border);
     color: var(--cc-ink);

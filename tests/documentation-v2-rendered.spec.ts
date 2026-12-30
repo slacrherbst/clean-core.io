@@ -3,7 +3,8 @@ import { test, expect } from './helpers/test';
 /**
  * ADR-127 in a browser, on the public demo (`/demo/documentation`, no account): the one page in the order of the Word
  * file, Figure 1 with its steps, a step open in place, the search, the SAP names, no view switch and no input beyond
- * those two. Needs the dev or production server (playwright.config.ts).
+ * those two, and the length budget: 6,867 px measured on 30.12.2026. Needs the dev or production server
+ * (playwright.config.ts).
  */
 
 test.describe('Documentation v2 on the demo', () => {
@@ -21,6 +22,12 @@ test.describe('Documentation v2 on the demo', () => {
     // The opening says what is in it; chapter 1 answers in short.
     await expect(page.locator('[data-doc-opening]')).toBeVisible();
     await expect(page.locator('[data-doc-answer-facts]')).toBeVisible();
+
+    // The opening stands in the first screen, and the short answer begins there.
+    const at = async (sel: string) => (await page.locator(sel).boundingBox())!;
+    const opening = await at('[data-doc-opening]');
+    expect(opening.y + opening.height, 'the opening fits the first screen').toBeLessThanOrEqual(600);
+    expect((await at('[data-doc-chapter="short"]')).y, 'chapter 1 begins in the first screen').toBeLessThanOrEqual(900);
 
     // Chapters in the order of the contents.
     const order = await page.locator('[data-doc-chapter]').evaluateAll((els) => els.map((e) => e.getAttribute('data-doc-chapter')));
@@ -48,7 +55,22 @@ test.describe('Documentation v2 on the demo', () => {
     // L3: the page body's length at 1440 px, logged for the release record.
     const height = (await onePage.boundingBox())!.height;
     console.log(`[documentation-v2] demo page body at 1440 px: ${Math.round(height)} px`);
-    expect(height, 'the page body grew past the mock-up').toBeLessThanOrEqual(9000);
+    expect(height, 'the page body grew past the mock-up').toBeLessThanOrEqual(7800);
+
+    // Every format needs an account: the click says so, and no file is made.
+    const downloads: string[] = [];
+    page.on('download', (d) => downloads.push(d.suggestedFilename()));
+    const exports = page.locator('[data-documentation-exports]');
+    for (const format of ['docx', 'html', 'print', 'md', 'bpmn']) {
+      await exports.locator(`[data-format="${format}"]`).click();
+      const make = exports.locator('[data-cc-button="primary"]');
+      await expect(make, format).toHaveAttribute('data-u3-held', '');
+      await make.click();
+      await expect(page.getByRole('dialog'), format).toContainText('Sign in to do this');
+      await page.keyboard.press('Escape');
+      await expect(page.getByRole('dialog')).toHaveCount(0);
+    }
+    expect(downloads, 'the demo made a file').toEqual([]);
   });
 
   test('phone: the steps read as a list, no sideways scroll', async ({ page }) => {

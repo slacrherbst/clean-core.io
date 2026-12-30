@@ -60,7 +60,7 @@ export default function ProcessDocumentationView({
   proposal,
   appendix = false,
   proposalPanel = true,
-  groups,
+  groups: givenGroups,
 }: {
   doc: ProcessDocumentation;
   /**
@@ -86,6 +86,7 @@ export default function ProcessDocumentationView({
   appendix?: boolean;
 }) {
   const doc = showAmountsIn(given);
+  const groups = showAmountsIn(givenGroups);
   const statementById = new Map(doc.statements.map((s) => [s.id, s]));
   const proposals = proposal?.view?.state === 'proposed' ? proposal.view.statements : [];
   // Each sentence once in the appendix; the first statement with a text keeps it.

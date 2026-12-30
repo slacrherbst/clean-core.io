@@ -111,7 +111,12 @@ test.describe('the reading: nothing on the page is made up', () => {
       const own = rows.filter((r) => r.objectName?.toUpperCase() === o.name);
       expect(o.lines, o.name).toEqual([...new Set(own.map((r) => r.lineStart))].sort((a, b) => a - b));
       expect(o.successor === null || own.some((r) => r.successor === o.successor), o.name).toBe(true);
+      // A successor the catalog named on a finding is never dropped.
+      expect(o.successor !== null, `${o.name}: its successor`).toBe(own.some((r) => r.successor));
     }
+    expect(reading.objects.filter((o) => o.successor).length).toBeGreaterThan(0);
+    // Without a contract there is no route to draw.
+    expect(readDesign({ source: EXAMPLE, engineVersion: APP_VERSION, findings: rows, contract: null }).route).toBeNull();
   });
 
   test('an earlier engine keeps its route: the batch input chose side by side before 3.0.12 and stays on the stack after', () => {

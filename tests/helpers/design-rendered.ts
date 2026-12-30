@@ -102,7 +102,7 @@ export const ROUTES: RouteDef[] = [
   },
   // ADR-078: the Design tool's requirements workspace, in the demo and on the seeded project.
   { key: 'demo-requirements', route: '/demo/[stage]/requirements', session: 'public', url: '/demo/design/requirements', ready: ['[data-spec-workspace][data-spec-state="ready"]'] },
-  { key: 'demo-analyze-management', route: '/demo/analyze (Management)', session: 'public', url: '/demo/analyze?view=management', ready: ['[data-demo-ready="true"] h1'] },
+  { key: 'demo-analyze-management', route: '/demo/analyze (Management)', session: 'public', url: '/demo/analyze?view=management', ready: ['[data-analyze-management="ready"][data-demo-ready="true"] [data-analyze-management-view]'] },
   { key: 'demo-end', route: '/demo/end', session: 'public', url: '/demo/end', ready: ['h1'] },
   { key: 'settings', route: '/settings', session: 'signed-in', url: '/settings', ready: ['h1'] },
   { key: 'admin-workspace', route: '/admin/workspace', session: 'signed-in', url: '/admin/workspace', ready: ['h1'] },

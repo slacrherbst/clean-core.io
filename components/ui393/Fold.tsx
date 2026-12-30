@@ -2,6 +2,7 @@
 
 import React, { useEffect, useRef, useState } from 'react';
 import { ChevronDown, ChevronRight } from 'lucide-react';
+import { openAround } from '@/hooks/useFollowHash';
 import { useRevealOnHash } from '@/hooks/useRevealOnHash';
 
 /** What a fold says when it must not be overlooked: a card with an icon, a line below its title and a button. */
@@ -29,7 +30,7 @@ export default function Fold({ title, note, call, open, id, onToggle, children, 
       return at !== null && ref.current !== null && ref.current.contains(at);
     },
     () => {
-      if (ref.current) ref.current.open = true;
+      if (ref.current) openAround(ref.current);
     },
   );
   return (

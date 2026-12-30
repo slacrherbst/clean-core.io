@@ -16,6 +16,7 @@ import { recordRuleChoices } from '@/lib/rule-record-client';
 import { editorRules, ruleEntries, type EditorRule } from '@/lib/rules-editor';
 import { engineVersionOfProject } from '@/lib/run-engine-version';
 import type { Project } from '@/lib/types';
+import { rulesReadRefusal } from '@/lib/workspace-messages';
 
 export interface RuleQuestionsState {
   /** `none`: no source, or a source without a rule. */
@@ -44,26 +45,25 @@ export function useRuleQuestions({ project, projectId, reading: given, plainWord
   // The rules and their explanation are read for the engine of the project's signed run (3.0.20).
   const engineVersion = engineVersionOfProject(project);
   const owner = useIsOwner(project);
-  const [read, setRead] = useState<SourceReading | null>(given ?? null);
-  const [readFailed, setReadFailed] = useState(false);
+  // What was read, and of which source and engine: another source starts without the reading before it.
+  const readKey = `${engineVersion ?? ''}\u0000${source}`;
+  const [read, setRead] = useState<{ key: string; reading: SourceReading | null } | null>(null);
   useEffect(() => {
     if (given !== undefined || !source.trim()) return;
     let cancelled = false;
-    void import('@/lib/first-look').then((m) => {
-      if (cancelled) return;
-      try {
-        setRead(m.readSource(source, engineVersion));
-        setReadFailed(false);
-      } catch {
-        setRead(null);
-        setReadFailed(true);
-      }
-    });
+    import('@/lib/first-look')
+      .then((m) => (cancelled ? null : m.readSource(source, engineVersion)))
+      .catch(() => null)
+      .then((reading) => {
+        if (!cancelled) setRead({ key: readKey, reading });
+      });
     return () => {
       cancelled = true;
     };
-  }, [given, source, engineVersion]);
-  const reading = given ?? read;
+  }, [given, source, engineVersion, readKey]);
+  const own = read !== null && read.key === readKey ? read : null;
+  const readFailed = own !== null && own.reading === null;
+  const reading = given ?? own?.reading ?? null;
   const { outcome, reload } = useProcessStates(projectId, source.trim().length > 0);
   const view = outcome?.ok ? outcome.view : null;
   const entries = useMemo(() => ruleEntries(view), [view]);
@@ -121,6 +121,7 @@ export function useRuleQuestions({ project, projectId, reading: given, plainWord
             if (result.moved) void reload();
           }
         })
+        .catch(() => setError(rulesReadRefusal('unreachable')))
         .finally(() => setBusy(false));
     },
     [projectId, view, outcome, reload],

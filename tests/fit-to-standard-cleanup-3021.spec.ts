@@ -5,6 +5,7 @@ import { contractOfProject } from '../lib/contract-build';
 import { contractFingerprint, contractForDisplay } from '../lib/architecture-contract';
 import { WORKSPACE_ANSWER_MESSAGES } from '../lib/messages/workspace-answers';
 import { workspaceLayers } from '../lib/workspace-model';
+import { DEMO_GUIDE } from '../lib/demo-guide';
 
 /**
  * Fit to standard, option (b) "one honest standard check" (owner decision
@@ -76,6 +77,8 @@ test('the IT table, its route and the demo card are gone; the address #standard 
   }
   expect(read('components/workspace/ItAnswers.tsx')).toContain('<StandardTouchCard');
   expect(read('components/demo/DemoAnalyze.tsx')).not.toContain('data-demo-standard-fit');
+  // No step of the demo's guide leads to it either.
+  for (const s of DEMO_GUIDE) expect(`${s.key} ${s.path} ${s.target}`, s.key).not.toMatch(/standard-?fit/i);
   const standard = workspaceLayers(null).find((l) => l.key === 'standard');
   expect(standard?.label).toBe('Where it touches SAP standard');
   expect(standard?.rows).toEqual([]);

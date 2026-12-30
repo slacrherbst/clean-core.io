@@ -61,11 +61,11 @@ const shown = (v: string) => (/^-?\d+\.\d+$/.test(v) ? numberWords(Number(v)) : 
 
 /** "more than 5", "01 or Z9", "empty": the values a rule compares with, never a guess about their unit. */
 export function valueWords(rule: Pick<BusinessRule, 'parameters'>): string | null {
-  // "and" and "or" as the condition says it; where it has both, the values stand side by side without a claim.
+  // "and" and "or" as the condition says it; where it has both or neither, the values stand side by side without a claim.
   const conditions = ` ${[...new Set(rule.parameters.map((p) => p.conditionText ?? ''))].join(' ').toUpperCase()} `;
   const both = /\sAND\s/.test(conditions.replace(/\sBETWEEN\s+\S+\s+AND\s/g, ' '));
   const either = /\sOR\s/.test(conditions);
-  const joint = both && either ? '; ' : both ? ' and ' : ' or ';
+  const joint = both === either ? '; ' : both ? ' and ' : ' or ';
   const out: string[] = [];
   for (const p of rule.parameters) {
     const op = p.operator.trim().toUpperCase();

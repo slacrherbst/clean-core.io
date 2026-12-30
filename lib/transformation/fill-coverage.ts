@@ -50,6 +50,17 @@ const literalsIn = (text: string) => [...new Set([...text.matchAll(LITERAL)].map
 const NOT_CARRIED_TARGET = /fcat|fieldcat|layout|variant|_alv|^bdc|bdcdata|^(?:program|dynpro|dynbegin|fnam|fval)$|^(?:screen|sy|syst)$|okcode|ok_code|ucomm|titlebar|pfstatus/i;
 const OUTPUT = /^(?:WRITE|ULINE|SKIP|FORMAT|NEW-LINE|NEW-PAGE|POSITION|HIDE|TOP-OF-PAGE|END-OF-PAGE|SET|LEAVE|COMMIT|ROLLBACK|CLEAR|REFRESH|FREE|DATA|CONSTANTS|STATICS|TYPES|FIELD-SYMBOLS|FORM|ENDFORM|METHOD|ENDMETHOD|TRY|ENDTRY|CATCH|CLEANUP|ENDIF|ELSE|ENDLOOP|ENDCASE|ENDDO|ENDWHILE|ENDSELECT|EXIT|CONTINUE|RETURN|STOP|BREAK-POINT|INCLUDE|PARAMETERS|SELECT-OPTIONS|SELECTION-SCREEN|START-OF-SELECTION|INITIALIZATION|END-OF-SELECTION|AT|ENDAT|DO|LOOP|WHILE|UNASSIGN|DESCRIBE)$/i;
 const ARITHMETIC = /\s(?:[-+*/]|\*\*|DIV|MOD)\s/i;
+/** How a body may write an operator of the original. A plus has too many forms (a sum, a text, REDUCE) to be asked for. */
+const OPERATOR_FORMS = {
+  '*': /(?<!\bselect)\s\*\s|\*=|\bmultiply\b/i,
+  '/': /\s\/\s|\/=|\bdivide\b|\s(?:div|mod)\s|\bdivision\(/i,
+  '-': /\s-\s|-=|\bsubtract\b|[\s(]-(?=[\w'(])/i,
+} as const;
+const operatorsOf = (value: string, statement?: string, sign?: string): Array<keyof typeof OPERATOR_FORMS> => [
+  ...(/\s\*\s/.test(value) || sign === '*=' || /^MULTIPLY$/i.test(statement ?? '') ? ['*' as const] : []),
+  ...(/\s\/\s/.test(value) || sign === '/=' || /^DIVIDE$/i.test(statement ?? '') ? ['/' as const] : []),
+  ...(/\s-\s/.test(value) || sign === '-=' || /^SUBTRACT$/i.test(statement ?? '') ? ['-' as const] : []),
+];
 const DYNAMIC = /(?:->|=>)\s*\(|^CALL\s+METHOD\s+\(|^CALL\s+FUNCTION\s+[a-z_<]|^PERFORM\s+\(|^CREATE\s+OBJECT\s+\S+\s+TYPE\s+\(/i;
 
 export interface PointsInput {
@@ -63,7 +74,7 @@ export interface PointsInput {
   carried: (line: number) => boolean;
   checklist: readonly ChecklistItem[];
   /** The method a PERFORM or a call of an own method becomes, where it is a unit of its own. */
-  methodOf: (routine: string) => string | null;
+  methodOf: (routine: string) => string | readonly string[] | null;
   /** Calls through a reference whose class the source does not say. */
   unresolved: readonly number[];
 }
@@ -115,7 +126,9 @@ export function pointsOf(input: PointsInput): OriginalPoint[] {
     const called = [...(performed && !/\bIN\s+PROGRAM\b/i.test(code) ? [performed] : []), ...[...code.matchAll(/(?:->|=>|(?<![\w>~-]))([a-z_][\w/]*(?:~[\w/]+)?)\s*\(/gi)].map((m) => m[1])];
     for (const c of new Set(called)) {
       const method = listed.has(s.lineStart) ? null : input.methodOf(c);
-      if (method) add(s, { kind: 'call', names: [], literals: [], method });
+      // Two classes may each have a method of that name: a call of either one carries the point.
+      const methods = method === null ? [] : typeof method === 'string' ? [method] : method;
+      if (methods.length > 0) add(s, { kind: 'call', names: [], literals: [], method: methods[0], ...(methods.length > 1 ? { methods } : {}) });
     }
     if (performed) continue;
     if (/^MESSAGE$/i.test(s.keyword)) {
@@ -152,7 +165,7 @@ export function pointsOf(input: PointsInput): OriginalPoint[] {
     const local = !!inline || input.isLocal(base(target), s.lineStart);
     const calculates = !!old || (!!assign && assign[2] !== '=') || ARITHMETIC.test(` ${blank(value)} `) || /\b(?:COND|SWITCH|REDUCE)\b/i.test(blank(value)) || /^(?:abs|round|floor|ceil)\(/i.test(value);
     if (shownOnly(name)) continue;
-    if (calculates) add(s, { kind: 'calculation', target: name, names: namesIn(value).filter((n) => n !== name && (local || !input.isLocal(n, s.lineStart))), literals: /\b(?:COND|SWITCH)\b/i.test(blank(value)) ? literalsIn(value) : [], local });
+    if (calculates) add(s, { kind: 'calculation', target: name, names: namesIn(value).filter((n) => n !== name && (local || !input.isLocal(n, s.lineStart))), literals: /\b(?:COND|SWITCH)\b/i.test(blank(value)) ? literalsIn(value) : [], local, operators: operatorsOf(blank(value), old?.[1], assign?.[2]) });
     else if (!local) add(s, { kind: 'value', target: name, names: namesIn(value), literals: literalsIn(value) });
   }
   // An IF around nothing but output or the end of the transaction asks nothing of the body.
@@ -203,6 +216,8 @@ export function missingPoints(body: string, points: readonly OriginalPoint[]): O
     switch (p.kind) {
       case 'calculation':
         if (p.literals.length > 0 && !p.literals.some(literal)) return false;
+        // The same names with another operator are another calculation.
+        if (p.operators?.some((o) => !OPERATOR_FORMS[o].test(all))) return false;
         if (p.local && !written(p.target!)) return p.names.length > 0 ? p.names.every((n) => names(n)) : ARITHMETIC.test(all) || /[-+*/]=|\b(?:lines|reduce|add|subtract)\b/i.test(all);
         return (written(p.target!) || (/^r[vetrs]_|^result$/i.test(p.target!) && statements.some((s) => /^RETURN$/i.test(s.keyword) && s.text.trim().length > 6))) && (p.names.length === 0 || p.names.some((n) => names(n)));
       case 'value':
@@ -210,7 +225,7 @@ export function missingPoints(body: string, points: readonly OriginalPoint[]): O
         if (written(p.target!)) return p.literals.every(setsLiteral);
         return /\b(?:corresponding|move-corresponding)\b/i.test(all) || (p.names.length + p.literals.length > 0 && p.names.every((n) => names(n, used)) && p.literals.every(setsLiteral));
       case 'call':
-        return new RegExp(`(?<![\\w>])(?:me->)?${esc(p.method!)}\\s*\\(`, 'i').test(all);
+        return (p.methods ?? [p.method!]).some((m) => new RegExp(`(?<![\\w>])(?:me->)?${esc(m)}\\s*\\(`, 'i').test(all));
       case 'assert':
         return p.names.length === 0 ? /^(?:assert|raise)\b/im.test(all) : p.names.some((n) => names(n, asks));
       case 'decision':
