@@ -12,9 +12,9 @@ type Data = { [data: `data-${string}`]: string | undefined };
 const cols = (widths: readonly number[]) => widths.map((w) => `minmax(0, ${w}fr)`).join(' ');
 
 /** How far something is: every reached stage is marked, not only one (`PlayStrip` marks the one case that holds). */
-export function StageStrip({ label, items }: { label: string; items: ReadonlyArray<{ icon: React.ReactNode; title: string; text: string; done: boolean }> }) {
+export function StageStrip({ label, items, ...data }: { label: string; items: ReadonlyArray<{ icon: React.ReactNode; title: string; text: string; done: boolean }> } & Data) {
   return (
-    <ol className="u3-play" aria-label={label}>
+    <ol {...data} className="u3-play" aria-label={label}>
       {items.map((p) => (
         <li key={p.title} data-on={p.done ? '' : undefined}>
           {p.icon}
@@ -462,7 +462,7 @@ export function FoldTable({ label, head, columns, widths, groups }: { label: str
 /** `IconRows` with group headings, and with the column names in the rows where the head has no room. */
 export function SectionRows({ label, head, columns, widths, groups }: { label: string; head?: { figure: string; of?: string; title: string; text?: string }; columns: readonly string[]; widths: readonly number[]; groups: ReadonlyArray<{ key: string; title?: string; note?: string; rows: ReadonlyArray<{ key: string; icon: React.ReactNode; tone?: 'proven'; title: React.ReactNode; sub?: string; cells: readonly React.ReactNode[] } & Data> }> }) {
   return (
-    <div className="u3-card u3-std u3-secrows" style={{ '--u3-cols': cols(widths) } as React.CSSProperties}>
+    <div className="u3-card u3-std u3-secrows" data-cols={columns.length} style={{ '--u3-cols': cols(widths) } as React.CSSProperties}>
       {head ? (
         <div className="u3-stdhead">
           <strong>

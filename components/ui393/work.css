@@ -3,6 +3,10 @@
  * a page never writes these classes itself.
  * ------------------------------------------------------------- */
 @layer components {
+  /* The strip belongs to the opening above it, one step apart. */
+  .u3-open + .u3-play {
+    margin-top: 14px;
+  }
   .u3-play > li[data-on] {
     background: var(--cc-accent-wash);
     box-shadow: inset 0 -3px 0 var(--cc-accent);
@@ -1022,6 +1026,28 @@
       color: var(--cc-ink-muted);
       font-size: 12px;
       font-weight: 600;
+    }
+  }
+  /* Three columns still fit beside each other on a tablet; four do not. */
+  @media (min-width: 641px) and (max-width: 899px) {
+    .u3-secrows[data-cols='3'] .u3-irow {
+      display: grid;
+      grid-template-columns: 44px var(--u3-cols);
+      gap: 16px;
+      padding-inline: 20px;
+    }
+    .u3-secrows[data-cols='3'] .u3-irow[data-head] > :nth-child(n + 4) {
+      display: block;
+    }
+    .u3-secrows[data-cols='3'] .u3-irow > :nth-child(n) {
+      grid-column: auto;
+      grid-row: auto;
+    }
+    .u3-secrows[data-cols='3'] .u3-irow > div {
+      align-self: center;
+    }
+    .u3-secrows[data-cols='3'] [data-h]::before {
+      display: none;
     }
   }
   @media (max-width: 640px) {
