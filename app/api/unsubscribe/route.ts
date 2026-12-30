@@ -73,7 +73,8 @@ async function suppress(email: string, source: 'one-click' | 'confirmation-page'
     );
     tx.delete(db.collection('email_suppressions').doc(suppressionId(address)));
     for (const profile of present) {
-      if (!profile.exists) continue;
+      // The address may have changed since the query: only a profile that still holds it is opted out.
+      if (!profile.exists || profile.get('email') !== address) continue;
       tx.update(profile.ref, {
         [`${COMMUNITY_MAIL_FIELD}.optIn`]: false,
         [`${COMMUNITY_MAIL_FIELD}.withdrawnAt`]: FieldValue.serverTimestamp(),

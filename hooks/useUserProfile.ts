@@ -221,10 +221,8 @@ export function useUserProfile() {
 
     const unsubscribeAuth = auth.onAuthStateChanged(async (user) => {
       const thisGeneration = ++generation;
-      // The uid, never the address: this fires on every auth state change, so
-      // the e-mail of whoever is signed in was in the browser console for the
-      // whole session.
-      console.log('[PROFILE HOOK LOG] onAuthStateChanged fired. uid:', user ? user.uid : 'null');
+      // Neither the address nor the uid: this fires on every auth state change.
+      console.log('[PROFILE HOOK LOG] onAuthStateChanged fired:', user ? 'signed in' : 'signed out');
       releaseProfile();
       if (!user) {
         setProfile(null);

@@ -276,5 +276,6 @@ test.describe('account administration', () => {
   test('an unsubscribe updates profiles in a transaction and skips one that is gone', () => {
     const un = read('app/api/unsubscribe/route.ts');
     expect(un).toMatch(/runTransaction\([\s\S]*tx\.getAll\([\s\S]*\.exists/);
+    expect(un, 'a profile whose address changed since the query is left alone').toMatch(/profile\.get\('email'\) !== address/);
   });
 });
