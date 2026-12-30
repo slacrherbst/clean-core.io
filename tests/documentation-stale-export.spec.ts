@@ -128,8 +128,9 @@ test.describe('the documentation stage, stale and current, in a browser', () => 
   /** Opens the stage's Export menu and reads the Confluence item before the click closes the menu. */
   async function exportFrom(page: Page, projectId: string): Promise<{ state: string | null; describedBy: string | null; html: string }> {
     await page.goto(`/project/${projectId}/documentation`, { waitUntil: 'domcontentloaded' });
-    // ADR-127 (1): the formats stand beside the answer, no menu to open.
-    const button = page.getByRole('button', { name: /Export Confluence/ });
+    // 3.9.3: the formats stand under the document; the one picked shows its button and what to know before the click.
+    await page.locator('[data-format="html"]').click({ timeout: 90000 });
+    const button = page.locator('[data-export-confluence]');
     await expect(button).toBeVisible({ timeout: 90000 });
     const state = await button.getAttribute('data-export-confluence');
     const describedBy = await button.getAttribute('aria-describedby');

@@ -115,13 +115,13 @@ async function answerModel(
 }
 
 /**
- * Design in one of its three views (ADR-130): the design is written under the business questions in the
- * Business view, the default one; the document, the canvas and the requirements card stand in the IT view.
+ * Design in one of its three views (ADR-130): the design document is written and read in the IT view (3.9.3), where
+ * the picture and the requirements stand as well; the Business view holds the questions the write waits for.
  */
-async function openDesign(page: Page, projectId: string, view: 'business' | 'it' = 'business') {
+async function openDesign(page: Page, projectId: string, view: 'business' | 'it' = 'it') {
   await page.goto(`/project/${projectId}/design?view=${view}`, { waitUntil: 'domcontentloaded' });
   await expect(page.locator(`[data-design-view="${view}"]`)).toBeVisible({ timeout: 120_000 });
-  if (view === 'it') await expect(page.locator('[data-design-canvas-stage]')).toBeVisible({ timeout: 120_000 });
+  if (view === 'it') await expect(page.locator('#design-contract')).toBeVisible({ timeout: 120_000 });
 }
 
 /** The owner's click: enabled once the questions are read — the example asks the business none. */
@@ -177,7 +177,7 @@ test.describe('opening Design', () => {
     await expect(writing.locator('[data-design-writing-seconds]')).toContainText('120 s at most');
     await expect(writing.locator('[data-design-writing-cost]')).toHaveText(DESIGN_WRITE_COST);
 
-    // Written: the Business view says so where the action stood; the document is read in the IT view (ADR-130).
+    // Written: the document stands where the wait stood.
     await expect(page.locator('[data-design-written]')).toBeVisible({ timeout: 120_000 });
     expect(log.design, 'one design call').toBe(1);
     await expect.poll(() => log.proposals, { message: 'one call for the non-functional proposals' }).toBe(1);
@@ -186,6 +186,7 @@ test.describe('opening Design', () => {
 
     // Current and on record: opening it again writes nothing.
     await openDesign(page, seeded.projectId, 'it');
+    await page.locator('#design-document > summary').click();
     await expect(page.locator('[data-design-overview]')).toContainText('Sales order creation', { timeout: 120_000 });
     await expect(page.locator('[data-design-overview]')).toBeVisible({ timeout: 120_000 });
     await page.waitForTimeout(3_000);
@@ -206,7 +207,7 @@ test.describe('opening Design', () => {
     const card = page.locator('[data-spec-card]');
     await expect(card).toBeVisible({ timeout: 120_000 });
     await expect(card).toHaveAttribute('data-spec-card', 'not-started');
-    await expect(card.locator('[data-spec-card-cost]')).toContainText('no model call');
+    await expect(card.locator('[data-spec-card-cost]')).toContainText('calls no model');
     await expect(page.locator('[data-functional-requirements]')).toHaveCount(0);
     await expect(page.locator('[data-non-functional-requirements]')).toHaveCount(0);
     await expect(card.locator('[data-spec-open]')).toHaveAttribute('href', `/project/${seeded.projectId}/design/requirements`);
@@ -224,9 +225,9 @@ test.describe('opening Design', () => {
     await expect(off).toBeVisible({ timeout: 120_000 });
     await expect(off).toContainText('Turn the design stage back on in Settings to generate it.');
     await expect(off.locator('a[data-design-settings-link]')).toHaveAttribute('href', '/settings');
-    // The engine's parts stand without a model: the IT view's canvas, alternatives and requirements card.
-    await openDesign(page, seeded.projectId, 'it');
-    await expect(page.locator('[data-design-alternative]').first()).toBeVisible({ timeout: 120_000 });
+    // The engine's parts stand without a model: the picture, the places with their reasons and the requirements.
+    await expect(page.locator('#design-canvas [data-lanes]')).toBeVisible({ timeout: 120_000 });
+    await expect(page.locator('#design-where')).toBeVisible({ timeout: 120_000 });
     await expect(page.locator('[data-spec-card]')).toBeVisible({ timeout: 60_000 });
     await page.waitForTimeout(2_000);
     expect(log).toEqual({ design: 0, proposals: 0 });
@@ -269,7 +270,6 @@ test.describe('opening Design', () => {
     await retry.click();
     await expect(page.locator('[data-design-written]')).toBeVisible({ timeout: 120_000 });
     expect(log.design).toBe(2);
-    await openDesign(page, seeded.projectId, 'it');
     await expect(page.locator('[data-design-overview]')).toBeVisible({ timeout: 120_000 });
   });
 
@@ -286,10 +286,9 @@ test.describe('opening Design', () => {
     await expect(first.locator('[data-design-writing="here"]')).toBeVisible({ timeout: 60_000 });
     const second = await context.newPage();
     await second.setViewportSize({ width: 1440, height: 900 });
-    await second.goto(`/project/${seeded.projectId}/design`, { waitUntil: 'domcontentloaded' });
+    await second.goto(`/project/${seeded.projectId}/design?view=it`, { waitUntil: 'domcontentloaded' });
     for (const p of [first, second]) await expect(p.locator('[data-design-written]')).toBeVisible({ timeout: 180_000 });
     expect(log.design, 'one design call for two tabs').toBe(1);
-    await openDesign(second, seeded.projectId, 'it');
     await expect(second.locator('[data-design-overview]')).toBeVisible({ timeout: 120_000 });
     expect(log.design, 'reading it in the IT view writes nothing').toBe(1);
   });

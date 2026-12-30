@@ -6,7 +6,7 @@ import type { DesignScreen } from '@/components/design/design-screen';
 import RoutingRationale from '@/components/design/RoutingRationale';
 import SectionBoundary from '@/components/SectionBoundary';
 import { Honest, SourceDialog, UiButton } from '@/components/ui393';
-import { FileText, Sparkles } from 'lucide-react';
+import { FileText, PencilLine } from 'lucide-react';
 import type { SupportFinding } from '@/lib/abap/class-model';
 import { buildClassModel } from '@/lib/abap/class-model-resolver';
 import { detectFindings } from '@/lib/abap/findings-detector';
@@ -79,7 +79,7 @@ export default function DemoDesign({ demo, data, economics }: { demo: DemoProjec
       requirements: '/demo/design/requirements',
       view: (v, hash = '') => `/demo/design?view=${v}${hash}`,
     },
-    requirements: { state: 'read-only in the demo', wait: null },
+    requirements: { kind: 'not-started', state: 'read-only in the demo', wait: null },
     document: {
       note: 'not written in the demo',
       open: false,
@@ -91,7 +91,7 @@ export default function DemoDesign({ demo, data, economics }: { demo: DemoProjec
             text={`In a project of your own a language model writes this document from the facts on this page and your answers: ${DOCUMENT_PARTS.join(', ')}. It is a draft to be reviewed.`}
             next="The demo calls no model and shows no made-up document."
             actions={
-              <UiButton variant="secondary" account icon={<Sparkles aria-hidden={true} />}>
+              <UiButton variant="secondary" account icon={<PencilLine aria-hidden={true} />}>
                 Write the design document
               </UiButton>
             }

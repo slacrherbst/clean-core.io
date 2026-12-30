@@ -54,8 +54,8 @@ test('Analyze IT leads onto the Decide page, and Design, Management leads to the
   // Design, Management (ADR-145): nothing decided yet, so the one action is the way to the decision, never a closed
   // "Confirm target" or a checklist; the older design does not matter until a Rebuild is recorded.
   await page.goto(`/project/${seeded.projectId}/design?view=management`, { waitUntil: 'domcontentloaded' });
-  const answer = page.locator('#design-answer [data-answer]');
-  await expect(answer).toHaveText('Not decided yet. The decision is taken on the Decide page.', { timeout: 120_000 });
+  const opening = page.locator('[data-design-opening="management"]');
+  await expect(opening.locator('[data-design-decide]')).toHaveText('Take the decision', { timeout: 120_000 });
   await expect(page.locator('[data-design-decide]')).toHaveAttribute('href', `/project/${seeded.projectId}/redesign#decide`);
   await expect(page.locator('[data-design-confirm]')).toHaveCount(0);
   await expect(page.locator('[data-design-checklist], #design-checklist')).toHaveCount(0);
@@ -70,6 +70,9 @@ test('Analyze IT leads onto the Decide page, and Design, Management leads to the
   await page.locator('[data-decide-record]').click();
   await expect(page.locator('[data-decide-state="decided"][data-decide-result-option="rebuild"]')).toBeVisible({ timeout: 120_000 });
   await page.goto(`/project/${seeded.projectId}/design?view=management`, { waitUntil: 'domcontentloaded' });
-  await expect(answer).toHaveText('This design was written in an older form that has no target. Write it again.', { timeout: 120_000 });
+  const older = page.locator('[data-design-older-form]');
+  await expect(older).toContainText('The design document was written in an older form that names no target.', { timeout: 120_000 });
+  await older.getByRole('link', { name: 'Write it again in the IT view' }).click();
+  await expect(page.locator('#design-document')).toHaveJSProperty('open', true, { timeout: 120_000 });
   await expect(page.locator('[data-design-rewrite-older]')).toHaveText('Write the design again');
 });
