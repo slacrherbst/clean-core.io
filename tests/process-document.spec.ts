@@ -654,8 +654,13 @@ test.describe('owner review 10.10.2026: chapters, shared questions, appendix sum
   test('an open question on several rows of a table is said once above it; a row keeps only its own', async () => {
     const { doc } = documentOf('Z_MM_PO_APPROVAL.abap');
     const lines = (anchors: Array<{ lineStart: number }>) => anchors.map((a) => ({ label: 'x', why: 'y', anchor: `L${a.lineStart}` }));
-    const many = doc.integrations.slice(0, 4);
-    const one = doc.integrations[5];
+    // By name: from 3.9.0 the list also holds the enqueue at L281. It stands in a FORM nothing in the source performs,
+    // but an include is missing that may, and the lock has a row of its own among the controls.
+    expect(doc.integrations.map((i) => i.name)).toEqual([
+      'GUI_UPLOAD', 'CONVERT_TO_LOCAL_CURRENCY', 'ENQUEUE_EMEBANE', '(name computed at run time)', 'SAP_WAPI_CREATE_EVENT', 'BAPI_PO_CREATE1', 'BAPI_TRANSACTION_COMMIT', 'ME21N',
+    ]);
+    const many = doc.integrations.filter((_, i) => [0, 1, 3, 4].includes(i));
+    const one = doc.integrations[6];
     const group = (action: string, title: string, l: Array<{ label: string; why: string; anchor: string }>) => ({
       action, owner: 'IT', title, resolves: 'Import it.', blocksDecision: false, count: l.length, lines: l,
       end: 'open', evidence: null, answer: null, outdated: null, basis: '', catalogPending: false,

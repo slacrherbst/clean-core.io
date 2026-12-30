@@ -175,10 +175,11 @@ test.describe('Node 3–6 — faithful bodies compile against the package they l
     const step = p.scaffold.files.find((f) => f.path.includes('add-amount'))!.content;
     expect(step).toContain('ivAmount: string;');
     expect(step).toContain('cvTotal: { value: string };');
+    // The two checks carry their rule in the name since 3.9.0 reads a condition without a fixed value as a rule.
     const sumClaims = [
       "let lvSum = '0.00';",
       'for (const lsClaim of st.local.gtClaims) {',
-      '  if (skip_G0023(sel, st, null, { lsClaimCid: lsClaim.cid })) continue;',
+      '  if (skip_BR_001_G0023(sel, st, null, { lsClaimCid: lsClaim.cid })) continue;',
       '  lvSum = dec.add(lvSum, lsClaim.amount, 2);',
       // GV_COUNT TYPE i: a whole number is a number since 3.0.14 (item 1), counted as one.
       '  st.local.gvCount = st.local.gvCount + 1;',
@@ -186,7 +187,7 @@ test.describe('Node 3–6 — faithful bodies compile against the package they l
       'const parsed = dec.parse(lvSum);',
       'if (parsed) lvSum = dec.round(parsed, 2);',
       'lvSum = dec.format(lvSum, 2);',
-      'const r = guard_G0029(sel, st, null, { lvSum });',
+      'const r = guard_BR_002_G0029(sel, st, null, { lvSum });',
       'if (r) return r;',
       'const total = { value: st.local.gvTotal };',
       'addAmount(sel, st, { ivAmount: lvSum, cvTotal: total });',

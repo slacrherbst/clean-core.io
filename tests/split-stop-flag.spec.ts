@@ -77,8 +77,9 @@ function smallSource(): string {
   ].join('\n');
 }
 
-function prep(track: 'rap' | 'node', source = splitSource()): EngineLedPrepared {
-  const p = prepareEngineLed({ source, track, program: 'Z_TEST', decisions: [], contextText: '' });
+function prep(track: 'rap' | 'node', source = splitSource(), engineVersion?: string): EngineLedPrepared {
+  const project = engineVersion ? { activeRunId: 'run', analyzerVersion: engineVersion } : null;
+  const p = prepareEngineLed({ source, track, program: 'Z_TEST', decisions: [], contextText: '', project });
   if (!p.ok) throw new Error(p.reason);
   return p;
 }
@@ -319,13 +320,20 @@ test('a program that is not split generates exactly as before the stop flag, on 
   // Pinned from the scaffold the engine wrote before the stop flag existed: nothing of a non-split routine changes.
   // Scaffold version 23 (3.0.21, the external MM review, point 1) adds the request's filter and sort order to every
   // query provider; with exactly those lines taken out, the RAP scaffold is still the pinned one.
-  const rap = prep('rap', smallSource());
   const block = QUERY_FILTER_AND_SORT.join('\n');
-  expect(rap.scaffold.files.filter((f) => f.content.includes(block))).toHaveLength(1);
-  for (const f of rap.scaffold.files) f.content = f.content.replace(`${block}\n`, '');
-  expect(digestOf(rap)).toBe('6304fc02c0493fa5a23fe44414debc917be15816462873a11daebda573088902');
+  const rapDigest = (engineVersion?: string) => {
+    const rap = prep('rap', smallSource(), engineVersion);
+    expect(rap.scaffold.files.filter((f) => f.content.includes(block))).toHaveLength(1);
+    for (const f of rap.scaffold.files) f.content = f.content.replace(`${block}\n`, '');
+    return digestOf(rap);
+  };
+  expect(rapDigest('3.8.0')).toBe('6304fc02c0493fa5a23fe44414debc917be15816462873a11daebda573088902');
+  // 3.9.0 reads `p_limit <= 0`, `ls_line-qty > 0` and `gv_sum > p_limit` as rules: the same frame and the same checks,
+  // three of the guards now named after BR-001 to BR-003, and one more generated check.
+  expect(rapDigest()).toBe('120066a494317d27c7e07bb7f214e20a4006f28992db20a23f78784eafb7064f');
   // Re-pinned for 3.9.0's testing part: the package ships the engine-case runtime (test/engine-runtime.mjs), whose text
   // gained the check of `CONTRACT.guards`. With the runtime of 3.8.0 in its place the digest was still
   // f146362ac8b94346d66fc5bdc80502851dd5fbdb21c2e1b6916520fce04f863a, so nothing else of the package moved.
-  expect(digestOf(prep('node', smallSource()))).toBe('33c7ad48bac509079444811b3bb1d8fa84362b77ea1fd4b4affbafab204c9a77');
+  expect(digestOf(prep('node', smallSource(), '3.8.0'))).toBe('33c7ad48bac509079444811b3bb1d8fa84362b77ea1fd4b4affbafab204c9a77');
+  expect(digestOf(prep('node', smallSource()))).toBe('c3e65dd3c6f16002492a48c6bf9e28cc675ad9ebfd493377d44c4eadb57c34f9');
 });

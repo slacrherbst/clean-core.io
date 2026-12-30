@@ -122,7 +122,11 @@ test.describe('the slots, in order, from engine facts only', () => {
     expect(current.lines.map((l) => l.key)).toEqual(['purpose', 'purpose', 'changes', 'reads', 'result', 'trigger', 'rules', 'limits']);
     expect(current.lines[0]).toMatchObject({ aim: true, text: 'Covers the approval of purchase orders and purchase requisitions.' });
     expect(current.lines[0].anchors.length).toBeGreaterThan(0);
-    expect(current.lines.slice(1).map((l) => l.text)).toEqual(summaryOf(DEMO, BEFORE_3021).summary.lines.map((l) => l.text));
+    // 3.9.0 also reads the conditions without a fixed value and the filters of the reads as rules: 21, not 12.
+    expect(summaryOf(DEMO, '3.8.0').summary.lines.slice(1).map((l) => l.text)).toEqual(summaryOf(DEMO, BEFORE_3021).summary.lines.map((l) => l.text));
+    expect(current.lines.slice(1).map((l) => l.text)).toEqual(
+      summaryOf(DEMO, BEFORE_3021).summary.lines.map((l) => (l.key === 'rules' ? '21 business rules are fixed in the code.' : l.text)),
+    );
 
     const { summary } = summaryOf(DEMO, BEFORE_3021);
     expect(summary.lines.map((l) => l.key)).toEqual(['purpose', 'changes', 'reads', 'result', 'trigger', 'rules', 'limits']);
@@ -614,7 +618,7 @@ START-OF-SELECTION.
   DATA(go_app) = NEW lcl_app( ).
   go_app->show( ).
 `;
-    const writesOf = (source: string) => programSummaryFactsOf(source).writes.map((w) => [w.name, w.onCommand ?? false]);
+    const writesOf = (source: string, engineVersion?: string) => programSummaryFactsOf(source, engineVersion ? { engineVersion } : {}).writes.map((w) => [w.name, w.onCommand ?? false]);
     expect(writesOf(src)).toEqual([['VBAP', true]]);
     // Called from the normal flow as well: an ordinary change.
     expect(writesOf(src.replace('  go_app->show( ).\n', '  go_app->show( ).\n  CALL METHOD go_app->block_items.\n'))).toEqual([['VBAP', false]]);
@@ -627,7 +631,12 @@ START-OF-SELECTION.
       `CLASS lcl_other DEFINITION.\n  PUBLIC SECTION.\n    METHODS block_items.\nENDCLASS.\nCLASS lcl_other IMPLEMENTATION.\n  METHOD block_items.\n    UPDATE vbak SET lifsk = '01' WHERE vbeln = '0000000001'.\n  ENDMETHOD.\nENDCLASS.\nSTART-OF-SELECTION.`,
     );
     // Both writes are there, and neither is command-only (QA review of 4117e8ab, 13592bd1786c).
-    expect(writesOf(twin).sort()).toEqual([['VBAK', false], ['VBAP', false]]);
+    expect(writesOf(twin, '3.8.0').sort()).toEqual([['VBAK', false], ['VBAP', false]]);
+    // 3.9.0 reads the class: `me->` is the handler's own object, so VBAP changes on command only, and nothing creates
+    // an object of the other class, so its write is none of the program's. Where something does, the two calls of the same name are not told apart
+    // and neither change is called command-only.
+    expect(writesOf(twin)).toEqual([['VBAP', true]]);
+    expect(writesOf(`${twin}  NEW lcl_other( )->block_items( ).\n`).sort()).toEqual([['VBAK', false], ['VBAP', false]]);
   });
 
   test('Management keeps what a command changes apart from what every run changes (8016d373c55f)', () => {

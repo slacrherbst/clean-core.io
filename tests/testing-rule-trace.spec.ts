@@ -72,7 +72,10 @@ const credit18 = {
 
 test.describe('material rules and the prompt', () => {
   test('the engine reads the rules of the original, each with an id, lines and a quote', () => {
-    expect(rules.map((r) => r.id)).toEqual(['BR-001', 'BR-002']);
+    // BR-003 is the missing baseline date (L14): a condition without a fixed value is a rule from 3.9.0 on.
+    expect(rules.map((r) => r.id)).toEqual(['BR-001', 'BR-002', 'BR-003']);
+    expect(materialRules(deriveBusinessRules(SOURCE, '3.8.0')).map((r) => r.id)).toEqual(['BR-001', 'BR-002']);
+    expect(rules[2].quote).toContain('ps_item-zfbdt IS INITIAL');
     expect(rules[1].quote).toContain('ls_ref-kunnr <> ps_item-kunnr');
     expect(rules[1].ranges[0]).toEqual({ lineStart: 10, lineEnd: 10 });
     expect(rules.every((r) => r.routine === 'DETERMINE_ITEM_DUE')).toBe(true);
@@ -80,7 +83,7 @@ test.describe('material rules and the prompt', () => {
 
   test('the prompt lists every rule with its lines and asks for an expected result from the ORIGINAL', () => {
     const prompt = ruleTracePromptSection(rules, materialTables(set));
-    for (const r of rules) expect(prompt).toContain(`${r.id} (rule, in DETERMINE_ITEM_DUE) at L`);
+    for (const r of rules) expect(prompt).toContain(`${r.id} (${r.id === 'BR-003' ? 'control' : 'rule'}, in DETERMINE_ITEM_DUE) at L`);
     expect(prompt).toContain('AT LEAST ONE test case for EVERY business rule');
     expect(prompt).toContain('"expectedFromOriginal"');
     expect(prompt).toContain('Derive "expectedFromOriginal" ONLY from the legacy ABAP');
@@ -136,11 +139,11 @@ test.describe('rule coverage', () => {
 
   test('a rule counts as covered by a case whose trace the source confirms; a missing rule is named', () => {
     const c = ruleCoverage(rules, [traced('TC_01', 'BR-002', ['10'])], engine);
-    expect(c).toEqual({ covered: ['BR-002'], missing: ['BR-001'], notAsked: [], mismatched: [], total: 2 });
+    expect(c).toEqual({ covered: ['BR-002'], missing: ['BR-001', 'BR-003'], notAsked: [], mismatched: [], total: 3 });
     // QA review of 35b97d90c6e1: the expected result is the model's reading of
     // the original, so the coverage line says so — as the per-case assessment does.
     expect(ruleCoverageSentence(c)).toBe(
-      '1 of 2 business rules of the original have a traced case · the expected results are model-stated from the original, not verified · not covered: BR-001',
+      '1 of 3 business rules of the original have a traced case · the expected results are model-stated from the original, not verified · not covered: BR-001, BR-003',
     );
     expect(ruleCoverageSentence(c)).not.toMatch(/with an expected result from the original/);
   });

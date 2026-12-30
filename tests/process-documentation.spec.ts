@@ -23,6 +23,8 @@ import {
   type ProcessDocumentation,
 } from '../lib/process-documentation';
 import { PROVENANCE, PROVENANCE_VALUES } from '../lib/provenance';
+import { reachedSource } from '../lib/abap/reachability';
+import { APP_VERSION } from '../lib/version';
 import { sha256Hex } from '../lib/artefact-digest';
 import { pinnedExamplePath } from './helpers/starter-example-files';
 
@@ -64,8 +66,9 @@ test.describe('QA24-A10: the whole program reaches the document', () => {
       const lineOf1000 = lineAt(source, 1000);
       const late = doc.statements.filter((s) => s.anchors[0].lineStart > lineOf1000);
       expect(late.length, 'no statement after character 1,000').toBeGreaterThan(0);
-      // Not just past the fence: into the last quarter of the file.
-      const lines = source.split('\n').length;
+      // Not just past the fence: into the last quarter of what a run comes to (3.9.0). The last 340 lines of the
+      // 1,000-line example as it shipped until 3.0.17 are routines nothing performs, and the document does not state them.
+      const lines = reachedSource(source, APP_VERSION).split('\n').findLastIndex((l) => l.trim() !== '' && !/^\s*["*]/.test(l)) + 1;
       expect(doc.statements.some((s) => s.anchors[0].lineStart > lines * 0.75)).toBe(true);
       // And every step of the reconstruction, not a sample of it.
       expect(doc.steps.length).toBe(mapOf(source, file).elements.length);
