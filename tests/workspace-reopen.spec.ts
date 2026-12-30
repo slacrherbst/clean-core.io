@@ -90,15 +90,13 @@ async function watchReopen(page: Page) {
         w.__reopen.longestFrame = Math.max(w.__reopen.longestFrame, gap);
         if (wasEmpty) w.__reopen.emptyMs += gap;
       }
-      // Since 3.2.0 (plan AB-4) Analyze, Business has no "Next step": the way on is the summary's invitation (or,
-      // after the walk-through, its two endings). Watched the same way: never an empty frame, settled before the map.
-      const card = document.querySelector(
-        '[data-analyze-business="ready"] [data-analyze-invitation], [data-analyze-business="ready"] [data-analyze-walked]',
-      );
+      // Since 3.2.0 (plan AB-4) Analyze, Business has no "Next step": the way on is the invitation "Walk me through it",
+      // since 3.9.3 in the opening card. Watched the same way: never an empty frame, settled before the map.
+      const card = document.querySelector('[data-analyze-business="ready"] [data-analyze-summary]');
       wasEmpty = false;
       if (card) {
         const all = (card.textContent ?? '').replace(/\s+/g, ' ').trim();
-        if (!all || !card.querySelector('button, a[href]')) {
+        if (!all || !card.querySelector('[data-analyze-walk]')) {
           w.__reopen.emptyNextStep += 1;
           wasEmpty = true;
         } else if (w.__reopen.nextAt === null) w.__reopen.nextAt = now;
@@ -264,7 +262,7 @@ test.describe('a project reopened far along its way', () => {
     await page.waitForURL(new RegExp(`/project/${projectId}/design(\\?|$)`), { timeout: 90_000 });
   });
 
-  test('on a phone the stage header carries the tool strip, "1 of 7", in the first screen — 390', async ({ browser }) => {
+  test('on a phone the stage header carries the tool strip, the current tool whole in it, in the first screen — 390', async ({ browser }) => {
     test.setTimeout(300_000);
     // A phone, not a narrow desktop window: the 44 px target is the coarse
     // pointer's (CcButton's pointer-coarse:min-h-11), as on business-view-clarity.
@@ -275,15 +273,19 @@ test.describe('a project reopened far along its way', () => {
     await page.goto(`/project/${projectId}?view=business`, { waitUntil: 'domcontentloaded' });
     await expect(page.locator('[data-analyze-business="ready"]')).toBeVisible({ timeout: 90_000 });
 
-    // The family's tool strip (ADR-140, UX review L5): the same row as on a desktop, "1 of 7" where "Tools" stands,
-    // every tool with its mark, no menu.
+    // The family's tool strip (ADR-140, UX review L5): the same row as on a desktop, every tool with its mark, no menu.
+    // Where the reader is, is the marked tool itself, always whole in the row (3.9.3: "Decide" joined the row, so no
+    // "1 of 7").
     const strip = page.locator('[data-stage-toolbar] [data-stage-tools="open"]');
     await expect(strip).toBeVisible({ timeout: 60_000 });
     await expect(page.locator('[data-stage-toolbar] [data-stage-tools="menu"]')).toHaveCount(0);
-    await expect(strip.locator('[data-stage-tools-position]')).toContainText('1 of 7');
     await expect(strip.locator('a[data-workspace-tool]')).toHaveCount(7);
     const current = strip.locator('a[aria-current="page"]');
     const box = await current.boundingBox();
+    await expect(current).toHaveCount(1);
+    await expect(current).toHaveAttribute('data-workspace-tool', 'analyze');
+    expect(box?.x ?? -1, 'the current tool is cut off on the left').toBeGreaterThanOrEqual(0);
+    expect((box?.x ?? 0) + (box?.width ?? 999), 'the current tool is cut off on the right').toBeLessThanOrEqual(390);
     expect((box?.y ?? 0) + (box?.height ?? 0), 'the tool strip ends above the fold').toBeLessThanOrEqual(844);
     expect(box?.height ?? 0, 'a 44 px target').toBeGreaterThanOrEqual(44);
     // No sideways scroll of the page: the strip scrolls inside itself.

@@ -124,7 +124,9 @@ test('(2, 3) the quota reads "runs left" everywhere, and the limit notice leads 
   await link.click();
   await page.waitForURL('**/settings#own-key', { timeout: 60000 });
   await expect(page.locator('[data-settings-quota] b')).toHaveText('0 of 5 runs left', { timeout: 60000 });
-  await expect(page.getByRole('heading', { name: 'Analysis runs', exact: true })).toBeVisible();
+  // One name for the quota: analysis runs. Since 3.9.3 it is a fact of the opening card, with what the account includes.
+  await expect(page.locator('[data-settings-quota]')).toBeVisible();
+  await expect(page.locator('[data-settings-quota]')).toContainText('5 free analysis runs');
   await expect(page.getByText('Plan and usage')).toHaveCount(0);
   const card = page.locator('#own-key');
   await expect(card).toBeInViewport({ timeout: 10000 });

@@ -271,6 +271,25 @@ export function measurePage(sampleMax = 12): PageMeasure {
     const on = (top: number[], under: number[]) => under.map((v, i) => top[i] + v * (1 - top[3]));
     let text = pm(fg);
     let ground = [0, 0, 0, 0];
+    // In an SVG the ground is not an ancestor's background but a box drawn before the text (the year tag of the cost
+    // chart, white on ink): every earlier `<rect>` that holds the whole text counts, the last one drawn first.
+    const drawing = start instanceof SVGElement ? start.ownerSVGElement : null;
+    if (drawing) {
+      const box = start.getBoundingClientRect();
+      const under = Array.from(drawing.querySelectorAll('rect')).filter((r) => {
+        if (!(r.compareDocumentPosition(start) & Node.DOCUMENT_POSITION_FOLLOWING)) return false;
+        const b = r.getBoundingClientRect();
+        return b.left <= box.left + 1 && b.right >= box.right - 1 && b.top <= box.top + 1 && b.bottom >= box.bottom - 1;
+      });
+      for (const r of under.reverse()) {
+        const s = getComputedStyle(r);
+        const fill = parse(s.fill);
+        if (!fill) continue;
+        const layer = pm([fill[0], fill[1], fill[2], fill[3] * parseFloat(s.fillOpacity || '1') * parseFloat(s.opacity || '1')]);
+        text = on(text, layer);
+        ground = on(ground, layer);
+      }
+    }
     for (let node: Element | null = start; node; node = node.parentElement) {
       const s = getComputedStyle(node);
       // Once the ground is opaque, backgrounds further up are covered; only an

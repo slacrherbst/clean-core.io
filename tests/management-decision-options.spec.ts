@@ -1,3 +1,4 @@
+import { openFold } from './helpers/folds';
 import { test, expect, type Page } from './helpers/test';
 import fs from 'fs';
 import path from 'path';
@@ -332,8 +333,11 @@ test.describe('ADR-079 rendered — choosing an option in Management', () => {
 
     // Analyze's Management view shows it read-only: the answer names the option, and who recorded it.
     await page.goto(`/project/${ID}/analyze?view=management`, { waitUntil: 'domcontentloaded' });
-    await expect(page.locator('[data-analyze-indication] [data-decision-answer]')).toContainText('Decided: Keep', { timeout: 60000 });
-    await expect(page.locator('[data-analyze-indication] [data-decision-who]')).toContainText(OWNER);
+    // Since 3.9.3 the answer is the page's title, and the fact card beside it says who confirmed it and when.
+    const answer = page.locator('#management-answer');
+    await expect(answer.locator('h1 [data-decision-answer]')).toContainText('Decided: Keep', { timeout: 60000 });
+    await expect(answer.locator('[data-decision-who]')).toBeVisible();
+    await expect(answer.locator('[data-decision-who]')).toContainText(new RegExp(`Confirmed by ${OWNER.replace(/[.+]/g, '\\$&')} on \\S*\\d`));
     await expect(page.locator('[data-u3-way], [data-decide-record]')).toHaveCount(0);
   });
 
@@ -341,8 +345,10 @@ test.describe('ADR-079 rendered — choosing an option in Management', () => {
     test.setTimeout(240 * 1000);
     await page.setViewportSize({ width: 1440, height: 1000 });
     await signInViaLanding(page, OWNER, PASSWORD);
-    // The Level A–D mix on the "Distance to clean core" facet of Analyze's Management view (ADR-143 (3)).
+    // The Level A–D mix of Analyze's Management view (ADR-143 (3)), under "How far it is from clean core" since 3.9.3.
     await page.goto(`/project/${ID}/analyze?view=management`, { waitUntil: 'domcontentloaded' });
+    await openFold(page, '[data-management-distance] [data-management-levels]');
+    await expect(page.locator('[data-management-levels] [data-cc-level-trigger]')).toHaveCount(4);
     const trigger = page.locator('[data-management-levels] [data-cc-level-trigger]').first();
     await expect(trigger).toBeVisible({ timeout: 60000 });
     // A real keyboard move: the panel opens on `:focus-visible`, which a

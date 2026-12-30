@@ -424,6 +424,8 @@ test.describe('rendered: the walk-through in Analyze, Business (needs the emulat
     await expect(tour).toBeVisible({ timeout: 60_000 });
     await expect(page.locator('[data-analyze-summary]')).toHaveCount(0);
     await expect(page.locator('[role="dialog"][data-process-tour]')).toHaveCount(0);
+    // The arrow keys act where the focus is: wait until the tour has taken it, as in the test below.
+    await expect.poll(() => tour.evaluate((el) => el.contains(document.activeElement)), { timeout: 10_000 }).toBe(true);
     await page.keyboard.press('ArrowRight');
     await expect(tour).toHaveAttribute('data-tour-at', '1');
     await expect(page.locator('[data-around-run-here]')).toHaveCount(1);
@@ -440,6 +442,7 @@ test.describe('rendered: the walk-through in Analyze, Business (needs the emulat
     await expect(walk).toBeFocused();
     // To the end: the two endings on the last card, both secondary.
     await walk.click();
+    await expect.poll(() => tour.evaluate((el) => el.contains(document.activeElement)), { timeout: 10_000 }).toBe(true);
     const total = await page.locator('[data-tour-dots] i').count();
     for (let i = 0; i <= total; i += 1) await page.keyboard.press('ArrowRight');
     await expect(tour).toHaveAttribute('data-tour-at', 'end');

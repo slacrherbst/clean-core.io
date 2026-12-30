@@ -500,10 +500,10 @@ test.describe('the toolbar, rendered', () => {
     expect(legendDot).toBe(dot);
   });
 
-  test('a phone at 390: the tool strip in every view, "1 of 7", the marks in words, no sideways scroll', async ({ browser }) => {
+  test('a phone at 390: the tool strip in every view, the current tool whole in it, the marks in words, no sideways scroll', async ({ browser }) => {
     test.setTimeout(240 * 1000);
     // The tools' family (ADR-140, UX review 22.11.2026, Q9, Q12, L5) replaced the phone menu: the same strip as on a
-    // desktop, at every width and in every view, "1 of 7" where "Tools" stands, every tool with its mark. What the
+    // desktop, at every width and in every view, the current tool whole in the row (3.9.3), every tool with its mark. What the
     // menu said as text stays with each link: the mark in its accessible name, the purpose as its description.
     const context = await browser.newContext({ viewport: { width: 390, height: 844 } });
     const page = await context.newPage();
@@ -513,8 +513,12 @@ test.describe('the toolbar, rendered', () => {
       const strip = page.locator('[data-stage-tools="open"]');
       await expect(strip, `${view}: no tool strip on a phone`).toBeVisible();
       await expect(page.locator('[data-stage-tools="menu"]'), `${view}: a menu beside the strip`).toHaveCount(0);
-      await expect(strip.locator('[data-stage-tools-position]')).toBeVisible();
-      await expect(strip.locator('[data-stage-tools-position]')).toContainText('1 of 7');
+      const current = strip.locator('a[aria-current="page"]');
+      await expect(current).toHaveCount(1);
+      await expect(current).toHaveAttribute('data-workspace-tool', 'analyze');
+      const box = (await current.boundingBox())!;
+      expect(box.x, `${view}: the current tool is cut off on the left`).toBeGreaterThanOrEqual(0);
+      expect(box.x + box.width, `${view}: the current tool is cut off on the right`).toBeLessThanOrEqual(390);
       await expect(strip.locator('a[data-workspace-tool]')).toHaveCount(7);
       const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
       expect(overflow, `${view}: the page scrolls sideways at 390 px`).toBeLessThanOrEqual(0);
