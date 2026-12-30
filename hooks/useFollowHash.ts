@@ -10,6 +10,11 @@ export const REVEAL_EVENT = 'cc:reveal';
 
 const PLACE_ID = /^[A-Za-z][\w-]{0,63}$/;
 
+/** Opens every closed fold around a place. A place read late is not there when the folds are asked by `cc:reveal`. */
+export function openAround(place: Element): void {
+  for (let d = place.closest('details'); d; d = d.parentElement?.closest('details') ?? null) d.open = true;
+}
+
 /**
  * A link that names a place on the workspace — `?view=it#not-determined`,
  * `?view=business#business-rules` — arrives before that place exists: the
@@ -116,6 +121,7 @@ export function useFollowHash(): void {
         }
         const target = document.getElementById(id);
         if (target) {
+          if (lastTop === null) openAround(target);
           const box = target.getBoundingClientRect();
           const top = Math.round(box.top);
           const docTop = Math.round(top + window.scrollY);
