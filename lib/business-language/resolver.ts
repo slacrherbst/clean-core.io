@@ -44,8 +44,9 @@ export function libraryFieldTerm(field: string, wide: Wide = false): PlainTerm |
   // The period columns of a totals table: `wkg001`, `meg012`.
   const period = /^(wkg|wog|wtg|meg)(0\d\d)$/.exec(key);
   if (period) return sentenceTerm({ singular: `${period[1] === 'meg' ? 'quantity' : 'value'} in period ${Number(period[2])}`, plural: `${period[1] === 'meg' ? 'quantities' : 'values'} in period ${Number(period[2])}` });
-  // `art` is a field of the inspection lot, and the German word every other program uses for "type".
+  // `art` is a field of the inspection lot and `aktiv` one of the asset; in every other row they are the German words.
   if (wide && key === 'art') return { singular: 'Type', plural: 'Types' };
+  if (wide && key === 'aktiv') return { singular: 'Active flag', plural: 'Active flags' };
   return own(FIELD_TERMS_EN, key) ?? own(SAP_FIELDS, key) ?? sentenceTerm(businessFieldOf(key) ?? (wide ? businessFieldOf391(key) : undefined));
 }
 
@@ -358,8 +359,22 @@ const TEXT_WORDS: ReadonlySet<string> = new Set((
   + 'first last next new old same other some none row list table test result error message please until while because per via'
 ).split(' '));
 
+/** A text the program goes on with a value ends in the air: "Below minimum order value of", "Not more than". */
+function withoutLooseEnd(phrase: string): string | null {
+  if (/\bthan$/i.test(phrase)) return null;
+  const words = phrase.split(' ');
+  // "Valid to", "Ship to": two words are a name.
+  while (words.length > 2 && /^(?:of|for|to|the|a|an|with|is|are|and|in|by|from|at|on)$/i.test(words[words.length - 1])) words.pop();
+  return words.length === 1 && /^(?:with|from|for|and|the|without|into)$/i.test(words[0]) ? null : words.join(' ');
+}
+
 /** The start of a text a program shows, in English, or null: German the vocabulary reads in full, or English words. */
 export function phraseOfText(text: string, wide: Wide = false): string | null {
+  const said = readText(text, wide);
+  return said && wide ? withoutLooseEnd(said) : said;
+}
+
+function readText(text: string, wide: Wide): string | null {
   const bare = (wide ? text.replace(/\s[-–]\s/g, ' ') : text).replace(/&\d?/g, ' ').replace(/\s+/g, ' ').trim().replace(/^[\s*:;.,!=>-]+|[\s*:;.,!=>-]+$/g, '');
   if (!bare || bare.length > 90 || /[_<>{}[\]|]/.test(bare)) return null;
   const sources: WordSources = { abbreviations: abbreviationsOf(false, wide), acronyms: ACRONYMS, ...textSources(wide) };

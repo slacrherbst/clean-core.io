@@ -8,7 +8,7 @@ import { buildProcessSkeleton } from '../lib/abap/process-skeleton';
 import { tellApart } from '../lib/abap/tell-apart';
 import { glossaryGerman, glossaryGermanIn } from '../lib/business-language/glossary';
 import { fullGlossary, glossaryEntryOf } from '../lib/business-language/glossary-full';
-import { phraseOfText, wordsOfRoutine, wordsOfVariable } from '../lib/business-language/resolver';
+import { libraryFieldTerm, phraseOfText, wordsOfRoutine, wordsOfVariable } from '../lib/business-language/resolver';
 
 /** The business glossary and the step names of engine 3.9.1, each reading against 3.9.0, which keeps its own words. */
 const NEW = ENGINE_READS_391_FROM;
@@ -122,6 +122,13 @@ START-OF-SELECTION.
   });
 });
 
+test('a message that goes on with a value does not end in the air', () => {
+  expect(phraseOfText('Below minimum order value of', true)).toBe('Below minimum order value');
+  expect(phraseOfText('Not more than', true)).toBeNull();
+  expect(phraseOfText('Valid to', true)).toBe('Valid to');
+  expect(phraseOfText('Below minimum order value of')).toBe('Below minimum order value of');
+});
+
 test.describe('the glossary', () => {
   test('leads from the words of the trade to one English term', () => {
     const said = (word: string) => glossaryEntryOf(word)?.term;
@@ -167,6 +174,7 @@ test.describe('the glossary', () => {
 
   test('a general word is not read as the special term of one area', () => {
     expect(wordsOfVariable('gv_art', 'field', true) ?? '').not.toMatch(/inspection/i);
+    expect(libraryFieldTerm('aktiv', true)?.singular).toBe('Active flag');
     expect(wordsOfRoutine('mappe_zu', true)).toMatch(/^Close /);
   });
 });

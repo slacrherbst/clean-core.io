@@ -69,7 +69,8 @@ export function variableWords(identifier: string, ctx: SourceWords): string | nu
   // A component is a field by its own name; `BUKRS`, `ZZBONUS`.
   if (parts.length > 1) {
     // `qals-art`: of an inspection lot `art` is what SAP calls it, of every other row the German word for "type".
-    const field = libraryFieldTerm(name, name === 'art' && /(?:^|_)(?:qals|qpl|plmk)/.test(parts[0]) ? false : ctx.wide);
+    const own = (name === 'art' && /(?:^|_)(?:qals|qpl|plmk)/.test(parts[0])) || (name === 'aktiv' && /(?:^|_)anl/.test(parts[0]));
+    const field = libraryFieldTerm(name, own ? false : ctx.wide);
     if (field) return noted(field.singular, 'library', ctx);
   }
   const said = wordsOfVariable(name, 'field', ctx.wide);
