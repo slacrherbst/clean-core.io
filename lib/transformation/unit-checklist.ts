@@ -165,7 +165,7 @@ export function checklistOf(
     return { call: `${queryCall(p, site)}${queryAfter(q)}`, ...(q.driver && !asked ? { driver: q.driver } : {}) };
   };
   const items: ChecklistItem[] = [
-    ...access.flatMap((p) => p.lines.filter(here).map((line) => ({ line, what: textAt(line), routine: routineAt(line), by: 'method' as const, method: p.method, object: p.object, ...callAt(p, line) }))),
+    ...access.flatMap((p) => p.lines.filter(here).map((line) => ({ line, what: textAt(line), routine: routineAt(line), by: 'method' as const, method: p.method, object: p.object, ...(WHOLE.has(p.kind) ? { whole: true as const } : {}), ...callAt(p, line) }))),
     ...view.live.filter((s) => /^CALL\s+TRANSFORMATION\s+id\b/i.test(s.text) && here(s.lineStart)).map((s) => ({ line: s.lineStart, what: textAt(s.lineStart), routine: routineAt(s.lineStart), by: 'transformation' as const, method: null, object: 'ID' })),
     ...list.local.filter((l) => here(l.line)).map((l) => ({ line: l.line, what: l.what, routine: routineAt(l.line), by: 'message' as const, method: null, object: 'WRITE' })),
     // What the run leaves in the session and takes back itself (scaffold version 28): kept in an attribute, both ways.
@@ -214,7 +214,7 @@ export function stateMergedEffects(body: string, items: readonly ChecklistItem[]
   const code = readStatements(own).map((s) => blank(s.text)).join('\n');
   const marks = own.split('\n').flatMap((l) => MARK.exec(l)?.[1] ?? []);
   const groups = new Map<string, ChecklistItem[]>();
-  for (const i of items) if (i.by === 'transformation' || (i.by === 'method' && i.method)) groups.set(i.method ?? '', [...(groups.get(i.method ?? '') ?? []), i]);
+  for (const i of items) if (i.by === 'transformation' || (i.by === 'method' && i.method && !i.whole)) groups.set(i.method ?? '', [...(groups.get(i.method ?? '') ?? []), i]);
   const said: string[] = [];
   for (const [method, all] of groups) {
     const places = method.startsWith('read_') ? all.filter((i, k) => !i.call || all.findIndex((x) => x.call === i.call) === k) : all;
@@ -226,6 +226,9 @@ export function stateMergedEffects(body: string, items: readonly ChecklistItem[]
   }
   return said.length > 0 ? `${said.join('\n')}\n${own}` : own;
 }
+
+/** Access methods that take a whole sequence at once: OPEN DATASET, TRANSFER and CLOSE; JOB_OPEN, SUBMIT and JOB_CLOSE; a mail or a request built up in steps. */
+const WHOLE: ReadonlySet<string> = new Set<AccessPoint['kind']>(['file', 'job', 'service']);
 
 const MARK = new RegExp(`^\\s*"\\s*(?:${RAP_DECISION_TAG}|${RAP_OMITTED_TAG})\\s+(.+)$`, 'i');
 

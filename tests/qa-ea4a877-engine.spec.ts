@@ -273,6 +273,11 @@ test.describe('RAP: what a generated body stands for', () => {
     const once = normalizeBodyOf(p)(region, call(1));
     expect(normalizeBodyOf(p)(region, once)).toBe(once);
     expect(guardBodyOf(p)(region, once, []) ?? '').not.toContain('neither does nor marks');
+    // A file is opened, written and closed in one call of its method: nothing is merged there.
+    const f = prepared(src('REPORT zt.', 'PARAMETERS p_file TYPE string.', 'START-OF-SELECTION.', 'PERFORM run.', 'FORM run.', 'OPEN DATASET p_file FOR OUTPUT IN TEXT MODE ENCODING UTF-8.', "TRANSFER 'A' TO p_file.", 'CLOSE DATASET p_file.', 'ENDFORM.'));
+    const [file, contract] = Object.entries(f.scaffold.rap!.regions).find(([, r]) => (r.checklist?.length ?? 0) >= 2)!;
+    const write = `mo_access->${contract.checklist![0].method}( it_lines = VALUE #( ( \`A\` ) ) ).`;
+    expect(normalizeBodyOf(f)(file, write)).not.toContain('@cc-decision');
     // The sentence accounts for nothing: without the call it goes, and the effects are missing again.
     expect(guardBodyOf(p)(region, normalizeBodyOf(p)(region, once.replace(call(1), "p_a = 'X'.")), [])).toContain('neither does nor marks');
   });

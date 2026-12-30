@@ -805,6 +805,8 @@ export interface ChecklistItem {
   call?: string;
   /** The table of FOR ALL ENTRIES the original does not ask first: a body that does says so at the place. */
   driver?: string;
+  /** The method does in one call what the original writes as several statements: a file, a background job, a mail or a request. */
+  whole?: true;
 }
 
 /**
