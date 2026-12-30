@@ -299,8 +299,8 @@ function conditionAt(line: string | undefined): string | null {
   return c ? `CASE ${c[1].trim()}`.slice(0, 120) : null;
 }
 
-/** The labels a boundary event gets when the map has no better word for it. */
-const GENERIC_CASE = /^(?:on error|error caught)$/i;
+/** The labels a boundary event gets when the map has no better word for it; from 3.9.1 two of them are told apart ("On error (upload attachment)"). */
+const GENERIC_CASE = /^(?:on error|error caught)(?: \([^()]+\))?$/i;
 
 /**
  * What an exception's case is called (owner review 10.10.2026): a boundary the

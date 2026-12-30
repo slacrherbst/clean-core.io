@@ -411,7 +411,7 @@ export function aroundTheMap({ engineVersion, ...input }: AroundTheMapInput): Ar
     basket = { questions: c.questions, rulesAsked: c.rulesAsked, total: c.total, technical: c.technical, undetermined: c.undetermined };
   }
   return {
-    does: doesOf(lines, modelPurposeOf(input.narrative ?? null, facts), whatItDoesLead({ story, skeleton, labelOf: (id) => labels.nodes.get(id) ?? '', facts })),
+    does: doesOf(lines, modelPurposeOf(input.narrative ?? null, facts), whatItDoesLead({ story, skeleton, labelOf: (id) => labels.shared?.(id) ?? labels.nodes.get(id) ?? '', facts })),
     runs: runsOf(story, skeleton),
     testData: story.testData?.anchor ? { text: bizTestData(story.testData.cases), anchor: story.testData.anchor } : null,
     why: whyOf(lines, facts),

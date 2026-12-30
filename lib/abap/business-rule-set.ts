@@ -665,9 +665,12 @@ class RuleSetBuilder {
     });
   }
 
-  /** The numbers this engine gives, for a later one to keep. */
+  /**
+   * The numbers this engine gives, for a later one to keep — the ones left unused as well (`withReachedConstants`), so
+   * the constant they belong to keeps them and draws no number of its own that would stay unused again.
+   */
   numbers(): EarlierNumbers {
-    const groups = this.numberedGroups(this.readOccurrences());
+    const groups = this.joinedGroups(this.readOccurrences());
     const at = new Map<string, number>();
     for (const { number, group } of groups) {
       for (const o of group) {

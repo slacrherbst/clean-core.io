@@ -56,6 +56,11 @@ test.describe('the test in front of a fixed value decides it', () => {
     expect(said(rules[0].id)).not.toContain('It fixes no value');
   });
 
+  test('a fact of the case names the rule before an own amount asked for zero', () => {
+    const body = "DATA lv_done TYPE p DECIMALS 2.\nIF lv_done = 0 AND gs_ekpo-menge > 0.\n  gv_level = 'O'.\nENDIF.";
+    expect(read(program(body)).rules.map((r) => r.parameters[0].subject)).toEqual(['gs_ekpo-menge']);
+  });
+
   test('the same words after two reads are two rules', () => {
     const twice = "SELECT SINGLE * FROM zcond INTO gs_cond WHERE lifnr = gs_lfa1-lifnr.\nIF sy-subrc <> 0.\n  gv_limit = 150.\nENDIF.\nSELECT SINGLE * FROM lfa1 INTO gs_lfa1 WHERE lifnr = gs_cond-lifnr.\nIF sy-subrc <> 0.\n  gv_level = 'Z'.\nENDIF.";
     expect(read(program(twice)).labels).toEqual(['sy-subrc <> 0', 'sy-subrc <> 0']);
