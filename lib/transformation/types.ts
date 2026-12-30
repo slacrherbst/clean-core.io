@@ -292,7 +292,8 @@ export const PLAN_VERSION = 2;
  * ALL ENTRIES table the original does not make, unless it says so; a value left in the ABAP memory or a SET PARAMETER
  * and read back in the same run is kept in an attribute; a routine that only shows a list is written by the engine
  * (`display-units.ts`); a check on the return code of a statement that no longer exists is answered by the frame
- * (`return-codes.ts`); MESSAGE … INTO is allowed, and a refused MESSAGE names what to write instead. CAP and Node change
+ * (`return-codes.ts`); a ROLLBACK the run goes on after drops the writes that wait for the save (`discard_writes`,
+ * `keep_writes`); a CLEAR the original does not make is refused; MESSAGE … INTO is allowed, and a refused MESSAGE names what to write instead. CAP and Node change
  * in one thing both tracks share: a check compared with a constant is raw where that constant is declared, also when
  * another routine writes a variable of the same name (from engine 3.9.0). Nothing signed changes (§12.3).
  */
@@ -779,6 +780,11 @@ export interface AbapRegionNames {
    * version 27, `unit-checklist.ts`). A body that does neither for one of them is refused.
    */
   checklist?: ChecklistItem[];
+  /**
+   * Globals the unit's ABAP neither clears nor has filled by a statement (scaffold version 28): a body that CLEARs one
+   * loses a value the original keeps, a message above all, and is refused.
+   */
+  neverCleared?: string[];
 }
 
 /** One effect of the original a body accounts for. */
@@ -836,6 +842,7 @@ export type BodyRefusalCode =
   | 'unterminated'
   | 'guard-shadowed'
   | 'foreign-call'
+  | 'added-clear'
   | 'too-long'
   | 'binary-number'
   | 'guard-missing'

@@ -356,6 +356,8 @@ export function saveBufferClass(n: BufferNames, methods: readonly PersistMethod[
   const values = Math.max(0, ...[...saved].map((m) => m.params.length));
   const rows = methods.some((m) => m.point.kind === 'write' && !m.point.query);
   const renamed = fields.filter((f) => f.source === 'row' && f.name !== f.of);
+  const undoes = methods.some((m) => m.point.kind === 'luw');
+  const ranHere = methods.some((m) => m.point.kind !== 'write' && isWriting(m, save) && !saved.has(m));
   const defs = [
     `"! The access layer as run_process sees it: a write to the original's own table becomes a record of ${n.table.toUpperCase()},`,
     '"! a write of SAP\'s data waits for the save phase, everything else goes straight to the default access layer.',
@@ -387,6 +389,7 @@ export function saveBufferClass(n: BufferNames, methods: readonly PersistMethod[
           '    DATA mt_writes TYPE tt_write.',
         ]
       : []),
+    ...(undoes ? ['    "! How many writes and records a COMMIT of the original has made final: a later ROLLBACK keeps them.', ...(saved.size > 0 ? ['    DATA mv_kept_writes TYPE i.'] : []), '    DATA mv_kept_records TYPE i.'] : []),
     `    DATA mo_access TYPE REF TO ${n.accessIf}.`,
     '    DATA mt_records TYPE tt_record.',
     ...(rows ? ['    METHODS add_record IMPORTING iv_effect TYPE csequence is_row TYPE any.'] : []),
@@ -427,6 +430,21 @@ export function saveBufferClass(n: BufferNames, methods: readonly PersistMethod[
   for (const m of methods) {
     const name = `${n.accessIf}~${m.point.method}`;
     impls.push(`  METHOD ${name}.`);
+    if (m.point.kind === 'luw') {
+      impls.push(
+        ...(m.point.method.startsWith('discard')
+          ? [
+              '    " The original takes its writes back here and goes on: what waits for the save since the last COMMIT is dropped.',
+              ...(ranHere ? ['    " A call whose answer the original reads has run already: this cannot take it back.'] : []),
+              ...(saved.size > 0 ? ['    DELETE mt_writes FROM mv_kept_writes + 1.'] : []),
+              '    DELETE mt_records FROM mv_kept_records + 1.',
+            ]
+          : ['    " The original commits here: a later ROLLBACK leaves these writes alone.', ...(saved.size > 0 ? ['    mv_kept_writes = lines( mt_writes ).'] : []), '    mv_kept_records = lines( mt_records ).']),
+        '  ENDMETHOD.',
+        '',
+      );
+      continue;
+    }
     if (m.point.kind === 'write') {
       impls.push(
         m.point.customer
