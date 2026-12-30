@@ -242,7 +242,9 @@ function businessChoice(
   let bestScore = -1;
   for (const g of gateways) {
     if (!isPlain(labels.nodes.get(g.id)?.trim() ?? '')) continue;
-    const rules = rulesForElement(ruleSet, g.id);
+    // Only a value somebody set makes a question: from 3.9.0 "status given" and "price above 0" are rules too, and no
+    // reader asks about them before the 5 % tolerance.
+    const rules = rulesForElement(ruleSet, g.id).filter((r) => r.parameters.length === 0 || r.parameters.some((p) => p.values.length > 0));
     const score =
       (rules.some((r) => wording?.rulePhrase(r)) ? 8 : 0) +
       (rules.some((r) => r.type === 'control') ? 4 : 0) +

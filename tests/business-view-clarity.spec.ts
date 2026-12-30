@@ -155,6 +155,8 @@ test.describe('"Ask this case" for a business reader, as a pure function', () =>
     expect(plain.length).toBeGreaterThan(0);
     for (const sentence of plain) expect(sentence).not.toMatch(ABAP_TOKENS);
     expect(answer.question).toMatch(/^What happens when IF /);
+    // The 5 % price tolerance, as the owner asked (03.10.2026) — not the check at L308 that the reference price is above 0.
+    expect(answer.plainQuestion).toBe('What happens at the decision point “Deviation percent above 5?”');
     expect(answer.anchor).toMatch(/^L\d+/);
     // A rule with a plain name stands on it — the business choice, not a sy-subrc check.
     expect(answer.rules.length).toBeGreaterThan(0);
