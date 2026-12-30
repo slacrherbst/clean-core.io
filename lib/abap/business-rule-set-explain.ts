@@ -19,6 +19,7 @@ import { dateValuesOf, datesInWords, declaredScalarTypes } from './date-values';
 import { engineReads390Apply } from './engine-reads-390-gate';
 import { engineReads391Apply } from './engine-reads-391-gate';
 import { engineReads393Apply } from './engine-reads-393-gate';
+import { engineReads395Apply } from './engine-reads-395-gate';
 
 export { constantUsesOf, runFactsOf, type ConstantUse, type RunFacts } from './constant-uses';
 
@@ -710,6 +711,8 @@ interface RuleContext {
   reads392: boolean;
   /** From engine 3.9.1: `sy-subrc` right after a `SELECT` — the test asks whether a record exists, not how the program ran. */
   asksForRecord: boolean;
+  /** From engine 3.9.5: `sy-subrc` right after a lock request — the test asks whether another user works on the object. */
+  asksForLock: boolean;
 }
 
 /** What a statement does with the records its `WHERE` selects: "reads", "goes through", "deletes", "changes". */
@@ -761,6 +764,7 @@ function contextOf(rule: BusinessRule, facts: ExplainFacts, ctx: PlainContext, r
     records: tests[0]?.origin === 'where' ? RECORDS[facts.statements[statementIndex]?.keyword.toUpperCase() ?? ''] ?? 'reads' : null,
     reads391,
     reads392: run?.reads392 === true,
+    asksForLock: ctx.reads395 === true && /^CALL\s+FUNCTION\s+['`]ENQUEUE_/i.test(facts.statements[statementIndex - 1]?.text ?? ''),
     asksForRecord: reads391 && /^(?:SELECT|ENDSELECT)$/.test(facts.statements[statementIndex - 1]?.keyword.toUpperCase() ?? ''),
   };
 }
@@ -828,7 +832,7 @@ function technicalOf(rc: RuleContext, demo: boolean): ExplainedSentence | null {
   const routines = rule.sources.map((s) => (s.routine ?? '').toUpperCase());
   const where = rc.anchor;
   if (demo) return { text: 'It selects the program’s own demo data — test data, not a business decision.', anchors: [where] };
-  if (rc.stems.some((s) => /^sy-|^(?:subrc|tabix|index|dbcnt)$/.test(s) && !(rc.asksForRecord && /^(?:sy-)?subrc$/.test(s)))) {
+  if (rc.stems.some((s) => /^sy-|^(?:subrc|tabix|index|dbcnt)$/.test(s) && !((rc.asksForRecord || rc.asksForLock) && /^(?:sy-)?subrc$/.test(s)))) {
     return { text: 'It reads a system field of the program run, not a business value.', anchors: [where] };
   }
   // A number alone proves nothing: 999999 can be a business limit on an amount.
@@ -1879,6 +1883,12 @@ function questionsOf(inputs: readonly QuestionInput[], ctx: PlainContext): RuleQ
     .sort((a, b) => b.weight - a.weight || RULE_TOPICS.indexOf(a.topic) - RULE_TOPICS.indexOf(b.topic) || numberOf(a.ruleIds[0]) - numberOf(b.ruleIds[0]));
 }
 
+/** The `sy-subrc` tests of a rule that begins with a read (3.9.5, `readWithItsAnswer`); empty for every other rule. */
+const answerOf = (rule: BusinessRule): RuleParameter[] =>
+  (rule.parameters.some((p) => p.origin === 'where')
+    ? rule.parameters.filter((p) => /^(?:if|check)$/.test(p.origin) && /^sy-subrc$/i.test(p.subject ?? ''))
+    : []);
+
 /**
  * The explanation of every rule of a set. `facts` are the statements, the
  * nesting and the branches the rule set was derived from (`buildProcessFacts`).
@@ -1923,7 +1933,7 @@ export function explainBusinessRules(
   };
   const asked: QuestionInput[] = [];
   const words = ctx.words;
-  const explained: RuleExplanation[] = set.rules.map((derived) => {
+  const explain = (derived: BusinessRule, ask = true): RuleExplanation => {
     const rule = words ? { ...derived, parameters: derived.parameters.map((p) => straightened(statesCurrency(p, words) ? { ...p, caveat: undefined } : p)) } : derived;
     const rc = contextOf(rule, facts, ctx, reads3020, reads3021, run, engineReads391Apply(engineVersion));
     const technical = technicalOf(rc, demoIds.has(rule.id));
@@ -1951,10 +1961,24 @@ export function explainBusinessRules(
       proposal: proposalOf(rc, technical !== null, hasInclude),
       basket,
     };
-    if (basket.kind === 'business') {
+    if (ask && basket.kind === 'business') {
       asked.push({ rc, t: firstTestOf(rc, ctx), holds: sides?.holdsEffects ?? [], otherwise: sides?.otherwiseEffects ?? [], explanation });
     }
     return explanation;
+  };
+  const explained = set.rules.map((rule) => {
+    const answer = engineReads395Apply(engineVersion) ? answerOf(rule) : [];
+    if (!answer.length) return explain(rule);
+    // 3.9.5: a read and the question whether it found something are one rule: which record counts, then what follows.
+    const read = explain({ ...rule, parameters: rule.parameters.filter((p) => !answer.includes(p)) });
+    const found = explain({ ...rule, parameters: answer }, false);
+    const [more, less] = found.impact.score > read.impact.score ? [found, read] : [read, found];
+    return {
+      ...read,
+      protects: { text: `${read.protects.text} ${found.protects.text}`, anchors: [...read.protects.anchors, ...found.protects.anchors] },
+      impact: { ...more.impact, reasons: [...new Set([...more.impact.reasons, ...less.impact.reasons])] },
+      sides: found.sides ?? read.sides,
+    };
   });
   // From engine 3.9.0 a date constant reads as a date, not as the number 20,201,231 (`date-values.ts`).
   const scalarTypes = engineReads390Apply(engineVersion) ? declaredScalarTypes(facts.statements) : null;

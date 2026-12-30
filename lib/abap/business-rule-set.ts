@@ -9,6 +9,7 @@ import { engineReads390Apply } from './engine-reads-390-gate';
 import { engineReads391Apply } from './engine-reads-391-gate';
 import { engineReads392Apply } from './engine-reads-392-gate';
 import { engineReads393Apply } from './engine-reads-393-gate';
+import { engineReads395Apply } from './engine-reads-395-gate';
 import { onlyPassedOn, runFactsOf, type RunFacts } from './constant-uses';
 import { sourceForEngine } from './input-hygiene';
 import { readReachability, type Unreached } from './reachability';
@@ -404,6 +405,7 @@ export function deriveBusinessRulesFrom(
   let before = engineReads391Apply(engineVersion) ? new RuleSetBuilder(source, facts, skeleton, demo, '3.9.0').numbers() : null;
   if (engineReads392Apply(engineVersion)) before = new RuleSetBuilder(source, facts, skeleton, demo, '3.9.1', before).numbers();
   if (engineReads393Apply(engineVersion)) before = new RuleSetBuilder(source, facts, skeleton, demo, '3.9.2', before).numbers();
+  if (engineReads395Apply(engineVersion)) before = new RuleSetBuilder(source, facts, skeleton, demo, '3.9.4', before).numbers();
   return new RuleSetBuilder(source, facts, skeleton, demo, engineVersion, before).build();
 }
 
@@ -666,6 +668,8 @@ class RuleSetBuilder {
   private reads392: boolean;
   /** From engine 3.9.3 (`engine-reads-393-gate.ts`). */
   private reads393: boolean;
+  /** From engine 3.9.5 (`engine-reads-395-gate.ts`). */
+  private reads395: boolean;
   private runFacts: RunFacts | null = null;
   private cloneOf = new Map<string, number>();
   private index: RuleSetIndex;
@@ -695,6 +699,7 @@ class RuleSetBuilder {
     this.valuesApart = engineReads391Apply(engineVersion);
     this.reads392 = engineReads392Apply(engineVersion);
     this.reads393 = engineReads393Apply(engineVersion);
+    this.reads395 = engineReads395Apply(engineVersion);
     this.helpers = new Set(skeleton.notDrawn.technicalHelpers.map((h) => h.name));
     skeleton.notDrawn.clones.forEach((group, i) => {
       for (const name of group.names) this.cloneOf.set(name, i);
@@ -942,7 +947,44 @@ class RuleSetBuilder {
    */
   private numberedGroups(occurrences: Occurrence[]): NumberedGroup[] {
     const joined = this.joinedGroups(occurrences);
-    return this.withReachedConstants(this.valuesApart ? this.apart(occurrences, joined) : joined).sort((a, b) => a.number - b.number);
+    const groups = this.withReachedConstants(this.valuesApart ? this.apart(occurrences, joined) : joined);
+    return (this.reads395 ? this.readWithItsAnswer(groups) : groups).sort((a, b) => a.number - b.number);
+  }
+
+  /**
+   * From engine 3.9.5: a read with a condition and the question directly behind it whether it found something
+   * (`SELECT SINGLE … WHERE …. IF sy-subrc <> 0.`) are one rule: which record counts, and what follows from it. They were
+   * two entries that told a reader half of it each. The rule keeps the lower number, the other number stays unused. A
+   * question that asks more than the return code, or stands behind different reads, is a rule of its own.
+   */
+  private readWithItsAnswer(groups: NumberedGroup[]): NumberedGroup[] {
+    const statements = this.facts.statements;
+    const filterAt = new Map<number, NumberedGroup>();
+    for (const entry of groups) for (const o of entry.group) if (o.origin === 'where' && o.statement && !this.candidates[o.members[0]].row) filterAt.set(o.statement.index, entry);
+    const readBefore = (o: Occurrence): NumberedGroup | null => {
+      const at = o.branch && o.armIndex === 0 ? o.branch.arms[0].headerIndex : o.origin === 'check' ? o.statement?.index : undefined;
+      if (at === undefined || !/^(?:NOT\s+)?sy-subrc\s*(?:=|<>|EQ|NE)\s*0$/i.test(o.conditionText.trim())) return null;
+      let from = at - 1;
+      if (statements[from]?.keyword === 'ENDSELECT') while (from >= 0 && statements[from].keyword !== 'SELECT') from -= 1;
+      return statements[from]?.keyword === 'SELECT' ? filterAt.get(from) ?? null : null;
+    };
+    // One wording of the question can stand behind several reads: each read takes its own.
+    const answers = new Map<NumberedGroup, Array<{ number: number; o: Occurrence }>>();
+    const left = groups.map((entry) => {
+      const rest = entry.group.filter((o) => {
+        const read = readBefore(o);
+        if (!read || read === entry) return true;
+        answers.set(read, [...(answers.get(read) ?? []), { number: entry.number, o }]);
+        return false;
+      });
+      return { entry, rest };
+    });
+    return left.filter(({ rest }) => rest.length > 0).map(({ entry, rest }) => {
+      const own = answers.get(entry) ?? [];
+      // The number of a question that stands behind other statements too stays with it there.
+      const free = own.filter(({ number }) => !left.some((l) => l.entry.number === number && l.rest.length > 0)).map((a) => a.number);
+      return own.length || rest.length < entry.group.length ? { ...entry, number: Math.min(entry.number, ...free), group: [...rest, ...own.map((a) => a.o)] } : entry;
+    });
   }
 
   /**

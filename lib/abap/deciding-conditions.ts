@@ -8,6 +8,7 @@ import type { SourceRange } from './statement-reader';
 import { engineReads391Apply } from './engine-reads-391-gate';
 import { engineReads392Apply } from './engine-reads-392-gate';
 import { engineReads393Apply } from './engine-reads-393-gate';
+import { engineReads395Apply } from './engine-reads-395-gate';
 
 /**
  * The deciding conditions without a fixed number — engine 5 (3.9.0, ADR-151).
@@ -418,6 +419,30 @@ function recordAsked(parsed: ParsedSource, s: Statement, tests: readonly Test[],
   return tests.find((t) => t.units.some((u) => /^(?:SY|SYST)-SUBRC$/.test(u.up)));
 }
 
+/** From engine 3.9.5: `IF line_exists( gt_released[ matnr = ls_item-matnr ] )` — whether the case is in a list the program keeps. */
+const asksForRow = (test: Test): boolean => test.units[0]?.up === 'LINE_EXISTS' && test.units[1]?.text === '(' && test.units.some((u) => u.text === '=');
+
+/** From engine 3.9.5: `sy-subrc = 1` right behind a lock request is SAP's answer that another user works on the object. */
+function lockedByOther(parsed: ParsedSource, s: Statement, test: Test): boolean {
+  const call = parsed.statements[s.index - 1];
+  const { left, op, right } = partsOf(test);
+  return call?.kind === 'CallFunction' && /^['`]ENQUEUE_/i.test(call.tokens[2]?.text ?? '')
+    && /^(?:SY|SYST)-SUBRC$/.test(only(left)?.up ?? '') && /^(?:=|EQ)$/.test(op) && only(right)?.text === '1';
+}
+
+/** `nmin( val1 = a val2 = 100 )` and `nmax( … )` with two values: the name of the function and what it compares. */
+function boundsOf(units: readonly Unit[]): Array<{ at: number; least: boolean; values: [Unit[], Unit[]] }> {
+  return units.flatMap((u, i) => {
+    if (!/^N(?:MIN|MAX)$/.test(u.up) || units[i + 1]?.text !== '(') return [];
+    const end = closes(units, i + 1);
+    const own = (name: string) => units.findIndex((x, k) => k > i + 1 && k < end && x.up === name && units[k + 1]?.text === '=' && balanced(units.slice(i + 2, k)));
+    const second = own('VAL2');
+    if (end < 0 || second < 0 || units[i + 2]?.up !== 'VAL1' || units[i + 3]?.text !== '=' || own('VAL3') > 0) return [];
+    const values: [Unit[], Unit[]] = [units.slice(i + 4, second), units.slice(second + 2, end)];
+    return values.every((v) => v.length > 0) ? [{ at: i, least: u.up === 'NMIN', values }] : [];
+  });
+}
+
 function settling(parsed: ParsedSource, known: Known, s: Statement, tests: readonly Test[], divided: ReadonlySet<string>): Test | undefined {
   if (!settles(parsed, known, s)) return undefined;
   return tests.find((test) => {
@@ -455,6 +480,23 @@ function onlyShows(parsed: ParsedSource, s: Statement, tests: readonly Test[]): 
   });
   const all = block.branches.flatMap(kindsOf);
   return mark && all.length > 0 && all.every((k) => LIST_OUTPUT.test(k) || k === 'If' || k === 'ElseIf' || k === 'Else');
+}
+
+/**
+ * From engine 3.9.5: a branch that only says how a value is shown — every arm of a `CASE` on a status sets its colour
+ * (`FORMAT COLOR …`) and nothing else; an `IF` that marks an amount over a limit states that limit and stays a rule — or that only takes the sign off an amount (`IF lv_diff < 0. lv_diff = - lv_diff. ENDIF.`).
+ */
+function onlyFormats(parsed: ParsedSource, s: Statement): boolean {
+  const block = parsed.tree.blocks[parsed.tree.owner[s.index]];
+  if (!block?.branches.length || !/^(?:If|ElseIf|When)$/.test(s.kind)) return false;
+  const inside = block.branches.flatMap((b) => parsed.statements.slice((b.head ?? b.first - 1) + 1, b.last + 1)).filter((x) => !/^(?:When|Else|EndIf|EndCase)$/.test(x.kind));
+  if (!inside.length) return false;
+  if (s.kind === 'When' && inside.every((x) => x.kind === 'Format')) return true;
+  const given = s.kind === 'If' && inside.length === 1 ? assignmentOf(inside[0]) : null;
+  const asked = given ? /^IF(\S+?)(?:<|LT)0$/.exec(bare(parsed.source.slice(s.tokens[0].offset, s.tokens[s.tokens.length - 1].offset + s.tokens[s.tokens.length - 1].text.length)).replace(/\.$/, ''))?.[1] : undefined;
+  if (!given || !asked || given.target.up !== asked) return false;
+  const right = given.right.map((u) => u.up).join('');
+  return [`-${asked}`, `0-${asked}`, `${asked}*-1`, `-1*${asked}`, `${asked}*(-1)`, `ABS(${asked})`].includes(right);
 }
 
 /** The end of a `WHERE`: the next clause of the statement. */
@@ -891,6 +933,7 @@ export function decidingReading(parsed: ParsedSource, engineVersion: string | nu
   const list = parsed.statements;
   const reads392 = engineReads392Apply(engineVersion);
   const reads393 = engineReads393Apply(engineVersion);
+  const reads395 = engineReads395Apply(engineVersion);
   const known: Known = { table: symbols(list, parsed.tree), itabs: usedAsTable(list), reads391 };
   const before391: Known = { ...known, reads391: false };
   const out: DecidingCondition[] = [];
@@ -1034,6 +1077,27 @@ export function decidingReading(parsed: ParsedSource, engineVersion: string | nu
       out.push({ statement: s.index, origin: 'where', text, tests: read, row });
     }
   };
+  /**
+   * A limit written as the smaller or the larger of two values (3.9.5): `lv_pct = nmin( val1 = lv_pct val2 = 100 )` gives the
+   * field where it is below 100 and else 100. Only where one of the two is fixed and the other is data.
+   */
+  const addBounds = (s: Statement, units: readonly Unit[], assigned: ReturnType<typeof assignmentOf>) => {
+    boundsOf(units).forEach(({ at, least, values }, k) => {
+      const fixed = values.findIndex((v) => { const u = only(v); return !!u && valued(known, u, s.index); });
+      const data = values[1 - fixed];
+      // `nmax( val1 = lv_unit val2 = 1 )` keeps a divisor or a counter alive.
+      if (fixed < 0 || /^['`]?1(?:[.,]0+)?['`]?$/.test(values[fixed][0].text) || only(data)?.kind === 'number' || !data.some((u) => u.kind === 'name' && !constantOf(known, u.up, s.index))) return;
+      const limit = values[fixed][0];
+      const [said, operator] = [textOf(data, parsed.source), least ? '<' : '>'];
+      const target = assigned ? targetOf(assigned, units, at) : null;
+      const chain = { earlier: [], otherwise: limit.text, last: true, signature: [lastPart(target ?? ''), said, operator, limit.text].join('|').toUpperCase() };
+      out.push({
+        statement: s.index, origin: 'expression', text: `${said} ${operator} ${limit.text}`,
+        tests: [{ subject: only(data)?.text ?? null, operator, values: [namedValue(limit, s.index)], at: said.length + 3 }],
+        arm: { row: s.start.row, endRow: s.end.row, target, value: said, expression: `${s.index}.limit${k}`, chain },
+      });
+    });
+  };
   /** The operands of a `WHEN` that are data of the program; `business-rules.ts` reads the fixed ones. */
   const addWhen = (s: Statement, selector: readonly Unit[], units: readonly Unit[]) => {
     const subject = only(selector);
@@ -1054,6 +1118,7 @@ export function decidingReading(parsed: ParsedSource, engineVersion: string | nu
       const read = head !== null && head !== undefined ? unitsOf(list[head].tokens) : units;
       if (read.some((u) => u.kind === 'name' && isScreenField(known, u.up, s.index))) screenRows.add(s.start.row);
       if (reads391 && s.kind !== 'Case' && onlyShows(parsed, s, s.kind === 'If' || s.kind === 'ElseIf' ? testsOf(units.slice(1)) : [])) screenRows.add(s.start.row);
+      if (reads395 && onlyFormats(parsed, s)) screenRows.add(s.start.row);
       if (s.kind === 'When' && read !== units) addWhen(s, read.slice(1), units.slice(1));
     }
     if (s.kind === 'If' || s.kind === 'ElseIf' || s.kind === 'Check') {
@@ -1071,7 +1136,8 @@ export function decidingReading(parsed: ParsedSource, engineVersion: string | nu
       // A fact of the case names the rule before an own amount asked for zero: `lv_confirmed = 0 AND is_order-open_qty > 0`.
       const first = (plainOne ? undefined : tests.find((t) => decides(before391, t, s.index, divided)) ?? tests.find((t) => decides(known, t, s.index, divided)))
         ?? (reads391 && s.kind !== 'Check' ? settling(parsed, known, s, tests, divided) : undefined)
-        ?? (reads392 ? recordAsked(parsed, s, tests, divided) : undefined);
+        ?? (reads392 ? recordAsked(parsed, s, tests, divided) : undefined)
+        ?? (reads395 ? tests.find((t) => asksForRow(t) || lockedByOther(parsed, s, t)) : undefined);
       add(s, s.kind === 'If' ? 'if' : s.kind === 'ElseIf' ? 'elseif' : 'check', units.slice(1), first ? [first] : []);
       continue;
     }
@@ -1082,6 +1148,7 @@ export function decidingReading(parsed: ParsedSource, engineVersion: string | nu
     if (reads393 && s.kind !== 'While' && s.kind !== 'Case' && s.kind !== 'When') addRows(s, units);
     const assignment = assignmentOf(s);
     const target = assignment?.target.text ?? null;
+    if (reads395) addBounds(s, units, assignment);
     expressionsOf(units).forEach((arms, k) => {
       if (!reads393) { arms.forEach((arm) => addArm(s, arm, `${s.index}.${k}`, target)); return; }
       const into = assignment ? targetOf(assignment, units, arms[0].at) : null;
