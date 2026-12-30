@@ -571,21 +571,31 @@ content of a tool at 1536 px, of a list or reading page at 1280 px, the gutter 1
 px under the shell bar. **Buttons** (W3): 32 / 40 px, a long label wraps balanced inside the button, the ghost's label
 in ink. **Spacing**: 24 px between sections, 16 px between tiles of a grid.
 
-**Documentation (ADR-127, 3.5.0)** fills the frame as one page in the order of the Word file
-(`components/documentation/DocumentationOnePage.tsx`, model `lib/documentation-page.ts`; the demo renders the same
-component). The answer card asks "<program> · Process description · read from the code": what it does, then *Starts*,
-*Ends*, *Needs a decision* with their lines; its action column is *Ready to hand over* — **Export as Word** as the one
-primary, Confluence, Markdown, Print / PDF and BPMN 2.0 visible beside it, nothing covering the page; the four facets
-are Steps, Ways a case ends, Business rules, Questions open, each with its chip and chapter. The bar names six items
-(Process, Rules, Early ends, Changes, Roles, Questions), Export at its end. Chapter 1 is **Figure 1**: Analyze's map
-read-only, drawn from the map's own diagram interchange (`lib/process-figure.ts`), the steps numbered as in the list
-below it, grouped in Analyze's phases; a step opens ADR-107's step page in place (Decides · Stops when · Reads ·
-Changes, the code in Analyze). On S the figure steps back for one line and the steps read as the list. Chapters 2–4
-stand three abreast from 1100 px, 5 alone, 6–7 two abreast; the appendix is folds with counts (the full appendix,
-revisions, the Level D register, *Read again from the code*). The files carry the same Figure 1, cut for A4 in parts at
-gaps between shapes, at one scale (`figureParts`, `figureScale`). No input on the page: the RACI is read-only (the
-roles from the code, the model's letters a proposal, an earlier owner edit shown as theirs), the map editor stays in
-Analyze, there is no view switch. Measured on the demo at 1440 px: about 3,500 px for the page body (10,682 px before).
+**Design (3.9.3)** answers one question per view, each view a page of its own from the same reading
+(`components/design/DesignView.tsx`, model `lib/design-reading.ts` and `lib/design-view.ts`; the demo renders the same
+component). *Business, What changes?*: the opening card, the rules as at most five numbered questions with Keep, Change
+and Drop, the rest in folded groups with one click for all, then today and new side by side per step, where the right
+column follows the answers and the four ways can be tried, and what changes for the people. *IT, What is it built
+from?*: the solution as lanes, every SAP object with its replacement by level, what is built where and why, saving,
+locking, authorization and errors with today's statement beside the new one, the decisions for an architect, the
+non-functional requirements, what could not be read, and folded the contract, the requirements and the design document,
+which is written there. The architect's decisions are shown with their options and are no inputs: nothing on the page
+looks as if it would store one. *Management, Can we go ahead?*: what stands before the decision and before the build, who
+can settle it, what is gained and given up, what could go wrong. The way is recorded on Decide, never here.
+
+**Documentation (ADR-127; the look of 3.9.3)** is one page for every reader, in the order of the Word file
+(`components/documentation/DocumentationView.tsx`, model `lib/documentation-page.ts` and
+`lib/documentation-reading.ts`; the demo renders the same component). After the opening card the document stands in a
+reader: contents at the left, find in the document, *Show SAP names* for the technical names, and eight chapters (in
+short, how it works, the rules, how it can end, what it changes and reads, who is involved, what it cannot tell,
+appendix). Chapter 2 is **Figure 1**: Analyze's map read-only, drawn from the map's own diagram interchange
+(`lib/process-figure.ts`), the steps numbered as in the list below it; a step opens what it decides, stops, reads and
+changes in place. On S the figure steps back for one line and the steps read as the list. Rules, ends and changes are
+folding tables; the questions use the words of Design and lead there. Under the document one picker holds the formats
+(Word, Confluence, PDF, Markdown, the process picture as BPMN 2.0), then what the file contains and what is left free
+for the company's own standard. The files carry the same Figure 1, cut for A4 in parts at gaps between shapes, at one
+scale (`figureParts`, `figureScale`). No input and no sign-off on the page: the RACI is read-only, the map editor stays
+in Analyze.
 
 ### 2.13 The screen kit (3.9.3, ADR-153)
 

@@ -11,7 +11,6 @@ import {
   type PageAnchor,
 } from '../lib/page-anchors';
 import { IT_ANCHORS } from '../lib/it-sections';
-import { designAnchors } from '../lib/design-views';
 import { analyzeItAnchors } from '../lib/analyze-it';
 import { DOC_CHAPTERS } from '../lib/documentation-page';
 import { NAVIGATION_MESSAGES } from '../lib/messages/navigation';
@@ -29,8 +28,8 @@ import { NAVIGATION_MESSAGES } from '../lib/messages/navigation';
  *
  *   1. one bar: `PageAnchorBar` is the only anchor bar, it says "On this page"
  *      itself (a page cannot pass other words), and it is used only where
- *      ADR-091 says — not on Decide and Economics, whose opening card links
- *      to the places a reader needs (3.9.3);
+ *      ADR-091 says. Since 3.9.3 no tool page has one but the workspace's IT parts: an opening card links to the places
+ *      a reader needs, and a document has its contents beside it (`Reader`);
  *   2. only ids that render: every section id a bar may name is the id of an
  *      element in the files that draw that tool — real and demo — and the
  *      builders never name one that is not on the page, never an "empty" chip;
@@ -50,9 +49,6 @@ const PAGE = (stage: string) => `app/(app)/project/[projectId]/${stage}/page.tsx
 /** Every file that renders a `PageAnchorBar`, and nothing else may. */
 const BAR_CALLERS = [
   'components/analyze/EvidenceFindingsTable.tsx', // AnalyzeAnchorBar — Analyze's demo
-  'components/documentation/DocumentationOnePage.tsx', // Documentation and its demo (ADR-127)
-  PAGE('design'), // ADR-130 (G12): Design's sections per view and decision case
-  'components/demo/DemoDesign.tsx',
   'components/workspace/ItAnswers.tsx', // the IT view (ADR-086)
   'app/(app)/settings/page.tsx', // Profile settings in the tools' family (ADR-139 (3))
   // Analyze's three views carry none since 3.9.3 (ADR-153): the opening card's buttons lead to the sections, the rest is folded.
@@ -85,12 +81,6 @@ const RENDERERS: Record<keyof typeof PAGE_ANCHOR_IDS, { real: string[] | null; d
     demo: ['components/delivery/DeliveryView.tsx', 'components/delivery/DemoDelivery.tsx'],
     demoIds: ['open', 'package', 'proof', 'pack', 'import', 'timeline'],
   },
-  design: {
-    real: [PAGE('design'), 'components/design/DesignCanvasStage.tsx'],
-    demo: ['components/demo/DemoDesign.tsx', 'components/design/DesignCanvasStage.tsx'],
-    // The demo has no business answers and no requirements module of its own on the page.
-    demoIds: ['answer', 'board', 'canvas', 'contract', 'objects', 'checklist', 'options'],
-  },
 };
 
 /** The section's element carries the id as written — `id="analyze-focus"`, or as one arm of `id={… ? 'audit-pack' : …}`. */
@@ -122,10 +112,12 @@ test.describe('one bar', () => {
     expect(ownBars, 'a tool draws an anchor bar of its own').toEqual([]);
     for (const gone of ['components/testing/SectionAnchorBar.tsx']) expect(fs.existsSync(path.resolve(ROOT, gone)), gone).toBe(false);
 
-    // Management has none (ADR-087). Design has the one bar since ADR-130 (G12); its canvas component draws none of
-    // its own. Decide and Economics have none (3.9.3).
+    // No tool of the seven draws one since 3.9.3 (the screen kit's opening card and the Reader's contents replace it).
     for (const rel of [
-      'components/design/DesignCanvasStage.tsx',
+      PAGE('design'),
+      'components/design/DesignView.tsx',
+      PAGE('documentation'),
+      'components/documentation/DocumentationView.tsx',
       PAGE('tco'),
       'components/economics/EconomicsView.tsx',
       'components/economics/DemoEconomics.tsx',
@@ -210,11 +202,11 @@ test.describe('only ids that render', () => {
   test('the IT view and Documentation name only sections that render', () => {
     const it = code('components/workspace/ItAnswers.tsx') + code('components/workspace/ItRail.tsx');
     for (const key of IT_ANCHORS) expect(it, `IT anchor ${key}`).toContain(`id={IT_SECTION_IDS.${key}}`);
-    // Documentation (ADR-127): every chapter the bar names is a `Chapter` drawn with its id from `DOC_CHAPTERS`.
-    const doc = code('components/documentation/DocumentationOnePage.tsx');
-    expect(doc).toContain('id={c.id}');
-    expect(code('lib/documentation-page.ts')).toContain('target: c.id');
-    for (const { key } of DOC_CHAPTERS) expect(doc, `chapter ${key}`).toContain(`chapter="${key}"`);
+    // Documentation: every chapter the contents name is a `Chapter` drawn with its id from `DOC_CHAPTERS`.
+    const doc = code('components/documentation/DocumentationView.tsx');
+    expect(doc).toContain('chapters={DOC_CHAPTERS.map((c) => ({ id: c.id, title: c.nav }))}');
+    expect(doc).toContain('id: chapterId(key)');
+    for (const { key } of DOC_CHAPTERS) expect(doc, `chapter ${key}`).toContain(`{...ch('${key}')}`);
   });
 
   test('the builders name only their own ids, in the page order, and never an empty chip', () => {
@@ -254,17 +246,6 @@ test.describe('only ids that render', () => {
     check('analyze', itBare);
     expect(itBare.map((a) => a.key)).toEqual(['kinds', 'touch', 'detail']);
 
-    // Design (ADR-130, G12) — each view and case names its own sections, at most six, never a 0.
-    for (const view of ['business', 'it', 'management'] as const) {
-      for (const c of ['none', 'rebuild', 'standard', 'retire', 'keep'] as const) {
-        const list = designAnchors(view, c, { open: 0, objects: 0, steps: 13 });
-        check('design', list);
-        expect(list.length).toBeLessThanOrEqual(6);
-        expect(list[0].target).toBe('design-answer');
-      }
-    }
-    expect(designAnchors('business', 'rebuild', { open: 2, objects: 19, steps: 13 }).find((a) => a.key === 'questions')).toMatchObject({ count: '2', tone: 'open' });
-
   });
 });
 
@@ -295,16 +276,7 @@ test.describe('one place', () => {
     const body = table.slice(table.indexOf('export default function EvidenceFindingsTable'));
     expect(body).not.toMatch(/AnchorBar\b/);
 
-    before('components/documentation/DocumentationOnePage.tsx', /<PageAnchorBar\b/, 'chapter="process"');
     before('components/workspace/ItAnswers.tsx', /<ItAnchorBar\b/, 'id={IT_SECTION_IDS.findings}');
-    // Design names its answer card as the first section (G12, the mock-up `design-next-mockup.html`): there the bar
-    // stands above the answer, so it never stands below a section it names.
-    before(PAGE('design'), /<PageAnchorBar\b/, 'id="design-answer"');
-    before('components/demo/DemoDesign.tsx', /<PageAnchorBar\b/, 'id="design-answer"');
 
-    // Documentation (ADR-127): a direct child of the page's own element, which runs to the foot of the page.
-    const one = code('components/documentation/DocumentationOnePage.tsx');
-    const at = one.search(/<PageAnchorBar\b/);
-    expect(one.slice(one.lastIndexOf('\n', at) + 1, at), 'Documentation: the bar is nested inside a section').toBe('      ');
   });
 });

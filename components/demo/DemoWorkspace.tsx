@@ -1,15 +1,11 @@
 'use client';
 
-import { useState } from 'react';
 import Link from 'next/link';
 import { ArrowRight, PencilLine } from 'lucide-react';
 import { SourceDialog, UiButton } from '@/components/ui393';
 import StageHeader from '@/components/StageHeader';
 import StageFrame from '@/components/StageFrame';
 import DemoTesting from '@/components/demo/DemoTesting';
-import CcAnchor from '@/components/cc/Anchor';
-import CcMessageStrip from '@/components/cc/MessageStrip';
-import CcTable from '@/components/cc/Table';
 import { CcTag } from '@/components/cc/Tag';
 import type { PhaseKey } from '@/lib/workflow-steps';
 import type { DemoProject } from '@/lib/demo-project';
@@ -17,8 +13,7 @@ import DemoDelivery from '@/components/delivery/DemoDelivery';
 import TransformationObjectPage from '@/components/transformation/TransformationObjectPage';
 import { trackOfRoute } from '@/lib/transformation-view';
 import DemoDocumentation from './DemoDocumentation';
-import { FoldedListSection } from '@/components/documentation/FoldedList';
-import { couplingSummary, inventorySummary } from '@/lib/documentation-lists';
+import type { DocumentationReading } from '@/lib/documentation-reading';
 import DemoDesign from './DemoDesign';
 import DemoRequirements from './DemoRequirements';
 import { reachedFindings } from '@/lib/abap/reached-findings';
@@ -49,24 +44,22 @@ import {
  * are a tag and a message strip, not badges of their own.
  */
 
-/** The stages built from the screen kit: their opening card carries the title. */
-const OWN_OPENING: readonly PhaseKey[] = ['transformation', 'testing', 'delivery'];
-
-const lead = 'm-0 mb-3 cc-text-cell text-cc-ink-muted';
-
 export default function DemoWorkspace({
   demo,
   stage,
   design = null,
   source = null,
+  documentation = null,
   sub = null,
 }: {
   demo: DemoProject;
   stage: PhaseKey;
   /** The Design stage's contract and findings (`lib/demo-design.ts`); built for that stage only. */
   design?: DemoDesignData | null;
-  /** The example's source, for the Documentation stage's map on a phone; read for that stage only. */
+  /** The example's source, for the program lines the Documentation stage quotes; read for that stage only. */
   source?: string | null;
+  /** The Documentation stage's rules, questions and gaps (`lib/documentation-reading.ts`); built for that stage only. */
+  documentation?: DocumentationReading | null;
   /** A page under the stage — the Design tool's requirements workspace (ADR-078). */
   sub?: 'requirements' | null;
 }) {
@@ -86,9 +79,9 @@ export default function DemoWorkspace({
           field that drifts apart is a type error here. */}
       <StageHeader
         stage={stage}
-        opening={OWN_OPENING.includes(stage)}
         tools={{ steps: demo.rail, base: '/demo' }}
         projectName={demo.title}
+        opening={sub !== 'requirements'}
         title={sub === 'requirements' ? 'Requirements specification' : undefined}
         eyebrow={
           <>
@@ -109,37 +102,13 @@ export default function DemoWorkspace({
 
       <div data-testid={`demo-stage-${stage}`} className="space-y-6">
         {stage === 'design' && sub === 'requirements' && <DemoRequirements demo={demo} data={design} />}
-        {stage === 'design' && sub !== 'requirements' && <Design demo={demo} data={design} />}
+        {stage === 'design' && sub !== 'requirements' && <DemoDesign demo={demo} data={design} economics={null} />}
         {stage === 'transformation' && <Transformation demo={demo} />}
-        {stage === 'documentation' && <Documentation demo={demo} source={source} />}
+        {stage === 'documentation' && <DemoDocumentation demo={demo} source={source} reading={documentation} />}
         {stage === 'testing' && <DemoTesting demo={demo} />}
         {stage === 'delivery' && <DemoDelivery demo={demo} />}
       </div>
     </StageFrame>
-  );
-}
-
-/** Said on the stages where a real run would hand over to the model. */
-function ModelHalfNotice({ what }: { what: string }) {
-  return (
-    <CcMessageStrip state="neutral" headline="The demo stops where the model begins.">
-      {what} comes from a model in a real run. The demo calls none and never fakes one; what you see above is the
-      engine&apos;s, with its line numbers.
-    </CcMessageStrip>
-  );
-}
-
-function Design({ demo, data }: { demo: DemoProject; data: DemoDesignData | null }) {
-  // Confirmed on this page only; gone when the reader leaves it.
-  const [confirmed, setConfirmed] = useState(false);
-  // The tool a real project's Design stage is (owner direction B, canvas first).
-  return (
-    <DemoDesign
-      demo={demo}
-      data={data}
-      confirmed={confirmed}
-      onConfirm={setConfirmed}
-    />
   );
 }
 
@@ -190,80 +159,5 @@ function Transformation({ demo }: { demo: DemoProject }) {
       />
       <SourceDialog source={demo.analyze.source} fileName={DEMO_SOURCE_FILE} />
     </div>
-  );
-}
-
-function Documentation({ demo, source }: { demo: DemoProject; source: string | null }) {
-  return (
-    <>
-      {/* The stage a real project shows, in its order: the process
-          description, the business layer (here: where the demo stops), the
-          map with its chapters, the technical trace. The inventory and the
-          coupled tables follow. */}
-      <DemoDocumentation
-        source={source}
-        process={demo.documentation.process}
-        businessLayer={<ModelHalfNotice what="The business SOP and RACI layer on top of this description" />}
-      />
-
-      {/* Owner 02.10.2026: the long lists start folded with their count and
-          one line computed from the same rows (`lib/documentation-lists.ts`). */}
-      <FoldedListSection
-        name="inventory"
-        title="Object inventory"
-        rows={demo.documentation.inventory.length}
-        summary={inventorySummary(demo.documentation.inventory)}
-      >
-        <p className={lead}>
-          {demo.documentation.inventory.length} objects parsed out of the source, each with the lines it occupies
-          — the anchors every later statement hangs on.
-        </p>
-        <div data-testid="demo-inventory">
-          <CcTable
-            caption="Objects parsed out of the demo source"
-            columns={[
-              { key: 'object', label: 'Object' },
-              { key: 'type', label: 'Type' },
-              { key: 'criticality', label: 'Criticality' },
-              { key: 'lines', label: 'Lines' },
-            ]}
-            rows={demo.documentation.inventory.map((o) => ({
-              key: `${o.objectName}-${o.lineStart ?? 0}`,
-              cells: {
-                object: <span className="font-cc-mono">{o.objectName}</span>,
-                type: o.type,
-                criticality: o.criticality,
-                lines:
-                  o.lineStart ? (
-                    <CcAnchor label={o.lineEnd ? `Source lines ${o.lineStart} to ${o.lineEnd}` : `Source line ${o.lineStart}`}>
-                      {`L${o.lineStart}${o.lineEnd ? `-${o.lineEnd}` : ''}`}
-                    </CcAnchor>
-                  ) : (
-                    '—'
-                  ),
-              },
-            }))}
-          />
-        </div>
-      </FoldedListSection>
-
-      <FoldedListSection
-        name="coupling"
-        title="Tables this program is coupled to"
-        rows={demo.documentation.coupling.length}
-        summary={couplingSummary(demo.documentation.coupling)}
-      >
-        <p className={lead}>{demo.documentation.coupling.length} tables, read or written directly.</p>
-        <ul className="m-0 grid list-none grid-cols-1 gap-2 p-0 sm:grid-cols-2">
-          {demo.documentation.coupling.map((t) => (
-            <li key={t.tableName} className="rounded-cc-row border border-cc-line px-3 py-2 cc-text-cell text-cc-ink-muted">
-              <span className="font-cc-mono font-semibold text-cc-ink">{t.tableName}</span> · {t.accessType} ·{' '}
-              {t.isCustom ? 'custom' : 'SAP standard'} · risk {t.riskLevel}
-            </li>
-          ))}
-        </ul>
-      </FoldedListSection>
-
-    </>
   );
 }

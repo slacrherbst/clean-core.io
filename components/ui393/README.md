@@ -91,6 +91,13 @@ out and keeps the title block.
 | `Definitions`, `LineList`, `StepList` | `items` | terms with a text, plain lines, numbered steps |
 | `InfoNote`, `ActionNote` | `icon`, `title` / children | a remark beside the content; the line under a button |
 | `CheckBox`, `InlineLink`, `Command` | | a tick, a link inside a sentence, a line to copy |
+| `AnsweredMeter`, `Questions`, `Question`, `AnswerField`, `RestHead`, `AnswerRow` | `options[{key,label,text,onPick}]`, `picked`, `effect` | numbered questions with two or three answers; without `onPick` the options are shown to read, not to choose |
+| `WayTabs`, `CompareTable` | `options`, `value`, `onPick` / `heads`, `rows` | today and new side by side, one row per step |
+| `LaneDiagram` | `lanes[{title,parts,ground}]`, `start` | what is built, in layers, one part explained at a time |
+| `CheckList`, `GainLoss` | `groups[{title,items}]` / `gain`, `loss` | what stands before a go-ahead; what is won and what is given up |
+| `SolutionCards`, `NoteRows` | `items`, `rows` | today's statement with its replacement and the open point; terms; notes with an icon |
+| `Reader`, `Chapter`, `KeyValues`, `Figure`, `StepFolds`, `FoldingTable`, `SapName`, `Appendix` | see `Reader.tsx` | a document with contents, find in page and SAP names on demand |
+| `FormatPicker`, `ContainsFree` | `items` / `contains`, `free` | the formats a document can be taken away in |
 | `Closing`, `FootNotes` | `title`, `text`, `actions` / `items` | end of every page |
 | `ViewSwitch`, `ViewGuide` | drawn by `StageHeader`; the guide by the page (`onPoint`, `onBack`, `headingRef` for a page with its own jumps) | the three views |
 | `TourBar`, `TourButton` | `step`, `of`, `title`, `text`, `onLeave`, `onCopy`, `onBack`, `onNext` / `at`, `of`, `onClick` | the demo's guide at the foot of the window; the way into it. One per page, from `DemoGuide` |

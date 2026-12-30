@@ -104,7 +104,8 @@ test.describe('every choice has one address', () => {
     expect(ORIGINS['workspace.status'].anchor).toBe(WORKSPACE_RETURN.status);
     expect(ORIGINS['it.next-step'].anchor).toBe(WORKSPACE_RETURN.nextStep);
     // Ids that render today, read from the source that renders them.
-    expect(read('components/design/DesignCanvasStage.tsx')).toContain('id="architect-sign-off"');
+    // The way and the target stand in each of Design's three views, so the address holds in all of them.
+    for (const view of ['DesignBusiness', 'DesignIt', 'DesignManagement']) expect(read(`components/design/${view}.tsx`), view).toContain('id="architect-sign-off"');
     expect(read('components/workspace/DecisionOptions.tsx')).toContain('id="decision-options"');
     expect(read('components/workspace/BusinessRulesEditor.tsx')).toContain("BUSINESS_RULES_ID = 'business-rules'");
     const tco = read('components/economics/EconomicsView.tsx');
