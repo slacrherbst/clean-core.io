@@ -18,6 +18,7 @@
  */
 
 import { readStatements, type AbapStatement } from '../abap/statement-reader';
+import { engineReads392Apply } from '../abap/engine-reads-392-gate';
 import type { AccessPoint } from './access-layer';
 import { EMPTY_DRIVER, type EffectNote, type EffectView, type KeptValue } from './external-effects';
 import { simpleTypeName, structureComponents, tableLineOf, typeDefinition, type RapContract } from './rap-contract';
@@ -56,8 +57,15 @@ function rowOf(name: string, contract: RapContract): string[] | null {
   return null;
 }
 
+/** Whether the WRITE names a field of the row the loop reads. */
+function printsRow(loop: string, write: string): boolean {
+  const head = /^LOOP\s+AT\s+@?([\w/<>]+)(?:\[\])?(?:\s+(?:INTO|ASSIGNING)\s+(?:(?:DATA|FINAL|FIELD-SYMBOL|@DATA)\(\s*)?(<?[\w/]+>?))?/i.exec(loop);
+  const row = (head?.[2] ?? head?.[1])?.toLowerCase();
+  return !!row && [...blank(write).matchAll(/(<?[a-z_][\w/]*>?)-[a-z_]/gi)].some((m) => m[1].toLowerCase() === row);
+}
+
 /** What the original shows as a list, by place: the rows of a global table, values of the run, or its own locals. */
-export function readListOutput(facts: Pick<EngineFacts, 'statements' | 'blocks'>, view: Pick<EffectView, 'live'>, contract: RapContract, records: boolean): ListOutput {
+export function readListOutput(facts: Pick<EngineFacts, 'statements' | 'blocks' | 'engineVersion'>, view: Pick<EffectView, 'live'>, contract: RapContract, records: boolean): ListOutput {
   const out: ListOutput = { notes: [], local: [], listed: [] };
   const { statements, blocks } = facts;
   const globals = new Set([...contract.globals, ...contract.classAttributes, ...contract.selection].map((g) => g.name));
@@ -72,6 +80,17 @@ export function readListOutput(facts: Pick<EngineFacts, 'statements' | 'blocks'>
     if (!said.has(key)) out.notes.push(n);
     said.add(key);
   };
+  // From 3.9.2 a heading or a total of a group (`AT NEW`, `AT END OF`) leaves no row out where the loop prints every row.
+  const groups = engineReads392Apply(facts.engineVersion ?? null);
+  const everyRow = new Set<number>();
+  for (const s of groups ? view.live : []) {
+    const inside = blocks.enclosing[s.index] ?? [];
+    const last = inside[inside.length - 1];
+    if (s.keyword !== 'WRITE' || !last) continue;
+    const open = statements[last.openIndex]?.text ?? '';
+    const earlier = statements.slice(last.openIndex + 1, s.index);
+    if (/^LOOP\s+AT\b/i.test(open) && !/\b(?:WHERE|FROM|TO)\b/i.test(blank(open)) && !earlier.some((x) => /^(?:CHECK|CONTINUE|EXIT)$/i.test(x.keyword)) && printsRow(open, s.text)) everyRow.add(last.openIndex);
+  }
   for (const s of view.live) {
     const text = blank(s.text);
     const container = blocks.containers.filter((c) => s.lineStart >= c.lineStart && s.lineStart <= c.lineEnd).sort((a, b) => b.lineStart - a.lineStart)[0] ?? null;
@@ -103,6 +122,10 @@ export function readListOutput(facts: Pick<EngineFacts, 'statements' | 'blocks'>
     const inner = loop ? statements.slice(loop.b.openIndex + 1, s.index) : [];
     const filtered = !!loop && (at < enclosing.length - 1 || /\b(?:WHERE|FROM|TO)\b/i.test(loop.open.text) || inner.some((x) => /^(?:CHECK|CONTINUE|EXIT)$/i.test(x.keyword)));
     const scope = container && (container.kind === 'form' || container.kind === 'method') ? contract.scopeOf(container.name, container.lineStart).locals : null;
+    if (loop && at < enclosing.length - 1 && everyRow.has(loop.b.openIndex) && enclosing.slice(at + 1).every((e) => /^AT\s+(?:NEW|END\s+OF|FIRST|LAST)\b/i.test(e.open?.text ?? ''))) {
+      note(`group:${loop.b.openIndex}`, { kind: 'omitted', what: 'GROUPS OF THE LIST', line: s.lineStart, why: 'headings and totals of a group belong to the app.' });
+      continue;
+    }
     const names = [...text.replace(/^WRITE\b/i, ' ').matchAll(/(<?[a-z_][\w/]*>?)(?:-([a-z_]\w*))?/gi)].map((m) => ({ base: m[1].toLowerCase(), component: m[2]?.toLowerCase() ?? null }));
     const ofRow = table && globals.has(table) ? names.filter((n) => n.base === row && n.component) : [];
     const locals = names.filter((n) => scope?.has(n.base) && !(ofRow.length > 0 && n.base === row));
