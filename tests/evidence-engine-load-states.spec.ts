@@ -1,3 +1,4 @@
+import { openFold } from './helpers/folds';
 import { test, expect, type Page, type Route } from './helpers/test';
 import { seedStageProject, signInThroughForm, type SeededProject } from './helpers/seed-project';
 
@@ -158,8 +159,9 @@ test.describe('the project evidence, read from the server', () => {
     gate.release();
     const answer = page.locator('[data-analysis-answer]');
     await expect(answer).toBeVisible({ timeout: 60000 });
-    // Since ADR-093 the answer is the score hero: the signed figure, then the findings facet.
-    await expect(answer.locator('[data-analyze-score-value]')).toHaveText(/^\s*\d+\s*$/);
+    // The answer says the signed figure (ADR-153); the findings stand in their fold.
+    await expect(answer).toContainText(/Effort: \d+ of 100/);
+    await openFold(page, '[data-analysis-findings] [data-findings-group]');
     await expect(page.locator('[data-analysis-findings] [data-findings-group]').first()).toBeVisible();
     await expect(page.locator('body')).not.toContainText('The evidence engine found nothing');
     await expect(page.getByText('Loading project data...')).toHaveCount(0);

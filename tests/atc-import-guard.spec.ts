@@ -1,3 +1,4 @@
+import { openFold } from './helpers/folds';
 import { test, expect } from './helpers/test';
 import { initializeApp, getApps } from 'firebase/app';
 import { getAuth, connectAuthEmulator, createUserWithEmailAndPassword } from 'firebase/auth';
@@ -337,9 +338,7 @@ test.describe('the comparison panel, once an analysis exists', () => {
 
     // Since 02.10.2026 the imports are a part of the folded "Technical
     // detail", under their own heading — one click, not gone.
-    const detail = page.locator('#analyze-technical-detail [data-cc-disclosure-trigger]').first();
-    await expect(detail).toBeVisible({ timeout: 30000 });
-    if ((await detail.getAttribute('aria-expanded')) !== 'true') await detail.click();
+    await openFold(page, '#analyze-technical-detail [data-analysis-imports]');
     await expect(page.getByRole('heading', { level: 3, name: 'Imported usage and ATC results' })).toBeVisible();
 
     const panel = page.locator('[data-atc-findings-panel]');
