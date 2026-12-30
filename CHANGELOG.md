@@ -7,7 +7,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [v3.9.3] — 2026-12-30
 
-New screens. The interface changes; runs, signatures and scores stay as they are. One sentence of the rule register is corrected (see Fixed).
+New screens, and a first repair of what is generated. Signed runs, signatures and scores stay as they are; a new run also reads the rules named under Fixed.
 
 ### Changed — Analyze in its three views (ADR-153)
 
@@ -72,6 +72,10 @@ New screens. The interface changes; runs, signatures and scores stay as they are
 - The title of a program is its purpose, not a sentence from a comment. When no limit is found, the page says so and does not suggest there is none.
 - On the process map the line number of a small collapsed phase no longer lies under its plus sign.
 - Design and Documentation name the one next step at their end: the decision first while none is on record, and "Retire builds nothing" after a decision to retire.
+- A condition inside COND, SWITCH or xsdbool, and an ASSERT, is a business rule with its own test case at the boundary, for example 10,000.00 and 10,000.01. So is a table read that selects by a fixed value, with what happens when no row fits.
+- Two decisions that ask the same question are two rules, no longer one. A limit names its currency where the code states one, and limits held by a constant stand in the Business view.
+- Every rule of the code a package carries names the part that carries it. Routines folded into their caller keep their name and their rules in `TRACE.md`.
+- `decision.md` lists each finding that costs no points, with its lines, severity and the reason.
 - Every generated function is compared with its ABAP. A calculation, value, decision, ASSERT, call, message or table change that is left out goes back to the model; what is still missing is named with its line and never counted as complete. What a macro writes and counts is part of it.
 - Amounts, quantities and rates keep a numeric type in the generated ABAP; a type derived from the code says so.
 - A call through an interface of the program keeps its implementations apart. Where the source does not say which one runs, it is an open decision.
