@@ -230,7 +230,7 @@ export function readBusinessView(input: { source: string; engineVersion: string 
     if (!r) continue;
     lines.set(id, {
       id,
-      title: r.headline ?? worded.get(id)?.title ?? id,
+      title: (r.headline ?? worded.get(id)?.title ?? id).replace(/ — /g, ', '),
       text: r.sides ? plainSide(r.sides.holds).text : r.protects.text,
       topic: topicOf.get(id) ?? 'Other',
       lines: pairOf(r.protects) ?? pairOf(r.where),

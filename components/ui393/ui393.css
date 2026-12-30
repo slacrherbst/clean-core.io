@@ -1415,7 +1415,24 @@
     display: contents;
   }
   .u3-out:has(> [data-analyze-follow]) {
-    align-content: start;
+    justify-content: flex-start;
+  }
+  .u3-sidev {
+    grid-column: 1 / -1;
+    padding-top: 18px;
+    border-top: 1px solid var(--cc-line);
+  }
+  .u3-sidev > b {
+    display: block;
+    font-size: 17px;
+    font-weight: 700;
+    line-height: 1.4;
+  }
+  .u3-sidev > p {
+    margin: 12px 0 0;
+    color: var(--cc-ink-muted);
+    font-size: 13px;
+    line-height: 1.55;
   }
   .u3-more {
     padding: 12px 26px 16px;
