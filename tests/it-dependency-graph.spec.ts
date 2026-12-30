@@ -272,7 +272,10 @@ test.describe('source guards', () => {
   test('the IT view draws the graph from the same objects as the table, above it, and the table can be sent to a row', () => {
     // Since 3.5.0 the IT view is Analyze's (AB-9): "What it touches in SAP" carries the objects and the graph.
     const card = read('components/analyze/ItTouches.tsx');
-    expect(read('components/analyze/AnalyzeIt.tsx')).toContain('<ItTouches objects={objects}');
+    // Since 3.9.3 it stands folded under the sorted table of the same section, from the same objects.
+    expect(read('components/analyze/AnalyzeIt.tsx')).toMatch(/objectsDetail=\{<ItTouches [^>]*objects=\{objects\}/);
+    const view = read('components/analyze/view/ItView.tsx');
+    expect(view).toMatch(/<Section id=\{ANALYZE_IT_IDS\.touch\}[\s\S]*?<GroupedTable[\s\S]*?<Fold title="As a picture,[^>]*>\s*\{p\.objectsDetail\}[\s\S]*?<\/Section>/);
     // Directly under the section's h2, so the graph's title is an h3 (no heading level skipped).
     expect(card).toContain('<ItDependencyGraph objects={objects} onOpen={open} level={3} />');
     expect(card.indexOf('<ItDependencyGraph')).toBeLessThan(card.indexOf('<CcTable'));
@@ -328,6 +331,8 @@ test.describe('the graph on the screen sends the reader to the table row', () =>
     // The IT page draws once the run's evidence has been read (Analyze keeps its loading state until then).
     await expect(page.locator('[data-analysis-answer]'), 'the IT answers never arrived').toBeVisible({ timeout: 90000 });
 
+    // The picture is folded under the sorted table (3.9.3): open it as a reader does, from its line.
+    await page.locator('[data-analyze-objects] > summary').click({ timeout: 60000 });
     const graph = page.locator('[data-it-graph]');
     await expect(graph, 'the dependency graph never rendered').toBeVisible({ timeout: 60000 });
     await expect(graph).toHaveAttribute('data-it-graph-capped', 'yes');
@@ -388,6 +393,8 @@ test.describe('the graph on the screen sends the reader to the table row', () =>
     await page.goto(`/project/${acct.projectId}/analyze?view=it`, { waitUntil: 'domcontentloaded' });
     // The IT page draws once the run's evidence has been read (Analyze keeps its loading state until then).
     await expect(page.locator('[data-analysis-answer]'), 'the IT answers never arrived').toBeVisible({ timeout: 90000 });
+    // The picture is folded under the sorted table (3.9.3): open it as a reader does, from its line.
+    await page.locator('[data-analyze-objects] > summary').click({ timeout: 60000 });
     const graph = page.locator('[data-it-graph]');
     await expect(graph).toBeVisible({ timeout: 60000 });
     const table = page.locator('[data-it-objects-table]');

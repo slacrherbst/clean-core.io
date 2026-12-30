@@ -306,6 +306,10 @@ export default function StarterExamples({
 
   const rowOf = (item: ExampleItem) => {
     const name = exampleObject(item);
+    // A short snippet may define the same object as an example (Z_SALES_ORDER_CREATOR): its hook is its file, and its
+    // buttons say that it is the snippet, so no two rows answer to one name.
+    const hook = item.kind === 'example' ? name : item.snippet.name;
+    const spoken = item.kind === 'example' ? name : `${name}, short snippet`;
     const described = item.kind === 'snippet' ? describeSnippet(item.snippet.code) : null;
     const cost = item.kind === 'example' ? describeStarterExampleCost(account, item.example.name) : null;
     const words =
@@ -316,7 +320,7 @@ export default function StarterExamples({
     const chosen = variant === 'take' && taken === item.key;
     return {
       key: item.key,
-      data: { 'data-example-kind': item.kind, 'data-example-card': name },
+      data: { 'data-example-kind': item.kind, 'data-example-card': hook },
       title: words.title,
       tags: (
         <span data-example-tags="">
@@ -337,7 +341,7 @@ export default function StarterExamples({
       ),
       actions: (
         <>
-          <TextButton onClick={() => void view(item)} label={`View the code of ${name}`} data-example-view={name}>
+          <TextButton onClick={() => void view(item)} label={`View the code of ${spoken}`} data-example-view={hook}>
             View code
           </TextButton>
           {variant === 'take' ? (
@@ -346,8 +350,8 @@ export default function StarterExamples({
               busy={busy === item.key}
               disabled={!!busy && busy !== item.key}
               onClick={() => void take(item)}
-              label={`${chosen ? wt('add.taken') : wt('add.take')}: ${name}${cost && !cost.free ? ` (${cost.badge})` : ''}`}
-              data-example-take={name}
+              label={`${chosen ? wt('add.taken') : wt('add.take')}: ${spoken}${cost && !cost.free ? ` (${cost.badge})` : ''}`}
+              data-example-take={hook}
               data-taken={chosen ? 'true' : undefined}
             >
               {chosen ? wt('add.taken') : wt('add.take')}
@@ -357,8 +361,8 @@ export default function StarterExamples({
               busy={busy === item.key}
               disabled={!!busy && busy !== item.key}
               onClick={() => start(item)}
-              label={startLabel(account, name)}
-              data-example-start={name}
+              label={startLabel(account, name, spoken)}
+              data-example-start={hook}
               data-home-start-example={variant === 'home' && item === startHere ? '' : undefined}
             >
               {variant === 'home' ? wt('home.startExample') : 'Start'}
@@ -527,7 +531,7 @@ export default function StarterExamples({
 }
 
 /** A start button's accessible name: the label replaces the button's text, so the ran-before mark goes into it. */
-function startLabel(account: Account, name: string): string {
+function startLabel(account: Account, name: string, spoken: string): string {
   const cost = describeStarterExampleCost(account, name);
-  return cost.free ? `Start ${name}` : `Start ${name} (${cost.badge})`;
+  return cost.free ? `Start ${spoken}` : `Start ${spoken} (${cost.badge})`;
 }
