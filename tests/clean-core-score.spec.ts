@@ -50,7 +50,7 @@ test.describe('one table for the score and its explanation', () => {
   // 100 − 77. The deductions for what was found are unchanged.
   test('the example the proposal drew: 23, from 100 − 77', () => {
     const src = fs.readFileSync(pinnedExamplePath('Z_MM_PO_APPROVAL.abap'), 'utf8');
-    const evidence = buildAbapEvidence(src, 'Z_MM_PO_APPROVAL.abap', 'private');
+    const evidence = buildAbapEvidence(src, 'Z_MM_PO_APPROVAL.abap', 'private', undefined, '3.8.0');
     // The rule the proposal drew under: every custom-table write charged.
     const b = scoreBreakdown(evidence.findings, evidence.coverage?.gaps.length ?? 0, scoreRuleFor('private', 'v3.0.8'));
     // From 3.0.9 its two writes to its own Z tables cost nothing in Private
@@ -65,6 +65,15 @@ test.describe('one table for the score and its explanation', () => {
     expect(b.score).toBe(23);
     expect(b.lines.reduce((n, l) => n + l.points, 0) + b.unassessedPoints).toBe(77);
     expect(b.lines[0]).toMatchObject({ kind: 'standard-table-write', count: 2, points: 23 });
+    // 3.9.0: the list output and the local calls are answered, ten points of "not assessed" less; its ten findings on
+    // statements ABAP Cloud does not have cost twelve. 35 from 100 − 65, the same band.
+    const evidence390 = buildAbapEvidence(src, 'Z_MM_PO_APPROVAL.abap', 'private');
+    expect(evidence390.coverage.gaps.map((g) => g.gap)).toEqual(['include-not-read', 'dynamic-invocation']);
+    const now = scoreBreakdown(evidence390.findings, evidence390.coverage.gaps.length, scoreRuleFor('private', 'v3.9.0'));
+    expect(now.score).toBe(35);
+    expect(now.unassessedPoints).toBe(10);
+    expect(now.lines.find((l) => l.kind === 'classic-statement')).toMatchObject({ count: 10, points: 12 });
+    expect(scoreBand(now.score).key).toBe('far');
   });
 
   test('the router no longer carries its own copy of the numbers', () => {

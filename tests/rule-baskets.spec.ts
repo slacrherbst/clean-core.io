@@ -96,7 +96,14 @@ test.describe('three baskets, read off the code (owner decision 21.10.2026)', ()
       return { rows: ex.rules.length, ...Object.fromEntries(Object.entries(ex.baskets).map(([k, v]) => [k, v.length])), questions: ex.questions.length, shown: questionFlow(ex, {}).shown.length };
     };
     // The PO demo is measured on the 3.0.20 engine, where its counts were taken; the 3.0.21 counts follow below.
-    const counts = [countsOf(BIG), countsOf(PO, '3.0.20'), countsOf(GR)];
+    const counts = [countsOf(BIG, '3.8.0'), countsOf(PO, '3.0.20'), countsOf(GR, '3.8.0')];
+    // Engine 5 (3.9.0): a condition without a fixed value (an amount against a credit limit, a date in the past), a
+    // filter of a read and a test for blank are rules too; an option of the start screen stays as coded.
+    const now = [countsOf(BIG), countsOf(PO), countsOf(GR)];
+    expect(now[0]).toEqual({ rows: 63, business: 39, technical: 15, undetermined: 9, questions: 23, shown: 5 });
+    expect(now[1]).toEqual({ rows: 21, business: 15, technical: 3, undetermined: 3, questions: 14, shown: 5 });
+    // The two new rows (no order number, test run) are technical: the business is asked the same six questions.
+    expect(now[2]).toEqual({ rows: 11, business: 6, technical: 5, undetermined: 0, questions: 6, shown: 5 });
     // The 1,000-line example: 30 rule rows before; 15 questions, 5 technical, 2 not determined. It has no demo
     // cases of its own, so its TEST*/DUMMY* customer reference is asked (owner decision 22.10.2026).
     expect(counts[0]).toEqual({ rows: 30, business: 23, technical: 5, undetermined: 2, questions: 15, shown: 5 });
@@ -108,11 +115,15 @@ test.describe('three baskets, read off the code (owner decision 21.10.2026)', ()
     expect(countsOf(PO, '3.0.21')).toEqual({ rows: 12, business: 11, technical: 0, undetermined: 1, questions: 10, shown: 5 });
     // The goods receipt / invoice program: 9 rows (its 4 demo cases are apart already); 6 questions, 3 technical.
     expect(counts[2]).toEqual({ rows: 9, business: 6, technical: 3, undetermined: 0, questions: 6, shown: 5 });
-    for (const c of counts) expect(c.shown).toBeLessThanOrEqual(QUESTION_BATCH);
+    for (const c of [...counts, ...now]) expect(c.shown).toBeLessThanOrEqual(QUESTION_BATCH);
   });
 
   test('what stays as coded: a row cap, a log level, test data, a marker the program sets and reads itself', () => {
-    const { ex, reading } = explain(BIG);
+    // Engine 5 (3.9.0) names no rule for `c_default_werks`: it only prefills the start screen. Everything else is
+    // read by both engines alike.
+    expect(explain(BIG).reading.ruleSet.rules.filter((r) => /c_default_werks/.test(r.label))).toEqual([]);
+    for (const engine of ['3.8.0', undefined]) {
+    const { ex, reading } = explain(BIG, engine);
     const basket = (label: RegExp) => ex.rules.find((r) => r.id === ruleId(reading, label))!.basket;
     expect(basket(/p_lim IS INITIAL/).kind).toBe('technical');
     expect(basket(/iv_level = 'WARN'/).kind).toBe('technical');
@@ -124,13 +135,16 @@ test.describe('three baskets, read off the code (owner decision 21.10.2026)', ()
     expect(action.kind).toBe('technical');
     expect(action.reason.text).toMatch(/sets the action to SET_DELIVERY_BLOCK itself \(line \d+\)/);
     // A constant nobody reads, and a subject the code does not name: not determined, with why.
-    expect(basket(/c_default_werks VALUE/).kind).toBe('undetermined');
-    expect(basket(/c_default_werks VALUE/).reason.text).toMatch(/No condition in this program reads/);
+    if (engine) {
+      expect(basket(/c_default_werks VALUE/).kind).toBe('undetermined');
+      expect(basket(/c_default_werks VALUE/).reason.text).toMatch(/No condition in this program reads/);
+    }
     expect(basket(/lv_ustyp/).kind).toBe('undetermined');
     // What a business sets stays a question: order types, risk scores, amounts.
     expect(basket(/CASE is_order-auart: 'ZOR'/).kind).toBe('business');
     expect(basket(/risk_score GE c_critical_score/).kind).toBe('business');
     expect(basket(/lv_amount GT 500000/).kind).toBe('business');
+    }
   });
 
   test('a marker is the field the program writes, not another one whose name ends alike', () => {
@@ -313,7 +327,10 @@ test.describe('three baskets, read off the code (owner decision 21.10.2026)', ()
 
   test('the program’s own demo data is no marker: a company code the demo routine fills stays a question', () => {
     const { ex, reading } = explain(GR);
-    expect(reading.ruleSet.demoCases?.rules.length).toBe(4);
+    // Engine 5 (3.9.0) reads the demo switch itself (`IF p_demo = 'X'`, line 45) as a fifth rule of the demo cases.
+    expect(explain(GR, '3.8.0').reading.ruleSet.demoCases?.rules.length).toBe(4);
+    expect(reading.ruleSet.demoCases?.rules.length).toBe(5);
+    expect(reading.ruleSet.demoCases?.rules.some((r) => /p_demo/.test(r.label))).toBe(true);
     const bukrs = ex.rules.find((r) => r.id === ruleId(reading, /bukrs <> '1000'/))!;
     expect(bukrs.basket.kind).toBe('business');
     const status = ex.rules.find((r) => r.id === ruleId(reading, /status = 'VENDOR'/))!;
@@ -342,10 +359,12 @@ test.describe('three baskets, read off the code (owner decision 21.10.2026)', ()
     const topics = basketTopics(ex);
     expect(topics.flatMap((t) => t.ruleIds).sort()).toEqual(ex.rules.map((r) => r.id).sort());
     expect(topics.slice(-2).map((t) => t.topic)).toEqual(['technical', 'undetermined']);
+    const old = ruleRegisterMarkdown(ruleRegisterFromSource(BIG, undefined, '3.8.0')).join('\n');
+    expect(old).toContain('Grouped by basket: 23 rules for the business · 5 technical rules (stay as coded) · 2 not determined.');
     const register = ruleRegisterFromSource(BIG);
     expect(register.state).toBe('read');
     const md = ruleRegisterMarkdown(register).join('\n');
-    expect(md).toContain('Grouped by basket: 23 rules for the business · 5 technical rules (stay as coded) · 2 not determined.');
+    expect(md).toContain('Grouped by basket: 39 rules for the business · 15 technical rules (stay as coded) · 9 not determined.');
     expect(md).toContain('### Technical rules — stay as coded');
     expect(md).toContain('### Not determined');
     expect(md).toMatch(/Why here: The program sets the action to SET_DELIVERY_BLOCK itself/);
@@ -450,14 +469,17 @@ test.describe('four answers, stored as before (owner decision 21.10.2026 (4), (7
   });
 
   test('the technical rules are confirmed once, together — recorded like an answer, never counted as business-confirmed', () => {
-    const { ex } = explain(BIG);
+    // 5 technical rules up to 3.8.0; engine 5 (3.9.0) adds the options of the start screen and tests for blank.
+    for (const [engine, technical] of [['3.8.0', 5], [undefined, 15]] as const) {
+    const { ex } = explain(BIG, engine);
     const choices = technicalKeepChoices(ex, {});
     expect(choices.map((c) => c.subject).sort()).toEqual([...ex.baskets.technical].sort());
     expect(checkStateChoices(choices, subjectsOf(ex)).ok).toBe(true);
     const { byId } = entriesOf(choices);
     expect(Object.values(byId).every(isTechnicalKeep)).toBe(true);
     const summary = basketSummary(ex, byId);
-    expect(summary).toMatchObject({ technical: 5, technicalConfirmed: 5, businessDecided: 0, questionsAnswered: 0 });
+    expect(summary).toMatchObject({ technical, technicalConfirmed: technical, businessDecided: 0, questionsAnswered: 0 });
+    }
     expect(TECHNICAL_KEEP_NOTE).toMatch(/stays as coded/);
   });
 
@@ -582,7 +604,7 @@ test.describe('the register in IT, rendered', () => {
     expect(html).toContain('data-rule-topic="technical"');
     expect(html).toContain('data-rule-topic="undetermined"');
     expect(html).toContain('data-rule-keep-technical=""');
-    expect(html).toContain('Technical rules stay as coded (5)');
+    expect(html).toContain('Technical rules stay as coded (15)');
     expect(html).toContain('not counted as confirmed by the business');
     expect(html).toContain('data-rule-said="basket"');
     // "Not business decisions" is said over the technical rules only — an undetermined rule may be one.

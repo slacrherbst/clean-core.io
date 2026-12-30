@@ -181,7 +181,9 @@ test.describe('dynamic targets: resolved, or said to be open (R07/R26)', () => {
     expect(kna1!.recommendation).toContain('Possible target only');
     // The one finding is the 3.0.12 security review task (DSAG B1): a dynamic
     // clause built from input. No table access is reported for the target.
-    expect(findings(INPUT_TARGET).map((f) => `${f.kind}@${f.lineStart}`), 'a possible target is no finding').toEqual(['security-review@5']);
+    expect(findings(INPUT_TARGET).map((f) => `${f.kind}@${f.lineStart}`), 'a possible target is no finding')
+      // 3.9.0: PARAMETERS is a statement ABAP Cloud does not have; no finding names the target.
+      .toEqual(['classic-statement@2', 'security-review@5']);
     expect(gaps(INPUT_TARGET).map((g) => `${g.line} ${g.gap}`)).toEqual(['5 dynamic-target']);
     const unresolved = readTableDependencies(INPUT_TARGET).unresolved;
     expect(unresolved).toHaveLength(1);
@@ -240,7 +242,9 @@ test.describe('type references are a dependency and no access (R29, CC-045)', ()
     expect(kna1!.writeCount).toBe(0);
     expect(kna1!.lineNumbers).toEqual([2, 3, 5, 8]);
     expect(kna1!.recommendation).toContain('Type reference only');
-    expect(findings(TYPE_REFERENCES), 'a type reference reads no row, so it is no finding').toEqual([]);
+    // 3.9.0: the one finding is the selection screen itself (SELECT-OPTIONS, line 3); it names no table.
+    expect(findings(TYPE_REFERENCES).map((f) => `${f.kind}/${f.objectName}@${f.lineStart} ${f.title}`), 'a type reference reads no row, so it is no finding')
+      .toEqual(['classic-statement/undefined@3 Selection screen (PARAMETERS, SELECT-OPTIONS)']);
   });
 
   test('`INCLUDE STRUCTURE` is no program include', () => {
