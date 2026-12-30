@@ -56,7 +56,7 @@ export interface DesignScreen {
   /** The state of the requirements workspace in words, and why it cannot be opened right now. */
   requirements: { state: string; wait: string | null };
   /** The design document: the document, or where it is written. Always one block, never left out. */
-  document: { note: string; open: boolean; content: ReactNode; actions?: ReactNode };
+  document: { note: string; open: boolean; content: ReactNode; actions?: ReactNode; /** Where the design is written, while it is not and the reader may write it. */ writeHref?: string | null };
   /** Further technical folds: why this route, classic concepts and their successors. */
   folds: ReadonlyArray<{ key: string; title: string; note?: string; content: ReactNode }>;
   /** Management: what the owner can do with the target on record. */

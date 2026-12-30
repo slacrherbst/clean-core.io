@@ -112,6 +112,9 @@ function useAnswer(item: RuleItem, rules: DesignRules) {
   return { options, picked, field, pass, toggle, more: more ? <MoreAbout item={item} rules={rules} /> : null };
 }
 
+/** The statement without "(line 449)": the line stands beside it as a chip. */
+const ruleTitle = (text: string) => calmText(text).replace(/ \(lines? [\d–-]+\)/g, '');
+
 const marks = (item: RuleItem) => ({ 'data-question': item.key, 'data-question-rules': item.ruleIds.join(' '), 'data-question-answer': item.answer ?? 'none' });
 
 function Numbered({ item, n, rules }: { item: RuleItem; n: number; rules: DesignRules }) {
@@ -127,7 +130,7 @@ function Numbered({ item, n, rules }: { item: RuleItem; n: number; rules: Design
       label={`Answer to question ${n}`}
       title={
         <>
-          {said.text}
+          {ruleTitle(said.text)}
           {item.title.anchors.slice(0, 2).map((l) => (
             <React.Fragment key={l.lineStart}>
               {' '}
@@ -151,7 +154,7 @@ function Numbered({ item, n, rules }: { item: RuleItem; n: number; rules: Design
       effect={effect.text}
     >
       {a.field}
-      <p className="u3-more">
+      <p className="u3-qq-more">
         {a.pass}
         {a.toggle(true)}
       </p>
@@ -169,7 +172,7 @@ function Row({ item, rules }: { item: RuleItem; rules: DesignRules }) {
       {...marks(item)}
       title={
         <>
-          {said.text}{' '}
+          {ruleTitle(said.text)}{' '}
           {item.title.anchors.slice(0, 2).map((l) => (
             <React.Fragment key={l.lineStart}>
               <LineChip lines={l} />{' '}
@@ -210,7 +213,7 @@ function RowGroup({ group, rules, open }: { group: RuleBoard['groups'][number]; 
         <Row key={i.key} item={i} rules={rules} />
       ))}
       {group.items.length > shown.length ? (
-        <p className="u3-more">
+        <p className="u3-qq-more">
           <TextButton onClick={() => setAll(true)}>Show all {group.items.length}</TextButton>
         </p>
       ) : null}
@@ -430,7 +433,7 @@ export default function DesignBusiness({ ctx, board }: { ctx: DesignViewContext;
             }))}
             more={
               lines.length > rows.length ? (
-                <p className="u3-more">
+                <p className="u3-qq-more">
                   <TextButton onClick={() => setAllSteps(true)}>Show all {lines.length} steps</TextButton>
                 </p>
               ) : undefined
@@ -463,9 +466,14 @@ export default function DesignBusiness({ ctx, board }: { ctx: DesignViewContext;
               <UiButton icon={<Printer aria-hidden={true} />} onClick={() => window.print()}>
                 Print for the meeting
               </UiButton>
-              <UiButton href={hrefs.build} variant="primary" iconEnd={<ArrowRight aria-hidden={true} />}>
+              <UiButton href={hrefs.build} variant={screen.document.writeHref ? 'secondary' : 'primary'} iconEnd={<ArrowRight aria-hidden={true} />}>
                 Go to the new code
               </UiButton>
+              {screen.document.writeHref ? (
+                <UiButton href={screen.document.writeHref} variant="primary" icon={<PencilLine aria-hidden={true} />} data-design-write-link="">
+                  Write the design
+                </UiButton>
+              ) : null}
             </>
           }
         />

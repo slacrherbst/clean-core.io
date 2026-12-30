@@ -203,7 +203,7 @@ export function Figure({ caption, children }: { caption: React.ReactNode; childr
 }
 
 /** Numbered steps, one line each, that open in place. `open` and `onOpen` let a picture open one. */
-export function StepList({ steps, open, onOpen }: { steps: ReadonlyArray<{ n: number; id: string; title: string; note: string; rows: ReadonlyArray<{ term: string; text: React.ReactNode }>; data?: { [data: `data-${string}`]: string } }>; open: number | null; onOpen: (n: number | null) => void }) {
+export function StepList({ steps, open, onOpen }: { steps: ReadonlyArray<{ n: number; id: string; title: string; mark?: React.ReactNode; note: string; rows: ReadonlyArray<{ term: string; text: React.ReactNode }>; data?: { [data: `data-${string}`]: string } }>; open: number | null; onOpen: (n: number | null) => void }) {
   return (
     <div className="u3-steps">
       {steps.map((s) => (
@@ -220,7 +220,9 @@ export function StepList({ steps, open, onOpen }: { steps: ReadonlyArray<{ n: nu
         >
           <summary>
             <i>{s.n}</i>
-            <b>{s.title}</b>
+            <b>
+              {s.title} {s.mark}
+            </b>
             <small>{s.note}</small>
             <ChevronRight size={20} aria-hidden={true} />
           </summary>
@@ -238,8 +240,8 @@ export function StepList({ steps, open, onOpen }: { steps: ReadonlyArray<{ n: nu
   );
 }
 
-/** Rows in columns inside a document, in groups that fold; the first is open. One group without a title is a plain table. */
-export function FoldingTable({ label, columns, widths, groups }: { label: string; columns: readonly string[]; widths: readonly number[]; groups: ReadonlyArray<{ key: string; title: string; note?: string; rows: ReadonlyArray<{ key: string; cells: readonly React.ReactNode[] }> }> }) {
+/** Rows in columns inside a document, in groups that fold; the first is open, others where `open` says so. One group without a title is a plain table. */
+export function FoldingTable({ label, columns, widths, groups }: { label: string; columns: readonly string[]; widths: readonly number[]; groups: ReadonlyArray<{ key: string; title: string; note?: string; open?: boolean; rows: ReadonlyArray<{ key: string; cells: readonly React.ReactNode[] }> }> }) {
   const style = { '--u3-cols': widths.map((w) => `minmax(0, ${w}fr)`).join(' ') } as React.CSSProperties;
   const rows = (list: (typeof groups)[number]['rows']) =>
     list.map((r) => (
@@ -263,7 +265,7 @@ export function FoldingTable({ label, columns, widths, groups }: { label: string
       </div>
       {shown.map((g, i) =>
         g.title ? (
-          <details key={g.key} data-group={g.key} open={i === 0 ? true : undefined}>
+          <details key={g.key} data-group={g.key} open={i === 0 || g.open ? true : undefined}>
             <summary>
               <b>{g.title}</b>
               <span>{g.note}</span>

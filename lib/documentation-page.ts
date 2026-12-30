@@ -11,10 +11,9 @@ import { processFigure, type ProcessFigure } from '@/lib/process-figure';
  * Documentation as one page in the order of the Word file — ADR-127 (owner acceptance of
  * `docs/roadmap/documentation-v2-mockup.html`, 15.11.2026, "abgenommen, genau so bis 3.5 umbauen"; amends ADR-107).
  *
- *   the first screen  what it does, *Starts*, *Ends*, *Needs a decision*, four numbers (each with its chapter)
- *   chapter 1         Analyze's map as Figure 1, the steps in Analyze's phases, a step's page in place (ADR-107 (3))
- *   chapters 2–7      rules, when a case stops, what it changes, systems and data, who does what, open questions
- *   appendix          folds with counts
+ *   In short, the steps under Figure 1 (Analyze's map), the rules, how it can end, what it changes and reads, who is
+ *   involved, what it cannot tell, the appendix. The screen is `components/documentation/DocumentationView.tsx`; what
+ *   the source adds to it (values, Design's questions, unread places) is `lib/documentation-reading.ts`.
  *
  * Every sentence here is one the engine already wrote — the process description (`lib/process-document.ts`), the map
  * (`lib/process-map.ts`) and the text around Analyze's map (`lib/around-the-map.ts`). Nothing is new and nothing is
@@ -26,24 +25,24 @@ import { processFigure, type ProcessFigure } from '@/lib/process-figure';
 
 /* ------------------------------------------------------------------ the chapters */
 
-/** The page's sections in page order; the ids are the anchors of the shared "On this page" bar (ADR-126 (3)). */
+/** The document's chapters in page order (DESIGN.md §2.13); the ids are the anchors of its contents. */
 export const DOC_CHAPTERS = [
-  { key: 'process', id: 'doc-ch-1', number: '1', title: 'How the process works', nav: 'Process' },
-  { key: 'rules', id: 'doc-ch-2', number: '2', title: 'Business rules and decision points', nav: 'Rules' },
-  { key: 'stops', id: 'doc-ch-3', number: '3', title: 'When a case stops', nav: 'Early ends' },
-  { key: 'changes', id: 'doc-ch-4', number: '4', title: 'What it changes', nav: 'Changes' },
-  { key: 'systems', id: 'doc-ch-5', number: '5', title: 'Systems and data', nav: null },
-  { key: 'roles', id: 'doc-ch-6', number: '6', title: 'Who does what', nav: 'Roles' },
-  { key: 'questions', id: 'doc-ch-7', number: '7', title: 'Open questions', nav: 'Questions' },
+  { key: 'short', id: 'doc-in-short', title: 'In short', nav: 'In short' },
+  { key: 'process', id: 'doc-process', title: 'How it works, step by step', nav: 'How it works' },
+  { key: 'rules', id: 'doc-rules', title: 'The rules', nav: 'The rules' },
+  { key: 'stops', id: 'doc-ends', title: 'How it can end', nav: 'How it can end' },
+  { key: 'changes', id: 'doc-changes', title: 'What it changes and what it reads', nav: 'Changes and reads' },
+  { key: 'roles', id: 'doc-roles', title: 'Who is involved', nav: 'Who is involved' },
+  { key: 'questions', id: 'doc-open', title: 'What this document cannot tell you', nav: 'What it cannot tell' },
+  { key: 'appendix', id: 'doc-appendix', title: 'Appendix', nav: 'Appendix' },
 ] as const;
 
 export type DocChapterKey = (typeof DOC_CHAPTERS)[number]['key'];
 
-export const DOC_APPENDIX_ID = 'doc-appendix';
 export const DOC_EXPORT_ID = 'doc-export';
-export const DOC_ANSWER_ID = 'doc-in-short';
-
-export const chapterOf = (key: DocChapterKey) => DOC_CHAPTERS.find((c) => c.key === key)!;
+export const DOC_READ_ID = 'doc-read';
+/** The number a chapter carries on the page. */
+export const chapterNumber = (key: DocChapterKey): number => DOC_CHAPTERS.findIndex((c) => c.key === key) + 1;
 
 /* ------------------------------------------------------------------ the steps */
 
@@ -282,7 +281,7 @@ export function documentationPage({ document: doc, model, around }: Documentatio
     : questions.slice(0, 1).map((q) => ({ text: q.text, anchors: q.anchors }));
   const endsText = !ends
     ? 'The map shows no end for a case.'
-    : `${ends.normal ? `It runs to its end${ends.normal > 1 ? ` in ${plural(ends.normal, 'way')}` : ''}` : 'It never runs to a normal end'}${ends.stopped ? `, or stops early in ${plural(ends.stopped, 'way')}` : ''}. What it changes on the way is chapter 4.`;
+    : `${ends.normal ? `It runs to its end${ends.normal > 1 ? ` in ${plural(ends.normal, 'way')}` : ''}` : 'It never runs to a normal end'}${ends.stopped ? `, or stops early in ${plural(ends.stopped, 'way')}` : ''}. What it changes on the way is chapter ${chapterNumber('changes')}.`;
   const totalQuestions = questions.length + questionsMore;
   const counts: DocCount[] = [
     {
@@ -340,17 +339,6 @@ export function documentationPage({ document: doc, model, around }: Documentatio
   };
 }
 
-/** The "On this page" items: six at most, in page order, the open questions counted in amber (ADR-126 (3)). */
-export function documentationAnchors(page: Pick<DocumentationPage, 'questions' | 'questionsMore' | 'steps' | 'rules'>): Array<{ key: string; target: string; label: string; count?: string | null; tone?: 'open' }> {
-  const open = page.questions.length + page.questionsMore;
-  return DOC_CHAPTERS.filter((c) => c.nav !== null).map((c) => ({
-    key: c.key,
-    target: c.id,
-    label: c.nav as string,
-    count: c.key === 'questions' ? (open ? String(open) : null) : c.key === 'process' ? String(page.steps.length) : c.key === 'rules' ? String(page.rules.businessRules || '') || null : null,
-    ...(c.key === 'questions' && open ? { tone: 'open' as const } : {}),
-  }));
-}
 
 /** "L42", "L46–48" for a list of ranges — Analyze's notation. */
 export function linesText(anchors: readonly DocAnchor[], max = 2): string {

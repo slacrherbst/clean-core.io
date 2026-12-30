@@ -149,6 +149,28 @@ const spanOf = (list: ReadonlyArray<{ lineStart: number; lineEnd: number }>): Li
   return [{ lineStart: list[0].lineStart, lineEnd: last - list[0].lineStart <= 30 ? last : list[0].lineEnd }];
 };
 
+/** A step's own lines, then the routines it performs, and theirs. */
+export function linesWithCalls(graph: Pick<ReturnType<typeof readCallGraphFrom>, 'performs' | 'forms'>, own: readonly Lines[]): Lines[] {
+  const out: Lines[] = own.map((a) => ({ lineStart: a.lineStart, lineEnd: a.lineEnd }));
+  const seen = new Set<string>();
+  for (let i = 0; i < out.length; i += 1) {
+    for (const p of graph.performs) {
+      if (!p.target || seen.has(p.target) || p.lineStart < out[i].lineStart || p.lineStart > out[i].lineEnd) continue;
+      seen.add(p.target);
+      const form = graph.forms.find((f) => f.name === p.target);
+      if (form) out.push({ lineStart: form.lineStart, lineEnd: form.lineEnd });
+    }
+  }
+  return out;
+}
+
+/** What the engine could not look into: code that was not uploaded, and names that exist only while the program runs. */
+export function unreadOf(source: string): DesignUnread[] {
+  return quiet(() => assessCoverage(source).unassessed, [])
+    .filter((u) => UNREAD_GAPS.has(u.gap))
+    .map((u) => ({ what: oneLine(u.snippet, 60).replace(/\.$/, ''), why: u.why, line: u.line, missing: u.gap === 'include-not-read' }));
+}
+
 /** The process description of a source, built as the Documentation tool builds it. */
 export function documentOfSource(source: string, engineVersion: string | null): ProcessDocument | null {
   return quiet(() => {
@@ -220,24 +242,10 @@ export function readDesign({ source: raw, engineVersion, findings, contract, doc
     const said = touches || (checks.length === 0 ? out : '');
     return [said ? `${said}.` : '', checks.length > 0 ? `It checks: ${checks.slice(0, 3).join('; ')}${checks.length > 3 ? `, and ${checks.length - 3} more` : ''}.` : ''].filter(Boolean).join(' ') || s.does[0]?.text || '';
   };
-  // A step's own lines, then the routines it performs, and theirs.
-  const withCalls = (own: readonly Lines[]): Lines[] => {
-    const out: Lines[] = own.map((a) => ({ lineStart: a.lineStart, lineEnd: a.lineEnd }));
-    const seen = new Set<string>();
-    for (let i = 0; i < out.length; i += 1) {
-      for (const p of graph.performs) {
-        if (!p.target || seen.has(p.target) || p.lineStart < out[i].lineStart || p.lineStart > out[i].lineEnd) continue;
-        seen.add(p.target);
-        const form = graph.forms.find((f) => f.name === p.target);
-        if (form) out.push({ lineStart: form.lineStart, lineEnd: form.lineEnd });
-      }
-    }
-    return out;
-  };
   const steps: DesignStep[] = (doc?.overview.path ?? [])
     .filter((e): e is PdStep => e.kind === 'step')
     .map((s) => {
-      const within = withCalls(s.anchors);
+      const within = linesWithCalls(graph, s.anchors);
       const inside = (line: number) => within.some((a) => a.lineStart <= line && line <= a.lineEnd);
       const touched = objects.rows.filter((o) => o.lines.some(inside));
       return {
@@ -266,7 +274,6 @@ export function readDesign({ source: raw, engineVersion, findings, contract, doc
     .map((d) => (d.kind === 'write' ? { ...d, lines: findings.filter((f) => f.kind === 'standard-table-write' && f.objectName?.toUpperCase() === d.object).map((f) => f.lineStart) } : d))
     .sort((a, b) => DECISION_ORDER.indexOf(a.kind) - DECISION_ORDER.indexOf(b.kind) || (a.lines[0] ?? 0) - (b.lines[0] ?? 0));
 
-  const coverage = quiet(() => assessCoverage(source).unassessed, []);
   const nfr = quiet(() => buildNfrSet({ source, engineVersion }), null);
   const functional = quiet(() => buildRequirementSet({ source, levels: [...findings], engineVersion }).counts, null);
 
@@ -306,9 +313,7 @@ export function readDesign({ source: raw, engineVersion, findings, contract, doc
     })),
     byLevel: objects.byLevel,
     decisions,
-    unread: coverage
-      .filter((u) => UNREAD_GAPS.has(u.gap))
-      .map((u) => ({ what: oneLine(u.snippet, 60).replace(/\.$/, ''), why: u.why, line: u.line, missing: u.gap === 'include-not-read' })),
+    unread: unreadOf(source),
     save: { commits: commits.map(at), calls: [...new Set(objects.rows.filter((o) => /^BAPI_/.test(o.name) && !/^BAPI_TRANSACTION_/.test(o.name)).map((o) => o.name))] },
     lock: { first: directWrite ? at(directWrite) : writes[0] ? at(writes[0]) : null, taken: matching(/^CALL\s+FUNCTION\s+'ENQUEUE_/i).length > 0 },
     authority: {

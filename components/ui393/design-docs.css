@@ -215,7 +215,7 @@
     font: inherit;
     font-size: 14px;
   }
-  .u3-more {
+  .u3-qq-more {
     display: flex;
     flex-wrap: wrap;
     gap: 6px 18px;
@@ -1075,14 +1075,17 @@
     gap: 10px;
     margin-top: 18px;
   }
-  .u3-apx > .u3-fold {
+  .u3-apx > .u3-fold,
+  .u3-apx > div > .u3-fold {
     border: 1px solid var(--cc-line);
     border-radius: 10px;
   }
-  .u3-apx > .u3-fold > summary {
+  .u3-apx > .u3-fold > summary,
+  .u3-apx > div > .u3-fold > summary {
     padding: 13px 18px;
   }
-  .u3-apx > .u3-fold > div {
+  .u3-apx > .u3-fold > div,
+  .u3-apx > div > .u3-fold > div {
     padding: 0 18px 16px;
   }
 
@@ -1565,7 +1568,7 @@
   .u3-toc,
   .u3-formats,
   .u3-field,
-  .u3-more {
+  .u3-qq-more {
     display: none;
   }
   .u3-doc {

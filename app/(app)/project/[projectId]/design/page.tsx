@@ -51,7 +51,6 @@ import { withoutUnapprovedMoney, withoutUnapprovedMoneyDeep } from '@/lib/money-
 
 // Extracted Subcomponents
 import RoutingRationale from '@/components/design/RoutingRationale';
-import RequirementsEntryCard, { type SpecCardState } from '@/components/requirements/RequirementsEntryCard';
 import { readSpecSummary } from '@/lib/requirements-spec';
 import { sha256Hex } from '@/lib/artefact-digest';
 import { getRunCapabilities } from '@/lib/run-capabilities';
@@ -72,15 +71,12 @@ import { cleanAndParseJSON, checkDesignResponse } from '@/lib/design-response';
 import CcButton from '@/components/cc/Button';
 import { CcEmptyState } from '@/components/cc/EmptyState';
 import CcMessageStrip from '@/components/cc/MessageStrip';
-import DesignCanvasStage, { type DesignDocSection } from '@/components/design/DesignCanvasStage';
 import ConceptSuccessors from '@/components/ConceptSuccessors';
 import { conceptSuccessorsOf } from '@/lib/concept-successors';
 import { useDesignEvidence, type DesignEvidence } from '@/hooks/useDesignEvidence';
 // Roadmap 3.0.19: key user as the fourth option, read from the engine's evidence.
 import { useKeyUserSteps } from '@/hooks/useKeyUserSteps';
-import RuleQuestions from '@/components/design/RuleQuestions';
 import type { KeyUserReading } from '@/lib/abap/key-user-candidates';
-import { architectureCanvasModel } from '@/lib/architecture-canvas';
 import { BTP, BTP_FIRST, SIDE_BY_SIDE_ROUTE, TARGET_EDITION_NAMES, isSideBySideRoute, sapNamesForDisplay } from '@/lib/sap-naming';
 import { DESIGN_GENERATION_CEILING_MS } from '@/lib/model-stages';
 import { isProjectOwner } from '@/lib/project-readers';
@@ -95,41 +91,21 @@ import {
 import DesignWritingState from '@/components/design/DesignWritingState';
 import DesignDocument, { isSideBySideDesign } from '@/components/design/DesignDocument';
 // ADR-130: the three views and the program decision (docs/roadmap/design-next-mockup.html).
-import AnswerCard, { type FacetProps } from '@/components/family/AnswerCard';
-import FamilyChip from '@/components/family/FamilyChip';
-import PageAnchorBar from '@/components/PageAnchorBar';
-import CcLinkButton from '@/components/cc/LinkButton';
-import OwnerOnlyNote from '@/components/OwnerOnlyNote';
 import DesignConfirmTarget from '@/components/design/DesignConfirmTarget';
-import EconomicsGuardRail from '@/components/economics/EconomicsGuardRail';
-import { economicsGuardRail, type GuardRailProject } from '@/lib/economics-guard-rail';
-import {
-  DesignCard,
-  DesignDecisionBox,
-  DesignDependencies,
-  DesignNotRead,
-  DesignObjectTable,
-  DesignSection,
-  DesignTargetBoardView,
-} from '@/components/design/DesignViewParts';
 import { useDesignDecision } from '@/hooks/useDesignDecision';
-import { useAroundTheMap } from '@/hooks/useAroundTheMap';
 import { stageViewOf, useLocationSearch } from '@/lib/location-search';
-import { PAGE_ANCHOR_LABELS } from '@/lib/page-anchors';
-import { DECISION_OPTION_MEANINGS, optionOfArchitecture } from '@/lib/decision-options';
+import { optionOfArchitecture } from '@/lib/decision-options';
 import { takeStartRequest } from '@/lib/start-request';
 import { DESIGN_AFTER_DECISION_FAILED } from '@/lib/messages/model-consent';
-import { standardTouch } from '@/lib/standard-touch';
-import {
-  NO_DESIGN_DECISION,
-  designAnchors,
-  designDecisionOf,
-  designDependencies,
-  designObjects,
-  designTargetBoard,
-  outsidePricedRange,
-  type RuleLines,
-} from '@/lib/design-views';
+import { NO_DESIGN_DECISION, designDecisionOf, outsidePricedRange } from '@/lib/design-views';
+import { managementMoney } from '@/lib/design-money';
+import type { SpecCardState } from '@/components/requirements/RequirementsEntryCard';
+import type { DesignScreen } from '@/components/design/design-screen';
+import DesignView from '@/components/design/DesignView';
+import { SourceDialog, UiButton } from '@/components/ui393';
+import AskOnClick from '@/components/workspace/AskOnClick';
+import { useRuleQuestions } from '@/hooks/useRuleQuestions';
+import { useDesignReading } from '@/hooks/useDesignReading';
 
 
 /**
@@ -876,19 +852,6 @@ ${DESIGN_ANSWER_REMINDER}`;
 
   const deploymentModel: 'public' | 'private' | null =
     project?.s4Deployment === 'public' ? 'public' : project?.s4Deployment === 'private' ? 'private' : null;
-  const canvasModel = useMemo(
-    () =>
-      designEvidence.state === 'ready' && designEvidence.contract
-        ? architectureCanvasModel({
-            contract: designEvidence.contract,
-            findings: designEvidence.findings,
-            deployment: deploymentModel,
-            engineVersion: signedEngineVersionOf(project),
-          })
-        : null,
-    [designEvidence, deploymentModel, project],
-  );
-
   /**
    * The source the active run signed, and nothing else, for the
    * requirements and the design prompt: the same comparison the Documentation stage makes,
@@ -915,12 +878,13 @@ ${DESIGN_ANSWER_REMINDER}`;
   const search = useLocationSearch();
   const view = stageViewOf(search);
   const decisionRead = useDesignDecision(projectId as string, Boolean(project), evidenceVersion);
-  const around = useAroundTheMap({
-    project,
-    projectId: projectId as string,
-    owner: false,
-    model: false,
-    source: signedSource?.source ?? null,
+  // The rules with the answers on record, and the reading the three views are drawn from (this browser, no model call).
+  const rules = useRuleQuestions({ project, projectId: projectId as string, onAnswers: setBusinessAnswers });
+  const designReading = useDesignReading({
+    source: signedSource?.source ?? project?.legacyCode ?? null,
+    engineVersion: signedEngineVersionOf(project),
+    findings: designEvidence.state === 'ready' ? designEvidence.findings : null,
+    contract: designEvidence.state === 'ready' ? designEvidence.contract : null,
   });
 
   const requirementsMissing = !project?.activeRunId
@@ -1052,57 +1016,6 @@ ${DESIGN_ANSWER_REMINDER}`;
 
   // Built after the loading return: the markdown renderer needs a DOM, and
   // the server render never has a design to show.
-  /**
-   * The nine sections a structured design carries, in the order the document
-   * reads. The structured design is shown by `DesignDocument` since 03.10.2026;
-   * these count what is written, for the tab's label. The older text form is
-   * still shown from here, as the overview.
-   */
-  const docSections: DesignDocSection[] = (() => {
-    if (parsedDesign) {
-      const d = parsedDesign;
-      const nfrTopics = nfrData ? Object.values(nfrData).filter((v) => typeof v === 'string' && v.trim()).length : 0;
-      return [
-        { key: 'overview', title: 'Architecture overview', written: Boolean(d.architectureOverview.approachDescription) },
-        { key: 'blueprint', title: 'Project blueprint', written: d.nodeAppBlueprint.projectStructure.length > 0 },
-        { key: 'endpoints', title: 'API endpoints', written: d.nodeAppBlueprint.apiEndpoints.length > 0 },
-        { key: 'mapping', title: 'SAP standard API mapping', written: (d.sapStandardApiMapping || []).length > 0 },
-        { key: 'cloud', title: 'Cloud services', written: d.cloudServices.length > 0 },
-        { key: 'sync', title: 'Data sync pattern', written: Boolean(d.dataSync.description) },
-        { key: 'security', title: 'Security hardening', written: d.securityHardening.length > 0 },
-        { key: 'roadmap', title: 'Roadmap', written: d.roadmap.length > 0 },
-        { key: 'nfr', title: 'Non-functional requirements', written: nfrTopics > 0 },
-      ];
-    }
-    // The older text form: one document, read as the overview. The rest is
-    // honestly not written.
-    const firstLine = design
-      .split(/\r?\n/)
-      .map((l) => l.replace(/^#+\s*/, '').trim())
-      .filter(Boolean)
-      .find((l, i, all) => i > 0 || all.length === 1);
-    return [
-      {
-        key: 'overview',
-        title: 'Architecture overview',
-        written: Boolean(design),
-        excerpt: firstLine ? `“${firstLine}”` : undefined,
-        meta: 'older text form',
-        content: <div className="cc-prose" dangerouslySetInnerHTML={{ __html: renderMarkdownSafe(design) }} />,
-      },
-      ...[
-        ['blueprint', 'Project blueprint'],
-        ['endpoints', 'API endpoints'],
-        ['mapping', 'SAP standard API mapping'],
-        ['cloud', 'Cloud services'],
-        ['sync', 'Data sync pattern'],
-        ['security', 'Security hardening'],
-        ['roadmap', 'Roadmap'],
-        ['nfr', 'Non-functional requirements'],
-      ].map(([key, title]) => ({ key, title, written: false })),
-    ];
-  })();
-
   /**
    * The structured design as one document (owner 03.10.2026: overview first,
    * then groups by question). The route's reason is the engine's — the
@@ -1284,11 +1197,6 @@ ${DESIGN_ANSWER_REMINDER}`;
         : project?.recommendationJustification
           ? sapNamesForDisplay(project.recommendationJustification)
           : `Based on the code analysis, the ${recommendation === 'cap' ? 'Side-by-Side (CAP)' : 'On-Stack (RAP)'} extensibility path was identified as the most suitable approach for this project.`;
-  // ADR-145: the route is recorded with the decision on the Decide page, before any design is written, so the sign-off
-  // panel ("Change target") no longer waits for a written design (the client gate `canSignOff` is gone; the server never
-  // asked for one). Whether the design on record is the structured kind is still read, for its own wording.
-  const designStructured = Boolean(design) && designIsStructured(design);
-
   // The sign-off command, one place for both ways to it: the panel's
   // "Confirm & Lock" and the question "Confirm target" asks first.
   const lockArchitecture = async (architecture: TargetArchitecture, justification: string) => {
@@ -1355,400 +1263,135 @@ ${DESIGN_ANSWER_REMINDER}`;
   const targetBound = Boolean(contractNow?.fields.find((f) => f.key === 'target-context')?.statement);
   // The edition by SAP's product name (owner decision 13.10.2026).
   const editionWord = deploymentModel === 'private' || deploymentModel === 'public' ? TARGET_EDITION_NAMES[deploymentModel] : null;
-  const targetKpi = targetBound && editionWord
-    ? { value: editionWord, sub: 'bound by the run' }
-    : { value: 'Not determined', sub: editionWord ? `${editionWord} assumed` : null };
-  const targetLine = targetBound && editionWord
-    ? `${editionWord} · bound by the run`
-    : editionWord
-      ? `${editionWord} assumed · target not bound by the run`
-      : 'Edition not determined · target not bound by the run';
-
-  // Owner decision 21.10.2026 — the new set-up of the business rules: the
-  // questions a business sets, a few at a time, before Transformation. Owner
-  // decision 22.10.2026 — the design is written on a click once they are
-  // answered (ADR-102, unchanged: owner decision L-06). Since ADR-130 they stand
-  // in the Business view, where the people who answer read; mounted in every
-  // view, so what is answered keeps reaching the page's counts and its gate.
-  const questionsPanel = <RuleQuestions project={project} projectId={projectId as string} onAnswers={setBusinessAnswers} />;
-
-  /* ------------------------------------------------ ADR-130: the three views */
-  const pid = encodeURIComponent(projectId as string);
-  const base = `/project/${pid}`;
-  const economicsHref = `${base}/tco`;
-  // The program decision is taken on the Decide page (ADR-143, ADR-145); Design shows the decided option.
-  const managementHref = `${base}/redesign#decide`;
+  /* ------------------------------------------------ the three views (DESIGN.md §2.13) */
+  const base = `/project/${encodeURIComponent(projectId as string)}`;
   const viewHref = (v: 'business' | 'it' | 'management', hash = '') => `${base}/design?view=${v}${hash}`;
-
+  // The program decision is taken on the Decide page (ADR-143, ADR-145); Design shows the decided option.
   const decision = decisionRead.state === 'ready' ? designDecisionOf(decisionRead.answer) : NO_DESIGN_DECISION;
-  const dcase = decision.case;
   const outside = outsidePricedRange(decision, Boolean(contractNow?.route.deviation));
-  const decisionBox = (
-    <DesignDecisionBox
-      decision={decision}
-      reading={decisionRead.state === 'loading'}
-      economicsHref={economicsHref}
-      managementHref={managementHref}
-      outside={outside}
-    />
-  );
+  const recorded = project?.approvedByArchitect === true;
+  const olderForm = Boolean(design) && !designIsStructured(design);
 
-  // The lines each business rule stands on, so an answer marks the steps of those lines — never by name.
-  const ruleLines: RuleLines[] = (around.reading?.ruleSet.rules ?? []).map((r) => ({
-    id: r.id,
-    ranges: [
-      ...r.sentences.flatMap((x) => x.anchors),
-      ...r.processElements,
-      ...r.typeBasis.flatMap((t) => t.anchors),
-    ].map((a) => ({ lineStart: a.lineStart, lineEnd: a.lineEnd })),
-  }));
-  const board = designTargetBoard(around.text?.runs ?? [], ruleLines, businessAnswers);
-  const findingRows = designEvidence.state === 'ready' ? designEvidence.findings : [];
-  const objects = designObjects(findingRows);
-  const sapObjects = objects.rows.length - objects.byLevel.none;
-  const answersReady = businessAnswers.state === 'ready' ? businessAnswers : null;
-  const totalQ = answersReady?.total ?? 0;
-  const openQ = answersReady ? answersReady.open : null;
-  const answeredQ = answersReady ? answersReady.total - answersReady.open : 0;
-  const designWritten = Boolean(design) && !designStale;
-  const anchors = designAnchors(view, dcase, { open: openQ, objects: view === 'it' && dcase === 'keep' ? objects.byLevel.D + objects.byLevel.C : objects.rows.length, steps: board.steps });
-  const routeCode = contractNow ? ARCHITECTURE_OF_ROUTE[contractNow.route.chosen] : recommendation;
-  const routeLabel = architectureOptionLabel(routeCode) ?? routeCode;
-  const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
-  const phaseCount = board.phases.length;
-
-  // The guard rail (G3, ECO-N5): Economics' priced range for the decided option, read through Economics' own read
-  // side (`lib/economics-guard-rail.ts`). Design computes no amount; `outside` is Design's own reading of its plan.
-  const rail = economicsGuardRail(project as GuardRailProject | null);
-  const guardRail = (
-    <div className="mt-6" data-design-outside={outside ? '' : undefined}>
-      <EconomicsGuardRail rail={rail} economicsHref={economicsHref} managementHref={managementHref} outside={outside} />
-    </div>
-  );
-
-  // Where the design is written: under the business questions (G6). Without a design the stage's
-  // reason or its one action ("Generate the design", the gate unchanged); with one, the line that says so.
-  const writeBlock = documentFallback ?? (
-    <div className="flex flex-col gap-3">
-      {writingState}
-      {designErrorStrip}
-      <p className="m-0 cc-text-cell text-cc-ink-muted" data-design-written="">
-        {designStale
-          ? 'The design on record was written before the answers or the analysis changed. Regenerate it from the header.'
-          : 'The design is written from your answers. The technical design is in the IT view; the target was recorded with the decision.'}
-      </p>
-    </div>
-  );
-  // IT's document tab: the document, or where it is written — not a second "Generate" (G6).
-  const itDocumentFallback = design ? null : writingState ?? (
-    <p className="m-0 cc-text-body text-cc-ink-muted" data-design-it-unwritten="">
-      Not written yet. The design is written in the Business view once the business questions are answered.{' '}
-      <Link href={viewHref('business', '#design-questions')} className="font-semibold text-cc-information underline-offset-2 hover:underline">
-        Business questions
-      </Link>
-    </p>
-  );
-
-  /* ---------------- the answer card, per view and case ---------------- */
-  let card: { question: React.ReactNode; chips?: React.ReactNode; answer: React.ReactNode; condition?: React.ReactNode; action?: React.ReactNode; actionNote?: React.ReactNode; moreActions?: React.ReactNode; facets: FacetProps[] };
-  const engineChip = <FamilyChip kind="engine" />;
-  const levelFacet: FacetProps = {
-    id: 'levels',
-    label: 'Level D · C · B · none',
-    value: `${objects.byLevel.D} · ${objects.byLevel.C} · ${objects.byLevel.B} · ${objects.byLevel.none}`,
-    note: `of ${plural(objects.rows.length, 'object', 'objects')}, SAP catalog`,
-    href: '#design-objects',
-  };
-  const questionsFacet: FacetProps = {
-    id: 'questions',
-    label: 'Business questions',
-    value: answersReady ? `${answeredQ} of ${totalQ}` : '…',
-    note: openQ ? `${openQ} open` : 'answered',
-    href: view === 'business' ? '#design-questions' : viewHref('business', '#design-questions'),
-  };
-  const decisionFacet: FacetProps = {
-    id: 'decision',
-    label: 'Decision and cost',
-    value: decision.label ? `${decision.label}${outside ? ' · out of date' : decision.confirmed ? ' · confirmed' : ''}` : 'Not taken yet',
-    note: rail.sentence,
+  // The design document stands in the IT view: written, being written, or the one action that writes it. The gate is
+  // unchanged (ADR-102): it opens once the questions have an answer, or on "write it without the open ones".
+  const designDocument = {
+    note: writingState ? 'being written' : !design ? 'not written yet' : designStale ? 'written before the last change' : 'on record',
+    open: !design || Boolean(writingState) || olderForm,
+    content: design ? (
+      <div data-design-written="">{structuredDocument ?? <div className="cc-prose" dangerouslySetInnerHTML={{ __html: renderMarkdownSafe(design) }} />}</div>
+    ) : (
+      documentFallback
+    ),
+    actions: design ? (
+      <>
+        {/* Regenerate only where it can succeed and would describe the code under review: not with the stage off or
+            keyless, and not from an analysis of a previous source. Exports stay closed on a stale design. */}
+        <UiButton
+          variant="secondary"
+          icon={<RefreshCw size={20} aria-hidden={true} />}
+          busy={generating}
+          disabled={!designAvailable || stale.sourceChanged || !isOwner || elsewhereSince !== null || !designWriteEnabled(writeGate)}
+          data-design-regenerate=""
+          data-design-rewrite-older={olderForm ? '' : undefined}
+          onClick={askRegenerate}
+        >
+          {olderForm ? 'Write the design again' : 'Regenerate'}
+        </UiButton>
+        <UiButton icon={<Eye size={20} aria-hidden={true} />} disabled={designStale} data-design-export="view" onClick={() => void exportToConfluence(true)}>
+          View HTML
+        </UiButton>
+        <UiButton icon={<Download size={20} aria-hidden={true} />} disabled={designStale} data-design-export="save" onClick={() => void exportToConfluence(false)}>
+          Export HTML
+        </UiButton>
+      </>
+    ) : null,
+    writeHref: design || !isOwner || !designAvailable ? null : viewHref('it', '#design-document'),
   };
 
-  if (view === 'business') {
-    if (dcase === 'keep') {
-      card = {
-        question: 'What changes for us if we keep it?',
-        chips: engineChip,
-        answer: 'Nothing changes for the people. The program keeps working as it does.',
-        condition: 'Keeping builds nothing. It also answers none of the questions the code raised; a question answered “No, it should be …” is a reason to decide again.',
-        action: decisionBox,
-        facets: [
-          { id: 'stay', label: 'Steps stay', value: String(board.steps), note: 'as today' },
-          { id: 'change', label: 'Change', value: '0', note: 'nothing is built' },
-          { ...questionsFacet, label: 'Questions stand', value: String(totalQ), note: 'keeping does not answer them' },
-          { id: 'open', label: 'Still open', value: openQ === null ? '…' : String(openQ), note: 'without an answer' },
-        ],
-      };
-    } else if (dcase === 'retire') {
-      card = {
-        question: 'What does switching the program off mean for us?',
-        chips: engineChip,
-        answer: `All ${plural(board.steps, 'step', 'steps')} stop with the program. Whoever still needs what it does has to say so before it is switched off.`,
-        condition: DECISION_OPTION_MEANINGS.retire,
-        action: decisionBox,
-        facets: [
-          { id: 'stop', label: 'Steps stop', value: String(board.steps), note: 'the whole process', href: '#design-board' },
-          { id: 'roles', label: 'Roles read', value: String(around.text?.who.length ?? 0), note: 'from the code' },
-          { id: 'tables', label: 'Tables written', value: String(designDependencies(findingRows).read.filter((r) => r.kind === 'Writes').length), note: 'their data stays behind' },
-          { id: 'needed', label: 'Still needed?', value: 'Not determined', note: 'nobody has said yet' },
-        ],
-      };
-    } else if (dcase === 'standard') {
-      card = {
-        question: 'What does moving to SAP standard mean for our process?',
-        chips: engineChip,
-        answer: 'Nothing is built. SAP standard takes over what the program does, and the program is switched off once the standard runs.',
-        condition: 'Whether the standard really does each step is decided in your workshop on SAP standard, not by the code. The IT view shows where the program departs from the standard.',
-        action: decisionBox,
-        facets: [
-          { id: 'steps', label: 'Steps today', value: String(board.steps), note: 'Analyze’s map', href: '#design-board' },
-          { id: 'departures', label: 'Departures', value: String(standardTouch({ rows: findingRows, uses: [] }).departures.length), note: 'from the standard, IT view', href: viewHref('it') },
-          { id: 'successors', label: 'Released successors', value: `${objects.withSuccessor} of ${sapObjects}`, note: 'SAP objects, catalog' },
-          { id: 'own', label: 'Own tables and objects', value: String(objects.byLevel.none), note: 'their data moves or goes' },
-        ],
-      };
-    } else {
-      const answer = !answersReady
-        ? 'Reading the business questions from the code.'
-        : totalQ === 0
-          ? `The code asks the business nothing. The process keeps its ${plural(board.steps, 'step', 'steps')} as Analyze reads them.`
-          : openQ === totalQ
-            ? `Not designed yet. ${plural(totalQ, 'question decides', 'questions decide')} what changes, and they are yours to answer.`
-            : openQ
-              ? `The design waits for ${plural(openQ, 'answer', 'answers')}. ${plural(answeredQ, 'question is', 'questions are')} answered.`
-              : `The process keeps its ${plural(phaseCount, 'phase', 'phases')}. ${plural(board.counts.changes, 'step changes', 'steps change')}, ${plural(board.counts.goes, 'step goes', 'steps go')}, ${board.counts.stays} stay as people know them.`;
-      const condition = !answersReady
-        ? null
-        : openQ && openQ < totalQ
-          ? 'Answer them, or let the design be written without them; the open points then stay open in the design.'
-          : openQ
-            ? 'Before anyone designs it, the business says which of its rules still hold. Each answer goes into the design; nothing is decided for you.'
-            : board.counts.open > 0
-              ? `${plural(board.counts.open, 'step stays', 'steps stay')} open: an answer named someone else to decide. Steps and names as in Analyze.`
-              : 'Steps and names as in Analyze.';
-      card = {
-        question: 'What will the process look like after the change?',
-        chips: (
-          <>
-            {answeredQ > 0 ? <FamilyChip kind="yours" note="your answers" /> : <FamilyChip kind="engine" />}
-            {design ? <FamilyChip kind="ai" note="design" /> : null}
-          </>
-        ),
-        answer,
-        condition,
-        action: decisionBox,
-        facets: board.marked
-          ? [
-              { id: 'stay', label: 'Steps stay', value: String(board.counts.stays), note: 'as people know them', href: '#design-board' },
-              { id: 'change', label: 'Steps change', value: String(board.counts.changes), note: 'from your answers', href: '#design-board' },
-              { id: 'go', label: 'Steps go', value: String(board.counts.goes), note: 'from your answers', href: '#design-board' },
-              { id: 'open', label: 'Are open', value: String(board.counts.open), note: openQ ? `${openQ} wait for you` : 'for someone else', href: '#design-board' },
-            ]
-          : [
-              questionsFacet,
-              { id: 'steps', label: 'Steps today', value: String(board.steps), note: 'Analyze’s map', href: '#design-board' },
-              { id: 'change', label: 'Change', value: '—', note: 'after your answers' },
-              { id: 'go', label: 'Go', value: '—', note: 'after your answers' },
-            ],
-      };
-    }
-  } else if (view === 'it') {
-    if (dcase === 'retire') {
-      const deps = designDependencies(findingRows);
-      card = {
-        question: 'What hangs on this program?',
-        chips: (
-          <>
-            {engineChip}
-            <FamilyChip kind="not-determined" note={`${deps.notRead.length} not read`} />
-          </>
-        ),
-        answer: `${plural(deps.read.length, 'dependency was', 'dependencies were')} read from the code; ${deps.notRead.length} could not be read and have to be checked in the system.`,
-        condition: 'Nothing is built. Before the switch-off: the data it writes, what it calls, and whoever runs or calls it.',
-        action: decisionBox,
-        facets: [
-          { id: 'read', label: 'Dependencies read', value: String(deps.read.length), note: 'from the code', href: '#design-dependencies' },
-          { id: 'notread', label: 'Not read', value: String(deps.notRead.length), note: 'check in the system', href: '#design-not-read' },
-          { id: 'writes', label: 'Writes', value: String(deps.read.filter((r) => r.kind === 'Writes').length), note: 'tables with data' },
-          { id: 'calls', label: 'Calls', value: String(deps.read.filter((r) => r.kind === 'Calls').length), note: 'into other code' },
-        ],
-      };
-    } else if (dcase === 'keep') {
-      card = {
-        question: 'What does keeping leave in place?',
-        chips: engineChip,
-        answer: `The program stays classic ABAP. ${plural(objects.byLevel.D, 'Level D object', 'Level D objects')} and ${plural(objects.byLevel.C, 'Level C object', 'Level C objects')} stay.`,
-        condition: 'Keep builds nothing. Removing any of it is a change, and so a new decision on the Decide page.',
-        action: decisionBox,
-        facets: [
-          { id: 'score', label: 'Clean Core Score', value: typeof project?.cleanCoreScore === 'number' ? String(project.cleanCoreScore) : '—', note: 'from the analysis run' },
-          { id: 'd', label: 'Level D', value: String(objects.byLevel.D), note: 'objects, SAP catalog', href: '#design-objects' },
-          { id: 'c', label: 'Level C', value: String(objects.byLevel.C), note: 'objects, SAP catalog', href: '#design-objects' },
-          { id: 'without', label: 'With no successor', value: String(objects.withoutSuccessor), note: 'none named in the catalog' },
-        ],
-      };
-    } else if (dcase === 'standard') {
-      const touch = standardTouch({ rows: findingRows, uses: [] });
-      card = {
-        question: 'What does the standard path rest on, technically?',
-        chips: engineChip,
-        answer: touch.departures.length
-          ? `The program departs from SAP standard in ${plural(touch.departures.length, 'way', 'ways')}: ${touch.departures.map((d) => d.label.toLowerCase()).join('; ')}.`
-          : 'The findings show no departure from SAP standard.',
-        condition: 'Nothing is built; the program’s objects are compared with what the catalog names. Whether SAP standard does what it does is decided in a workshop on SAP standard.',
-        action: decisionBox,
-        facets: [
-          { id: 'departures', label: 'Departures', value: String(touch.departures.length), note: 'from the findings' },
-          { id: 'successors', label: 'SAP objects', value: `${objects.withSuccessor} of ${sapObjects}`, note: 'with a catalog successor', href: '#design-objects' },
-          levelFacet,
-          { id: 'own', label: 'Own tables and objects', value: String(objects.byLevel.none), note: 'their data moves or goes' },
-        ],
-      };
-    } else {
-      const answer = designEvidence.state === 'loading'
-        ? 'Reading the architecture contract.'
-        : contractNow
-          ? `${routeLabel}${contractNow.route.deviation ? ', a declared deviation from the contract' : ''}.`
-          : designEvidence.state === 'absent'
-            ? designEvidence.reason
-            : designEvidence.contractSentence ?? 'The architecture contract could not be derived.';
-      card = {
-        question: 'Where does it run, and on what?',
-        chips: <FamilyChip kind="engine" note="architecture contract" />,
-        answer,
-        condition: (
-          <>
-            {contractNow ? `${sapNamesForDisplay(contractNow.summary)} ` : ''}Target: {targetLine}.
-            {signOffCurrent ? ' The target is recorded with the decision.' : ' The target is recorded with the decision, on the Decide page.'}
-          </>
-        ),
-        action: decisionBox,
-        facets: [
-          levelFacet,
-          { id: 'successors', label: 'Released successors', value: String(objects.withSuccessor), note: `of ${plural(sapObjects, 'SAP object', 'SAP objects')}, catalog`, href: '#design-objects' },
-          { id: 'without', label: 'With no successor', value: String(objects.withoutSuccessor), note: 'wrapper or influence request', href: '#design-objects' },
-          questionsFacet,
-        ],
-      };
-    }
-  } else {
-    const limits = contractNow ? contractNow.fields.reduce((n, f) => n + f.limits.length, 0) : 0;
-    const optionLabel = decision.label ?? 'No decision yet';
-    if (dcase === 'keep' || dcase === 'retire' || dcase === 'standard') {
-      const deps = dcase === 'retire' ? designDependencies(findingRows) : null;
-      card = {
-        question: `${optionLabel} · ${dcase === 'retire' ? 'can it be switched off?' : dcase === 'keep' ? 'what does it leave in place?' : 'is the design for the standard ready?'}`,
-        chips: <FamilyChip kind="yours" note="decision" />,
-        answer: dcase === 'retire'
-          ? `Not yet: ${plural((deps?.notRead.length ?? 0) + (deps?.read.filter((r) => r.kind === 'Writes').length ?? 0), 'thing has', 'things have')} to be settled first. Nobody has been asked yet.`
-          : dcase === 'keep'
-            ? `Nothing to design. The program stays as it is, with ${plural(objects.byLevel.D, 'Level D object', 'Level D objects')}.`
-            : 'Not yet: the workshop on SAP standard has to confirm what the standard covers and what is given up.',
-        condition: DECISION_OPTION_MEANINGS[dcase],
-        action: (
-          <CcLinkButton href={managementHref} variant="secondary">
-            Open the decision
-          </CcLinkButton>
-        ),
-        facets: [
-          decisionFacet,
-          dcase === 'retire'
-            ? { id: 'notread', label: 'Not read', value: String(deps?.notRead.length ?? 0), note: 'callers, jobs, transaction', href: viewHref('it', '#design-not-read') }
-            : { id: 'd', label: 'Level D · C', value: `${objects.byLevel.D} · ${objects.byLevel.C}`, note: 'objects, SAP catalog', href: viewHref('it', '#design-objects') },
-          { id: 'questions', ...questionsFacet, label: 'Business questions', note: dcase === 'keep' ? 'keeping does not answer them' : questionsFacet.note },
-          { id: 'risk', label: 'Not determined', value: String(limits), note: 'limits of the architecture contract' },
-        ],
-      };
-    } else {
-      // ADR-145 (4): the route is recorded with the decision on the Decide page; this view shows the decided option and
-      // what is still in the way, never "Confirm target", a checklist or the four options again. "Change target" stays
-      // for a route on record (the sign-off panel); an older, unstructured design is written again here.
-      const olderForm = !outside && Boolean(design) && !designStructured;
-      const recorded = project?.approvedByArchitect === true;
-      const head = outside
-        ? 'Stop: the design no longer matches what was priced.'
-        : dcase === 'none'
-          ? 'Not decided yet. The decision is taken on the Decide page.'
-          : olderForm
-            ? 'This design was written in an older form that has no target. Write it again.'
-            : decision.confirmed
-              ? `Decided: Rebuild as ${routeLabel}.`
-              : 'Rebuild chosen, not recorded yet. Record it on the Decide page.';
-      card = {
-        question: dcase === 'none' ? 'No decision yet · what do we build?' : `${optionLabel} · what is still in the way?`,
-        chips: decision.confirmed ? <FamilyChip kind="yours" note="decision" /> : engineChip,
-        answer: head,
-        condition: dcase === 'none'
-          ? `Design designs a rebuild meanwhile, as ${routeLabel}. ${targetLine}.`
-          : `The program is rebuilt as a clean extension: ${routeLabel}. ${targetLine}.${!designWritten ? ' The design is not written yet.' : ''}`,
-        action: outside ? (
-          <CcLinkButton href={economicsHref} variant="primary">
-            Re-price in Economics
-          </CcLinkButton>
-        ) : !isOwner && project ? (
-          <OwnerOnlyNote />
-        ) : dcase === 'none' || !decision.confirmed ? (
-          <CcLinkButton href={managementHref} variant="primary" data-design-decide="">
-            Decide
-          </CcLinkButton>
-        ) : olderForm ? (
-          <CcButton
-            variant="primary"
-            icon={<RefreshCw size={16} aria-hidden={true} />}
-            busy={generating}
-            disabled={!designAvailable || stale.sourceChanged || elsewhereSince !== null || !designWriteEnabled(writeGate)}
-            aria-describedby={writeGate.kind === 'ready' ? undefined : 'design-regenerate-reason'}
-            data-design-rewrite-older=""
-            onClick={askRegenerate}
-          >
-            Write the design again
-          </CcButton>
-        ) : !designWritten ? (
-          <CcLinkButton href={viewHref('business', '#design-questions')} variant="primary" data-design-write-link="">
-            Write the design
-          </CcLinkButton>
-        ) : (
-          <CcLinkButton href={viewHref('it')} variant="primary" data-design-read-it="">
-            Read the technical design
-          </CcLinkButton>
-        ),
-        actionNote: outside || !isOwner ? null : dcase === 'none' || !decision.confirmed ? 'One page: cost, the four options, your answers, one confirmation.' : null,
-        moreActions:
-          recorded && isOwner && !outside && optionOfArchitecture(project?.targetArchitecture) === 'rebuild' ? (
-            <DesignConfirmTarget
-              label={architectureOptionLabel(recommendation) ?? recommendation}
-              onConfirm={() => lockArchitecture(recommendation, '')}
-              signOffPanel={signOffPanel}
-              locked={true}
-              disabled={false}
-            />
-          ) : null,
-        facets: [
-          decisionFacet,
-          { id: 'target', label: 'Target', value: contractNow ? (contractNow.route.chosen === 'in-app-rap' ? 'In-app' : 'Side-by-side') : 'Not determined', note: targetLine },
-          { id: 'fit', label: 'Fit to clean core', value: `${objects.withSuccessor} of ${sapObjects}`, note: 'SAP objects on a released path, catalog', href: viewHref('it', '#design-objects') },
-          { id: 'risk', label: 'Not determined', value: String(limits), note: 'limits of the architecture contract', href: viewHref('it', '#design-contract') },
-        ],
-      };
-    }
-  }
+  const specWords =
+    specCardState.kind === 'not-started'
+      ? 'not started'
+      : `${specCardState.kind === 'ready' ? 'ready to export' : 'a draft'}, ${specCardState.summary.functional + specCardState.summary.nonFunctional} requirements, ${specCardState.summary.openDecisions} open${specCardState.stale ? ', written for an earlier source' : ''}`;
 
-  const lead =
-    view === 'business'
-      ? 'What the process looks like after the change, and what you decide for it.'
-      : view === 'it'
-        ? 'Where it runs after the change, and on which released objects.'
-        : 'The decided option, its target, and what is still in the way.';
-  const questionsShown = view === 'business' && (dcase === 'none' || dcase === 'rebuild' || dcase === 'keep');
+  const screen: DesignScreen = {
+    name: project?.name || 'This program',
+    reading: designReading.reading,
+    readingState:
+      designEvidence.state === 'absent' ? { reason: designEvidence.reason } : designEvidence.state === 'loading' ? 'reading' : designReading.state,
+    contract: contractNow,
+    target: targetBound && editionWord ? editionWord : editionWord ? `${editionWord}, assumed` : 'Edition not determined',
+    decision,
+    outside,
+    money: managementMoney(project?._economics?.assumptions),
+    rules: {
+      state: rules.state,
+      explanation: rules.explanation,
+      entries: rules.entries,
+      rules: rules.rules,
+      owner: isOwner,
+      busy: rules.busy,
+      error: rules.error,
+      onRecord: rules.onRecord,
+      say: rules.say,
+      ask: <AskOnClick askNow={rules.askNow} step="plain" />,
+      registerHref: rules.registerHref,
+    },
+    hrefs: {
+      decide: `${base}/redesign#decide`,
+      economics: `${base}/tco`,
+      build: `${base}/transformation`,
+      requirements: `${base}/design/requirements`,
+      view: viewHref,
+    },
+    requirements: {
+      state: specWords,
+      wait: generatingSince !== null
+        ? 'The solution design is being written. The requirements workspace opens once it is done, so the run is not cut off.'
+        : !signedSource && specCardState.kind === 'not-started'
+          ? requirementsMissing
+          : null,
+    },
+    document: designDocument,
+    folds: [
+      ...(caps.hasRoutingEvidence
+        ? [
+            {
+              key: 'rationale',
+              title: 'Why this route, in detail',
+              note: 'from the analysis',
+              content: (
+                <SectionBoundary name="Routing Rationale">
+                  <RoutingRationale
+                    extensibilityRoute={project?.extensibilityRoute}
+                    cleanCoreScore={project?.cleanCoreScore}
+                    s4Deployment={project?.s4Deployment}
+                    findings={findings}
+                    // The SAP reference row names the signed-off target, else the recommendation (roadmap 3.0.9).
+                    targetArchitecture={signOffCurrent && isTargetArchitecture(project?.targetArchitecture) ? project.targetArchitecture : recommendation}
+                  />
+                </SectionBoundary>
+              ),
+            },
+          ]
+        : []),
+      // DSAG guideline review B2: classic concepts ABAP Cloud replaces, read from the source; not evidence.
+      ...(project?.legacyCode && conceptSuccessorsOf(project.legacyCode).length > 0
+        ? [{ key: 'concepts', title: 'Classic concepts and what replaces them', content: <ConceptSuccessors source={project.legacyCode} place="design" /> }]
+        : []),
+    ],
+    // "Change target" stays for a route on record (ADR-145 (4)); a first target is recorded with the decision.
+    targetAction:
+      recorded && isOwner && !outside && optionOfArchitecture(project?.targetArchitecture) === 'rebuild' ? (
+        <DesignConfirmTarget
+          label={architectureOptionLabel(recommendation) ?? recommendation}
+          onConfirm={() => lockArchitecture(recommendation, '')}
+          signOffPanel={signOffPanel}
+          locked={true}
+          disabled={false}
+        />
+      ) : null,
+    readerNote: project && !isOwner ? wt('input.ownerOnly') : null,
+  };
 
   return (
     <StageFrame stage="design" className="min-h-screen">
@@ -1788,38 +1431,7 @@ ${DESIGN_ANSWER_REMINDER}`;
         }}
       />
 
-      <StageHeader tools={{ steps: phases, current: 'design' }} project={project}
-        stage="design"
-        view="switch"
-        actions={
-          design ? (
-            <div className="flex flex-wrap items-center gap-2">
-              {/* Regenerate only where it can succeed and would describe the code
-                  under review: not with the stage off or keyless, and not from an
-                  analysis of a previous source. Exports stay closed on a stale design. */}
-              <CcButton
-                variant="ghost"
-                icon={<RefreshCw size={16} aria-hidden={true} />}
-                busy={generating}
-                disabled={!designAvailable || stale.sourceChanged || !isOwner || elsewhereSince !== null || !designWriteEnabled(writeGate)}
-                aria-describedby={writeGate.kind === 'ready' ? undefined : 'design-regenerate-reason'}
-                data-design-regenerate=""
-                onClick={askRegenerate}
-              >
-                Regenerate
-              </CcButton>
-              <CcButton variant="ghost" icon={<Eye size={16} aria-hidden={true} />} disabled={designStale} data-design-export="view" onClick={() => exportToConfluence(true)}>
-                View HTML
-              </CcButton>
-              <CcButton variant="ghost" icon={<Download size={16} aria-hidden={true} />} disabled={designStale} data-design-export="save" onClick={() => exportToConfluence(false)}>
-                Export HTML
-              </CcButton>
-            </div>
-          ) : null
-        }
-      >
-        {lead}
-      </StageHeader>
+      <StageHeader tools={{ steps: phases, current: 'design' }} project={project} stage="design" view="switch" opening={!loadFailed} />
 
       {loadFailed ? (
         <div className="mb-12" data-design-load-failed="">
@@ -1828,200 +1440,17 @@ ${DESIGN_ANSWER_REMINDER}`;
           </CcMessageStrip>
         </div>
       ) : (
-        <div data-design-view={view} data-design-case={dcase} className="mb-12">
-          {/* The bar names the answer as its first section (G12), so it stands above it, as the mock-up draws it. */}
-          <PageAnchorBar
-            anchors={anchors}
-            label={PAGE_ANCHOR_LABELS.design}
-            name="design-anchor"
-            plural="design-anchors"
-          />
-
-          <AnswerCard
-            id="design-answer"
-            question={card.question}
-            chips={card.chips}
-            answer={card.answer}
-            condition={card.condition}
-            action={card.action}
-            actionNote={card.actionNote}
-            moreActions={card.moreActions}
-            facets={card.facets}
-          />
-
-          {guardRail}
-
-          {/* ---------------- Business ---------------- */}
-          {view === 'business' && dcase !== 'keep' ? (
-            <DesignSection
-              id="design-board"
-              title={dcase === 'retire' ? 'Every step' : dcase === 'standard' ? 'Step by step' : board.marked ? 'Before and after' : 'Today’s process'}
-              lead={
-                dcase === 'retire'
-                  ? `All ${board.steps} stop with the program.`
-                  : dcase === 'standard'
-                    ? 'Today’s steps, as Analyze reads them. Which of them the standard covers is the workshop’s question.'
-                    : board.marked
-                      ? `${plural(board.steps, 'step', 'steps')} of today’s process, in Analyze’s ${plural(phaseCount, 'phase', 'phases')}.`
-                      : 'As Analyze reads it. Nothing is marked until the business questions are answered.'
-              }
-            >
-              {around.state === 'reading' ? (
-                <DesignCard>
-                  <CcSkeleton shape="text" label="today’s steps" count={4} />
-                </DesignCard>
-              ) : around.state === 'failed' ? (
-                <DesignCard>
-                  <p className="m-0 cc-text-body text-cc-ink-muted">Today’s steps could not be read from the signed source.</p>
-                </DesignCard>
-              ) : (
-                <DesignTargetBoardView board={board} mode={dcase === 'retire' ? 'stop' : dcase === 'standard' ? 'today' : 'target'} />
-              )}
-            </DesignSection>
-          ) : null}
-
-          {/* ---------------- IT ---------------- */}
-          {view === 'it' && (dcase === 'none' || dcase === 'rebuild') ? (
-            <div id="design-canvas" className="mt-6 scroll-mt-32">
-              <DesignCanvasStage
-                layout="it"
-                evidence={designEvidence}
-                model={canvasModel}
-                targetLine={targetLine}
-                targetKpi={targetKpi}
-                confidence={typeof project?.recommendationConfidence === 'number' ? project.recommendationConfidence : null}
-                storedRoute={storedRoute}
-                confirmed={
-                  signOffCurrent
-                    ? {
-                        label: architectureOptionLabel(project?.targetArchitecture) ?? String(project?.targetArchitecture ?? ''),
-                        by: project?.approvedBy ?? null,
-                        at: project?.architectSignOffAt ? String(project.architectSignOffAt) : null,
-                      }
-                    : null
-                }
-                stale={designStale || stale.signOff}
-                hasDocument={Boolean(design)}
-                canSignOff={designStructured}
-                signOffPanel={null}
-                locked={project?.approvedByArchitect === true}
-                reader={Boolean(project) && !isOwner}
-                onRegenerate={askRegenerate}
-                regenerateDisabled={!designAvailable || stale.sourceChanged || !isOwner || elsewhereSince !== null}
-                regenerating={generating}
-                legacyCode={project?.legacyCode || ''}
-                sections={docSections}
-                document={structuredDocument}
-                documentFallback={itDocumentFallback}
-                documentNotice={
-                  writingState || designErrorStrip ? (
-                    <div className="flex flex-col gap-3">
-                      {writingState}
-                      {designErrorStrip}
-                    </div>
-                  ) : null
-                }
-                routingRationale={
-                  caps.hasRoutingEvidence ? (
-                    <SectionBoundary name="Routing Rationale">
-                      <RoutingRationale
-                        extensibilityRoute={project?.extensibilityRoute}
-                        cleanCoreScore={project?.cleanCoreScore}
-                        s4Deployment={project?.s4Deployment}
-                        findings={findings}
-                        // The SAP reference row names the signed-off target, else the
-                        // recommendation the card names (roadmap 3.0.9).
-                        targetArchitecture={
-                          signOffCurrent && isTargetArchitecture(project?.targetArchitecture)
-                            ? project.targetArchitecture
-                            : recommendation
-                        }
-                      />
-                    </SectionBoundary>
-                  ) : null
-                }
-              />
+        <>
+          {/* The wait and a failure are said in every view; without a design the IT view's document says them itself. */}
+          {(design || view !== 'it') && (writingState || designErrorStrip) ? (
+            <div data-design-notice="" className="mb-6 flex flex-col gap-3">
+              {writingState}
+              {designErrorStrip}
             </div>
           ) : null}
-
-          {view === 'it' && dcase === 'retire' ? (
-            <>
-              <DesignSection id="design-dependencies" title="What the analysis read" lead="Before the switch-off, each of these needs an owner.">
-                <DesignDependencies read={designDependencies(findingRows).read} />
-              </DesignSection>
-              <DesignSection id="design-not-read" title="Not read" lead="Not determined, never “none”: check these in the system.">
-                <DesignNotRead rows={designDependencies(findingRows).notRead} />
-              </DesignSection>
-            </>
-          ) : null}
-
-          {view === 'it' && dcase !== 'retire' ? (
-            <DesignSection
-              id="design-objects"
-              title={dcase === 'keep' ? 'What blocks clean core' : dcase === 'standard' ? 'Candidates per object' : 'Objects and Level'}
-              lead="Every object the code uses. Level and successor from the SAP catalog, never guessed."
-            >
-              <DesignObjectTable
-                caption="Objects and their Level"
-                rows={dcase === 'keep' ? objects.rows.filter((r) => r.level === 'D' || r.level === 'C') : objects.rows}
-              />
-            </DesignSection>
-          ) : null}
-
-          {view === 'it' && (dcase === 'none' || dcase === 'rebuild') ? (
-            <div id="design-requirements" className="mt-6 scroll-mt-32">
-              {/* DSAG guideline review B2: classic concepts ABAP Cloud replaces, read from the source; not evidence. */}
-              {project?.legacyCode && conceptSuccessorsOf(project.legacyCode).length > 0 ? (
-                <div className="mb-6">
-                  <ConceptSuccessors source={project.legacyCode} place="design" />
-                </div>
-              ) : null}
-              <RequirementsEntryCard
-                href={`/project/${encodeURIComponent(projectId as string)}/design/requirements`}
-                state={specCardState}
-                reader={Boolean(project) && !isOwner}
-                blocked={signedSource ? null : requirementsMissing}
-                waitFor={generatingSince !== null ? 'The solution design is being written. The requirements workspace opens once it is done, so the run is not cut off.' : null}
-              />
-            </div>
-          ) : null}
-
-          {/* ---------------- Management ---------------- */}
-
-          {/* ---------------- the business questions (mounted in every view) ---------------- */}
-          <div hidden={!questionsShown} className={questionsShown ? undefined : 'hidden'}>
-            <DesignSection
-              id="design-questions"
-              title={dcase === 'keep' ? 'Questions that stay' : openQ ? 'Questions for you' : 'Your answers'}
-              lead={
-                !answersReady
-                  ? 'Reading the questions from the code.'
-                  : dcase === 'keep'
-                    ? 'Answering them may be a reason to decide again.'
-                    : `${answeredQ} of ${totalQ} answered${openQ ? '. The ones that change the target come first.' : '. Change any of them; the design then says it needs rewriting.'}`
-              }
-            >
-              {questionsPanel}
-              {view === 'business' && dcase !== 'keep' ? <div className="mt-4">{writeBlock}</div> : null}
-            </DesignSection>
-          </div>
-
-          {view === 'business' && (dcase === 'none' || dcase === 'rebuild') ? (
-            <DesignSection id="design-next" title="What happens next">
-              <DesignCard>
-                <p className="m-0 cc-text-body text-cc-ink">
-                  {design ? 'The design is written from your answers. ' : 'Once the answers are in, the design is written from them (two model calls, not counted against your analysis runs). '}
-                  The target was recorded with the decision on the Decide page, and Transformation builds the code from the technical
-                  design, which is in the{' '}
-                  <Link href={viewHref('it')} className="font-semibold text-cc-information underline-offset-2 hover:underline">
-                    IT view
-                  </Link>
-                  .
-                </p>
-              </DesignCard>
-            </DesignSection>
-          ) : null}
-        </div>
+          <DesignView view={view} screen={screen} />
+          <SourceDialog source={signedSource?.source ?? project?.legacyCode} fileName={signedSource?.fileName} />
+        </>
       )}
 
       <StageFooter />

@@ -221,7 +221,7 @@ function ObjectTable({ reading, decisions }: { reading: DesignReading; decisions
         }).filter((g) => g.rows.length > 0)}
         more={
           rows.length > shown.size ? (
-            <p className="u3-more">
+            <p className="u3-qq-more">
               <TextButton onClick={() => setAll(true)}>Show all {rows.length} objects</TextButton>
             </p>
           ) : undefined
