@@ -2376,7 +2376,7 @@ function buildAbapEvidenceRead(
           lineStart: routine.lineStart,
           lineEnd: routine.lineEnd,
           snippet: statements.find((s) => s.line === routine.lineStart)?.text.trim() ?? routine.name,
-          technicalDetail: `The routine ${routine.name} takes a return code and a screen flag: the interface SAP's output control (table NAST) calls a processing routine with. ${routine.certain ? 'The program also reads NAST. ' : 'Nothing else in the source shows that output control calls it: the names of the two parameters are the only sign. '}Which output type uses it stands in customizing, not in this source.`,
+          technicalDetail: `The routine ${routine.name} takes a return code and a screen flag: the interface SAP's output control (table NAST) calls a processing routine with. ${routine.certain ? 'It reads the message in NAST, itself or in a routine it performs. ' : 'Nothing else in the source shows that output control calls it: the names of the two parameters are the only sign. '}Which output type uses it stands in customizing, not in this source.`,
           cleanCoreImpact: `${routine.certain ? 'The routine runs only where the classic output control calls it.' : 'If output control calls it, the routine runs only there.'} ABAP for Cloud Development has no subroutines, so on that route the output is started another way.`,
           recommendation: `Check which output types name this program${routine.certain ? '' : '; where none does, it is a routine of your own and this finding does not apply'}. On SAP S/4HANA output management the output type takes over the start and the form is an Adobe form; the selection of the data moves into a class.`,
           targetOptions: ['Developer Extensibility / RAP'],

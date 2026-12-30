@@ -47,6 +47,8 @@ import { readExternalEffects, unreachedRanges, writesBesideTheCallGraph } from '
 import { calledFromOutsideOf } from './transformation/routine-scope';
 import { reachedEffects } from './transformation/unit-plan';
 import { APP_VERSION } from './version';
+import { engineReads392Apply } from './abap/engine-reads-392-gate';
+import { withFromInDeletes } from './abap/delete-without-from';
 import { programNameOf } from './abap/callback-registrations';
 import { readStatements } from './abap/statement-reader';
 import { readBlocks } from './abap/block-structure';
@@ -220,9 +222,11 @@ export function rapDeliveredFromSource(code: string | null | undefined, engineVe
   if (typeof code !== 'string' || !code.trim()) return null;
   try {
     const text = code.replace(/\r\n?/g, '\n');
-    const read = readStatements(text);
+    // As `readEngineFacts` reads it for the scaffold: `DELETE dbtab WHERE …` is a write from 3.9.2.
+    const effectText = engineReads392Apply(engineVersion) ? withFromInDeletes(text) : text;
+    const read = readStatements(effectText);
     const blocks = readBlocks(read);
-    const { statements, graph } = reachedEffects(text, read, blocks, engineVersion);
+    const { statements, graph } = reachedEffects(effectText, read, blocks, engineVersion);
     const contract = readOriginalContract(text);
     const n = rapDesignNames(programNameOf(statements));
     // Scaffold version 26: the scaffold decides both from the original's external effects, so the design reads the same view.
