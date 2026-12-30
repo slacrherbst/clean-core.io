@@ -13,6 +13,7 @@ import {
   Opening,
   Pill,
   Section,
+  SideVerdict,
   Slider,
   Statements,
   StepPicture,
@@ -20,7 +21,6 @@ import {
   To,
   Try,
   UiButton,
-  Verdict,
   WayBars,
   WithLines,
 } from '@/components/ui393';
@@ -112,11 +112,9 @@ function Cost({ assumptions, basis, options }: { assumptions: CostAssumptions; b
         <>
           <Slider label="Years to look ahead" value={years} shown={years === 1 ? '1 year' : `${years} years`} min={YEARS.min} max={YEARS.max} onChange={setYears} />
           <Slider label="Price of a developer day" value={day} shown={formatMoney(day, assumptions.currency) ?? String(day)} min={range.min} max={range.max} step={range.step} onChange={setDay} />
-          <div aria-live="polite">
-            <Verdict icon={<Calculator size={20} aria-hidden={true} />} title={costVerdict(assumptions, own)}>
-              {`Also assumed: ${[tests ? `${tests} for a key-user day` : '', typeof upgrades === 'number' ? (upgrades === 1 ? 'one SAP upgrade a year' : `${upgrades} SAP upgrades a year`) : ''].filter(Boolean).join(', ')}. The hatched part is the range. ${basis === 'stored' ? 'Based on your figures in Economics.' : 'Typical figures, not yours.'}`}
-            </Verdict>
-          </div>
+          <SideVerdict title={costVerdict(assumptions, own)}>
+            {`Also assumed: ${[tests ? `${tests} for a key-user day` : '', typeof upgrades === 'number' ? (upgrades === 1 ? 'one SAP upgrade a year' : `${upgrades} SAP upgrades a year`) : ''].filter(Boolean).join(', ')}. The hatched part is the range. ${basis === 'stored' ? 'Based on your figures in Economics.' : 'Typical figures, not yours.'}`}
+          </SideVerdict>
         </>
       }
     >
