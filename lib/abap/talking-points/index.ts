@@ -2,10 +2,12 @@ import { engineReads391Apply } from '../engine-reads-391-gate';
 import { engineReads392Apply } from '../engine-reads-392-gate';
 import { EFFECT_DETECTORS } from './effect';
 import { OUTCOME_DETECTORS } from './outcome';
+import { programOf } from './effect/program';
 import { inOrder } from './order';
 import { PRACTICE_DETECTORS } from './practice';
 import { withEvidence } from './practice/evidence';
 import type { TalkingPoint } from './types';
+import { polished } from './wording';
 
 export type { TalkingPoint } from './types';
 
@@ -22,5 +24,6 @@ export function talkingPoints(source: string, options: { engineVersion: string |
       seen.add(key);
       return true;
     });
-  return next ? inOrder(withEvidence(found, source, options.engineVersion)) : found.sort((a, b) => b.weight - a.weight || a.lineStart - b.lineStart);
+  if (next) return polished(inOrder(withEvidence(found, source, options.engineVersion)), programOf(source, options.engineVersion).nouns ?? new Set());
+  return found.sort((a, b) => b.weight - a.weight || a.lineStart - b.lineStart);
 }

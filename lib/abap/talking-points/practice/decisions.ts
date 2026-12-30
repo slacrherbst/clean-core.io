@@ -1,11 +1,12 @@
 import { conjuncts, meet, spansOf, subjectOf, tests } from '../effect/conditions';
 import { covers, declarationOf, programOf, reads, writesOf, type Line, type Program } from '../effect/program';
-import { conditionWords, value, word } from '../effect/words';
+import { conditionWords, NEUTRAL, value, word } from '../effect/words';
 import { programOf as flowOf } from '../outcome/program';
+import { inWords, several } from '../nouns';
 import type { TalkingPoint } from '../types';
 import {
-  aboutBusiness, around, body, branchOf, caseWords, condition, headsAround, headOf, innerLoop, isLoop, leaves, listed, literalIn, literalOf, messageType, notes, numberOf,
-  option, OWN_SIGN, point, quoted, readWhat, unitAround,
+  aboutBusiness, around, body, branchOf, capital, condition, headsAround, headOf, innerLoop, isLoop, leaves, listed, literalIn, literalOf, messageType, notes, numberOf,
+  option, OWN_SIGN, point, quoted, readWhat, unitAround, whichOnes,
 } from './base';
 
 type Options = { engineVersion: string | null };
@@ -107,10 +108,10 @@ export function laterRuleWins(source: string, options: Options): TalkingPoint[] 
     const from = text ? `“${a.v.trim()}”` : value(a.v);
     const to = !b.v.trim() ? 'nothing' : text ? `“${b.v.trim()}”` : value(b.v);
     const why = headOf(p, b.s);
-    const when = why && (why.kind === 'If' || why.kind === 'ElseIf') ? caseWords(p, condition(why), why.index) : null;
+    const when = why && (why.kind === 'If' || why.kind === 'ElseIf') ? whichOnes(p, condition(why), why.index) : null;
     out.push(point('later-rule-wins', 2, b.s, [a.s, ...(why ? [why] : [])],
       `A later rule can change the ${said} once more`,
-      `One rule sets the ${said} to ${from}. A later one sets it to ${to}${when ? ` (${when})` : ''}, also when the first rule had applied. Only the last one stays.`,
+      `One rule sets the ${said} to ${from}. A later one ${b.v.trim() ? `makes ${several(said) ? 'them' : 'it'} ${to}` : `empties ${several(said) ? 'them' : 'it'}`}${when ? ` for cases ${when}` : ''}, even when the first rule had applied. Only the last result stays.`,
       `Which of the two should count when both apply?`));
   }
   return out.slice(0, 2);
@@ -139,11 +140,11 @@ export function oneDecidesForAll(source: string, options: Options): TalkingPoint
     if (inLoop.some((x) => x !== s && writesOf(x).some((w) => w.name === name) && !around(p, x.index).some((b) => b.kind === 'at') && literalIn(p, x) !== literalIn(p, s))) continue;
     const use = p.lines.find((x) => !x.dead && ['If', 'ElseIf', 'Check'].includes(x.kind) && reads(x, name)
       && (x.index > loop.last && unitAround(p, x.index) === unitAround(p, s.index) || (x.index > s.index && x.index <= loop.last && around(p, x.index).some((b) => b.kind === 'at')) || unitAround(p, x.index) !== unitAround(p, s.index)));
-    const said = caseWords(p, c, head.index);
+    const said = whichOnes(p, c, head.index);
     if (!use || !said) continue;
     return [point('one-decides-for-all', 2, head, [s, use],
       'One single record is enough to treat the whole group differently',
-      `As soon as one of them has ${said}, the program marks the whole group and decides for all of them together.`,
+      `One record ${said} is enough: the program marks the whole group and decides for all of them together.`,
       'Should the other records of the group follow the rule for this one?')];
   }
   return [];
@@ -170,10 +171,11 @@ export function recognisedByText(source: string, options: Options): TalkingPoint
       const lit = right ? literalOf(p, right, s.index)?.trim() : null;
       if (!lit) return;
       const said = word(p, x.up);
-      const w = said && /^(?:upper|lower|temp|help)\b/i.test(said) ? 'text' : said;
+      const w = said === NEUTRAL || (said && /^(?:upper|lower|temp|help)\b/i.test(said)) ? 'text' : said;
+      const shown = lit.replace(/^[*+]+|[*+]+$/g, '').replace(/[*+]+/g, ' … ');
       if (/^(?:CS|NS|CP|NP)$/.test(op) && /[A-Za-z0-9]{2,}/.test(lit)) {
-        if (w) (TEXT_FIELD.test(w) || /^(?:CS|NS)$/.test(op) ? texts : parts).push({ s, said: `“${lit}” in the ${w}` });
-      } else if (x.part && x.up.includes('-') && /^(?:=|EQ|<>|NE)$/.test(op) && w && !/date|time|line|record|unit|currency|month|year|day|key$/i.test(w) && !/^0*$/.test(lit) && lit.length <= 10) parts.push({ s, said: `“${lit}” in the ${w}` });
+        if (w) (TEXT_FIELD.test(w) || /^(?:CS|NS)$/.test(op) ? texts : parts).push({ s, said: `“${shown}” in the ${w}` });
+      } else if (x.part && x.up.includes('-') && /^(?:=|EQ|<>|NE)$/.test(op) && w && !/date|time|line|record|unit|currency|month|year|day|key$/i.test(w) && /[1-9A-Za-z]/.test(lit) && lit.length <= 10) parts.push({ s, said: `“${lit}” in the ${w}` });
     });
   }
   const out: TalkingPoint[] = [];
@@ -181,17 +183,24 @@ export function recognisedByText(source: string, options: Options): TalkingPoint
     const top = texts.slice(0, 3);
     out.push(point('recognised-by-a-word', 2, top[0].s, top.map((x) => x.s),
       `A word in a text field decides: ${top[0].said}`,
-      `The program looks for ${listed(top.map((x) => x.said))}. Another spelling, another language or the same word in another sense gives another result.`,
+      `The program looks for ${bySource(top.map((x) => x.said))}. Another spelling, another language or the same word in another sense gives another result.`,
       'Who writes this text, and is there a field that says the same without words?'));
   }
   if (parts.length) {
     const top = parts.slice(0, 3);
     out.push(point('recognised-by-number-part', 1, top[0].s, top.map((x) => x.s),
       `Some characters of a field decide: ${top[0].said}`,
-      `The program looks for ${listed(top.map((x) => x.said))} and treats these cases differently. A value that is built in another way falls outside the rule.`,
+      `The program looks for ${bySource(top.map((x) => x.said))} and treats these cases differently. A value that is built in another way falls outside the rule.`,
       'Is this way of building the value still kept everywhere?'));
   }
   return out;
+}
+
+/** "“6” in the account", "“7” in the account" → "“6” or “7” in the account". */
+function bySource(said: readonly string[]): string {
+  const by = new Map<string, string[]>();
+  for (const x of said) { const at = x.lastIndexOf('” in the ') + 1; by.set(x.slice(at), [...(by.get(x.slice(at)) ?? []), x.slice(0, at)]); }
+  return listed([...by].map(([where, words]) => `${listed(words, 'or')}${where}`));
 }
 
 /**
@@ -222,7 +231,7 @@ export function onlyAWarning(source: string, options: Options): TalkingPoint[] {
     // "It worked", "nothing found": no finding about a record.
     if (tests(c).some((t) => { const n = subjectOf(t); return n === 'SY-SUBRC' || (n !== null && /\[\]|^[GLI]?T_/.test(n)); })) continue;
     if (!tests(c).length) continue;
-    const said = caseWords(p, c, head.index) ?? conditionWords(p, head)?.replace(/ not 0{8} and /, ' ').replace(/ and user command .*$/, '') ?? null;
+    const said = whichOnes(p, c, head.index)?.replace(/^/, 'cases ') ?? conditionWords(p, head)?.replace(/ not 0{8} and /, ' ').replace(/ and user command .*$/, '').replace(/^(.*)$/, 'the case “$1”') ?? null;
     const text = quoted(s) ?? lines.map(quoted).find((x) => x) ?? null;
     if (!said && !text) continue;
     found.push({ head, s, said, text });
@@ -231,8 +240,8 @@ export function onlyAWarning(source: string, options: Options): TalkingPoint[] {
   const top = found.slice(0, 3);
   const what = top.map((x) => (x.text ? `“${x.text.replace(/[:!.]\s*$/, '')}”` : x.said as string));
   return [point('only-a-warning', 2, top[0].head, top.flatMap((x) => [x.head, x.s]),
-    top.length > 1 ? 'Some findings are only shown, they stop nothing' : 'One finding is only shown, it stops nothing',
-    `The program notes ${what.some((x) => / and /.test(x)) ? what.join('; ') : listed(what)} and goes on all the same.${found.length > top.length ? ` ${found.length - top.length} more findings work the same way.` : ''}`,
+    top.length > 1 ? 'Some findings are only shown and stop nothing' : 'One finding is only shown and stops nothing',
+    `The program notes ${what.some((x) => / and | or /.test(x)) && what.length > 1 ? what.join(' and also ') : listed(what)} and goes on all the same.${found.length > top.length ? ` ${capital(inWords(found.length - top.length))} more ${found.length - top.length > 1 ? 'findings work' : 'finding works'} the same way.` : ''}`,
     'Is a note enough here, or should the case wait until somebody has decided?')];
 }
 

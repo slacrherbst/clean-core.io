@@ -1,6 +1,7 @@
 import { conjuncts, disjuncts, subjectOf } from '../effect/conditions';
 import { covers, declarationOf, programOf, reads, touches, writesOf, type Line, type Program } from '../effect/program';
-import { value, word } from '../effect/words';
+import { NEUTRAL, value, word } from '../effect/words';
+import { some } from '../nouns';
 import type { TalkingPoint } from '../types';
 import { around, body, branchOf, capital, condition, leaves, literalOf, notes, numberOf, OWN_SIGN, point, readBefore, readWhat, unitAround } from './base';
 
@@ -42,9 +43,9 @@ export function defaultWhenNotFound(source: string, options: Options): TalkingPo
     if (!used) continue;
     told.add(name);
     const other = set.units[2].kind === 'name' && lit === null ? word(p, set.units[2].up) : null;
-    const goes = lit !== null && lit.trim() ? `${value(lit)}${target && !/^(?:frozen|fair|old|new|last|next|own|warning)$/.test(target) ? ` as the ${target}` : ''}` : other ? `the ${other}` : 'another value';
+    const goes = lit !== null && lit.trim() ? `${/[a-z]/.test(lit) ? `“${lit.trim()}”` : value(lit)}${target && target !== NEUTRAL ? ` for the ${target}` : ' instead'}` : other ? `the ${other}` : 'another value';
     found.push({ sure: !!what, point: point('default-when-not-found', numberOf(lit) === null && !other ? 1 : 2, s, [read, set],
-      `Where no ${what ?? `${target} entry`} is found, the program goes on with ${goes}`,
+      `Where no ${what ?? `${target === NEUTRAL ? '' : `${target} `}entry`} is found, the program goes on with ${goes}`,
       'The program does not say that nothing was found. The result does not show that this value is a stand-in.',
       'Is this the right answer when the entry is missing, or should somebody hear about it?') });
   }
@@ -129,8 +130,8 @@ export function keptForTheSession(source: string, options: Options): TalkingPoin
       if (p.lines.some((x) => !x.dead && ['Clear', 'Refresh', 'Free'].includes(x.kind) && x.units[1] && covers(x.units[1].up, name) && unitAround(p, x.index) !== unit)) continue;
       const what = readWhat(p, s);
       return [point('kept-for-the-session', 2, s, [decl, guard, ...kept.slice(0, 1)],
-        `${what ? `The ${what} is` : 'Settings are'} read once and then kept in memory`,
-        'The program reads it the first time it is needed and keeps it in memory. A correction made meanwhile has no effect until the work is started anew.',
+        `${what && what !== 'entry' ? `The ${what} is` : 'Settings are'} read once and then kept in memory`,
+        'The program reads this the first time it is needed. A correction made meanwhile has no effect until the work is started anew.',
         'Does a correction have to count at once, or is it enough at the next start?')];
     }
   }
@@ -146,7 +147,7 @@ export function onlyOpenEnded(source: string, options: Options): TalkingPoint[] 
     if (i < 0) continue;
     const what = readWhat(p, s);
     return [point('only-open-ended', 2, s, [],
-      `Only a ${what ?? 'record'} without an end date counts`,
+      `Only ${some(what ?? 'record')} without an end date counts`,
       'The program looks for the entry that is valid until 31.12.9999. An entry that is valid today but ends on a known date is treated as if it did not exist.',
       'Do entries with a planned end occur, and should they count until then?')];
   }

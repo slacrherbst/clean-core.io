@@ -4,7 +4,8 @@ import type { TalkingPoint } from './types';
  * What a reader should meet first.
  *
  * First comes what can go wrong with goods, money or stored records; then the rules of the business that may surprise;
- * last the remarks that are true of many programs. Inside a group the weight of the point decides, then the source.
+ * after them the remarks that are true of many programs; and at the very end one sentence, at most, on how the program
+ * reports. Inside a group the weight of the point decides, then the source.
  */
 const HARM = new Set([
   'stored-before-the-step', 'saved-inside-the-call', 'rollback-takes-earlier-work', 'file-before-booking', 'closed-before-entered', 'marked-done-although-failed', 'saved-before-next-step',
@@ -13,11 +14,14 @@ const HARM = new Set([
   'total-over-currencies', 'unit-not-converted', 'last-record-for-all', 'second-person-by-last-change', 'setting-switches-checks-off', 'listed-without-answer',
 ]);
 const REMARK = new Set([
-  'fixed-recipient', 'left-out-without-a-note', 'first-problem-only', 'recognised-by-number-part', 'stock-of-all-locations', 'only-normal-documents', 'calendar-days-counted',
-  'fixed-organization', 'result-never-checked', 'step-is-empty', 'only-one-unit-converted',
+  'fixed-recipient', 'left-out-without-a-note', 'recognised-by-number-part', 'stock-of-all-locations', 'only-normal-documents', 'calendar-days-counted',
+  'fixed-organization', 'result-never-checked', 'step-is-empty', 'step-does-nothing', 'only-one-unit-converted',
 ]);
 
-const group = (p: TalkingPoint): number => (HARM.has(p.kind) ? 0 : REMARK.has(p.kind) ? 2 : 1);
+/** How the program reports in general: true of many programs, and one such sentence is enough. */
+const HABIT = new Set(['only-a-warning', 'first-problem-only']);
+
+const group = (p: TalkingPoint): number => (HARM.has(p.kind) ? 0 : HABIT.has(p.kind) ? 3 : REMARK.has(p.kind) ? 2 : 1);
 
 /** Kinds that look at the same thing from two sides. Two points of one family on the same lines say the same twice. */
 const FAMILIES: readonly (readonly string[])[] = [
@@ -29,6 +33,7 @@ const FAMILIES: readonly (readonly string[])[] = [
   ['valid-today-not-then', 'only-open-ended'],
   ['only-one-direction-checked', 'left-out-without-a-note'],
   ['checks-left-out', 'named-person'],
+  ['step-does-nothing', 'step-is-empty'],
 ];
 
 function sameThing(a: TalkingPoint, b: TalkingPoint): boolean {
@@ -42,5 +47,7 @@ function sameThing(a: TalkingPoint, b: TalkingPoint): boolean {
 /** The points in the order of what matters, without a second one that says the same. */
 export function inOrder(points: readonly TalkingPoint[]): TalkingPoint[] {
   const sorted = [...points].sort((a, b) => group(a) - group(b) || b.weight - a.weight || a.lineStart - b.lineStart);
-  return sorted.filter((p, i) => !sorted.slice(0, i).some((q) => sameThing(p, q)));
+  const once = sorted.filter((p, i) => !sorted.slice(0, i).some((q) => sameThing(p, q)));
+  const habit = once.find((p) => HABIT.has(p.kind));
+  return once.filter((p) => !HABIT.has(p.kind) || p === habit);
 }

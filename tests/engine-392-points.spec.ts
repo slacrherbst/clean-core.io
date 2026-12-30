@@ -1,6 +1,8 @@
 import { expect, test } from '@playwright/test';
 import { talkingPoints, type TalkingPoint } from '../lib/abap/talking-points';
+import { nounOf, some } from '../lib/abap/talking-points/nouns';
 import { inOrder } from '../lib/abap/talking-points/order';
+import { polished } from '../lib/abap/talking-points/wording';
 
 /**
  * The practice readings of 3.9.2: what the daily work meets and nobody reads in the code. Each reading is shown on the
@@ -40,22 +42,22 @@ ENDFUNCTION.`;
 /** kind, the program that proves it, the same without the proof, a word the title has to carry. */
 const CASES: Array<{ kind: string; yes: string; no: string; says: RegExp }> = [
   {
-    kind: 'kind-without-treatment', says: /order type ZR/,
+    kind: 'kind-without-treatment', says: /order type ZR/i,
     yes: run("    CASE gs_o-auart.\n      WHEN 'OR'. ADD 1 TO gv_n.\n      WHEN 'RE'. ADD 2 TO gv_n.\n      WHEN 'ZR'.\n      WHEN OTHERS. ADD 3 TO gv_n.\n    ENDCASE."),
     no: run("    CASE gs_o-auart.\n      WHEN 'OR'. ADD 1 TO gv_n.\n      WHEN 'RE'. ADD 2 TO gv_n.\n      WHEN 'ZR'. ADD 4 TO gv_n.\n      WHEN OTHERS. ADD 3 TO gv_n.\n    ENDCASE."),
   },
   {
-    kind: 'left-out-without-a-note', says: /left out/,
+    kind: 'left-out-without-a-note', says: /^Records with order type ZR are skipped, and nobody is told$/,
     yes: run("    CHECK gs_o-auart <> 'ZR'."),
     no: run("    IF gs_o-auart = 'ZR'.\n      WRITE: / gs_o-vbeln, 'left out'.\n      CONTINUE.\n    ENDIF."),
   },
   {
-    kind: 'ends-before-the-checks', says: /Later checks are left out for material type VERP/,
+    kind: 'ends-before-the-checks', says: /^Later checks are left out for cases with material type VERP$/,
     yes: fm("  IF i_mara-mtart = 'VERP'.\n    RETURN.\n  ENDIF.\n  IF i_mara-matkl IS INITIAL.\n    MESSAGE e001(zt) RAISING wrong.\n  ENDIF."),
     no: fm("  IF i_mara-matkl IS INITIAL.\n    MESSAGE e001(zt) RAISING wrong.\n  ENDIF.\n  IF i_mara-mtart = 'VERP'.\n    RETURN.\n  ENDIF."),
   },
   {
-    kind: 'check-skipped-when-missing', says: /Without/,
+    kind: 'check-skipped-when-missing', says: /^Without an? /,
     yes: fm("  IF NOT i_mara-ean11 IS INITIAL.\n    SELECT SINGLE * FROM zt_set INTO ls_set WHERE ean11 = i_mara-ean11.\n    IF sy-subrc = 0.\n      MESSAGE e001(zt) RAISING wrong.\n    ENDIF.\n  ENDIF."),
     no: fm("  IF NOT i_mara-ean11 IS INITIAL.\n    SELECT SINGLE * FROM zt_set INTO ls_set WHERE ean11 = i_mara-ean11.\n    IF sy-subrc = 0.\n      MESSAGE e001(zt) RAISING wrong.\n    ENDIF.\n  ELSE.\n    MESSAGE e002(zt) RAISING wrong.\n  ENDIF."),
   },
@@ -65,7 +67,7 @@ const CASES: Array<{ kind: string; yes: string; no: string; says: RegExp }> = [
     no: run('    PERFORM look.', "FORM look.\n  IF gs_o-kunnr IS INITIAL.\n    gv_reason = 'customer missing'.\n  ENDIF.\n  IF gs_o-netwr = 0.\n    gv_reason = 'no value given'.\n  ENDIF.\nENDFORM."),
   },
   {
-    kind: 'default-when-not-found', says: /goes on with 500 as the limit/,
+    kind: 'default-when-not-found', says: /goes on with 500 for the limit/,
     yes: fm("  SELECT SINGLE amount FROM zt_set INTO lv_limit WHERE matkl = i_mara-matkl.\n  IF sy-subrc <> 0.\n    lv_limit = 500.\n  ENDIF.\n  IF i_mara-brgew > lv_limit.\n    e_ok = 'N'.\n  ENDIF."),
     no: fm("  SELECT SINGLE amount FROM zt_set INTO lv_limit WHERE matkl = i_mara-matkl.\n  IF sy-subrc <> 0.\n    MESSAGE e001(zt) RAISING wrong.\n  ENDIF.\n  IF i_mara-brgew > lv_limit.\n    e_ok = 'N'.\n  ENDIF."),
   },
@@ -246,6 +248,37 @@ test('doubles: two points that say the same of the same lines become one, two di
   expect(kinds([at('previous-record-used-again', 10, [10, 14]), at('value-of-previous-record', 40, [40, 44])])).toHaveLength(2);
   expect(kinds([at('listed-without-answer', 12, [12]), at('kind-without-treatment', 9, [9, 12])])).toHaveLength(1);
   expect(kinds([at('left-out-without-a-note', 12, [12]), at('past-the-standard', 12, [12])])).toEqual(['past-the-standard', 'left-out-without-a-note']);
+});
+
+test('one remark at most on how the program reports, and behind everything else', () => {
+  const at = (kind: string, weight: 1 | 2 | 3): TalkingPoint => ({ kind, title: kind, detail: '', question: '?', weight, lineStart: weight * 10, lineEnd: weight * 10, proof: [weight * 10] });
+  const kinds = inOrder([at('only-a-warning', 3), at('first-problem-only', 1), at('left-out-without-a-note', 1), at('past-the-standard', 2)]).map((p) => p.kind);
+  expect(kinds).toEqual(['past-the-standard', 'left-out-without-a-note', 'only-a-warning']);
+});
+
+test('an empty step is one point, not two', () => {
+  const found = points(run('    PERFORM send_mail.', 'FORM send_mail.\nENDFORM.')).filter((p) => /^step-(?:is-empty|does-nothing)$/.test(p.kind));
+  expect(found).toHaveLength(1);
+});
+
+test('nouns: a field name that only describes something is no noun, and the article fits the word', () => {
+  for (const [said, noun] of [['frozen', null], ['external', null], ['released', null], ['per limit', null], ['valid from', 'start date'], ['postal code from', 'postal code'], ['payment planned', 'planned payment'], ['material', 'material'], ['approval', 'approval'], ['family', 'family'], ['expiry date', 'expiry date']] as const) expect(nounOf(said), said).toBe(noun);
+  for (const [noun, said] of [['organizational assignment', 'an organizational assignment'], ['hour', 'an hour'], ['hours', 'hours'], ['material plant data', 'material plant data'], ['status', 'a status'], ['unit', 'a unit'], ['unknown unit', 'an unknown unit'], ['SAP order', 'an SAP order'], ['EDI tolerance', 'an EDI tolerance'], ['GTIN', 'a GTIN'], ['IDoc', 'an IDoc']] as const) expect(some(noun), noun).toBe(said);
+});
+
+test('wording: every sentence is set right for the nouns of the program, and a word that is none is left alone', () => {
+  const say = (title: string, ...nouns: string[]): string => polished([{ kind: 'k', title, detail: '', question: '?', weight: 1, lineStart: 1, lineEnd: 1, proof: [1] }], new Set(nouns))[0].title;
+  expect(say('Only a organizational assignment counts.')).toBe('Only an organizational assignment counts');
+  expect(say('Without a hours, the check is skipped', 'hours')).toBe('Without hours, the check is skipped');
+  expect(say('What of a record without a plant data', 'plant data')).toBe('What of a record without plant data');
+  expect(say('A record goes on', 'records')).toBe('A record goes on');
+  expect(say('Deadline below 3 cannot be chosen', 'deadline')).toBe('A deadline below 3 cannot be chosen');
+  expect(say('Sets it only when price list found and price above 0')).toBe('Sets it only when a price list is found and the price is above 0');
+});
+
+test('a word without a noun: the sentence says value, a state is said as a state, and 3.9.1 keeps its text', () => {
+  const skip = points(run("    CHECK gs_o-released = 'X'.", '', '')).concat(points(run("    CHECK gs_x-released = 'X'.", '', 'DATA: BEGIN OF gs_x, released(1) TYPE c, END OF gs_x.')));
+  expect(skip.filter((p) => p.kind === 'left-out-without-a-note').map((p) => p.title)).toContain('Records not marked as released are skipped, and nobody is told');
 });
 
 test('the texts are plain: no dash, no code, and always a question', () => {

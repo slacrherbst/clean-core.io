@@ -1,10 +1,11 @@
 import { conjuncts, subjectOf, tests } from '../effect/conditions';
 import { declarationOf, programOf, type Line, type Program } from '../effect/program';
 import { value, word } from '../effect/words';
+import { inWords, several, some } from '../nouns';
 import type { TalkingPoint } from '../types';
 import {
   aboutBusiness, around, body, branchOf, capital, caseWords, condition, headOf, innerLoop, isLoop, listed, literalOf, messageType, notes, numberOf,
-  option, OWN_SIGN, point, QUIET, quoted, restOf, runsAgain, unitAround, verdictAsked,
+  option, OWN_SIGN, point, QUIET, quoted, restOf, runsAgain, unitAround, verdictAsked, whichOnes,
 } from './base';
 
 type Options = { engineVersion: string | null };
@@ -58,8 +59,8 @@ export function kindsWithoutTreatment(source: string, options: Options): Talking
     const heads = [...empty, ...(others && rest ? [others] : [])].map((x) => p.lines[x.head as number]);
     const last = p.lines[arms[arms.length - 1].head as number];
     out.push(point('kind-without-treatment', 2, s, heads.length ? heads : [last],
-      named.length && !rest ? `For ${what} ${listed(named, 'or')} the program does nothing here` : `An unknown ${what} passes without a rule and without a note`,
-      `${capital(busy.length === 2 ? 'two' : String(busy.length))} cases of the ${what} have a rule of their own.${named.length ? ` ${capital(listed(named))} ${named.length > 1 ? 'are' : 'is'} listed, but nothing happens there.` : ''}${rest ? ' For every other value the program goes on as if there were nothing to decide.' : ''}`,
+      named.length && !rest ? `${named.length > 1 ? `${listed(named)} are listed as ${what}, but the program does nothing for them` : `${capital(what)} ${named[0]} is listed, but the program does nothing for it`}` : `An unknown ${several(what) ? `value of the ${what}` : what} passes without a rule and without a note`,
+      `${capital(inWords(busy.length))} cases of the ${what} have a rule of their own${named.length && !rest ? `, ${named.length > 1 ? 'these have' : 'this one has'} none` : ''}.${named.length && rest ? ` ${capital(listed(named))} ${named.length > 1 ? 'are' : 'is'} listed, but nothing happens there.` : ''}${rest ? ' For every other value the program goes on as if there were nothing to decide.' : ''}`,
       `Which other ${said ? `values of the ${said}` : 'kinds'} really occur, and should somebody hear about them?`));
   }
   // The decision that does most is the one worth a word; the rest says the same again.
@@ -97,7 +98,7 @@ function leavesTheRecord(p: Program, s: Line): boolean {
  */
 export function leftOutSilently(source: string, options: Options): TalkingPoint[] {
   const p = programOf(source, options.engineVersion);
-  const found: Array<{ line: Line; said: string; missing: boolean }> = [];
+  const found: Array<{ line: Line; said: string; which: string; missing: boolean }> = [];
   for (const s of p.lines) {
     if (s.dead) continue;
     const way = silentWay(p, s);
@@ -111,14 +112,14 @@ export function leftOutSilently(source: string, options: Options): TalkingPoint[
     if (/message|deletion|deleted|already there/i.test(said)) continue;
     // Nothing to do for it, or the same one as before.
     if (/ zero(?: or less)?$/.test(said) || way.head.units.some((x) => /(?:^|_)(?:LAST|PREV|OLD|ALT)$/.test(x.up))) continue;
-    found.push({ line: way.head, said, missing: /^no .* found$/.test(said) });
+    found.push({ line: way.head, said, which: whichOnes(p, c, way.head.index) as string, missing: /^no .* found$/.test(said) });
   }
   if (!found.length) return [];
   const top = [...found.filter((f) => f.missing), ...found.filter((f) => !f.missing)].slice(0, 3).sort((a, b) => a.line.index - b.line.index);
   const more = found.length - top.length;
   return [point('left-out-without-a-note', top.some((f) => f.missing) ? 2 : 1, top[0].line, top.map((f) => f.line),
-    top.length > 1 ? 'Some records are left out, and the program does not say so' : `A record is left out without a note: ${top[0].said}`,
-    `${top.length > 1 ? `The program goes on to the next record in these cases: ${top.map((f) => f.said).join('; ')}${more ? `; and ${more} more` : ''}.` : 'The program simply goes on to the next one.'} At that place it writes no message, no line and no count.`,
+    top.length > 1 ? 'Several kinds of records are skipped, and nobody is told' : `Records ${top[0].which} are skipped, and nobody is told`,
+    `${top.length > 1 ? `It skips ${listed([...top.map((f) => `records ${f.which}`), ...(more ? [`${inWords(more)} more ${more > 1 ? 'kinds' : 'kind'}`] : [])])}.` : 'The program simply goes on to the next record.'} At that place it writes no message, no line and no count.`,
     'Who would notice today that such a record is missing in the result?')];
 }
 
@@ -134,7 +135,7 @@ const checks = (p: Program, s: Line): boolean => /^[EWA]$/.test(messageType(s) ?
  */
 export function endsBeforeTheChecks(source: string, options: Options): TalkingPoint[] {
   const p = programOf(source, options.engineVersion);
-  const out: TalkingPoint[] = [];
+  const out: Array<{ said: string; proof: Line[]; after: Line[] }> = [];
   const exit = !p.lines.some((x) => ['Report', 'Program', 'StartOfSelection', 'FunctionPool'].includes(x.kind));
   for (const s of p.lines) {
     if (s.dead || !['Exit', 'Return', 'Check'].includes(s.kind) || s.units.length > 1 && s.kind !== 'Check') continue;
@@ -151,7 +152,7 @@ export function endsBeforeTheChecks(source: string, options: Options): TalkingPo
       const values = head.units.slice(1).filter((x) => x.up !== 'OR').map((x) => literalOf(p, x, head.index));
       const w = subject?.kind === 'name' && !OWN_SIGN.test(subject.up) ? word(p, subject.up) : null;
       if (!subject || OWN_SIGN.test(subject.up)) continue;
-      said = head.units[1]?.up === 'OTHERS' ? (w ? `an unknown ${w}` : null) : w && values.every((v) => v?.trim()) ? `${w} ${listed(values.map((v) => value(v as string)), 'or')}` : null;
+      said = head.units[1]?.up === 'OTHERS' ? (w ? `with an unknown ${w}` : null) : w && values.every((v) => v?.trim()) ? `with ${w} ${listed(values.map((v) => value(v as string)), 'or')}` : null;
     } else {
       const c = condition(head, s.kind === 'Check');
       if (!aboutBusiness(c) || tests(c).some((t) => { const n = subjectOf(t); return n !== null && option(p, n, head.index); })) continue;
@@ -161,17 +162,23 @@ export function endsBeforeTheChecks(source: string, options: Options): TalkingPo
       if (tests(c).some((t) => { const n = subjectOf(t); return n !== null && t.right.length === 1 && (literalOf(p, t.right[0], head.index) ?? '-').trim() === '' && p.lines.some((x) => x.index < head.index && x.kind === 'Assignment' && x.units[0].up === n && unitAround(p, x.index) === unit); })) continue;
       // Neither does "nothing left": a number of the program itself that is zero.
       if (tests(c).some((t) => !subjectOf(t)?.includes('-') && t.right.length === 1 && numberOf(literalOf(p, t.right[0], head.index)) === 0)) continue;
-      said = caseWords(p, c, head.index);
+      said = whichOnes(p, c, head.index);
     }
     if (!said) continue;
     const after = restOf(p, s).filter((x) => x.index > (at?.block.last ?? s.index) && checks(p, x));
     if (!after.length) continue;
-    out.push(point('ends-before-the-checks', 2, head, [s, ...after.slice(0, 2)],
-      `Later checks are left out for ${said}`,
-      `The step ends there${after.length > 1 ? `, before ${after.length} more checks or findings` : ', before the check that follows'}. For these cases the program does not get that far.`,
-      'Should these cases really be free of the other checks?'));
+    out.push({ said, proof: [head, s], after });
   }
-  return out.slice(0, 2);
+  // Two ways past the same checks are one matter.
+  const [a, b] = out;
+  const both = !!b && b.after.some((x) => a.after.includes(x));
+  return (both ? [[a, b]] : out.slice(0, 2).map((x) => [x])).map((ways) => {
+    const after = ways[0].after;
+    return point('ends-before-the-checks', 2, ways[0].proof[0], [...ways.flatMap((x) => x.proof), ...ways.flatMap((x) => x.after.slice(0, 2))],
+      ways.length > 1 ? 'Later checks are left out for two kinds of cases' : `Later checks are left out for cases ${ways[0].said}`,
+      `${ways.length > 1 ? `This concerns ${listed(ways.map((x) => `cases ${x.said}`))}. ` : ''}The step ends early${after.length > 1 ? `, before ${inWords(after.length)} more checks or findings` : ', before the check that follows'}. These cases never get that far.`,
+      'Should these cases really be free of the other checks?');
+  });
 }
 
 /** Does the condition ask for the field to be there: `x <> space`, `x > 0`? */
@@ -213,8 +220,8 @@ export function checkOnlyWhenFilled(source: string, options: Options): TalkingPo
     if (!compared && !inner.some((x) => ['If', 'Select', 'ReadTable'].includes(x.kind))) continue;
     told.add(name);
     out.push(point('check-skipped-when-missing', 2, s, [finding],
-      `Without ${/^(?:fair|old|new|last|next|own|total)$| (?:from|to|of|on|by)$/i.test(said) ? 'a value to compare with' : `${/^(?:a|e|i|o|u)/i.test(said) ? 'an' : 'a'} ${said}`}, ${works ? 'this step is left out' : 'the check is skipped'}`,
-      works ? 'The program does this step only where the value is given. Where it is empty or zero, it goes on without a note.' : `The program looks at the ${said} only where one is given. Where it is empty or zero, the record passes without a note.`,
+      `Without ${some(said)}, ${works ? 'this step is left out' : 'the check is skipped'}`,
+      works ? 'The program does this step only where the value is given. Where it is empty or zero, it goes on without a note.' : `The program looks at the ${said} only where it is given. Where it is empty or zero, the record passes without a note.`,
       `Should a record without this value pass, or be shown to somebody?`));
   }
   return out.slice(0, 2);
@@ -247,7 +254,7 @@ export function firstProblemOnly(source: string, options: Options): TalkingPoint
     if (ways.length < 2 || !runsAgain(p, ways[0].head) && b.kind !== 'function') continue;
     return [point('first-problem-only', 1, ways[0].head, ways.slice(1, 4).map((w) => w.head),
       'The result names only the first finding for a record',
-      `After the first finding the program stops checking the record. ${ways.length} findings end the check this way, so a second one comes up only when the first is settled and the program runs again.`,
+      `After the first finding the program stops checking the record. ${capital(inWords(ways.length))} findings end the check this way, so a second one comes up only when the first is settled and the program runs again.`,
       'Would it help to see all findings for a record at once?')];
   }
   // `CHECK no_problem_yet` between two checks says the same.
