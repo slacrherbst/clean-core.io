@@ -76,11 +76,6 @@
   html:has(.u3-tour) {
     scroll-padding-bottom: calc(var(--u3-tour, 90px) + 14px);
   }
-  [data-u3-target] {
-    border-radius: 12px;
-    outline: 3px solid var(--cc-information);
-    outline-offset: 4px;
-  }
   .u3-tourbtn {
     display: inline-flex;
     align-items: center;
@@ -144,9 +139,6 @@
     .u3-tourbtn {
       min-width: 36px;
       padding: 0 9px;
-    }
-    [data-u3-target] {
-      outline-offset: 1px;
     }
   }
 }

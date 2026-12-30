@@ -37,8 +37,8 @@ const bandLabels = SCORE_BANDS.map((b) => `${b.label} (${b.from}–${b.to})`).jo
 export const LANDING_FAQ: LandingFaq[] = [
   {
     q: 'Is there a demo without an account?',
-    a: 'Yes. A four-minute demo at /demo shows one fictitious program, Z_MM_PO_APPROVAL, read end to end: no account, nothing saved, no AI call. The interactive demo project lives in your workspace and needs a free account.',
-    more: { href: '/demo', label: 'Try the 4-minute demo' },
+    a: 'Yes. The demo at /demo shows one fictitious program, Z_MM_PO_APPROVAL, on the same pages as the product, with a guide in seven steps: no account, nothing saved, no AI call. What records a result or makes a file needs a free account.',
+    more: { href: '/demo', label: 'Try the demo' },
   },
   {
     q: 'What does it cost?',

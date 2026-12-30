@@ -25,10 +25,10 @@ export default function SignInToDo() {
       data-u3-sign-in=""
       actions={
         <>
-          <UiButton variant="secondary" href={signUpLinkFor('/dashboard')}>
+          <UiButton variant="secondary" href={signUpLinkFor('/dashboard?from=demo')}>
             Create a free account
           </UiButton>
-          <UiButton variant="primary" href={signInLinkFor('/dashboard')}>
+          <UiButton variant="primary" href={signInLinkFor('/dashboard?from=demo')}>
             Sign in
           </UiButton>
         </>

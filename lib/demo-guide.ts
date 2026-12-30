@@ -50,7 +50,7 @@ export const DEMO_GUIDE: readonly DemoGuideStep[] = [
   {
     key: 'build',
     path: `${DEMO_ROUTE}/transformation`,
-    target: '[data-demo-build]',
+    target: '#tf-answer',
     title: 'What the new code has to take over',
     text: () => 'The work the findings ask for, with their lines. In your own project a language model writes a draft from it. The demo calls none.',
   },

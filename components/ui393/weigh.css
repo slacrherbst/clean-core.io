@@ -261,30 +261,30 @@
   }
 
   /* ---- the ways side by side ---- */
-  .u3-compare {
+  .u3-waytable {
     overflow: hidden;
   }
-  .u3-compare > div {
+  .u3-waytable > div {
     display: grid;
     grid-template-columns: 170px repeat(4, minmax(0, 1fr));
     border-top: 1px solid var(--cc-line);
   }
-  .u3-compare > div:first-child {
+  .u3-waytable > div:first-child {
     border-top: 0;
   }
-  .u3-compare > div > * {
+  .u3-waytable > div > * {
     padding: 14px 18px;
     color: var(--cc-ink-body);
     font-size: 14px;
     line-height: 1.45;
   }
-  .u3-compare > div > :first-child {
+  .u3-waytable > div > :first-child {
     color: var(--cc-ink-muted);
     font-size: 13px;
     font-weight: 600;
     line-height: 20px;
   }
-  .u3-compare > [data-head] button {
+  .u3-waytable > [data-head] button {
     border: 0;
     padding: 0;
     background: none;
@@ -294,18 +294,18 @@
     text-align: left;
     cursor: pointer;
   }
-  .u3-compare > [data-head] button:hover {
+  .u3-waytable > [data-head] button:hover {
     text-decoration: underline;
     text-underline-offset: 3px;
   }
-  .u3-compare [data-at] {
+  .u3-waytable [data-at] {
     background: var(--cc-accent-wash);
     color: var(--cc-ink);
   }
-  .u3-compare > [data-head] > [data-at] {
+  .u3-waytable > [data-head] > [data-at] {
     box-shadow: inset 0 3px 0 var(--cc-accent);
   }
-  .u3-compare > [data-strong] > [role='cell'] {
+  .u3-waytable > [data-strong] > [role='cell'] {
     color: var(--cc-ink);
     font-weight: 700;
   }
@@ -683,10 +683,10 @@
       border-right: 0;
       border-bottom: 1px solid var(--cc-line);
     }
-    .u3-compare > div {
+    .u3-waytable > div {
       grid-template-columns: 120px repeat(4, minmax(0, 1fr));
     }
-    .u3-compare > div > * {
+    .u3-waytable > div > * {
       padding: 12px;
     }
     .u3-figrow {
@@ -791,37 +791,37 @@
     .u3-strip {
       padding: 16px 20px;
     }
-    .u3-compare > [data-head] {
+    .u3-waytable > [data-head] {
       display: none;
     }
-    .u3-compare > div {
+    .u3-waytable > div {
       grid-template-columns: minmax(0, 1fr);
       padding: 14px 20px;
     }
-    .u3-compare > div:nth-child(2) {
+    .u3-waytable > div:nth-child(2) {
       border-top: 0;
     }
-    .u3-compare > div > * {
+    .u3-waytable > div > * {
       display: grid;
       grid-template-columns: 104px minmax(0, 1fr);
       gap: 10px;
       padding: 5px 0;
     }
-    .u3-compare > div > :first-child {
+    .u3-waytable > div > :first-child {
       display: block;
       color: var(--cc-ink);
       font-size: 15px;
       font-weight: 700;
     }
-    .u3-compare > div > [data-n]::before {
+    .u3-waytable > div > [data-n]::before {
       content: attr(data-n);
       color: var(--cc-ink-muted);
       font-weight: 600;
     }
-    .u3-compare [data-at] {
+    .u3-waytable [data-at] {
       background: none;
     }
-    .u3-compare > div > [data-at]::before {
+    .u3-waytable > div > [data-at]::before {
       color: var(--cc-accent-deep);
     }
     .u3-dl > div {

@@ -93,7 +93,7 @@ export interface StoredCosts {
 export interface ExecutiveSource {
   /** The program the decision is about — `Z_MM_PO_APPROVAL`. */
   subject: string;
-  /** `project` in a stored workspace, `demo` on `/demo/workspace` (no run can exist there). */
+  /** `project` in a stored workspace, `demo` on the demo (no run can exist there). */
   mode: 'project' | 'demo';
   hasSource: boolean;
   hasRun: boolean;

@@ -348,11 +348,13 @@ export function CheckBox({ label, checked, onChange }: { label: string; checked:
   );
 }
 
-/** A link inside a sentence or a table cell. `onClick` runs beside it (opening the place it jumps to). */
+/** A link inside a sentence, a table cell or a row of links. `onClick` runs beside it (opening the place it jumps to);
+ *  an address outside the site opens in a tab of its own. */
 export function InlineLink({ href, onClick, children, ...data }: { href: string; onClick?: () => void; children: React.ReactNode } & Data) {
-  if (href.startsWith('#'))
+  const out = href.startsWith('http');
+  if (out || href.startsWith('#') || href.startsWith('mailto:'))
     return (
-      <a {...data} href={href} onClick={onClick} className="u3-inlink">
+      <a {...data} href={href} onClick={onClick} className="u3-inlink" {...(out ? { target: '_blank', rel: 'noopener noreferrer' } : {})}>
         {children}
       </a>
     );

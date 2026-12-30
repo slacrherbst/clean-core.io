@@ -2,7 +2,7 @@ import { createHash } from 'crypto';
 import { getLevelRuleVersion } from '@/lib/abap/catalog-service';
 import { APP_VERSION } from '@/lib/version';
 import { buildDemoWorkspace, type DemoWorkspaceData } from '@/lib/demo-workspace';
-import { TOUR_STATIONS, type TourPlace } from '@/lib/demo-tour';
+import { DEMO_GUIDE, type DemoGuideStep } from '@/lib/demo-guide';
 
 /**
  * Which engine and which rule version the demo was last regenerated for —
@@ -151,31 +151,22 @@ export function demoReleaseDrift(recorded: DemoRelease, measured: DemoRelease): 
   return out;
 }
 
-/**
- * What each tour station needs to find at its place, as a figure that must be
- * above zero — or `null` for a place that is honest when empty (Management's
- * answer and the cost simulation *say* what is missing, and that is the lesson).
- */
-export const TOUR_TARGETS: Record<TourPlace, { figure: keyof DemoReleaseFigures; min: number } | null> = {
-  reveal: { figure: 'rulesRevealed', min: 1 },
-  'not-determined': { figure: 'notDeterminedConstructs', min: 1 },
-  'process-map': { figure: 'processSteps', min: 1 },
-  'process-levels': { figure: 'processLevels', min: 2 },
-  'confirm-rule': { figure: 'rulesRevealed', min: 1 },
-  'it-chain': { figure: 'itFindingRows', min: 1 },
-  management: null,
-  'four-buckets': { figure: 'findings', min: 1 },
-  costs: null,
-  decision: null,
-  handover: { figure: 'handoverMissing', min: 1 },
+/** What each step of the guide needs to find, as a figure that must be above zero: a guide that points at nothing is a claim. */
+export const GUIDE_TARGETS: Record<DemoGuideStep['key'], { figure: keyof DemoReleaseFigures; min: number }> = {
+  does: { figure: 'processSteps', min: 1 },
+  map: { figure: 'processLevels', min: 2 },
+  try: { figure: 'rulesRevealed', min: 1 },
+  it: { figure: 'findings', min: 1 },
+  decide: { figure: 'itFindingRows', min: 1 },
+  build: { figure: 'standardCandidates', min: 1 },
+  'hand-over': { figure: 'handoverMissing', min: 1 },
 };
 
-/** The stations whose place would be empty in this demo — a tour that points at nothing is a claim. */
-export function stationsWithoutTarget(figures: DemoReleaseFigures): string[] {
-  return TOUR_STATIONS.filter((station) => {
-    const target = TOUR_TARGETS[station.place];
-    if (!target) return false;
-    const value = figures[target.figure];
-    return typeof value !== 'number' || value < target.min;
-  }).map((station) => `${station.place} needs ${TOUR_TARGETS[station.place]?.figure} >= ${TOUR_TARGETS[station.place]?.min}`);
+/** The steps whose place would be empty in this demo. */
+export function stepsWithoutTarget(figures: DemoReleaseFigures): string[] {
+  return DEMO_GUIDE.filter((s) => {
+    const { figure, min } = GUIDE_TARGETS[s.key];
+    const value = figures[figure];
+    return typeof value !== 'number' || value < min;
+  }).map((s) => `${s.key} needs ${GUIDE_TARGETS[s.key].figure} >= ${GUIDE_TARGETS[s.key].min}`);
 }

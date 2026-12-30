@@ -3,7 +3,6 @@
 import React, { useMemo, useState } from 'react';
 import StageFrame from '@/components/StageFrame';
 import StageHeader from '@/components/StageHeader';
-import DemoStrip from '@/components/demo/DemoStrip';
 import DecideView from '@/components/decide/DecideView';
 import { initialCostAssumptions } from '@/lib/cost-options';
 import { SourceDialog } from '@/components/ui393';
@@ -27,7 +26,6 @@ export default function DemoDecide({ title, programName, rail, source, loc, scor
   );
   return (
     <StageFrame stage="redesign" className="cc pb-12" data-redesign="ready" data-demo-redesign="" data-decide-state="demo">
-      <DemoStrip />
       <StageHeader opening tools={{ steps: rail, base: DEMO_ROUTE }} projectName={title} place="redesign" />
       <DecideView
         programName={programName}

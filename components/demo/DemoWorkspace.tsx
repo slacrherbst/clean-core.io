@@ -1,24 +1,18 @@
 'use client';
 
-import { useCallback, useEffect, useState } from 'react';
+import { useState } from 'react';
 import Link from 'next/link';
 import { ArrowRight } from 'lucide-react';
 import StageHeader from '@/components/StageHeader';
 import StageFrame from '@/components/StageFrame';
 import DemoTesting from '@/components/demo/DemoTesting';
-import DemoAnalyze from '@/components/demo/DemoAnalyze';
-import DemoAnalyzeManagement, { DEMO_MANAGEMENT_LEAD } from '@/components/demo/DemoAnalyzeManagement';
-import type { ItFindingsSource } from '@/lib/it-findings';
 import CcLinkButton from '@/components/cc/LinkButton';
 import CcAnchor from '@/components/cc/Anchor';
 import CcMessageStrip from '@/components/cc/MessageStrip';
 import CcTable from '@/components/cc/Table';
 import { CcTag } from '@/components/cc/Tag';
-import DemoStrip from '@/components/demo/DemoStrip';
 import type { PhaseKey } from '@/lib/workflow-steps';
-import { DEMO_ANALYSIS_KEY, markAnalysisRead } from '@/lib/analysis-read';
 import type { DemoProject } from '@/lib/demo-project';
-import type { WorklistItem } from '@/lib/types';
 import DemoDelivery from '@/components/delivery/DemoDelivery';
 import TransformationObjectPage from '@/components/transformation/TransformationObjectPage';
 import { trackOfRoute } from '@/lib/transformation-view';
@@ -32,7 +26,6 @@ import { APP_VERSION } from '@/lib/version';
 import type { DemoDesignData } from '@/lib/demo-design';
 import {
   DEMO_SOURCE_FILE,
-  DEMO_STORAGE_KEY,
   DEMO_TAG,
 } from '@/lib/demo-marks';
 
@@ -41,9 +34,8 @@ import {
  *
  * Everything on screen arrives as a prop from `lib/demo-project.ts`, which built
  * it on the server from a real engine run over the example file. This component
- * adds no figure of its own; what it owns is the part a reader can operate —
- * filtering, confirming, deciding, entering assumptions — and that lives in this
- * browser's `localStorage` and nowhere else. "Reset demo" throws it away.
+ * adds no figure of its own; what it owns is the part a reader can operate, and that
+ * lives on the page and nowhere else: the demo writes nothing to the browser (ADR-154).
  *
  * Nothing here talks to Firestore, to `/api/runs/create`, or to any route that
  * signs, charges or stores. That is not a habit, it is the mechanism: the demo
@@ -56,36 +48,6 @@ import {
  * are a tag and a message strip, not badges of their own.
  */
 
-interface DemoState {
-  /**
-   * The Analyze worklist as the reader moved it. Analyze no longer draws the
-   * worklist (owner decision 02.10.2026); the field stays so a demo state
-   * stored by an earlier version still reads.
-   */
-  worklist: WorklistItem[] | null;
-  targetConfirmed: boolean;
-  // `economics` moved out with 3.9.3: the tool has its own page (`app/(app)/demo/tco`) and keeps nothing here.
-  // `decision` and `decisionNote` were a Delivery decision the real product
-  // does not have (decision-input audit, De2, 10.10.2026). A state stored by an
-  // earlier version may still carry them; nothing reads them.
-}
-
-const EMPTY_STATE: DemoState = {
-  worklist: null,
-  targetConfirmed: false,
-};
-
-function readState(): DemoState {
-  try {
-    const raw = window.localStorage.getItem(DEMO_STORAGE_KEY);
-    if (!raw) return EMPTY_STATE;
-    const parsed = JSON.parse(raw) as Partial<DemoState>;
-    return { ...EMPTY_STATE, ...parsed };
-  } catch {
-    return EMPTY_STATE;
-  }
-}
-
 /** The stages built from the screen kit: their opening card carries the title. */
 const OWN_OPENING: readonly PhaseKey[] = ['transformation', 'testing', 'delivery'];
 
@@ -97,7 +59,6 @@ export default function DemoWorkspace({
   design = null,
   source = null,
   sub = null,
-  management = null,
 }: {
   demo: DemoProject;
   stage: PhaseKey;
@@ -107,57 +68,13 @@ export default function DemoWorkspace({
   source?: string | null;
   /** A page under the stage — the Design tool's requirements workspace (ADR-078). */
   sub?: 'requirements' | null;
-  /**
-   * Analyze in the Management view (owner go 26.11.2026, Q8): the management answer from the demo's own reading
-   * (`DemoAnalyzeManagement`), not a copy of the IT view. `null` everywhere else.
-   */
-  management?: { source: string; itFindings: ItFindingsSource } | null;
 }) {
-  const [state, setState] = useState<DemoState>(EMPTY_STATE);
-  const [hydrated, setHydrated] = useState(false);
-
-  useEffect(() => {
-    setState(readState());
-    setHydrated(true);
-  }, []);
-
-  // The demo's Analyze shows the engine's reading of the example as it opens,
-  // so the demo workspace stops saying "ready to read" (ADR-090). Browser only.
-  useEffect(() => {
-    if (stage === 'analyze') markAnalysisRead(DEMO_ANALYSIS_KEY);
-  }, [stage]);
-
-  useEffect(() => {
-    if (!hydrated) return;
-    try {
-      window.localStorage.setItem(DEMO_STORAGE_KEY, JSON.stringify(state));
-    } catch {
-      /* A browser that refuses storage still runs the demo; it just forgets. */
-    }
-  }, [state, hydrated]);
-
-  const reset = useCallback(() => {
-    try {
-      window.localStorage.removeItem(DEMO_STORAGE_KEY);
-    } catch {
-      /* Nothing to clear. */
-    }
-    setState(EMPTY_STATE);
-  }, []);
-
-  const patch = useCallback((next: Partial<DemoState>) => setState((s) => ({ ...s, ...next })), []);
-
   const current = demo.rail.find((r) => r.key === stage) ?? demo.rail[0];
 
   return (
-    // `data-demo-ready` flips once the browser has taken over: the demo is
-    // server-rendered and every control on it is inert until then, so a test
-    // that clicks earlier is testing the wrong thing.
     // The width of a real stage: the shell's own column, no narrower one of
     // the demo's (the stages are compared side by side with a project's).
-    <StageFrame stage={stage} className="cc pb-24" data-demo-ready={hydrated ? 'true' : 'false'}>
-      <DemoStrip onReset={reset} />
-
+    <StageFrame stage={stage} className="cc pb-24">
       {/* `stage` for the header's identity, `title` because the demo's title
           must carry "Demo ·" — a reader may never mistake it for a project of
           their own (§6.1.2, `tests/demo-project.spec.ts`). The seven tools
@@ -183,24 +100,18 @@ export default function DemoWorkspace({
           </>
         }
       >
-        {stage === 'analyze' && management
-          ? DEMO_MANAGEMENT_LEAD
-          : sub === 'requirements'
+        {sub === 'requirements'
           ? 'The functional and non-functional requirements of the new solution, as one document an external implementer can build from — the engine’s draft of the example, read-only.'
           : current.detail}
       </StageHeader>
 
       <div data-testid={`demo-stage-${stage}`} className="space-y-6">
-        {stage === 'analyze' && !management && <DemoAnalyze demo={demo} />}
-        {stage === 'analyze' && management && (
-          <DemoAnalyzeManagement demo={demo} source={management.source} itFindings={management.itFindings} />
-        )}
         {stage === 'design' && sub === 'requirements' && <DemoRequirements demo={demo} data={design} />}
-        {stage === 'design' && sub !== 'requirements' && <Design demo={demo} data={design} state={state} patch={patch} />}
+        {stage === 'design' && sub !== 'requirements' && <Design demo={demo} data={design} />}
         {stage === 'transformation' && <Transformation demo={demo} />}
         {stage === 'documentation' && <Documentation demo={demo} source={source} />}
         {stage === 'testing' && <DemoTesting demo={demo} />}
-        {stage === 'delivery' && <Delivery demo={demo} state={state} />}
+        {stage === 'delivery' && <DemoDelivery demo={demo} />}
       </div>
     </StageFrame>
   );
@@ -216,24 +127,16 @@ function ModelHalfNotice({ what }: { what: string }) {
   );
 }
 
-function Design({
-  demo,
-  data,
-  state,
-  patch,
-}: {
-  demo: DemoProject;
-  data: DemoDesignData | null;
-  state: DemoState;
-  patch: (n: Partial<DemoState>) => void;
-}) {
+function Design({ demo, data }: { demo: DemoProject; data: DemoDesignData | null }) {
+  // Confirmed on this page only; gone when the reader leaves it.
+  const [confirmed, setConfirmed] = useState(false);
   // The tool a real project's Design stage is (owner direction B, canvas first).
   return (
     <DemoDesign
       demo={demo}
       data={data}
-      confirmed={state.targetConfirmed}
-      onConfirm={(targetConfirmed) => patch({ targetConfirmed })}
+      confirmed={confirmed}
+      onConfirm={setConfirmed}
     />
   );
 }
@@ -344,15 +247,4 @@ function Documentation({ demo, source }: { demo: DemoProject; source: string | n
 
     </>
   );
-}
-
-function Delivery({
-  demo,
-  state,
-}: {
-  demo: DemoProject;
-  state: DemoState;
-}) {
-  // The object page of the real Delivery stage (owner decision 01.10.2026).
-  return <DemoDelivery demo={demo} state={state} />;
 }

@@ -24,10 +24,6 @@ import DeliveryView, { deliveryFacts, type FileExtra } from './DeliveryView';
  * from the code, the cases, the open places, and what a package of this program would hold.
  */
 
-export interface DemoDeliveryState {
-  targetConfirmed: boolean;
-}
-
 /** The proof table's statements without a project: every row reads "not yet". */
 const DEMO_FACTS: DeliveryFacts = {
   program: '',
@@ -39,7 +35,7 @@ const DEMO_FACTS: DeliveryFacts = {
   parts: { code: false, tests: false, documentation: false, bpmn: false, spec: false, slides: false },
 };
 
-export default function DemoDelivery({ demo, state }: { demo: DemoProject; state: DemoDeliveryState }) {
+export default function DemoDelivery({ demo }: { demo: DemoProject }) {
   const route = routeLabel(demo.design.recommendedRoute);
   const screen = useMemo(() => buildTestingScreen(demo.analyze.source, APP_VERSION, demo.analyze.coverage), [demo]);
   const steps: DeliveryStep[] = [
@@ -48,7 +44,7 @@ export default function DemoDelivery({ demo, state }: { demo: DemoProject; state
     { key: 'tco', done: false, detail: 'The figures start empty. You enter your own.' },
     { key: 'transformation', done: false, detail: 'A language model writes it in a real project. The demo has none.' },
     { key: 'decision', done: false, detail: 'Nobody has chosen.' },
-    { key: 'design', done: state.targetConfirmed, detail: state.targetConfirmed ? `${route}. Confirmed here, in this browser only.` : `The evidence points to ${route}. Pending sign-off.` },
+    { key: 'design', done: false, detail: `The evidence points to ${route}. Pending sign-off.` },
     { key: 'testing', done: false, detail: 'None of the cases has been tried.' },
     { key: 'audit-pack', done: false, detail: 'Sealed only for a signed analysis, and a demo has none.' },
   ];
@@ -122,7 +118,7 @@ export default function DemoDelivery({ demo, state }: { demo: DemoProject; state
               lined
               items={[
                 { title: 'Fingerprint', text: 'None. A demo is not signed.' },
-                { title: 'Design target', text: state.targetConfirmed ? `${route}. Confirmed here, in this browser only.` : `${route}. Pending sign-off.` },
+                { title: 'Design target', text: `${route}. Pending sign-off.` },
                 { title: 'Engine', text: `${APP_VERSION}, catalog ${catalogForReader(demo.catalogVersion)}` },
                 { title: 'Model', text: 'No language model took part in this analysis.' },
               ]}

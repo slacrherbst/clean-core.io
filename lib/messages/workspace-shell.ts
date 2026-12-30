@@ -27,7 +27,6 @@ export const WORKSPACE_SHELL_MESSAGES = {
   'page.showProjectStatus': 'Show project status',
   'page.hideProjectStatus': 'Hide project status',
   'page.statusTapHint': 'Tap a status to see what it rests on and open the tool behind it.',
-  'page.showTipsAgain': 'Show tips again',
 
   // Search ⌘K — components/workspace/CommandSearch.tsx, roadmap 6.6.
   'search.title': 'Search this project',

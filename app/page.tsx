@@ -113,7 +113,7 @@ export const metadata: Metadata = withTwitterCard({
   },
 });
 
-/** The public showcase (roadmap row 3.5.0, item 8): no account, no third-party request, no model call. */
+/** The public demo (ADR-154), the product's own pages on the example: no account, no third-party request, no model call. */
 const SHOWCASE = '/demo';
 /**
  * The first click (UX review 22.11.2026, L4 and Q10): the showcase, and the button says what it is —
@@ -356,7 +356,7 @@ export default function Home() {
           'Every completed analysis sealed as a signed run (HMAC); audit pack for handover signed over the run with HMAC and Ed25519',
           'Read access by invitation, bound to one confirmed e-mail address, until it is withdrawn; an invitation link nobody accepts expires',
           `Own model key: ${OWN_KEY_PROVIDERS_PHRASE}`,
-          'A four-minute demo without an account',
+          'A guided demo without an account',
           'Stored in the EU; no analytics, advertising or tracking cookies',
         ],
         softwareVersion: APP_VERSION,
@@ -688,11 +688,11 @@ export default function Home() {
               reasons={[{ text: 'Clean-Core.io deploys nothing to it.' }, { text: 'A person reviews every draft, and ABAP Test Cockpit stays the authority.' }]}
             />
             <ForItFold title="Four buckets, one rule per object">
-              <Definitions wide rows={PUBLIC_CLOUD_FIT_BUCKETS.map((b) => ({ term: PUBLIC_CLOUD_FIT_BUCKET_LABELS[b], text: BUCKET_RULE[b] }))} />
+              <Definitions lined wide items={PUBLIC_CLOUD_FIT_BUCKETS.map((b) => ({ title: PUBLIC_CLOUD_FIT_BUCKET_LABELS[b], text: BUCKET_RULE[b] }))} />
               <p>The first rule that applies wins. Why 13 months: period-end and year-end programs run once a year.</p>
             </ForItFold>
             <LinkRow>
-              <InlineLink href={`${SHOWCASE}#step=9`}>See every tool in the demo →</InlineLink>
+              <InlineLink href={`${SHOWCASE}/transformation`}>See every tool in the demo →</InlineLink>
               <InlineLink href="/how-it-works">How it works, and its limits</InlineLink>
               <InlineLink href="/features/rap-cap-engine">RAP and CAP drafts</InlineLink>
               <InlineLink href="/features/modernization-assessment">Modernization assessment</InlineLink>
@@ -717,19 +717,19 @@ export default function Home() {
             <Columns of={2}>
               <Card pad>
                 <h3>Where a statement comes from</h3>
-                <Definitions rows={PROVENANCE_ROWS.map((r) => ({ term: <CcProvenanceChip value={r.value} />, text: r.text }))} />
+                <Definitions lined items={PROVENANCE_ROWS.map((r) => ({ title: <CcProvenanceChip value={r.value} />, text: r.text }))} />
               </Card>
               <Card pad data-landing-reference="">
                 <h3 className="lp-h3chip">
                   The reference run <CcProvenanceChip value="reconstructed" />
                 </h3>
-                <Definitions
-                  rows={[
-                    { term: 'Program', text: <><code>{reference.fileName}</code> · {lines(reference.linesOfCode)} lines of code</> },
-                    { term: 'Findings', text: `${reference.totalFindings} findings` },
-                    { term: 'Engine', text: 'deterministic · the same file gives the same result, computed when the page is built' },
+                <Definitions lined
+                  items={[
+                    { title: 'Program', text: <><code>{reference.fileName}</code> · {lines(reference.linesOfCode)} lines of code</> },
+                    { title: 'Findings', text: `${reference.totalFindings} findings` },
+                    { title: 'Engine', text: 'deterministic · the same file gives the same result, computed when the page is built' },
                     {
-                      term: 'In the product',
+                      title: 'In the product',
                       text: 'every completed analysis is a signed run (HMAC); its audit pack is signed with HMAC and Ed25519 and verifies offline',
                     },
                   ]}
@@ -802,15 +802,15 @@ export default function Home() {
               </div>
               <h4>The facts, precisely</h4>
               <p>Everything here is in the code, the Privacy Policy or SECURITY.md; follow the links.</p>
-              <Definitions
+              <Definitions lined
                 wide
-                rows={[
+                items={[
                   {
-                    term: 'Engine first',
+                    title: 'Engine first',
                     text: 'A deterministic ABAP engine reads the program before any model: findings at their line, the route, the score. The engine itself calls no model.',
                   },
                   {
-                    term: 'What a model writes',
+                    title: 'What a model writes',
                     text: (
                       <>
                         Business names, text, designs and code drafts, marked <CcProvenanceChip value="proposed" />, and in
@@ -819,33 +819,33 @@ export default function Home() {
                     ),
                   },
                   {
-                    term: 'Line anchors',
+                    title: 'Line anchors',
                     text: 'Every element of the map, every finding and every sentence of the text points to program, include and line, or says why it cannot.',
                   },
                   {
-                    term: 'Levels A–D',
+                    title: 'Levels A–D',
                     text: 'From SAP’s Cloudification Repository and object classification, by a versioned rule. ATC stays the authority; import ATC results to compare.',
                   },
-                  { term: 'Routes', text: `Key user candidates, in-app with ABAP Cloud (RAP), side-by-side on ${BTP} (CAP), each with its reasons and limits.` },
+                  { title: 'Routes', text: `Key user candidates, in-app with ABAP Cloud (RAP), side-by-side on ${BTP} (CAP), each with its reasons and limits.` },
                   {
-                    term: 'Signed runs',
+                    title: 'Signed runs',
                     text: 'Every completed analysis is an immutable run, signed by the server with HMAC. The audit pack exported from it is signed with HMAC and Ed25519 and verifies offline.',
                   },
                   {
-                    term: 'abapGit',
+                    title: 'abapGit',
                     text: 'Upload an abapGit package (your dictionary texts stay with the project); drafts leave as an abapGit package for ADT.',
                   },
-                  { term: 'Model calls', text: 'Only through our server; keys never reach the browser. Platform model: Google Gemini.' },
+                  { title: 'Model calls', text: 'Only through our server; keys never reach the browser. Platform model: Google Gemini.' },
                   {
-                    term: 'Own key (BYOK)',
+                    title: 'Own key (BYOK)',
                     text: `Your own key, stored encrypted: ${OWN_KEY_PROVIDERS_PHRASE}. The provider bills you under your own agreement.`,
                   },
                   {
-                    term: 'What is kept',
+                    title: 'What is kept',
                     text: 'Your code and the generated artefacts, in the EU, until you delete them; backup copies age out within 30 days. Access logs as the Privacy Policy §9 says.',
                   },
                   {
-                    term: 'Open by design',
+                    title: 'Open by design',
                     text: (
                       <>
                         The source code is public, including the security rules (firestore.rules) and the security model in
@@ -853,7 +853,7 @@ export default function Home() {
                       </>
                     ),
                   },
-                  { term: 'Not an SAP product', text: 'Independent, not affiliated with or endorsed by SAP SE.' },
+                  { title: 'Not an SAP product', text: 'Independent, not affiliated with or endorsed by SAP SE.' },
                 ]}
               />
               <h4>Next to SAP&apos;s own tools</h4>

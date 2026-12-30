@@ -32,6 +32,14 @@ function bringIntoView(el: Element, first: boolean): void {
   window.scrollTo({ top: window.scrollY + top - pin - 14, behavior: 'instant' });
 }
 
+/** Marks what a step shows by a rule of its own: an attribute on the element would meet React still taking the page over. */
+function outline(target: string): CSSStyleSheet {
+  const sheet = new CSSStyleSheet();
+  sheet.replaceSync(`${target} { outline: 3px solid var(--cc-information); outline-offset: ${window.innerWidth < 641 ? 1 : 4}px; }`);
+  document.adoptedStyleSheets = [...document.adoptedStyleSheets, sheet];
+  return sheet;
+}
+
 /**
  * The guide through the demo (ADR-154): the bar at the foot, the mark on what the step shows, and the links of the demo
  * that keep the reader's place. All of it lives in the address (`lib/demo-guide.ts`); nothing is stored.
@@ -61,7 +69,7 @@ export default function DemoGuide({ facts }: { facts: DemoGuideFacts }) {
   const target = here ? step.target : null;
   useEffect(() => {
     if (!target) return undefined;
-    let marked: Element | null = null;
+    let mark: CSSStyleSheet | null = null;
     let timer = 0;
     let tries = 0;
     let moved = false;
@@ -74,8 +82,7 @@ export default function DemoGuide({ facts }: { facts: DemoGuideFacts }) {
         if (tries++ < 60) timer = window.setTimeout(look, 80);
         return;
       }
-      marked = el;
-      el.setAttribute('data-u3-target', '');
+      mark ??= outline(target);
       bringIntoView(el, n === 1);
       timer = window.setTimeout(() => {
         if (!moved) bringIntoView(el, n === 1);
@@ -90,7 +97,7 @@ export default function DemoGuide({ facts }: { facts: DemoGuideFacts }) {
       window.removeEventListener('wheel', stop);
       window.removeEventListener('touchmove', stop);
       window.removeEventListener('keydown', stop);
-      marked?.removeAttribute('data-u3-target');
+      if (mark) document.adoptedStyleSheets = document.adoptedStyleSheets.filter((s) => s !== mark);
     };
   }, [target, n]);
 
@@ -135,7 +142,9 @@ export function DemoHead() {
     <span className="u3 flex shrink-0 items-center gap-2" data-demo-head="">
       <span data-testid="demo-pill">
         <Pill tone="info">
-          Demo<span className="max-sm:hidden">, no account</span>
+          <span>
+            Demo<span className="max-sm:hidden">, no account</span>
+          </span>
         </Pill>
       </span>
       {place.running ? null : <TourButton at={place.step} of={DEMO_STEPS} onClick={() => router.push(demoStepHref(place.step || 1), { scroll: false })} />}

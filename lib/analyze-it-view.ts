@@ -7,6 +7,7 @@
 import type { EvidenceFinding } from '@/lib/abap/evidence-model';
 import type { CloudReadinessGrade } from '@/lib/abap/abcd-classification';
 import { businessTableTerm, humaniseRoutine, wordingEngine } from '@/lib/abap/plain-language';
+import { countSourceLines } from '@/lib/source-lines';
 import { scoreBand, type ScoreBreakdown } from '@/lib/clean-core-score';
 import { scoreRuleFor } from '@/lib/score-rule';
 import { scoreHeroModel, type Edition, type HeroFinding, type HeroGap, type ScoreHeroModel } from '@/lib/score-hero';
@@ -294,7 +295,7 @@ export function buildItView(input: {
   const sap = (objects ?? []).filter((g) => g.key !== 'own').flatMap((g) => g.rows);
   const named = sap.filter((r) => r.successor).length;
   const lead = [
-    lines.length ? `${plural(lines.length, 'line')} of ABAP.` : '',
+    source ? `${plural(countSourceLines(source), 'line')} of ABAP.` : '',
     score !== null ? `${scoreBand(score).label}.` : '',
     sap.length ? `It uses ${plural(sap.length, 'SAP object')}; ${named === 0 ? 'no successor is known for any of them' : `for ${named} of them a successor is known`}.` : '',
     input.missingParts.length ? `${input.missingParts.length === 1 ? 'One part' : `${input.missingParts.length} parts`} of the program ${input.missingParts.length === 1 ? 'was' : 'were'} never uploaded.` : '',

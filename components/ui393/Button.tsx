@@ -72,11 +72,7 @@ export default function UiButton(props: UiButtonProps) {
     );
   }
   return (
-<<<<<<< HEAD
-    <button {...data} type={type} onClick={click} disabled={disabled} aria-busy={busy || undefined} aria-label={label} data-variant={variant} className="u3-btn">
-=======
-    <button {...data} type={type} form={form} onClick={click} disabled={disabled && !held} data-u3-held={held ? '' : undefined} aria-busy={busy || undefined} aria-label={label} aria-describedby={describedBy} data-variant={variant} className="u3-btn">
->>>>>>> 7c8261d47 (wip(demo): the demo on the product's views (3.9.3))
+    <button {...data} type={type} onClick={click} disabled={disabled && !held} data-u3-held={held ? '' : undefined} aria-busy={busy || undefined} aria-label={label} data-variant={variant} className="u3-btn">
       {inner}
     </button>
   );

@@ -1,7 +1,8 @@
 import React from 'react';
 import Link from 'next/link';
 import { Briefcase, CodeXml, Landmark } from 'lucide-react';
-import { Fold, FoldList, Pill } from './Parts';
+import Fold from './Fold';
+import { FoldList, Pill } from './Parts';
 
 /**
  * Parts of the kit the public pages need beside the ones of the tools (3.9.3, ADR-153). The look is `public.css`; a
@@ -44,19 +45,6 @@ export function ForItFold({ title, children }: { title: string; children: React.
         <div className="u3-prose">{children}</div>
       </Fold>
     </FoldList>
-  );
-}
-
-/** A link inside a sentence or in a row of links; an address outside the site opens in a tab of its own. */
-export function InlineLink({ href, children }: { href: string; children: React.ReactNode }) {
-  return href.startsWith('http') ? (
-    <a href={href} className="u3-inline" rel="noopener noreferrer" target="_blank">
-      {children}
-    </a>
-  ) : (
-    <Link href={href} className="u3-inline">
-      {children}
-    </Link>
   );
 }
 
@@ -115,20 +103,6 @@ export function MarkRows({ rows, ordered = false }: { rows: ReadonlyArray<{ key:
         </li>
       ))}
     </List>
-  );
-}
-
-/** Names and what they mean, in a card. */
-export function Definitions({ rows, wide = false }: { rows: ReadonlyArray<{ term: React.ReactNode; text: React.ReactNode }>; wide?: boolean }) {
-  return (
-    <dl className="u3-defs" data-wide={wide ? '' : undefined}>
-      {rows.map((r, i) => (
-        <div key={i}>
-          <dt>{r.term}</dt>
-          <dd>{r.text}</dd>
-        </div>
-      ))}
-    </dl>
   );
 }
 

@@ -143,7 +143,7 @@ export function CompareWays<K extends string>({
   rows: ReadonlyArray<{ title: string; cells: Readonly<Record<K, string>>; strong?: boolean }>;
 }) {
   return (
-    <div role="table" aria-label={label} className="u3-card u3-compare">
+    <div role="table" aria-label={label} className="u3-card u3-waytable">
       <div role="row" data-head="">
         <span role="columnheader" aria-label="Question" />
         {ways.map((w) => (

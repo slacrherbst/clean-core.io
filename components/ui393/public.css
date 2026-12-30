@@ -119,15 +119,6 @@
     border-radius: 50%;
     background: var(--cc-accent-line);
   }
-  .u3-inline {
-    color: var(--cc-accent-deep);
-    font-weight: 600;
-    text-decoration: underline;
-    text-underline-offset: 3px;
-  }
-  .u3-inline:hover {
-    color: var(--cc-ink);
-  }
   .u3-linkrow {
     display: flex;
     flex-wrap: wrap;
@@ -207,42 +198,6 @@
     line-height: 1.4;
   }
 
-  .u3-defs {
-    margin: 12px 0 0;
-    font-size: 14px;
-  }
-  .u3-defs > div {
-    display: grid;
-    grid-template-columns: 130px minmax(0, 1fr);
-    gap: 4px 14px;
-    align-items: start;
-    border-top: 1px solid var(--cc-line);
-    padding: 11px 0;
-  }
-  .u3-defs dt {
-    color: var(--cc-ink);
-    font-weight: 700;
-  }
-  .u3-defs dd {
-    margin: 0;
-    color: var(--cc-ink-body);
-    overflow-wrap: anywhere;
-  }
-  .u3-defs code {
-    font-family: var(--cc-font-mono);
-    font-size: 12.5px;
-  }
-  .u3-defs[data-wide] {
-    display: grid;
-    grid-template-columns: 1fr 1fr;
-    gap: 0 28px;
-  }
-  .u3-defs[data-wide] > div {
-    grid-template-columns: minmax(0, 1fr);
-    gap: 2px;
-    align-content: start;
-  }
-
   .u3-pubfin {
     margin-top: 0;
     background: var(--cc-accent-wash);
@@ -301,8 +256,6 @@
     }
   }
   @media (max-width: 640px) {
-    .u3-defs > div,
-    .u3-defs[data-wide],
     .u3-pubfin ul {
       grid-template-columns: minmax(0, 1fr);
     }
