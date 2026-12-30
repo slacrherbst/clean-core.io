@@ -8,7 +8,7 @@
  *
  * Pure: types only.
  */
-import type { Capability, DeliveryFacts } from './delivery-package';
+import type { Capability, DeliveryFacts, PackageStatus } from './delivery-package';
 
 export interface Glance {
   done: string[];
@@ -25,6 +25,18 @@ function firstSentence(text: string): string {
   return (end ? line.slice(0, end.index) : line).replace(/[.:]\s*$/, '');
 }
 
+/** A label inside a sentence: "User interface" → "user interface", "HTTP service" as it is. */
+const inSentence = (label: string): string => (/^[A-Z][a-z]/.test(label) ? label[0].toLowerCase() + label.slice(1) : label);
+
+/** What is open of the parts of the package, one line per state. */
+const OPEN_PARTS: ReadonlyArray<[PackageStatus, string]> = [
+  ['to-check', 'Complete here, to be checked in your environment'],
+  ['open', 'Generated, not finished'],
+  ['stub', 'Only a sketch'],
+  ['proposed', 'Proposed, not running'],
+  ['missing', 'Not in this package'],
+];
+
 export function readGlance(input: {
   facts: DeliveryFacts;
   capabilities: readonly Capability[];
@@ -37,34 +49,43 @@ export function readGlance(input: {
   const { facts, capabilities } = input;
   const done: string[] = [];
   const open: string[] = [];
+  const parts = (status: PackageStatus): string => capabilities.filter((c) => c.status === status).map((c) => inSentence(c.label)).join(', ');
 
   if (facts.run.id && facts.source.matchesSignedRun) done.push('The program is analysed and the analysis is signed.');
-  else if (facts.run.id) open.push('The source on the project is no longer the one the signed analysis read.');
-  else open.push('There is no signed analysis of this source.');
+  else if (facts.run.id) open.push('The program was changed after the signed analysis.');
+  else open.push('There is no signed analysis of this program.');
 
   if (facts.decision.state === 'confirmed') done.push('The target is decided and confirmed.');
+  else if (facts.decision.state === 'confirmed-earlier-run') open.push('The target was confirmed for an earlier analysis, not for this one.');
+  else open.push('The target is not decided yet.');
 
   if (facts.rules.state === 'read') {
     const k = facts.rules.counts;
     const undecided = k.undecided + k.clarify;
     const total = k.keep + k.change + k.drop + undecided;
-    if (total > 0) {
-      if (undecided < total) done.push(`${count(total - undecided, 'business rule')} of ${total} decided.`);
-      if (undecided > 0) open.push(`${count(undecided, 'business rule')} of ${total} without a decision.`);
-    }
+    const of = (n: number, words: string): string => `${n} of ${count(total, 'business rule')} ${n === 1 ? 'is' : 'are'} ${words}.`;
+    if (undecided < total) done.push(of(total - undecided, 'decided'));
+    if (undecided > 0) open.push(of(undecided, 'not decided yet'));
   }
 
-  for (const c of capabilities) {
-    if (c.status === 'implemented') done.push(`${c.label}: written.`);
-    else if (c.status === 'to-check') open.push(`${c.label}: complete here, to be checked in your environment.`);
-    else if (c.status === 'missing') open.push(`${c.label}: not in this package.`);
-    else if (c.status === 'proposed') open.push(`${c.label}: proposed, not running.`);
-    else if (c.status === 'stub') open.push(`${c.label}: a sketch.`);
-    else open.push(`${c.label}: generated, not finished.`);
+  // "Implemented" is a statement about the files, never about a run (`PACKAGE_STATUS_LEGEND`).
+  const written = parts('implemented');
+  if (written) done.push(`In the package, not run in an SAP system by Clean-Core.io: ${written}.`);
+  for (const [status, words] of OPEN_PARTS) {
+    const names = parts(status);
+    if (names) open.push(`${words}: ${names}.`);
   }
-  if (input.blockers > 0) open.push(`${count(input.blockers, 'part')} of the generated code ${input.blockers === 1 ? 'does' : 'do'} not pass the checks yet.`);
-  if (input.openDecisions.length > 0) open.push(`${count(input.openDecisions.length, 'effect')} of the original ${input.openDecisions.length === 1 ? 'has' : 'have'} no released SAP interface we know of.`);
-  if (facts.tests.status === 'passed') done.push('The tests passed against mocks, not against an SAP system.');
+  if (input.blockers > 0) open.push(`${count(input.blockers, 'part')} of the generated code ${input.blockers === 1 ? 'is' : 'are'} missing or ${input.blockers === 1 ? 'fails' : 'fail'} the checks.`);
+  if (input.openDecisions.length > 0) open.push(`For ${count(input.openDecisions.length, 'thing')} the program does, we know no released SAP interface.`);
+
+  const t = facts.tests;
+  const mocks = t.detail.some((d) => d.includes('against mocks'));
+  if (t.status === 'passed') done.push(mocks ? `${t.sentence.replace(/\.$/, '')} against mocks, not against an SAP system.` : t.sentence);
+  else if (t.status === 'failed') open.push('The last test run failed.');
+  else if (t.status === 'incomplete') open.push('The last test run gave no result for every scenario.');
+  else if (t.status === 'stale') open.push('The tests belong to an earlier version of the program or the code.');
+  else if (t.status === 'closed-not-verified') open.push('Testing was closed without a test result.');
+  else if (t.scenarios > 0) open.push('The tests have not been run.');
 
   return { done, open, yours: input.steps.map((s) => `${firstSentence(s)}.`) };
 }
