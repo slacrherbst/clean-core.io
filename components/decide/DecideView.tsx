@@ -170,7 +170,7 @@ export default function DecideView(p: DecideViewProps) {
         facts={say.facts.map((f) => ({ icon: FACT_ICON[f.key], title: f.title, text: f.text }))}
       />
 
-      <Section id={REDESIGN_DECIDE_ID} title="Four ways, with the reasons" sub="Look at each one. Looking changes nothing. Only the green button records your choice.">
+      <Section id={REDESIGN_DECIDE_ID} data-shot="decide-ways" title="Four ways, with the reasons" sub="Look at each one. Looking changes nothing. Only the green button records your choice.">
         <WayPicker
           label="The four ways"
           value={at}

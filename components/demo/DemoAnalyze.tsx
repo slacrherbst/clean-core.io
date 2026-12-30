@@ -109,7 +109,7 @@ function Business({ data }: { data: DemoAnalyzeData }) {
       designQuestionsHref={`${DEMO_ROUTE}/design`}
       otherHref={DEMO_END_ROUTE}
       map={
-        <div id={BUSINESS_MAP_ID} data-analyze-map="" className="scroll-mt-20">
+        <div id={BUSINESS_MAP_ID} data-analyze-map="" data-shot="analyze-map" className="scroll-mt-20">
           {walking ? (
             <DemoWalkThrough
               model={data.processMap}

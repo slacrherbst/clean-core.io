@@ -328,7 +328,7 @@ export default function DesignBusiness({ ctx, board }: { ctx: DesignViewContext;
         facts={facts}
       />
 
-      <Section id="design-questions" title={board.total > 0 ? `${plural(board.total, 'rule', 'rules')}: keep, change or drop` : 'The rules of the program'} sub={board.total > 0 ? `One click each. What you leave open is built as it works today and marked as open. ${rules.note ?? 'You can change an answer at any time.'}` : undefined}>
+      <Section id="design-questions" data-shot="design-question" title={board.total > 0 ? `${plural(board.total, 'rule', 'rules')}: keep, change or drop` : 'The rules of the program'} sub={board.total > 0 ? `One click each. What you leave open is built as it works today and marked as open. ${rules.note ?? 'You can change an answer at any time.'}` : undefined}>
         <div id={RULE_QUESTIONS_ID} data-rule-questions="" data-answered={board.answered} data-total={board.total}>
           {rules.error ? (
             <div className="mb-4">
