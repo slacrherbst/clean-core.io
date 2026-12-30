@@ -8,6 +8,7 @@ export * from './Controls';
 export * from './Work';
 export { ViewSwitch, ViewGuide, UI_VIEWS, UI_VIEW_NAMES, type UiView } from './ViewSwitch';
 export * from './Public';
+export { TourBar, TourButton } from './TourBar';
 export { lineRangeOf, lineLabel, showLines, type LineRange } from './lines';
 export * from './Explore';
 export * from './Weigh';

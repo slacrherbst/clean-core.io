@@ -3,7 +3,7 @@
 import React from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-import { LoaderCircle } from 'lucide-react';
+import { LoaderCircle, Lock } from 'lucide-react';
 import { SIGN_IN_EVENT } from './lines';
 
 type Data = { [data: `data-${string}`]: string | undefined };
@@ -18,7 +18,7 @@ export interface UiButtonProps extends Data {
   /** Scrolls to the element with this id (moves the focus there). */
   jump?: string;
   onClick?: (event: React.MouseEvent<HTMLElement>) => void;
-  /** The action writes, signs or calls a model: in the demo the click opens "Sign in to do this" instead. */
+  /** The action writes, signs or calls a model: in the demo it carries a small lock and the click opens "Sign in to do this". */
   account?: boolean;
   disabled?: boolean;
   busy?: boolean;
@@ -61,7 +61,7 @@ export default function UiButton(props: UiButtonProps) {
     <>
       {busy ? <LoaderCircle size={20} aria-hidden={true} className="animate-spin" /> : icon}
       {children}
-      {iconEnd}
+      {held ? <Lock size={14} strokeWidth={2.2} aria-hidden={true} className="u3-lock" /> : iconEnd}
     </>
   );
   if (href && !held && !disabled) {
@@ -72,7 +72,11 @@ export default function UiButton(props: UiButtonProps) {
     );
   }
   return (
+<<<<<<< HEAD
     <button {...data} type={type} onClick={click} disabled={disabled} aria-busy={busy || undefined} aria-label={label} data-variant={variant} className="u3-btn">
+=======
+    <button {...data} type={type} form={form} onClick={click} disabled={disabled && !held} data-u3-held={held ? '' : undefined} aria-busy={busy || undefined} aria-label={label} aria-describedby={describedBy} data-variant={variant} className="u3-btn">
+>>>>>>> 7c8261d47 (wip(demo): the demo on the product's views (3.9.3))
       {inner}
     </button>
   );

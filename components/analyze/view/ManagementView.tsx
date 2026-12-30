@@ -295,7 +295,7 @@ export default function ManagementView(p: ManagementViewProps) {
         actions={
           <>
             {p.onOnePager ? (
-              <UiButton variant="secondary" icon={<FileText size={20} aria-hidden={true} />} onClick={p.onOnePager} data-management-one-pager="">
+              <UiButton account variant="secondary" icon={<FileText size={20} aria-hidden={true} />} onClick={p.onOnePager} data-management-one-pager="">
                 One page for the committee
               </UiButton>
             ) : null}

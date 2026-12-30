@@ -60,7 +60,8 @@ export interface BusinessViewProps {
   /** The program as the reader knows it. */
   title: string;
   state: 'reading' | 'ready' | 'failed';
-  reading: BusinessReading | null;
+  /** Without the parse behind it: the page needs its result only, and the demo sends no more than that. */
+  reading: Omit<BusinessReading, 'reading'> | null;
   /** The signed source and its engine: what the program changes is read from them, on the elements of the map. */
   source: string;
   engineVersion: string | null;
@@ -412,7 +413,7 @@ export default function BusinessView(p: BusinessViewProps) {
                 </UiButton>
               ) : null}
               {p.shareHref ? (
-                <UiButton variant={p.redesign.href ? 'secondary' : 'primary'} href={p.shareHref} icon={<ClipboardList size={20} aria-hidden={true} />} data-analyze-ending-open="handover">
+                <UiButton account variant={p.redesign.href ? 'secondary' : 'primary'} href={p.shareHref} icon={<ClipboardList size={20} aria-hidden={true} />} data-analyze-ending-open="handover">
                   Share this summary
                 </UiButton>
               ) : null}
