@@ -1225,7 +1225,8 @@ export function routeExtensibility(
       : `Excellent fit. On-stack RAP execution provides high performance and direct access to standard released views.${listOutputSentence}`,
     pros: [
       'High-performance database access (local reads)',
-      'Direct integration with SAP GUI / Fiori Launchpad',
+      // A RAP application is a web application; SAP GUI does not run it.
+      engineReads390Apply(engineVersion) ? 'Runs in the SAP Fiori launchpad of the same system' : 'Direct integration with SAP GUI / Fiori Launchpad',
       'No latency or external networking overhead'
     ],
     cons: [

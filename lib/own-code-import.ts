@@ -45,6 +45,7 @@ import {
   includeCycles,
   includesNamed,
   joinIncludeSources,
+  ownedByOthers,
   type IncludeSourceRole,
 } from './abap/include-resolution';
 
@@ -349,7 +350,10 @@ export function assembleOwnCode(files: readonly OwnCodeFile[]): OwnCodeAssembly 
     // Sources nobody names are still read — after the program, marked, so
     // nothing the reader uploaded disappears without a word. A single source
     // comes back untouched: its lines are the file's lines.
-    const joined = joinIncludeSources(main, byName, all.filter((s) => !headed.slice(1).includes(s)));
+    // An include that only a further program of the upload names stays out with that program.
+    const others = headed.slice(1);
+    const foreign = ownedByOthers(main, others, byName);
+    const joined = joinIncludeSources(main, byName, all.filter((s) => !others.includes(s) && !foreign.has(s.object)));
     missing = joined.missing;
     // Loops and repeats stop the start rather than being resolved quietly.
     // SAP does not activate a program whose includes loop, and an include

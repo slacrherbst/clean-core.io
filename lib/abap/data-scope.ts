@@ -1,6 +1,8 @@
 import { maskLiterals, readStatements, type AbapStatement } from './statement-reader';
 import { readBlocks, containerAt } from './block-structure';
 import { nonEmptyGuarded } from './business-statement';
+import { APP_VERSION } from '../version';
+import { engineReads390Apply } from './engine-reads-390-gate';
 
 /**
  * Data scope, derived values and selection defaults — roadmap 3.0.7, from the
@@ -108,11 +110,12 @@ function splitTop(text: string, word: string): string[] {
   return parts.filter(Boolean);
 }
 
-export function readDataScope(source: string): DataScopeReport {
-  return readDataScopeFrom(readStatements(source));
+export function readDataScope(source: string, engineVersion?: string | null): DataScopeReport {
+  return readDataScopeFrom(readStatements(source), engineVersion);
 }
 
-export function readDataScopeFrom(statements: AbapStatement[]): DataScopeReport {
+export function readDataScopeFrom(statements: AbapStatement[], engineVersion: string | null = APP_VERSION): DataScopeReport {
+  const reads390 = engineReads390Apply(engineVersion);
   const structure = readBlocks(statements);
   const selection = new Set<string>();
   const constants = new Set<string>();
@@ -166,6 +169,12 @@ export function readDataScopeFrom(statements: AbapStatement[]): DataScopeReport 
     return 'variable';
   };
 
+  /** Two limits of one BETWEEN: fixed only when both are, otherwise where the one that varies comes from. */
+  const originOfAll = (operands: string[], drivers: Set<string>): OperandOrigin => {
+    const origins = operands.map((o) => originOf(o, drivers));
+    return origins.find((o) => o === 'variable') ?? origins.find((o) => o !== 'fixed') ?? 'fixed';
+  };
+
   const reads: DataScope[] = [];
   for (const statement of statements) {
     if (statement.keyword !== 'SELECT') continue;
@@ -178,13 +187,18 @@ export function readDataScopeFrom(statements: AbapStatement[]): DataScopeReport 
     const drivers = new Set<string>(fae ? [fae[1].toUpperCase()] : []);
     const where = /\bWHERE\b([\s\S]*?)(?=\b(?:GROUP\s+BY|HAVING|ORDER\s+BY|UP\s+TO|INTO|APPENDING|%_HINTS|BYPASSING)\b|$)/i.exec(text);
     const filters: ScopeFilter[] = [];
-    for (const term of where ? splitTop(where[1].trim(), 'AND') : []) {
+    const terms = where ? splitTop(where[1].trim(), 'AND') : [];
+    // The AND of `BETWEEN low AND high` joins two limits, not two conditions.
+    for (let t = 0; reads390 && t + 1 < terms.length; t++) {
+      if (/\sBETWEEN\s+\S+$/i.test(maskLiterals(terms[t]))) terms.splice(t, 2, `${terms[t]} AND ${terms[t + 1]}`);
+    }
+    for (const term of terms) {
       const m = /^(?:NOT\s+)?([\w/~-]+)\s+(=|<>|<=|>=|<|>|EQ|NE|LT|LE|GT|GE|IN|NOT\s+IN|LIKE|BETWEEN|IS)\s+([\s\S]+)$/i.exec(term);
       if (!m || /\sOR\s/i.test(maskLiterals(term))) {
         filters.push({ condition: term, field: '', operator: '', operand: term, origin: 'variable' });
         continue;
       }
-      filters.push({ condition: term, field: m[1], operator: m[2].toUpperCase(), operand: m[3].trim(), origin: originOf(m[3], drivers) });
+      filters.push({ condition: term, field: m[1], operator: m[2].toUpperCase(), operand: m[3].trim(), origin: originOfAll(reads390 && m[2].toUpperCase() === 'BETWEEN' ? splitTop(m[3], 'AND') : [m[3]], drivers) });
     }
     const fixed = filters.filter((f) => f.origin === 'fixed').map((f) => f.condition);
     const chosen = filters.filter((f) => f.origin === 'selection').map((f) => f.condition);

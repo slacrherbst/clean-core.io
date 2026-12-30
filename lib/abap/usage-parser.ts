@@ -233,7 +233,7 @@ export async function parseUsage(file: File, options: UsageImportOptions | Usage
       'nobody called the object — no object is classified as dormant on a zero count.',
     );
   } else if (window.days < RETIREMENT_WINDOW_DAYS) {
-    const coversYearEnd = window.from.slice(0, 4) < window.to.slice(0, 4);
+    const coversYearEnd = window.from.slice(0, 4) < window.to.slice(0, 4) || window.to.slice(5, 10) === '12-31';
     warnings.push(
       `The declared monitoring window covers ${window.days} days — less than 13 months` +
       `${coversYearEnd ? '' : ', and no year-end'}. Month-end, quarter-end and year-end programs may simply ` +
@@ -497,12 +497,14 @@ export function parseUsageDate(raw: unknown, locale?: UsageDateLocale): UsageDat
  */
 function aggregateToObjectLevel(records: UsageRecord[]): UsageRecord[] {
   const map = new Map<string, UsageRecord>();
+  const uncounted = new Set<string>();
 
   for (const r of records) {
     // Extract object name: CLASS=>METHOD → CLASS, FUNC_GROUP~FUNC → FUNC_GROUP
     const objName = r.objectName.split(/[=>~.]/)[0].trim().toUpperCase();
     if (!objName) continue;
 
+    if (r.callCount === null) uncounted.add(objName);
     const existing = map.get(objName);
     if (existing) {
       // A method with no count contributes nothing; it must not contribute a
@@ -517,6 +519,8 @@ function aggregateToObjectLevel(records: UsageRecord[]): UsageRecord[] {
       map.set(objName, { ...r, objectName: objName });
     }
   }
+  // No calls in the methods that were counted, and one that was not: the object's count is not known.
+  for (const [name, record] of map) if (record.callCount === 0 && uncounted.has(name)) record.callCount = null;
 
   return Array.from(map.values());
 }

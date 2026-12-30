@@ -579,12 +579,27 @@ function conditionFor(rule: BusinessRule, p: RuleParameter): string {
  * One place a constant that no condition tests is used for something a business reader would call a decision
  * (roadmap 3.0.21, owner decision 22.10.2026): `filter` — it narrows what the program reads (a WHERE of a SELECT, a
  * LOOP, a DELETE or an UPDATE, a READ TABLE … WITH KEY); `sets` — the program writes it into what it creates or
- * changes (an assignment, a component of a VALUE #( … ), a SET of an UPDATE).
+ * changes (an assignment, a component of a VALUE #( … ), a SET of an UPDATE). From 3.9.0 `filter` means the statement
+ * reads the rows that equal the constant; `selects` is every other WHERE — `<> c`, `> c`, one side of an OR, the rows
+ * of a DELETE or UPDATE.
  */
 export interface ConstantUse extends SourceRange {
-  kind: 'filter' | 'sets';
+  kind: 'filter' | 'sets' | 'selects';
   /** The routine the statement stands in, upper case, or null at program level. */
   routine: string | null;
+}
+
+/** The FORM, METHOD or FUNCTION block around a line, or null at program level. */
+function routineAround(statements: readonly AbapStatement[], line: number): SourceRange | null {
+  let start: number | null = null;
+  for (const s of statements) {
+    if (/^(?:FORM|METHOD|FUNCTION)$/i.test(s.keyword)) start = s.lineStart;
+    else if (/^END(?:FORM|METHOD|FUNCTION)$/i.test(s.keyword)) {
+      if (start !== null && line >= start && line <= s.lineEnd) return { lineStart: start, lineEnd: s.lineEnd };
+      start = null;
+    }
+  }
+  return null;
 }
 
 /** Literals blanked, so a name inside a text does not count. */
@@ -595,12 +610,17 @@ const withoutLiterals = (text: string) => text.replace(/'(?:[^']|'')*'|`(?:[^`]|
  * constant read only by a condition is a rule of its own and not looked at here; one passed to a call or shown in a
  * list is neither and is not listed. Pure — statements in, places out.
  */
-export function constantUsesOf(statements: readonly AbapStatement[], name: string, declaredAt: number): ConstantUse[] {
+export function constantUsesOf(statements: readonly AbapStatement[], name: string, declaredAt: number, reads390 = false): ConstantUse[] {
   const n = name.toLowerCase().replace(/[.*+?^${}()|[\]\\/]/g, '\\$&');
   const named = new RegExp(`(?<![\\w\\-~>/])@?${n}(?![\\w/])`, 'i');
   const out: ConstantUse[] = [];
   let routine: string | null = null;
+  // From 3.9.0: a constant declared inside a routine is known in that routine only.
+  const home = reads390 ? routineAround(statements, declaredAt) : null;
+  const equals = new RegExp(`(?:=|\\bEQ)\\s*@?${n}(?![\\w/])`, 'i');
+  const moved = new RegExp(`^MOVE\\s+${n}\\s+TO\\b`, 'i');
   for (const s of statements) {
+    if (home && (s.lineStart < home.lineStart || s.lineStart > home.lineEnd)) continue;
     const keyword = s.keyword.toUpperCase();
     if (keyword === 'FORM' || keyword === 'METHOD') routine = (/^(?:FORM|METHOD)\s+([\w/~]+)/i.exec(s.text)?.[1] ?? '').toUpperCase();
     if (keyword === 'ENDFORM' || keyword === 'ENDMETHOD') routine = null;
@@ -611,14 +631,17 @@ export function constantUsesOf(statements: readonly AbapStatement[], name: strin
     // A filter: the name after the statement's WHERE or WITH (TABLE) KEY.
     const where = /\bWHERE\b|\bWITH\s+(?:TABLE\s+)?KEY\b/i.exec(text);
     if (/^(?:SELECT|LOOP|DELETE|UPDATE|MODIFY|READ|OPEN)$/.test(keyword) && where && named.test(text.slice(where.index))) {
-      out.push({ ...at, kind: 'filter' });
+      const condition = text.slice(where.index);
+      const only = !reads390 || (/^(?:SELECT|LOOP|READ|OPEN)$/.test(keyword) && equals.test(condition) && !/\sOR\s/i.test(condition));
+      out.push({ ...at, kind: only ? 'filter' : 'selects' });
       continue;
     }
     // A write: `x = c`, `x-f = c`, `VALUE #( f = c )`, `SET f = c` — the name on the right of an `=` whose left is
     // not the constant itself and outside a WHERE.
     const head = where ? text.slice(0, where.index) : text;
     const assigned = new RegExp(`[\\w\\-~>)]\\s*=\\s*@?${n}(?![\\w/])`, 'i');
-    if (assigned.test(head) && !new RegExp(`^${n}\\s*=`, 'i').test(head.trim())) out.push({ ...at, kind: 'sets' });
+    if (reads390 && moved.test(text.trim())) out.push({ ...at, kind: 'sets' });
+    else if (assigned.test(head) && !new RegExp(`^${n}\\s*=`, 'i').test(head.trim())) out.push({ ...at, kind: 'sets' });
   }
   return out;
 }
@@ -670,7 +693,7 @@ function contextOf(rule: BusinessRule, facts: ExplainFacts, ctx: PlainContext, r
   // 3.0.21 (owner decision 22.10.2026): a constant that filters what is read or sets what is written is a business
   // decision, not "declared, not used". Only a constant that reaches no condition, WHERE or write stays as it was.
   const decl = rule.parameters[0];
-  const uses = reads3021 && declarationOnly && decl?.subject && operatorOf(decl) === 'VALUE' ? constantUsesOf(facts.statements, decl.subject, decl.lineStart) : [];
+  const uses = reads3021 && declarationOnly && decl?.subject && operatorOf(decl) === 'VALUE' ? constantUsesOf(facts.statements, decl.subject, decl.lineStart, reads390) : [];
   return {
     rule,
     tests,
@@ -704,7 +727,8 @@ function usesLines(uses: readonly ConstantUse[]): string {
 function constantWhat(uses: readonly ConstantUse[]): string {
   const filter = uses.some((u) => u.kind === 'filter');
   const sets = uses.some((u) => u.kind === 'sets');
-  return [filter ? 'decides which data the program reads' : '', sets ? 'is written into what the program creates' : ''].filter(Boolean).join(' and ');
+  const selects = uses.some((u) => u.kind === 'selects');
+  return [filter ? 'decides which data the program reads' : '', selects ? 'decides which data the program works on' : '', sets ? 'is written into what the program creates' : ''].filter(Boolean).join(' and ');
 }
 
 const usesAnchors = (uses: readonly ConstantUse[]): SourceRange[] => uses.slice(0, 8).map((u) => range(u.lineStart, u.lineEnd));
@@ -715,9 +739,11 @@ function constantDoes(rc: RuleContext): ExplainedSentence {
   const value = valueWords(valuesOf(decl)[0] ?? '');
   const filters = rc.uses.filter((u) => u.kind === 'filter');
   const sets = rc.uses.filter((u) => u.kind === 'sets');
+  const selects = rc.uses.filter((u) => u.kind === 'selects');
   const parts: string[] = [];
+  if (selects.length) parts.push(`The program compares ${rc.subject} with ${value} to choose the data it works on (${usesLines(selects)}).`);
   if (filters.length) parts.push(`The program reads only data with ${rc.subject} ${value} (${usesLines(filters)}); data with any other ${rc.subject} is never read, so it is never processed.`);
-  if (sets.length) parts.push(`${filters.length ? 'It also writes' : 'The program writes'} ${rc.subject} ${value} into what it creates or changes (${usesLines(sets)}).`);
+  if (sets.length) parts.push(`${parts.length ? 'It also writes' : 'The program writes'} ${rc.subject} ${value} into what it creates or changes (${usesLines(sets)}).`);
   return { text: parts.join(' '), anchors: usesAnchors(rc.uses) };
 }
 
@@ -888,6 +914,8 @@ function exampleOf(rc: RuleContext, siblings: ReadonlyMap<string, string[]>, ctx
     const v = valueWords(valuesOf(decl)[0] ?? '');
     const filter = rc.uses.find((u) => u.kind === 'filter');
     const Subject = ucFirst(rc.subject);
+    const selects = rc.uses.find((u) => u.kind === 'selects');
+    if (!filter && selects) return { text: `With another value than ${v}, the program works on other data (line ${selects.lineStart}).`, anchors: [range(selects.lineStart, selects.lineEnd)] };
     return filter
       ? { text: `${Subject} ${v}: read and processed. Any other ${rc.subject}: not read at all (line ${filter.lineStart}).`, anchors: [range(filter.lineStart, filter.lineEnd)] }
       : { text: `Every record the program writes there gets ${rc.subject} ${v} (line ${rc.uses[0].lineStart}); another ${rc.subject} needs a change of the program.`, anchors: [range(rc.uses[0].lineStart, rc.uses[0].lineEnd)] };
@@ -1069,7 +1097,7 @@ function headlineOf(rc: RuleContext, technical: boolean, ctx: PlainContext, hold
   const name = ucFirst(subjectWords(decl, ctx));
   if (rc.declarationOnly) return `${name} ${valueWords(value)} — declared, not used`;
   if (rc.uses.length > 0 && !technical) {
-    return rc.uses.some((u) => u.kind === 'filter') ? `Only ${lcFirst(name)} ${valueWords(value)}` : `${name} ${valueWords(value)} — set by the program`;
+    return rc.uses.some((u) => u.kind === 'filter') ? `Only ${lcFirst(name)} ${valueWords(value)}` : rc.uses.some((u) => u.kind === 'selects') ? `${name} ${valueWords(value)} — chooses the data` : `${name} ${valueWords(value)} — set by the program`;
   }
   const t = firstTestOf(rc, ctx);
   const subject = t ? ucFirst(t.subject) : name;
@@ -1118,6 +1146,9 @@ function impactOf(rc: RuleContext, technical: boolean, sides: ReturnType<typeof 
     if (rc.uses.some((u) => u.kind === 'filter')) {
       points += 3;
       because.push('decides which data is read');
+    } else if (rc.uses.some((u) => u.kind === 'selects')) {
+      points += 3;
+      because.push('decides which data the program works on');
     }
     if (rc.uses.some((u) => u.kind === 'sets')) {
       points += 1;

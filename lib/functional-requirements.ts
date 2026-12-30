@@ -21,6 +21,7 @@ import {
 import { sha256Hex } from '@/lib/artefact-digest';
 import { constantUsesOf } from '@/lib/abap/business-rule-set-explain';
 import { engineReads3021Apply } from '@/lib/abap/engine-reads-3021-gate';
+import { engineReads390Apply } from '@/lib/abap/engine-reads-390-gate';
 import { APP_VERSION } from '@/lib/version';
 
 /**
@@ -299,6 +300,8 @@ interface Ctx {
   consumed: Set<string>;
   /** From engine 3.0.21: a constant no condition tests is read for where it filters or sets (`constantUsesOf`). */
   reads3021: boolean;
+  /** From engine 3.9.0: only a comparison for equality is read as the filter "only this value". */
+  reads390: boolean;
 }
 
 function anchorOf(ctx: Ctx, range: { lineStart: number; lineEnd: number } | null | undefined): RequirementAnchor | null {
@@ -518,7 +521,7 @@ function ruleDraft(ctx: Ctx, rule: BusinessRule): Draft | null {
       : `The system shall keep the fixed value ${p?.literal ?? ''} for ${lcFirst(humaniseField(name, ctx.plain))}.`;
     // 3.0.21 (owner decision 22.10.2026): where the constant filters what is read, the requirement says so with the
     // lines, as the rule baskets do — Design and Documentation agree; "to be confirmed" only where nothing is found.
-    const filters = ctx.reads3021 && p?.subject ? constantUsesOf(ctx.facts.statements, p.subject, p.lineStart).filter((u) => u.kind === 'filter') : [];
+    const filters = ctx.reads3021 && p?.subject ? constantUsesOf(ctx.facts.statements, p.subject, p.lineStart, ctx.reads390).filter((u) => u.kind === 'filter') : [];
     if (filters.length > 0) {
       const at = filters.slice(0, 4).map((u) => `L${u.lineStart}`).join(', ');
       const filterAnchors = distinctAnchors(filters.slice(0, 8).map((u) => anchorOf(ctx, u)));
@@ -1205,7 +1208,7 @@ export function buildRequirementSet(input: RequirementInput): RequirementSet {
   }
   for (const s of steps) s.objects = objectsByStep.get(s.id) ?? [];
 
-  const ctx: Ctx = { source, facts, lines, plain, labels, skeleton, byId, outs, ins, stepOfRegion, steps, stepOfLine, objectsByStep, consumed: new Set(), reads3021: engineReads3021Apply(input.engineVersion === undefined ? APP_VERSION : input.engineVersion) };
+  const ctx: Ctx = { source, facts, lines, plain, labels, skeleton, byId, outs, ins, stepOfRegion, steps, stepOfLine, objectsByStep, consumed: new Set(), reads3021: engineReads3021Apply(input.engineVersion === undefined ? APP_VERSION : input.engineVersion), reads390: engineReads390Apply(input.engineVersion === undefined ? APP_VERSION : input.engineVersion) };
 
   const drafts: Draft[] = [];
   const coveredGateways = new Set<string>();

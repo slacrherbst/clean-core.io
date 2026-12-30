@@ -63,6 +63,14 @@ const REACHABILITY_AFTER = 20_000;
  */
 export const ROUTING_BUDGET = 40_000_000;
 
+/**
+ * The most grid points one drawing may hold. A point costs about 62 bytes in the search buffers and the grid grows with
+ * the drawing's width times its height: one branch of 300 steps beside 200 short ones asked for 170 million points,
+ * more than a browser tab or the server has. A program of 2,400 lines stays below 5 million, so its drawing is
+ * unchanged; above the bound the tracks through free space stand wider apart (`attemptPlane`).
+ */
+export const GRID_CELLS = 8_000_000;
+
 /** What is left of {@link ROUTING_BUDGET} for one drawing. */
 export interface RoutingBudget {
   left: number;
@@ -140,6 +148,23 @@ function uniqSorted(values: number[]): number[] {
   return out;
 }
 
+/** The first index of a sorted list whose value lies above `v` (with `orAt`: at or above it). */
+function firstAbove(sorted: readonly number[], v: number, orAt = false): number {
+  let lo = 0;
+  let hi = sorted.length;
+  while (lo < hi) {
+    const mid = (lo + hi) >> 1;
+    if (sorted[mid] > v || (orAt && sorted[mid] === v)) hi = mid;
+    else lo = mid + 1;
+  }
+  return lo;
+}
+
+/** How many grid points a router over these lines would hold. */
+export function gridCells(xLines: number[], yLines: number[]): number {
+  return uniqSorted(xLines).length * uniqSorted(yLines).length;
+}
+
 export class Router {
   private xs: number[];
   private ys: number[];
@@ -187,20 +212,15 @@ export class Router {
     const x1 = o.x + o.width;
     const y0 = o.y;
     const y1 = o.y + o.height;
-    for (let j = 0; j < ys.length; j += 1) {
-      const y = ys[j];
-      if (y <= y0 || y >= y1) continue;
-      for (let i = 0; i + 1 < xs.length; i += 1) {
-        if (xs[i + 1] > x0 && xs[i] < x1) this.hBlocked[j * nx + i] = 1;
-      }
-      for (let i = 0; i < xs.length; i += 1) if (xs[i] > x0 && xs[i] < x1) this.pointBlocked[j * nx + i] = 1;
+    // Only the lines inside the box are visited: a long program has thousands of boxes and lines.
+    const fromX = firstAbove(xs, x0);
+    const fromY = firstAbove(ys, y0);
+    for (let j = fromY; j < ys.length && ys[j] < y1; j += 1) {
+      for (let i = Math.max(0, fromX - 1); i + 1 < xs.length && xs[i] < x1; i += 1) this.hBlocked[j * nx + i] = 1;
+      for (let i = fromX; i < xs.length && xs[i] < x1; i += 1) this.pointBlocked[j * nx + i] = 1;
     }
-    for (let i = 0; i < xs.length; i += 1) {
-      const x = xs[i];
-      if (x <= x0 || x >= x1) continue;
-      for (let j = 0; j + 1 < ys.length; j += 1) {
-        if (ys[j + 1] > y0 && ys[j] < y1) this.vBlocked[j * nx + i] = 1;
-      }
+    for (let i = fromX; i < xs.length && xs[i] < x1; i += 1) {
+      for (let j = Math.max(0, fromY - 1); j + 1 < ys.length && ys[j] < y1; j += 1) this.vBlocked[j * nx + i] = 1;
     }
   }
 
@@ -213,30 +233,27 @@ export class Router {
    * two flows 1 px apart are one flow to a reader.
    */
   occupy(points: Point[], near = 7) {
+    const { xs, ys } = this;
     for (let k = 1; k < points.length; k += 1) {
       const a = points[k - 1];
       const b = points[k];
       if (a.y === b.y) {
         const lo = Math.min(a.x, b.x);
         const hi = Math.max(a.x, b.x);
-        for (let j = 0; j < this.ys.length; j += 1) {
-          if (Math.abs(this.ys[j] - a.y) >= near) continue;
-          for (let i = 0; i + 1 < this.xs.length; i += 1) {
-            if (this.xs[i + 1] > lo && this.xs[i] < hi) this.hUsed[this.idx(i, j)] = 1;
-          }
-          if (this.ys[j] !== a.y) continue;
-          for (let i = 0; i < this.xs.length; i += 1) if (this.xs[i] >= lo && this.xs[i] <= hi) this.pointUsed[this.idx(i, j)] = 1;
+        const fromX = Math.max(0, firstAbove(xs, lo) - 1);
+        for (let j = firstAbove(ys, a.y - near); j < ys.length && ys[j] < a.y + near; j += 1) {
+          for (let i = fromX; i + 1 < xs.length && xs[i] < hi; i += 1) if (xs[i + 1] > lo) this.hUsed[this.idx(i, j)] = 1;
+          if (ys[j] !== a.y) continue;
+          for (let i = firstAbove(xs, lo, true); i < xs.length && xs[i] <= hi; i += 1) this.pointUsed[this.idx(i, j)] = 1;
         }
       } else if (a.x === b.x) {
         const lo = Math.min(a.y, b.y);
         const hi = Math.max(a.y, b.y);
-        for (let i = 0; i < this.xs.length; i += 1) {
-          if (Math.abs(this.xs[i] - a.x) >= near) continue;
-          for (let j = 0; j + 1 < this.ys.length; j += 1) {
-            if (this.ys[j + 1] > lo && this.ys[j] < hi) this.vUsed[this.idx(i, j)] = 1;
-          }
-          if (this.xs[i] !== a.x) continue;
-          for (let j = 0; j < this.ys.length; j += 1) if (this.ys[j] >= lo && this.ys[j] <= hi) this.pointUsed[this.idx(i, j)] = 1;
+        const fromY = Math.max(0, firstAbove(ys, lo) - 1);
+        for (let i = firstAbove(xs, a.x - near); i < xs.length && xs[i] < a.x + near; i += 1) {
+          for (let j = fromY; j + 1 < ys.length && ys[j] < hi; j += 1) if (ys[j + 1] > lo) this.vUsed[this.idx(i, j)] = 1;
+          if (xs[i] !== a.x) continue;
+          for (let j = firstAbove(ys, lo, true); j < ys.length && ys[j] <= hi; j += 1) this.pointUsed[this.idx(i, j)] = 1;
         }
       }
     }

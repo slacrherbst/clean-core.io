@@ -23,6 +23,7 @@ import { engineReads355Apply } from './engine-reads-355-gate';
 import { engineReads358Apply } from './engine-reads-358-gate';
 import { engineReads359Apply } from './engine-reads-359-gate';
 import { engineReads380Apply } from './engine-reads-380-gate';
+import { engineReads390Apply } from './engine-reads-390-gate';
 import { dynamicPerformsLeaveUnreached } from './dynamic-call-resolution';
 import { calledFromOutside } from './outside-callers';
 import { engineReads320Apply } from './engine-reads-320-gate';
@@ -42,7 +43,6 @@ import { readSecurityReviewTasksFrom } from './security-review';
 import { readSapCodeCopySignals } from './sap-code-copy';
 import { readLegacyTechnology } from './legacy-technology';
 import { constructFindings, constructNotes, readConstructs } from './construct-findings';
-import { engineReads390Apply } from './engine-reads-390-gate';
 import { isOwnEnhancementPoint, readAbapProxies, readFormOutput, readHookImplementations, readProgramUnits, readSystemTimeUses } from './engine-rules';
 
 export type EvidenceKind =
@@ -825,6 +825,7 @@ function buildAbapEvidenceRead(
   const reads = engineReadsApply(engineVersion === undefined ? APP_VERSION : engineVersion);
   // The engine every quoted text of a finding is redacted for (`redactCredentials`).
   const engine = engineVersion === undefined ? APP_VERSION : engineVersion;
+  const reads390 = engineReads390Apply(engine);
   // From 3.5.8 (`ENGINE_READS_358_FROM`, owner decisions of 13.12.2026): SAP's clean core skills on deprecated,
   // internal and partner objects, and Note 3578329's wording. The level rule of the run's own engine is passed to
   // every catalog lookup below, so a run of an older engine keeps the findings it signed whatever rule the release
@@ -959,7 +960,7 @@ function buildAbapEvidenceRead(
   const batchWrites = (call: BatchInputCall | undefined): BatchInputWrite[] =>
     call ? writesOf(call, isSapDatabaseTable) : [];
   // Roadmap 3.0.7 — the authorization checks assessed, by line.
-  const authority = assessAuthority(code);
+  const authority = assessAuthority(code, engine);
 
   const FAKE_TABLES = new Set([
     'MODE', 'TASK', 'RISK', 'SCREEN', 'LINE', 'TABLE', 'INTO', 'FROM',
@@ -2239,7 +2240,7 @@ function buildAbapEvidenceRead(
     // The methods of one BAdI implementation are one hook: grouped by class and
     // interface, so a BAdI with fourteen methods is one finding, not fourteen.
     const hookGroups: Array<{ kind: string; name: string; block: number; members: ReturnType<typeof readHookImplementations> }> = [];
-    for (const hook of readHookImplementations(read, fileName, { engineReads: reads })) {
+    for (const hook of readHookImplementations(read, fileName, { engineReads: reads, reads390 })) {
       const name = hook.kind === 'badi' ? `${hook.owner ? `${hook.owner} · ` : ''}${hook.name.split('~')[0]}` : hook.name;
       // One CLASS … IMPLEMENTATION block and one interface make one group.
       const block = hook.ownerBlock ?? 0;
@@ -2310,7 +2311,7 @@ function buildAbapEvidenceRead(
     }
 
     // (4) ABAP proxies, and the question behind every interface.
-    for (const proxy of readAbapProxies(read, { engineReads: reads })) {
+    for (const proxy of readAbapProxies(read, { engineReads: reads, reads390 })) {
       addFinding({
         kind: 'abap-proxy',
         title: `ABAP ${proxy.direction} proxy ${proxy.name}`,
@@ -2592,7 +2593,7 @@ function buildAbapEvidenceRead(
   // From 3.0.17 (`STATED_REQUIREMENTS_FROM`): what the owner states in the
   // comments, beside the findings and never among them.
   const statedRequirements = statedRequirementsApply(engineVersion === undefined ? APP_VERSION : engineVersion)
-    ? readStatedRequirements(code)
+    ? readStatedRequirements(code, engine)
     : [];
   // From 3.0.19 (`KEY_USER_FROM`): the key-user candidates, beside the
   // findings and read from them; a run of an earlier engine has none.
@@ -2601,7 +2602,7 @@ function buildAbapEvidenceRead(
       ...coverage.gaps.map((g) => g.gap),
       // From 3.9.0 the list is a finding, no gap. The key-user reading still has to know that the program writes one.
       ...(constructs?.groups.some((g) => g.subject === 'list') ? ['classic-list-output' as const] : []),
-    ] })
+    ] }, engine)
     : null;
   return {
     findings,
