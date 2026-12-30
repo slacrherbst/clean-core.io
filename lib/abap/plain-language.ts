@@ -24,6 +24,7 @@ import {
   authorizationWords, callOutcome, constantMeaning, exceptionWords, functionWords, limitWords, newTrace, readableDate, reportWords, routineWordsOf,
   tableWords, transactionWords, valueWords, variableWords, variableWordsOrUnknown, type SourceWords, type WordTrace,
 } from '../business-language/context-words';
+import { fieldSwitchOf } from '../business-language/activities';
 import { isThing, libraryFieldTerm, libraryTableTerm, pluralPhrase, singularPhrase as singularWords, UNKNOWN_FLAG, UNKNOWN_VALUE, wordsOfVariable, type WordOrigin } from '../business-language/resolver';
 import { authorCommentsOf, type AuthorComment } from './author-comments';
 import { CUSTOMER_TEXT_LABEL, isCustomerTexts, type CustomerTexts } from './customer-texts';
@@ -2443,6 +2444,21 @@ function readName(node: SkeletonNode, ctx?: PlainContext): string {
   return `Read ${word(first)} and related data`;
 }
 
+/** 3.9.0: what an `UPDATE … SET` of one of SAP's own switches does (`FIELD_SWITCHES`), when the code fixes its value. */
+function switchedByUpdate(text: string, table: string, ctx: PlainContext): string | null {
+  const set = /\bSET\s+([\s\S]+?)(?:\s+WHERE\b[\s\S]*)?$/i.exec(text)?.[1] ?? '';
+  for (const m of set.matchAll(/([\w]+)\s*=\s*('[^']*'|[@\w<>-]+)/g)) {
+    const activity = fieldSwitchOf(table, m[1]);
+    const name = cleanIdentifier(m[2]);
+    const value = /^'/.test(m[2]) ? unquote(m[2]) : FALSE_VALUES.has(name) ? '' : TRUE_VALUES.has(name) ? 'X' : ctx.constants.get(name);
+    // A value only the run knows may set the block or lift it: the step keeps its neutral words.
+    if (!activity || value === undefined) continue;
+    ctx.words?.trace.origins.add('library');
+    return value.trim() && !/^0+$/.test(value.trim()) ? activity.set : activity.cleared;
+  }
+  return null;
+}
+
 function writeName(node: SkeletonNode, ctx: PlainContext): string {
   const operation = detailString(node, 'operation').toUpperCase();
   const verb = ({ INSERT: 'Create', UPDATE: 'Update', MODIFY: 'Save', DELETE: 'Delete' } as Record<string, string>)[operation]
@@ -2452,6 +2468,9 @@ function writeName(node: SkeletonNode, ctx: PlainContext): string {
     if (ctx.words) return `Update the list of ${itemsOf(target, ctx)}`;
     return `Update ${lcFirst(humaniseStem(stemOf(target), ctx))} list`;
   }
+  // 3.9.0: `UPDATE knb1 SET zahls = 'A'` blocks the supplier's payment; what the field switches says more than "Update".
+  const switched = ctx.words && operation === 'UPDATE' ? switchedByUpdate(statementAt(ctx, node.anchor?.lineStart)?.text ?? '', target, ctx) : null;
+  if (switched) return switched;
   const term = tableTermOf(target, ctx, true);
   if (term && isCustomTableWord(target, ctx)) return firstFitting([`${verb} ${lcFirst(term.singular)} (${target.toUpperCase()})`, `${verb} ${lcFirst(term.singular)}`]);
   if (term) return `${verb} ${lcFirst(term.singular)}`;

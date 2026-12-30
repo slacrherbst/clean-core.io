@@ -3,6 +3,7 @@ import { readTableDependencies, type TableDependencyReport } from '@/lib/abap/ta
 import { buildProcessSkeleton, type ProcessSkeleton } from '@/lib/abap/process-skeleton';
 import { deriveBusinessRules, type BusinessRuleSet } from '@/lib/abap/business-rule-set';
 import { businessCallWord, businessTableTerm, humaniseField, plainContext, wordingEngine, type PlainContext } from '@/lib/abap/plain-language';
+import { processAreaOf } from '@/lib/business-language/areas';
 import { FUNCTION_TERMS_EN, TABLE_TERMS_EN, TRANSACTION_TERMS_EN } from '@/lib/abap/plain-glossary';
 import { capabilityFactsOf } from '@/lib/documentation-facts';
 import { capabilityPresence } from '@/lib/documentation-capabilities';
@@ -547,6 +548,14 @@ function customerWordsOf(texts: CustomerTexts, tables: readonly string[], select
   return { ...emptyCustomerTexts(), tables: pick(texts.tables, tables), selections: pick(texts.selections, selections) };
 }
 
+/** 3.9.0 (ADR-151): the business process of the program by the tables it reads and changes. */
+function areaFacts(reads: readonly SummaryObject[], writes: readonly SummaryObject[]): Pick<ProgramSummaryFacts, 'area'> {
+  const area = processAreaOf(reads.map((o) => o.name), writes.map((o) => o.name));
+  if (!area) return {};
+  const lines = [...writes, ...reads].filter((o) => area.tables.includes(o.name.toUpperCase())).map((o) => o.line);
+  return { area: { id: area.id, name: area.name, lines: [...new Set(lines)].slice(0, 3) } };
+}
+
 /** 3.1.0 (H8): the program's shape, when the constructs give it one. */
 function shapeFacts(text: string, engineVersion?: string | null): Pick<ProgramSummaryFacts, 'shape'> {
   const shape = readProgramShape(text, engineVersion);
@@ -767,6 +776,8 @@ export function programSummaryFactsOf(source: string, readers: ProgramSummaryRea
           },
         }
       : {}),
+    // 3.9.0 — the business process its SAP tables belong to, present only from that engine and only when one is clear.
+    ...(wordingEngine(engineVersion) ? areaFacts(reads, writes) : {}),
     ...demoFacts(text, ruleSet, readers.engineVersion),
     // Roadmap 3.0.20 — present only from that engine, so earlier facts stay what they were.
     ...(reads3020 ? purposeFacts(text, calls, actions, reads3021, reads310) : {}),

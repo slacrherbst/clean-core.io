@@ -87,6 +87,8 @@ export interface SummaryFixedList {
 
 export interface ProgramSummaryFacts {
   version: number;
+  /** 3.9.0: the business process most of its SAP tables belong to (`lib/business-language/areas.ts`). Absent before, and without a clear one. */
+  area?: { id: string; name: string; lines: number[] };
   program: string | null;
   kind: 'report' | 'function' | 'class' | 'unknown';
   reads: SummaryObject[];
@@ -744,6 +746,9 @@ export function programSummary(f: ProgramSummaryFacts, options: ProgramSummaryOp
   if (list) {
     const sentence = fixedListSentence(list);
     if (sentence) lines.push({ key: 'purpose', text: sentence, anchors: [{ lineStart: list.lineStart, lineEnd: list.lineEnd }], basis: 'reconstructed' });
+  }
+  if (f.area) {
+    lines.push({ key: 'purpose', text: `It works in ${f.area.name}, judged by the SAP data it uses.`, anchors: anchorsOf(f.area.lines), basis: 'reconstructed' });
   }
   lines.push(changesLine(f));
   const reads = readsLine(f);

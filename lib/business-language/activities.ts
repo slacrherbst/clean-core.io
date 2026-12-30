@@ -2168,13 +2168,14 @@ anla|xspeb|Block the asset for acquisitions|Remove the block of the asset
 export interface SwitchActivity { set: string; cleared: string }
 
 /** `table-field` → what setting and clearing it means. */
-export const FIELD_SWITCHES: Readonly<Record<string, SwitchActivity>> = Object.freeze(Object.fromEntries(
+const FIELD_SWITCHES: Readonly<Record<string, SwitchActivity>> = Object.freeze(Object.fromEntries(
   parseRows(SWITCH_ROWS).map(([table, field, set, cleared]) => [`${table}-${field}`, { set, cleared }]),
 ));
 
 const own = <T,>(table: Readonly<Record<string, T>>, key: string): T | undefined =>
   (Object.prototype.hasOwnProperty.call(table, key) ? table[key] : undefined);
 
+export const fieldSwitchOf = (table: string, field: string): SwitchActivity | undefined => own(FIELD_SWITCHES, `${table}-${field}`.toLowerCase());
 export const businessFunctionOf = (name: string): string | undefined => own(BUSINESS_FUNCTIONS, name.trim().toUpperCase());
 export const businessTransactionOf = (code: string): string | undefined => own(BUSINESS_TRANSACTIONS, code.trim().toUpperCase());
 export const businessAuthorizationOf = (object: string): string | undefined => own(BUSINESS_AUTHORIZATIONS, object.trim().toUpperCase());

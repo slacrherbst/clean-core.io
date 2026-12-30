@@ -185,8 +185,8 @@ adrt|md|communication remark
 mara|md|material
 makt|md|material description
 marc|md|material data for the plant|=
-mard|p2p|stock by storage location|=
-mardh|p2p|earlier stock by storage location|=
+mard|x|stock by storage location|=
+mardh|x|earlier stock by storage location|=
 march|p2p|earlier plant stock|=
 marm|md|alternative unit of measure|alternative units of measure
 marv|p2p|open inventory period
@@ -198,18 +198,18 @@ mlgn|md|material warehouse data|=
 mlgt|md|material storage type data|=
 mapr|pp|forecast setting
 mpgd_mass|md|planning material
-mbew|r2r|material valuation|material valuations
-mbewh|r2r|earlier material valuation
+mbew|x|material valuation|material valuations
+mbewh|x|earlier material valuation
 ebew|r2r|valuation of sales order stock|=
 qbew|r2r|valuation of project stock|=
 mkal|pp|production version
-mchb|p2p|batch stock|=
+mchb|x|batch stock|=
 mcha|p2p|batch of the plant|batches of the plant
 mch1|p2p|batch|batches
-mska|p2p|sales order stock|=
-mspr|p2p|project stock|=
+mska|x|sales order stock|=
+mspr|x|project stock|=
 msku|p2p|customer consignment stock|=
-mkol|p2p|supplier consignment stock|=
+mkol|x|supplier consignment stock|=
 mslb|p2p|stock at the supplier|=
 mssl|p2p|stock at the supplier in total|=
 t134|md|material type
@@ -275,9 +275,9 @@ t161|p2p|purchasing document type
 t161t|p2p|purchasing document type name
 t163k|p2p|account assignment category|account assignment categories
 t163|p2p|purchasing item category|purchasing item categories
-mkpf|p2p|goods movement
-mseg|p2p|goods movement item
-matdoc|p2p|goods movement
+mkpf|x|goods movement
+mseg|x|goods movement item
+matdoc|x|goods movement
 rkpf|p2p|reservation
 resb|pp|component reservation
 rbkp|p2p|supplier invoice
@@ -372,13 +372,13 @@ t047b|r2r|dunning level
 t047e|r2r|dunning form
 t040s|r2r|dunning block reason
 f150v|r2r|dunning run
-reguh|r2r|payment
-regup|r2r|paid item
-reguv|r2r|payment run
+reguh|tr|payment
+regup|tr|paid item
+reguv|tr|payment run
 reguhm|r2r|payment medium
-regut|r2r|payment file
+regut|tr|payment file
 regus|r2r|account blocked by the payment run|accounts blocked by the payment run
-payr|r2r|cheque
+payr|tr|cheque
 pcec|r2r|cheque lot
 t042|r2r|payment program setting
 t042a|r2r|bank selection rule
