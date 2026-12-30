@@ -1,3 +1,4 @@
+import { openFold } from './helpers/folds';
 import { test, expect, type Page } from './helpers/test';
 import fs from 'fs';
 import path from 'path';
@@ -344,6 +345,8 @@ test.describe('the map on the page, without a mouse', () => {
     // --- the legend, as the Business view counts it (owner, 03.10.2026) ---
     // Confirmed is the steps a business answer stands on (none yet on this project), Reconstructed the rest of what
     // the file counts; Proven is left out, as nothing a business reader does here can move it.
+    // It stands in the closed line "About this map" since 3.9.3.
+    await openFold(page, '[data-process-map-legend]');
     const fileTotal = model.legend.reduce((sum, entry) => sum + entry.count, 0);
     for (const value of LEGEND_VALUES.filter((v) => v !== 'proven')) {
       await expect(page.locator(`[data-legend-entry="${value}"]`)).toBeVisible();

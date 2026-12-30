@@ -146,6 +146,8 @@ const NEW_RUN = new Set([
   // MCP beta (docs/design/mcp-beta.md): a source handed over by another assistant, read by this engine, never stored.
   'lib/mcp/analyze.ts#analyzeAbap',
   'components/demo/DemoWalkThrough.tsx#DemoWalkThrough', // the demo's tour
+  'components/demo/DemoAnalyze.tsx#Business', // 3.9.3 (ADR-154): the demo's Business view, by this engine
+  'components/demo/DemoMap.tsx#DemoMap', // the map of the demo's Business view
   'components/demo/DemoRequirements.tsx#DemoRequirements', // the demo's requirements
   'scripts/transformation/measure.ts#documentation', // the measure diagnostic over a corpus source
   'scripts/transformation/measure.ts#main',

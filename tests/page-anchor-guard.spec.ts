@@ -11,7 +11,7 @@ import {
   type PageAnchor,
 } from '../lib/page-anchors';
 import { IT_ANCHORS } from '../lib/it-sections';
-import { analyzeItAnchors } from '../lib/analyze-it';
+import { ANALYZE_IT_IDS, analyzeItAnchors } from '../lib/analyze-it';
 import { DOC_CHAPTERS } from '../lib/documentation-page';
 import { NAVIGATION_MESSAGES } from '../lib/messages/navigation';
 
@@ -58,7 +58,8 @@ const RENDERERS: Record<keyof typeof PAGE_ANCHOR_IDS, { real: string[] | null; d
   analyze: {
     // The project page draws no bar since 3.9.3 (ADR-153); its places are held by `tests/analyze-it-one-page.spec.ts`.
     real: null,
-    demo: ['components/demo/DemoAnalyze.tsx', 'components/analyze/EvidenceFindingsTable.tsx'],
+    // The demo draws the product's own IT view (ADR-154), so its sections stand there.
+    demo: ['components/demo/DemoAnalyze.tsx', 'components/analyze/view/ItView.tsx', 'components/analyze/EvidenceFindingsTable.tsx'],
     // The demo has no model summary, and so no anchor for it. No anchor for the
     // score: it is the hero above the bar, the page's top (ADR-093).
     demoIds: ['focus', 'where', 'kinds', 'detail'],
@@ -84,7 +85,7 @@ const RENDERERS: Record<keyof typeof PAGE_ANCHOR_IDS, { real: string[] | null; d
 
 /** The section's element carries the id as written — `id="analyze-focus"`, or as one arm of `id={… ? 'audit-pack' : …}`. */
 const rendersId = (files: string[], id: string) =>
-  files.some((f) => code(f).includes(`id="${id}"`) || new RegExp(`\\bid=\\{[^}\\n]*'${id}'[^}\\n]*\\}`).test(code(f)));
+  files.some((f) => code(f).includes(`id="${id}"`) || new RegExp(`\\bid=\\{[^}\\n]*'${id}'[^}\\n]*\\}`).test(code(f)) || Object.entries(ANALYZE_IT_IDS).some(([k, v]) => v === id && code(f).includes(`id={ANALYZE_IT_IDS.${k}}`)));
 /** The tools whose opening card took the bar's place (3.9.3): no bar, but every id still lands. */
 const NO_BAR: ReadonlyArray<keyof typeof PAGE_ANCHOR_IDS> = ['transformation', 'testing', 'delivery'];
 
