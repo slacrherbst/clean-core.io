@@ -297,6 +297,57 @@ export default function LicensesPage() {
 
           <hr className="border-cc-line" />
 
+          {/* Business glossary */}
+          <section>
+            <h2 className={H2}>
+              Business terms — public sources of the glossary
+            </h2>
+            <div className="space-y-3 text-sm">
+              <p>
+                The business glossary holds business terms, other names for them and German-English word pairs. Part of them
+                rests on general professional usage, part was found in these public sources, read on 30 December 2026:
+              </p>
+              <ul className="list-disc space-y-2 pl-5">
+                <li>
+                  <strong>Legal acts of the European Union</strong>, English and German text, &copy; European Union, from the{' '}
+                  <a href="https://op.europa.eu/" className={LINK} target="_blank" rel="noopener noreferrer">Publications Office of the European Union</a>, reused under CC BY 4.0. The single
+                  acts are listed in the file <code className={CODE}>THIRD-PARTY-NOTICES.md</code> of the source repository.
+                </li>
+                <li>
+                  <strong>German statutes and ordinances</strong> from{' '}
+                  <a href="https://www.gesetze-im-internet.de" className={LINK} target="_blank" rel="noopener noreferrer">gesetze-im-internet.de</a>, official works without copyright.
+                </li>
+                <li>
+                  <strong>OASIS Universal Business Language 2.4</strong>,{' '}
+                  <a href="https://docs.oasis-open.org/ubl/UBL-2.4.html" className={LINK} target="_blank" rel="noopener noreferrer">docs.oasis-open.org</a>, &copy; OASIS Open. All Rights
+                  Reserved. Names of business documents and their parts only.
+                </li>
+                <li>
+                  <strong>US Federal Acquisition Regulation</strong>,{' '}
+                  <a href="https://www.acquisition.gov/far/" className={LINK} target="_blank" rel="noopener noreferrer">acquisition.gov/far</a>, a work of the US government.
+                </li>
+                <li>
+                  <strong>O*NET:</strong> this glossary uses terms from the{' '}
+                  <a href="https://www.onetcenter.org/database.html" className={LINK} target="_blank" rel="noopener noreferrer">O*NET 31.1 Database</a> by the U.S. Department of Labor,
+                  Employment and Training Administration (USDOL/ETA), used under CC BY 4.0. O*NET is a trademark of USDOL/ETA.
+                </li>
+              </ul>
+              <p>
+                A copy of CC BY 4.0 is available at{' '}
+                <a href="https://creativecommons.org/licenses/by/4.0/" className={LINK} target="_blank" rel="noopener noreferrer">creativecommons.org/licenses/by/4.0</a>.
+              </p>
+              <p>
+                <strong>Changes:</strong> only single terms and word pairs were taken, selected and assigned to process areas; no
+                sentence and no definition is included.
+              </p>
+              <p>
+                <strong>No endorsement:</strong> no source endorses Clean-Core.io or the way it uses the terms.
+              </p>
+            </div>
+          </section>
+
+          <hr className="border-cc-line" />
+
           {/* Direct components */}
           <section>
             <h2 className={H2}>
