@@ -152,8 +152,11 @@ export interface AnchorShape {
   width?: number;
   height?: number;
   label?: { id: string; width?: number; height?: number };
-  businessObject?: { name?: string };
+  businessObject?: { name?: string; $type?: string };
 }
+
+/** The height bpmn-js's plus sign takes at the foot of a collapsed phase. */
+const MARKER = 20;
 
 /**
  * The line anchor under an element's name (`L182`) — inside an activity at its
@@ -189,8 +192,12 @@ export function placeAnchor(overlays: AnchorOverlays, shape: AnchorShape, anchor
     // Right under the name, which bpmn-js centres in the box.
     const lines = wrapText(shape.businessObject?.name ?? '', width - 2 * TASK_PADDING, LABEL_FONT, true).length;
     tag.style.width = `${width}px`;
+    const below = Math.round(height / 2 + (lines * LABEL_FONT * 1.2) / 2 + 1);
+    const own = Math.ceil(ANCHOR_FONT * 1.2) * (fact ? 2 : 1);
+    // A small collapsed phase has its plus sign where the anchor would stand: the anchor goes above the name then.
+    const covered = !!shape.businessObject?.$type?.endsWith('SubProcess') && below + own > height - MARKER;
     overlays.add(shape.id, 'cc-anchor', {
-      position: { top: Math.round(height / 2 + (lines * LABEL_FONT * 1.2) / 2 + 1), left: 0 },
+      position: { top: covered ? 2 : below, left: 0 },
       scale: true,
       html: tag,
     });

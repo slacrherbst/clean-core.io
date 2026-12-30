@@ -148,6 +148,19 @@ test.describe('the three views draw any program from its own readings', () => {
     });
   }
 
+  test('a view that only reads is never named as what takes over a change of the table', () => {
+    const source = 'REPORT zx.\nDATA gv TYPE bukrs.\nSELECT SINGLE bukrs FROM bseg INTO gv WHERE belnr = \'1\'.\nDELETE FROM bseg WHERE belnr = \'1\'.\n';
+    const { data } = it(source, APP_VERSION).props;
+    const write = data.solve.find((s) => s.kind === 'standard-table-write');
+    expect(write, 'the direct write is one of the things to solve first').toBeTruthy();
+    expect(write!.after).toMatch(/^A released interface that makes this change\./);
+    const rows = (data.objects ?? []).flatMap((g) => g.rows).filter((r) => r.name.toUpperCase() === 'BSEG');
+    for (const row of rows.filter((r) => r.how === 'changed')) expect(row.successor).toBeNull();
+    expect(rows.some((r) => r.how === 'changed')).toBe(true);
+    // One table read and changed is one object in the opening sentence.
+    expect(data.lead).toContain('It uses 1 SAP object;');
+  });
+
   test('an older run says that a reading is missing, it does not say that nothing was found', () => {
     expect(readBusinessView({ source: PO, engineVersion: '3.8.0' }).talkRead).toBe(false);
     expect(readBusinessView({ source: PO, engineVersion: APP_VERSION }).talkRead).toBe(true);

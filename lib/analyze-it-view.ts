@@ -225,6 +225,9 @@ function pointsOf(model: ScoreHeroModel): ItPoint[] {
   return out;
 }
 
+/** A CDS interface view (`I_…`) gives data and takes none: it never stands in for a change of a table. */
+const readsOnly = (name: string | null | undefined): boolean => /^I_/i.test(name ?? '');
+
 const plural = (n: number, one: string, many = `${one}s`) => `${n.toLocaleString('en-US')} ${n === 1 ? one : many}`;
 
 const inBestBand = (score: number) => scoreBand(score).from === Math.max(...SCORE_BANDS.map((b) => b.from));
@@ -272,7 +275,7 @@ export function buildItView(input: {
       text: n.text || cut(f.cleanCoreImpact),
       lines: row.lines.slice(0, 3),
       code: (lines[f.lineStart - 1] ?? f.snippet.split('\n')[0] ?? '').trim(),
-      after: f.sapReplacement?.objectName ? `${f.sapReplacement.objectName}, ${f.sapReplacement.objectType === 'Unknown' ? 'named by SAP' : f.sapReplacement.objectType}` : (words(f.kind)?.next || cut(f.recommendation, 140)),
+      after: f.kind === 'standard-table-write' && readsOnly(f.sapReplacement?.objectName) ? `A released interface that makes this change. ${f.sapReplacement!.objectName} only reads.` : f.sapReplacement?.objectName ? `${f.sapReplacement.objectName}, ${f.sapReplacement.objectType === 'Unknown' ? 'named by SAP' : f.sapReplacement.objectType}` : (words(f.kind)?.next || cut(f.recommendation, 140)),
     };
   });
 
@@ -283,7 +286,7 @@ export function buildItView(input: {
       ...g,
       rows: rows
         .filter((r) => levelKey(r.level, r.owner) === g.key)
-        .map((r) => ({ key: r.key, what: objectWords(r, engineVersion), name: r.object, how: HOW[r.use], lines: r.lines.slice(0, 2), successor: r.successor })),
+        .map((r) => ({ key: r.key, what: objectWords(r, engineVersion), name: r.object, how: HOW[r.use], lines: r.lines.slice(0, 2), successor: r.use === 'write' && readsOnly(r.successor) ? null : r.successor })),
     })).filter((g) => g.rows.length > 0);
   }
 
@@ -297,11 +300,13 @@ export function buildItView(input: {
   ];
 
   const sap = (objects ?? []).filter((g) => g.key !== 'own').flatMap((g) => g.rows);
-  const named = sap.filter((r) => r.successor).length;
+  // One object read and changed stands in two rows and is one object; it has a successor when every use of it has one.
+  const names = [...new Set(sap.map((r) => r.name.toUpperCase()))];
+  const named = names.filter((n) => sap.every((r) => r.name.toUpperCase() !== n || r.successor)).length;
   const lead = [
     source ? `${plural(countSourceLines(source), 'line')} of ABAP.` : '',
     score !== null ? `${scoreBand(score).label}.` : '',
-    sap.length ? `It uses ${plural(sap.length, 'SAP object')}; ${named === 0 ? 'no successor is known for any of them' : `for ${named} of them a successor is known`}.` : '',
+    names.length ? `It uses ${plural(names.length, 'SAP object')}; ${named === 0 ? `no full successor is known for ${names.length === 1 ? 'it' : 'any of them'}` : names.length === 1 ? 'a successor is known' : `for ${named} of them a successor is known`}.` : '',
     input.missingParts.length ? `${input.missingParts.length === 1 ? 'One part' : `${input.missingParts.length} parts`} of the program ${input.missingParts.length === 1 ? 'was' : 'were'} never uploaded.` : '',
   ].filter(Boolean).join(' ');
 

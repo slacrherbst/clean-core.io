@@ -66,6 +66,11 @@ New screens. The interface changes; runs, signatures and scores stay as they are
 - On phones the arrow keys and swipes move the process map only, and a chosen row stays readable under the pointer in every list.
 - On a phone the process map uses the full width again, and the names of the programs in My workspace are large enough to tap.
 - Testing: when a result from your SAP system cannot be read, the page opens that part and offers *Retry*.
+- A CDS view that only reads is no longer named as what replaces a direct change of an SAP table, in Analyze and in Design. An SAP object counts once in the opening sentence, however often it is used.
+- Transformation says when the design has to be written first, and leads there. Programs of your own that are started are no longer called tables.
+- Design and Documentation count the places nobody could read as every other page does; a macro the engine has read is no longer one of them. Every step of the comparison says what happens today.
+- The title of a program is its purpose, not a sentence from a comment. When no limit is found, the page says so and does not suggest there is none.
+- On the process map the line number of a small collapsed phase no longer lies under its plus sign.
 
 ## [v3.9.2] — 2026-12-30
 

@@ -112,7 +112,7 @@ export function readDocumentation({ source: raw, engineVersion, document, custom
       lines: q.title.anchors.slice(0, 2).map((a) => ({ lineStart: a.lineStart, lineEnd: a.lineEnd })),
     })),
     questionsMore: explanation.questions.length - board.numbered.length,
-    unread: unreadOf(source),
+    unread: unreadOf(source, engineVersion),
     within: Object.fromEntries(document.overview.path.filter((e) => e.kind === 'step').map((s) => [s.id, linesWithCalls(graph, s.anchors)])),
   };
 }

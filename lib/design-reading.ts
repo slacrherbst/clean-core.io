@@ -25,7 +25,7 @@ import { readStatements } from './abap/statement-reader';
 import { readBlocks } from './abap/block-structure';
 import { readCallGraphFrom } from './abap/call-graph';
 import { programNameOf } from './abap/callback-registrations';
-import { assessCoverage } from './abap/coverage';
+import { gapsOfRun } from './abap/gaps-of-run';
 import { accessPointsOf } from './transformation/access-layer';
 import { readExternalEffects, unreachedRanges } from './transformation/external-effects';
 import { buildNfrSet } from './non-functional-requirements';
@@ -171,8 +171,9 @@ export function linesWithCalls(graph: Pick<ReturnType<typeof readCallGraphFrom>,
 }
 
 /** What the engine could not look into: code that was not uploaded, and names that exist only while the program runs. */
-export function unreadOf(source: string): DesignUnread[] {
-  return quiet(() => assessCoverage(source).unassessed, [])
+export function unreadOf(source: string, engineVersion?: string | null): DesignUnread[] {
+  // The gaps of this run's own engine, as every other page counts them.
+  return quiet(() => gapsOfRun(source, engineVersion).unassessed, [])
     .filter((u) => UNREAD_GAPS.has(u.gap))
     .map((u) => ({ what: oneLine(u.snippet, 60).replace(/\.$/, ''), why: u.why, line: u.line, missing: u.gap === 'include-not-read' }));
 }
@@ -239,6 +240,10 @@ export function readDesign({ source: raw, engineVersion, findings, contract, doc
   const doc = given ?? documentOfSource(source, engineVersion);
   // What a step does today: what it touches, then what it checks, in the words of the process description.
   const lower = (t: string) => (/^[A-Z][a-z]/.test(t) ? t.charAt(0).toLowerCase() + t.slice(1) : t);
+  const unread = unreadOf(source, engineVersion);
+  // A step the description has no words for is said to be that, never left as an empty cell.
+  const nothingSaid = (body: readonly { lineStart: number; lineEnd: number }[]) =>
+    unread.some((u) => !u.missing && body.some((a) => a.lineStart <= u.line && u.line <= a.lineEnd)) ? 'Calls something that is chosen while the program runs.' : 'The code names nothing here that we could put into words.';
   const todayOf = (s: PdStep): string => {
     const body = s.anchors.slice(-1);
     const own = (l: readonly { lineStart: number; lineEnd: number }[]) => l.some((x) => body.some((y) => y.lineStart <= x.lineStart && x.lineEnd <= y.lineEnd));
@@ -246,7 +251,7 @@ export function readDesign({ source: raw, engineVersion, findings, contract, doc
     const touches = (s.line ?? '').replace(/;? ?can end early/i, '').replace(/\.$/, '').trim();
     const out = (doc?.outputs ?? []).find((o) => own(o.anchors))?.what.replace(/\.$/, '') ?? '';
     const said = touches || (checks.length === 0 ? out : '');
-    return [said ? `${said}.` : '', checks.length > 0 ? `It checks: ${checks.slice(0, 3).join('; ')}${checks.length > 3 ? `, and ${checks.length - 3} more` : ''}.` : ''].filter(Boolean).join(' ') || s.does[0]?.text || '';
+    return [said ? `${said}.` : '', checks.length > 0 ? `It checks: ${checks.slice(0, 3).join('; ')}${checks.length > 3 ? `, and ${checks.length - 3} more` : ''}.` : ''].filter(Boolean).join(' ') || s.does[0]?.text || nothingSaid(body);
   };
   const steps: DesignStep[] = (doc?.overview.path ?? [])
     .filter((e): e is PdStep => e.kind === 'step')
@@ -320,7 +325,7 @@ export function readDesign({ source: raw, engineVersion, findings, contract, doc
     })),
     byLevel: objects.byLevel,
     decisions,
-    unread: unreadOf(source),
+    unread,
     save: { commits: commits.map(at), calls: [...new Set(objects.rows.filter((o) => /^BAPI_/.test(o.name) && !/^BAPI_TRANSACTION_/.test(o.name)).map((o) => o.name))] },
     lock: { first: directWrite ? at(directWrite) : writes[0] ? at(writes[0]) : null, taken: matching(/^CALL\s+FUNCTION\s+'ENQUEUE_/i).length > 0 },
     authority: {

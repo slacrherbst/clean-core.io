@@ -192,7 +192,7 @@ export function screenParts({ track, files, trace, findings, routines }: PartsIn
 function targetWords(r: TraceRow): string {
   if (r.target.kind === 'successor') return `SAP names ${r.target.label}`;
   if (r.target.kind === 'route') return 'done the new way';
-  if (r.target.kind === 'custom') return 'its new home is not decided';
+  if (r.target.kind === 'custom') return r.target.label === 'Your own program' ? 'whether it is still started is not decided' : 'its new home is not decided';
   return r.target.kind === 'no-successor' ? 'SAP names nothing that replaces it' : 'a person has to decide';
 }
 

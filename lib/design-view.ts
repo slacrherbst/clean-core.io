@@ -271,7 +271,7 @@ const DECISION_WORDS: Readonly<Record<DecisionKind, (d: DesignOpenDecision) => P
     why: 'The program writes into this SAP table directly. No edition of ABAP Cloud allows that, and a wrapper does not heal it.',
     options: [
       d.successor
-        ? { key: 'released', label: 'Released API', text: `${d.successor}. Check first whether it can make this change.` }
+        ? { key: 'released', label: 'Released API', text: /^I_/i.test(d.successor) ? `${d.successor} only reads. Look up a released interface that makes this change.` : `${d.successor}. Check first whether it can make this change.` }
         : RELEASED,
       { key: 'own', label: 'Own field', text: 'Keep the state in a table of your own. The SAP table stays untouched, so other programs no longer see it there.' },
     ],
@@ -330,6 +330,7 @@ export function architectDecisions(reading: DesignReading): ArchitectDecision[] 
 export function unreadWords(u: DesignUnread): { title: string; text: string; next: string } {
   const include = /^INCLUDE\s+(\S+)/i.exec(u.what);
   if (include) return { title: `Include ${include[1].toUpperCase()}`, text: 'Not uploaded. What it does is not determined.', next: 'Upload it together with the program and analyze again.' };
+  if (/^DEFINE\b/i.test(u.what)) return { title: u.what, text: 'A block of code with a short name (a macro). What it does where it is used was not read.', next: 'Read these lines yourself, or ask who wrote them.' };
   return { title: u.what.replace(/\s+(?:EXPORTING|IMPORTING|TABLES|CHANGING|EXCEPTIONS|USING|DESTINATION)\b.*$/i, ''), text: 'What is reached here is chosen while the program runs. The code does not name it.', next: 'Ask whoever runs the program which values are in use.' };
 }
 

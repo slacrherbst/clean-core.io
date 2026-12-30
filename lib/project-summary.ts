@@ -62,11 +62,20 @@ export interface ProjectSummary {
 /** The longest business name a summary carries; a longer title line is not a name. */
 export const PROCESS_TITLE_MAX = 100;
 
-/** A business name as a tile may show it: one line of text, trimmed, within {@link PROCESS_TITLE_MAX}; else null. */
+/** A line that says what kind of file this is, or a whole sentence about it, names no process. */
+const NOT_A_NAME = /\b(?:test|demo|dummy|sample|example|beispiel)[ -]?(?:program|programm|report)\b|testprogramm/i;
+
+/**
+ * A business name as a tile may show it: one line of text, trimmed, within {@link PROCESS_TITLE_MAX}; else null. A
+ * sentence ("Step 7: synthetic legacy test program.") is no name; the project's own name is shown then.
+ */
 export function processTitleOf(value: unknown): string | null {
   if (typeof value !== 'string') return null;
-  const text = value.replace(/\s+/g, ' ').trim();
-  if (!text || text.length > PROCESS_TITLE_MAX || /[\u0000-\u001f\u007f-\u009f\u2028\u2029<>]/.test(text)) return null;
+  const line = value.replace(/\s+/g, ' ').trim();
+  // A full stop ends a sentence, and a sentence is no name; after a few words it is only a habit of the author.
+  if (/[;!?]$/.test(line) || (/\.$/.test(line) && line.split(' ').length > 6)) return null;
+  const text = line.replace(/\.$/, '');
+  if (!text || text.length > PROCESS_TITLE_MAX || NOT_A_NAME.test(text) || /[\u0000-\u001f\u007f-\u009f\u2028\u2029<>]/.test(text)) return null;
   return text;
 }
 
