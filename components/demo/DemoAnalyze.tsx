@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import React, { Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import AnalyzeEndings from '@/components/analyze/AnalyzeEndings';
 import EvidenceFindingsTable, { type LevelLookup } from '@/components/analyze/EvidenceFindingsTable';
 import CleanCoreScoreDialog from '@/components/analyze/CleanCoreScoreDialog';
@@ -50,6 +50,12 @@ import { otherEditionFigure } from '@/lib/score-hero';
 import { APP_VERSION } from '@/lib/version';
 import { walkedAll, wt } from '@/lib/workspace-messages';
 
+/** Reads the query, which a page built ahead of time has to bound: alone in its boundary, the page itself stays in the HTML. */
+function FollowHash() {
+  useFollowHash();
+  return null;
+}
+
 /**
  * Analyze in the demo (3.9.3): the product's own three views on the example the engine read (`lib/demo-analyze.ts`).
  * One page, the view in the address, as in a project. It opens for anyone: no account, no model, no write, and nothing
@@ -58,10 +64,12 @@ import { walkedAll, wt } from '@/lib/workspace-messages';
 export default function DemoAnalyze({ data }: { data: DemoAnalyzeData }) {
   const view = stageViewOf(useLocationSearch());
   const ready = useBrowserReady();
-  useFollowHash();
   return (
     <StageFrame stage="analyze" className="cc" data-testid="demo-stage-analyze" data-demo-ready={ready ? 'true' : 'false'} data-demo-analyze={view} {...{ [`data-analyze-${view}`]: 'ready' }}>
       <StageHeader opening stage="analyze" tools={{ steps: data.rail, base: DEMO_ROUTE }} projectName={data.title} />
+      <Suspense>
+        <FollowHash />
+      </Suspense>
       {view === 'it' ? <It data={data} /> : view === 'management' ? <Management data={data} /> : <Business data={data} />}
       <SourceDialog source={data.source} fileName={data.fileName} />
     </StageFrame>

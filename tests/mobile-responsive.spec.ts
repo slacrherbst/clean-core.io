@@ -231,7 +231,7 @@ async function pageScroll(page: Page): Promise<{ x: number; y: number; scale: nu
     const root = document.scrollingElement as HTMLElement;
     let y = root.scrollTop;
     for (const el of document.querySelectorAll<HTMLElement>('main, main *')) {
-      if (el.scrollTop > 0 && !el.closest('[data-process-map-canvas], [data-canvas-scroll], .react-flow, .cc-editor-canvas')) y += el.scrollTop;
+      if (el.scrollTop > 0 && !el.closest('[data-process-map-canvas], .react-flow, .cc-editor-canvas')) y += el.scrollTop;
     }
     return { x: root.scrollLeft, y, scale: window.visualViewport?.scale ?? 1 };
   });
@@ -707,7 +707,7 @@ async function fullscreenRoundTrip(page: Page, label: string, phone: boolean): P
         const root = document.scrollingElement as HTMLElement;
         const out: string[] = [`window ${root.scrollTop}`];
         for (const el of document.querySelectorAll<HTMLElement>('main, main *')) {
-          if (el.scrollTop > 0 && !el.closest('[data-process-map-canvas], [data-canvas-scroll], .react-flow, .cc-editor-canvas')) {
+          if (el.scrollTop > 0 && !el.closest('[data-process-map-canvas], .react-flow, .cc-editor-canvas')) {
             const data = Array.from(el.attributes).filter((a) => a.name.startsWith('data-')).map((a) => a.name).slice(0, 3).join(',');
             out.push(`${el.tagName.toLowerCase()}${el.id ? `#${el.id}` : ''}[${data}] ${el.scrollTop}`);
           }
