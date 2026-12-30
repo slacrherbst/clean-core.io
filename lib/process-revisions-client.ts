@@ -117,6 +117,8 @@ export type SaveRevisionRefusal =
   | 'run-unverified'
   | 'source-moved'
   | 'format-version'
+  /** The project holds as many revisions as one project keeps. */
+  | 'revision-limit'
   | 'unreachable';
 
 export type SaveRevisionOutcome =
@@ -175,6 +177,7 @@ export const SAVE_REVISION_REFUSALS: readonly SaveRevisionRefusal[] = Object.fre
   'run-unverified',
   'source-moved',
   'format-version',
+  'revision-limit',
   'unreachable',
 ] as SaveRevisionRefusal[]);
 
@@ -230,6 +233,9 @@ export function revisionOutcomeSentence(outcome: SaveRevisionOutcome): string {
       return 'The source changed since the run signed it. Analyze it again before a revision is kept.';
     case 'format-version':
       return 'The first revision of this process was written in a shape this build cannot read, so nothing was saved.';
+    case 'revision-limit':
+      return 'This project holds as many revisions of its process as one project keeps, so nothing was saved.'
+        + ' Export the draft as a BPMN file to keep it.';
     case 'unreachable':
       // Two states share this code: the request never arrived, and it arrived
       // and was refused for a reason this build has no word for. The sentence
@@ -237,6 +243,24 @@ export function revisionOutcomeSentence(outcome: SaveRevisionOutcome): string {
       return 'This revision could not be saved, and the store gave no reason this build understands. Nothing was'
         + ' written and your draft is still on the canvas.';
   }
+}
+
+/* ------------------------------------------------ this screen's own writes */
+
+type OwnRevisionListener = (projectId: string, revision: number) => void;
+const ownRevisionListeners = new Set<OwnRevisionListener>();
+
+/**
+ * Told about every revision this browser tab wrote itself, whichever component wrote it: an answered business question
+ * makes revision 1 exist, a saved map adds the next. The Stand (`hooks/useWorkspaceRevision.ts`) listens, so the
+ * reader's own write is never reported as "written somewhere else". On the Decide page it was, and the decision that
+ * followed the first answer was silently not recorded (found 29.12.2026).
+ */
+export function onOwnRevision(listener: OwnRevisionListener): () => void {
+  ownRevisionListeners.add(listener);
+  return () => {
+    ownRevisionListeners.delete(listener);
+  };
 }
 
 async function post(projectId: string, payload: Record<string, unknown>): Promise<SaveRevisionOutcome> {
@@ -254,7 +278,10 @@ async function post(projectId: string, payload: Record<string, unknown>): Promis
       latest?: unknown;
     };
     if (res.ok && isProcessRevisionRecord(body.record)) {
-      return { ok: true, record: body.record, created: body.created === true };
+      const record = body.record;
+      const created = body.created === true;
+      if (created) ownRevisionListeners.forEach((tell) => tell(projectId, record.revision));
+      return { ok: true, record, created };
     }
     return {
       ok: false,

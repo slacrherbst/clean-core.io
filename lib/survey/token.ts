@@ -1,4 +1,4 @@
-import { createHmac, timingSafeEqual } from 'crypto';
+import { linkSignatureValid, signLink } from '@/lib/link-signature';
 
 /**
  * Signed one-tap survey links.
@@ -18,25 +18,12 @@ import { createHmac, timingSafeEqual } from 'crypto';
  *
  * The secret is `PILOT_APPROVAL_SECRET`, already present in production, CI and the
  * Playwright run. It is the right class of secret — unguessable per-recipient
- * links — and reusing it needs no new configuration. The `cc.survey.v1` prefix is
- * what keeps the two uses apart: a signature made here can never verify there.
+ * links — and reusing it needs no new configuration. The `cc.survey.v1` prefix and
+ * a key derived for surveys alone (`lib/link-signature.ts`) keep the uses apart:
+ * a signature made here can never verify there.
  */
 
 const DOMAIN = 'cc.survey.v1';
-
-function getSecret(): string {
-  const s = process.env.PILOT_APPROVAL_SECRET;
-  if (!s || s.length < 16) {
-    // Fail closed. A survey link signed with a guessable key is a survey anyone
-    // can fill in on someone else's behalf.
-    throw new Error('PILOT_APPROVAL_SECRET is not configured (minimum 16 characters).');
-  }
-  return s;
-}
-
-function sign(payload: string): string {
-  return createHmac('sha256', getSecret()).update(payload).digest('hex');
-}
 
 export interface SurveyIdentity {
   campaign: string;
@@ -48,7 +35,7 @@ export interface SurveyIdentity {
 export function createSurveyToken(campaign: string, uid: string, expiresAt: number): string {
   const payload = `${DOMAIN}.${campaign}.${uid}.${expiresAt}`;
   const b64 = Buffer.from(payload).toString('base64url');
-  return `${b64}.${sign(payload)}`;
+  return `${b64}.${signLink('survey', payload)}`;
 }
 
 /** Returns the identity, or null for anything malformed, mis-signed or expired. */
@@ -64,11 +51,7 @@ export function verifySurveyToken(token: string, now: number = Date.now()): Surv
     return null;
   }
 
-  const expected = sign(payload);
-  // Compare as bytes of equal length, or timingSafeEqual throws rather than
-  // returning false — which would turn a malformed token into a 500.
-  if (sig.length !== expected.length) return null;
-  if (!timingSafeEqual(Buffer.from(sig, 'utf8'), Buffer.from(expected, 'utf8'))) return null;
+  if (!linkSignatureValid('survey', payload, sig)) return null;
 
   const fields = payload.split('.');
   // `cc`, `survey`, `v1`, campaign, uid, expiry — the domain itself contains dots.

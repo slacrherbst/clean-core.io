@@ -45,6 +45,25 @@ const DESIGN_JSON = JSON.stringify({
   roadmap: [{ phase: 'Phase 1', title: 'RAP', deliverables: ['BO'] }],
 });
 
+/** A program whose limit asks the business something; the starter example's code asks nothing. */
+const SOURCE_WITH_QUESTIONS = `REPORT z_order_release.
+CONSTANTS: gc_limit TYPE p DECIMALS 2 VALUE '5000.00'.
+PARAMETERS p_vkorg TYPE vkorg.
+DATA: gt_order TYPE TABLE OF vbak, gs_order TYPE vbak.
+START-OF-SELECTION.
+  AUTHORITY-CHECK OBJECT 'V_VBAK_VKO' ID 'VKORG' FIELD p_vkorg ID 'ACTVT' FIELD '02'.
+  IF sy-subrc <> 0.
+    MESSAGE 'No authorization' TYPE 'E'.
+  ENDIF.
+  SELECT * FROM vbak INTO TABLE gt_order WHERE vkorg = p_vkorg.
+  LOOP AT gt_order INTO gs_order.
+    IF gs_order-netwr > gc_limit.
+      UPDATE vbak SET lifsk = '01' WHERE vbeln = gs_order-vbeln.
+    ENDIF.
+  ENDLOOP.
+  COMMIT WORK.
+`;
+
 async function tokenOf(seeded: SeededProject): Promise<string> {
   const app = getApps().find((a) => a.name === '[DEFAULT]') ?? initializeApp(firebaseConfig);
   const auth = connectAuthToEmulator(getAuth(app));
@@ -52,15 +71,15 @@ async function tokenOf(seeded: SeededProject): Promise<string> {
   return cred.user.getIdToken(true);
 }
 
-async function analysed(request: import('@playwright/test').APIRequestContext, prefix: string) {
+async function analysed(request: import('@playwright/test').APIRequestContext, prefix: string, source = SOURCE) {
   const seeded = await seedStageProject({ prefix, acceptTerms: true });
   await adminSetDoc('projects', seeded.projectId, {
-    name: 'Z_SALES_ORDER_CREATOR', userId: seeded.uid, createdAt: new Date(), status: 'uploaded', legacyCode: SOURCE, s4Deployment: 'private',
+    name: 'Z_SALES_ORDER_CREATOR', userId: seeded.uid, createdAt: new Date(), status: 'uploaded', legacyCode: source, s4Deployment: 'private',
   });
   const token = await tokenOf(seeded);
   const res = await request.post('/api/runs/create', {
     headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
-    data: { projectId: seeded.projectId, legacyCode: SOURCE, s4Deployment: 'private', analysis: '{}', uploadedFileName: EXAMPLE },
+    data: { projectId: seeded.projectId, legacyCode: source, s4Deployment: 'private', analysis: '{}', uploadedFileName: EXAMPLE },
     timeout: 180_000,
   });
   expect(res.status(), await res.text()).toBe(200);
@@ -186,6 +205,36 @@ test('Record and write the design starts the design once, on the click; a failur
   await expect(page.locator('#design-answer [data-answer]')).toContainText('Decided: Rebuild as', { timeout: 120_000 });
   await expect(page.locator('[data-design-write-link]')).toHaveText('Write the design');
   await expect(page.locator('[data-design-write-link]')).toHaveAttribute('href', `/project/${seeded.projectId}/design?view=business#design-questions`);
+});
+
+/**
+ * Found by the owner and in the acceptance run of 29.12.2026: the first answer on this page makes revision 1 of the
+ * process exist, the Stand took it for somebody else's, and the decision recorded right after it was dropped without a
+ * word. Answering and recording in one go is the page's whole purpose.
+ */
+test('answers accepted and the decision recorded in one go: the own revision is not somebody else, and the record is stored', async ({ page, request }) => {
+  test.setTimeout(420_000);
+  const { seeded } = await analysed(request, 'decide-one-go', SOURCE_WITH_QUESTIONS);
+  await intercept(page, '**/api/gemini**');
+  await page.setViewportSize({ width: 1440, height: 1000 });
+  await signInThroughForm(page, seeded);
+  await page.goto(`/project/${seeded.projectId}/redesign`, { waitUntil: 'domcontentloaded' });
+  await expect(page.locator('[data-decide-state="choosing"]')).toBeVisible({ timeout: 120_000 });
+  // The Stand was read before the answers: nothing reconstructed yet.
+  await expect(page.locator('[data-workspace-revision]')).toHaveAttribute('data-workspace-revision', 'none', { timeout: 60_000 });
+  await page.locator('[data-decide-option="rebuild"]').click();
+  await expect(page.locator('[data-question-pick="yes"]').first()).toBeVisible({ timeout: 60_000 });
+  const stored = page.waitForResponse((r) => r.url().includes('/process-states') && r.request().method() === 'POST', { timeout: 120_000 });
+  // Clicked at once: an answer given while the page still reads the states is kept as well.
+  await page.locator('[data-question-pick="yes"]').first().click();
+  expect((await stored).status()).toBe(201);
+  await expect(page.locator('[data-workspace-revision]')).toHaveAttribute('data-workspace-revision', '1', { timeout: 60_000 });
+  await expect(page.locator('[data-workspace-revision-banner]')).toHaveCount(0);
+
+  await page.locator('[data-decide-record]').click();
+  await page.getByRole('dialog').getByRole('button', { name: /^(Record only|Record the decision)$/ }).first().click();
+  await expect(page.locator('[data-decide-state="decided"][data-decide-result-option="rebuild"]')).toBeVisible({ timeout: 120_000 });
+  expect(((await adminGetDoc('projects', seeded.projectId))?.decision as { status?: string }).status).toBe('confirmed');
 });
 
 /**

@@ -92,6 +92,8 @@ export interface RuleTestCase {
   verdict: string | null;
   /** An engine case (`origin: 'engine'`, its trace names the rule) — derived from the original, not model-stated. */
   engine?: boolean;
+  /** Engine 3.9.0: the verdict came from the generated test under the case id, not from the call contract. */
+  viaTest?: boolean;
 }
 
 /** A unit of the generated package that `traceability.json` binds to the rule. */
@@ -126,6 +128,8 @@ export interface RuleRow {
   implementation: RuleUnitBinding[] | null;
   /** Test cases whose trace names this rule (`lib/testing-rule-trace.ts`). */
   tests: RuleTestCase[];
+  /** Engine 3.9.0: why no engine case on this rule passed in a covering run; null when one did. Absent on a run of an older engine. */
+  notTested?: string | null;
   /** Where it stands in the source ("line 5 · lines 9 to 12"), or null. */
   evidence: string | null;
   /** The confirmation revision that set the answer, or null when none did. */
@@ -279,6 +283,12 @@ export interface RuleTestInput {
   cases: ReadonlyArray<Record<string, unknown>>;
   /** Verdict by case id from a covering run receipt, or null when no run covers the current code and cases. */
   verdicts: Readonly<Record<string, string>> | null;
+  /** Engine 3.9.0: the rules the engine derives no case for, with the reason (`EngineCaseDerivation.rulesWithoutCase`). Absent on an older engine. */
+  withoutCase?: Readonly<Record<string, string>>;
+  /** What the last run said about a case it gave no verdict for, by case id. */
+  notRun?: Readonly<Record<string, string>>;
+  /** The cases whose verdict the call contract gave in the covering run. */
+  viaContract?: readonly string[];
 }
 
 const NO_TESTS: RuleTestInput = { cases: [], verdicts: null };
@@ -301,7 +311,7 @@ function testsByRule(input: RuleTestInput): Map<string, RuleTestCase[]> {
     const id = String(tc.id ?? '');
     if (!id) continue;
     const list = out.get(ruleId) ?? [];
-    list.push({ id, verdict: input.verdicts ? input.verdicts[id] ?? null : null, ...(engineRule ? { engine: true } : {}) });
+    list.push({ id, verdict: input.verdicts ? input.verdicts[id] ?? null : null, ...(engineRule ? { engine: true } : {}), ...(engineRule && input.viaContract && !input.viaContract.includes(id) ? { viaTest: true } : {}) });
     out.set(ruleId, list);
   }
   return out;
@@ -314,6 +324,23 @@ function testsByRule(input: RuleTestInput): Map<string, RuleTestCase[]> {
  */
 export function behaviourTested(row: Pick<RuleRow, 'tests'>): boolean {
   return row.tests.some((t) => t.engine === true && t.verdict === 'Passed');
+}
+
+/**
+ * Why a rule is not behaviour-tested, in words, or null when it is (improvement plan of 29.12.2026, item 4.2). Every
+ * rule has one of the two; the reason is read from the decision, the run and the derivation, never assumed.
+ */
+function whyNotTested(ruleId: string, answer: RuleAnswer | null, cases: readonly RuleTestCase[], input: RuleTestInput): string | null {
+  if (behaviourTested({ tests: [...cases] })) return null;
+  if (answer === 'drop') return 'the rule was decided "not carried over", so the rebuild has nothing to test';
+  const engine = cases.filter((t) => t.engine);
+  const without = input.withoutCase?.[ruleId];
+  if (engine.length === 0) return without ? `no engine case: ${without}` : 'no engine case on this rule is on record; generate the tests again';
+  if (!input.verdicts) return 'no run covers the current code and cases';
+  return engine
+    .slice(0, 4)
+    .map((t) => (t.verdict === 'Failed' ? `${t.id} failed` : `${t.id} gave no verdict (${input.notRun?.[t.id] ?? 'the run gave no reason'})`))
+    .join('; ');
 }
 
 /** Statically mapped (3.0.18 item 13, QM-09): `traceability.json` binds at least one unit to the rule. */
@@ -366,6 +393,7 @@ function rowsOf(subjects: readonly StateSubject[], bySubject: Readonly<Record<st
     .filter((s) => s.kind === 'rule')
     .map((s) => {
       const e = bySubject[s.subject] ?? null;
+      const cases = traced.get(s.subject) ?? [];
       return {
         id: s.subject,
         label: str(s.label) ?? s.subject,
@@ -376,7 +404,8 @@ function rowsOf(subjects: readonly StateSubject[], bySubject: Readonly<Record<st
         by: e ? e.account.name : null,
         at: e ? e.confirmedAt : null,
         implementation: null,
-        tests: traced.get(s.subject) ?? [],
+        tests: cases,
+        ...(tests.withoutCase ? { notTested: whyNotTested(s.subject, e?.state ?? null, cases, tests) } : {}),
         evidence: str(s.anchor),
         revision: e ? e.revision : null,
       };
@@ -508,13 +537,14 @@ export function ruleRowWords(row: RuleRow): {
   const passed = row.tests.filter((t) => t.engine && t.verdict === 'Passed');
   const cases = row.tests.map((t) => `${t.id}${t.engine ? ', engine case' : ''} (${t.verdict ? t.verdict.toLowerCase() : 'no covering run'})`).join(', ');
   const modelOnly = row.tests.length > 0 && row.tests.every((t) => !t.engine);
-  const test = !row.tests.length
+  const tested = !row.tests.length
     ? 'None — no test case traces this rule.'
     : passed.length
-      ? `Behaviour-tested: ${passed.map((t) => t.id).join(', ')} passed in the covering run. All cases: ${cases}.`
+      ? `Behaviour-tested: ${passed.map((t) => t.id).join(', ')} passed in the covering run${passed.every((t) => t.viaTest) ? ' — inputs and expected results fixed by the engine, asserted by the generated test' : ''}. All cases: ${cases}.`
       : modelOnly
         ? `${cases} — expected result model-stated from the original, not an independent test.`
         : `Not behaviour-tested — no engine case on this rule passed in a covering run. Cases: ${cases}.`;
+  const test = row.notTested ? `${tested} Not behaviour-tested because: ${row.notTested}.` : tested;
   const evidence = row.evidence ? `Source, ${row.evidence}` : 'Not anchored';
   const revision = row.revision !== null ? `Confirmation revision ${row.revision}` : '—';
   return { proposal, decision, implementation, test, evidence, revision };

@@ -15,6 +15,10 @@
  *         QUOTA: 'receivers[].quota',  // `list[].key`: a field of every record
  *         GV_TOTAL: null,              // internal to the original: not part of a request
  *       },
+ *       guards: {                      // engine-written packages from engine 3.9.0 on: every check of the original
+ *         carried: ['G-0061'],         //   the package answers for these
+ *         notApplicable: { 'G-0283': 'why' }, // and leaves these out; a case on any other check ends the run
+ *       },
  *     };
  *     export function validate(request) → { ok, errors: [{ field, rule, message }], normalized }
  *     export function simulate(request) → { ok, runId, records, errors }

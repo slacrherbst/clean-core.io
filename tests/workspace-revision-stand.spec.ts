@@ -13,6 +13,7 @@ import firebaseConfig from '../firebase-config.json';
 import {
   STAND_COOLDOWN_MS,
   createStandProbe,
+  ownRevisionFollows,
   revisionBadge,
   standMoved,
   standNoticeUp,
@@ -173,6 +174,26 @@ test.describe('what counts as a move (CR-15)', () => {
     expect(standMoved(2, 3)).toBe(true);
     expect(standMoved(3, 3)).toBe(false);
     expect(standMoved(null, null)).toBe(false);
+  });
+
+  test('a revision this tab wrote itself is taken over only as the direct successor of what the screen holds', () => {
+    expect(ownRevisionFollows(null, 1), 'the baseline the first answer writes is reported as somebody else').toBe(true);
+    expect(ownRevisionFollows(3, 4)).toBe(true);
+    expect(ownRevisionFollows(undefined, 4)).toBe(true);
+    // Somebody else wrote revision 2 in between: this screen is stale, own save or not.
+    expect(ownRevisionFollows(1, 3)).toBe(false);
+    expect(ownRevisionFollows(null, 2)).toBe(false);
+  });
+
+  test('every writer of a process revision tells the Stand, and a held-back decision says so beside its button', () => {
+    const client = read('lib/process-revisions-client.ts');
+    const post = client.slice(client.indexOf('async function post('));
+    expect(post, 'a created revision is not announced where all writers pass').toMatch(/if \(created\) ownRevisionListeners\.forEach/);
+    expect(read('hooks/useWorkspaceRevision.ts')).toContain('onOwnRevision((id, revision) => {');
+    const page = read('components/redesign/RedesignPage.tsx');
+    const checks = page.match(/if \(!\(await stand\.checkBeforeWrite\(\)\)\)[^;]*;/g) ?? [];
+    expect(checks).toHaveLength(2);
+    for (const c of checks) expect(c, 'a write held back ends in silence').toContain('setRefusal(STAND_MOVED(');
   });
 
   test('keeping the old Stand silences the notice, never the badge or the write check (code-ui-02)', () => {

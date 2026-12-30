@@ -76,7 +76,15 @@ import { ALLOWED_MODELS, EVALUATION_ONLY_MODELS } from '@/lib/gemini-register';
 import { MODEL_CALL_DEADLINE_MS, MODEL_NETWORK_CODE, MODEL_TIMEOUT_CODE, errorCodes, modelDeadline, modelTimeoutMessage, providerConnectionFailure, type ModelDeadline } from '@/lib/model-deadline';
 import { isModelCallStage, STAGE_MAX_OUTPUT_TOKENS } from '@/lib/model-call-stage';
 import { NAMING_PAUSED_CODE, NAMING_PAUSED_REASON, NAMING_STAGE, namingPromptAllowed } from '@/lib/process-naming';
-import { PLATFORM_BUDGET_CODE, platformBudgetMessage, reservePlatformModelCall, returnPlatformModelCall } from '@/lib/platform-model-budget';
+import {
+  PLATFORM_BUDGET_CODE,
+  PLATFORM_SHARE_CODE,
+  platformBudgetMessage,
+  reservePlatformModelCall,
+  returnPlatformModelCall,
+} from '@/lib/platform-model-budget';
+import { MATERIAL_RULE } from '@/lib/model-material-rule';
+import { takePlatformShare } from '@/lib/platform-model-share';
 import { AUTO_MODEL_STEPS_OFF_CODE, autoModelStepsOffMessage, autoModelStepsOn } from '@/lib/auto-model-steps';
 import {
   AUTO_STEPS_NOTICE_PENDING_CODE,
@@ -191,6 +199,9 @@ const MAX_RETRIES = 3;
 /** Anthropic is asked again at most twice (privacy policy and terms, Fassung 1.1: "höchstens zweimal"). */
 const ANTHROPIC_MAX_RETRIES = 2;
 const INITIAL_DELAY = 2000;
+
+/** The day's budget refused a further attempt. Not a transient error, so nothing asks again. */
+class PlatformBudgetSpentError extends Error {}
 
 async function callWithRetry<T>(
   fn: () => Promise<T>,
@@ -672,6 +683,17 @@ export async function POST(request: NextRequest) {
     // for is counted; an own key is never counted or refused here. Asked
     // before a lease counts the call, so a refused call costs the lease nothing;
     // a call the lease then refuses is given back to the budget below.
+    //
+    // Release 3.9.0: first the account's own share of that budget, so no one account uses it up for all.
+    if (!ownKey && !stubbed) {
+      try {
+        await takePlatformShare(decodedToken.uid, decodedToken.admin === true);
+      } catch (shareErr: unknown) {
+        if (shareErr instanceof QuotaError) return NextResponse.json({ error: shareErr.message, code: PLATFORM_SHARE_CODE }, { status: 429 });
+        logger.error('platform model share check failed', { route: 'api/gemini', error: shareErr instanceof Error ? shareErr.name : 'unknown' });
+        return NextResponse.json({ error: 'The usage check could not run. Please try again shortly.' }, { status: 503 });
+      }
+    }
     // The day the community budget counted this call on, when it did.
     let platformDay: string | null = null;
     if (!ownKey && !stubbed) {
@@ -728,6 +750,29 @@ export async function POST(request: NextRequest) {
     let inferenceGeo = null as string | null;
     // SEC-01 (3.0.21): the most output (thinking included) one call of this stage may produce.
     const maxOutputTokens = STAGE_MAX_OUTPUT_TOKENS[stage];
+    // Every further provider call on the platform key — a retry, the fallback
+    // model — is counted by the day's budget like the first (an own key has
+    // none). When the budget refuses it, or cannot be read, it is not asked: a
+    // retry ends the call, a fallback leaves the first answer's outcome.
+    const fallbackCounted = async (): Promise<boolean> => {
+      if (!platformDay) return true;
+      try {
+        await takePlatformShare(decodedToken.uid, decodedToken.admin === true);
+        const { db, FieldValue } = await getAdminDb();
+        return (await reservePlatformModelCall(db, (n) => FieldValue.increment(n))).ok;
+      } catch (budgetErr: unknown) {
+        logger.error('platform model budget check failed', { route: 'api/gemini', error: budgetErr instanceof Error ? budgetErr.name : 'unknown' });
+        return false;
+      }
+    };
+    /** Called at the start of each attempt of one `callWithRetry`: the first is counted already. */
+    const attemptCounter = () => {
+      let attempts = 0;
+      return async () => {
+        if (attempts++ > 0 && !(await fallbackCounted())) throw new PlatformBudgetSpentError();
+      };
+    };
+    const countPrimary = attemptCounter();
     const answer: ModelAnswer = stubbed
       ? geminiTestStubAnswer(request.headers.get(GEMINI_TEST_STUB_FINISH_HEADER), shape === 'transformation-fill' ? prompt : undefined)
       : provider === 'anthropic'
@@ -769,6 +814,7 @@ export async function POST(request: NextRequest) {
           return result.answer;
         }, ANTHROPIC_MAX_RETRIES, undefined, callSignal)
       : await callWithRetry(async () => {
+          await countPrimary();
           const attemptAt = Date.now();
           const result = await ai!.models.generateContent({
             model: plan.model,
@@ -782,9 +828,10 @@ export async function POST(request: NextRequest) {
                   ...(responseSchema ? { responseJsonSchema: responseSchema } : {}),
                   ...(thinkingConfig ? { thinkingConfig } : {}),
                   maxOutputTokens,
+                  systemInstruction: MATERIAL_RULE,
                   abortSignal: callSignal,
                 }
-              : { ...(thinkingConfig ? { thinkingConfig } : {}), maxOutputTokens, abortSignal: callSignal },
+              : { ...(thinkingConfig ? { thinkingConfig } : {}), maxOutputTokens, systemInstruction: MATERIAL_RULE, abortSignal: callSignal },
           }).catch((providerErr: unknown) => {
             // A failed attempt is a call too: its duration is logged, its
             // counts are null.
@@ -832,25 +879,13 @@ export async function POST(request: NextRequest) {
     // level, under the same bound and the same deadline. Logged as a call of
     // its own; the stub answers no fallback, because the stub's answer is the
     // test's choice.
-    // The fallback is a second provider call on the platform key (an own key has
-    // none), so the day's budget counts it like the first; when the budget
-    // refuses it, or cannot be read, it is not asked and the first answer's
-    // outcome stands.
-    const fallbackCounted = async (): Promise<boolean> => {
-      if (!platformDay) return true;
-      try {
-        const { db, FieldValue } = await getAdminDb();
-        return (await reservePlatformModelCall(db, (n) => FieldValue.increment(n))).ok;
-      } catch (budgetErr: unknown) {
-        logger.error('platform model budget check failed', { route: 'api/gemini', error: budgetErr instanceof Error ? budgetErr.name : 'unknown' });
-        return false;
-      }
-    };
     if (!completion.ok && completion.reason !== 'filtered' && plan.fallback && ai && !stubbed && (await fallbackCounted())) {
       const fallbackModel = plan.fallback;
       logger.warn('gemini answer incomplete, asking the fallback model', { route: 'api/gemini', reason: completion.reason, finishReason: completion.finishReason });
       const fallbackThinking = thinkingConfigFor(shape, process.env, { model: fallbackModel, stage });
+      const countSecond = attemptCounter();
       const second: ModelAnswer = await callWithRetry(async () => {
+        await countSecond();
         const attemptAt = Date.now();
         const result = await ai.models.generateContent({
           model: fallbackModel,
@@ -861,9 +896,10 @@ export async function POST(request: NextRequest) {
                 ...(responseSchema ? { responseJsonSchema: responseSchema } : {}),
                 ...(fallbackThinking ? { thinkingConfig: fallbackThinking } : {}),
                 maxOutputTokens,
+                systemInstruction: MATERIAL_RULE,
                 abortSignal: callSignal,
               }
-            : { ...(fallbackThinking ? { thinkingConfig: fallbackThinking } : {}), maxOutputTokens, abortSignal: callSignal },
+            : { ...(fallbackThinking ? { thinkingConfig: fallbackThinking } : {}), maxOutputTokens, systemInstruction: MATERIAL_RULE, abortSignal: callSignal },
         }).catch((providerErr: unknown) => {
           logger.warn('gemini usage', modelUsageLog({ usage: undefined, model: fallbackModel, stage: stage ?? null, responseShape: shape ?? null, leased: lease !== null, durationMs: Date.now() - attemptAt, failed: true }));
           throw providerErr;
@@ -965,6 +1001,10 @@ export async function POST(request: NextRequest) {
     if (deadline?.timedOut()) {
       logger.warn('gemini call deadline', { route: 'api/gemini', deadlineMs: MODEL_CALL_DEADLINE_MS, leased: heldLease !== null });
       return NextResponse.json({ error: modelTimeoutMessage(), code: MODEL_TIMEOUT_CODE }, { status: 504 });
+    }
+    // The day's budget ended between two attempts: the same answer as before the first.
+    if (error instanceof PlatformBudgetSpentError) {
+      return NextResponse.json({ error: platformBudgetMessage(), code: PLATFORM_BUDGET_CODE }, { status: 503 });
     }
     const message = error instanceof Error ? error.message : String(error);
     // Not the message: a provider error can carry the refused prompt back, and

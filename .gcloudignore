@@ -1,0 +1,8 @@
+# What `gcloud run deploy --source .` uploads (tests/deploy-upload-guard.spec.ts). The first four lines are the rules
+# gcloud applies on its own when this file is missing; the build needs everything else in the repository.
+.gcloudignore
+.git
+.gitignore
+#!include:.gitignore
+# Written into the workspace by the sign-in step of the deploy job; never part of the source.
+gha-creds-*.json

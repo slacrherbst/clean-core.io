@@ -11,9 +11,11 @@ import {
   adminEndByokAgreement,
   adminSetUsageReportObjection,
   getAdminAuth,
+  QuotaError,
 } from '@/lib/firebase-admin';
 import { sendAgreementEndedMail } from '@/lib/byok-agreement-mail';
 import { logger, errMessage } from '@/lib/logger';
+import { readBoundedRequestJson, SMALL_REQUEST_BODY_LIMITS } from '@/lib/url-validation';
 import { isFirestoreId } from '@/lib/firestore-id';
 import { processAllPendingWithdrawals } from '@/lib/withdrawal-queue-store';
 
@@ -36,7 +38,9 @@ export async function POST(req: NextRequest) {
     }
 
     // 3. Parse request body
-    const body = await req.json();
+    const read = await readBoundedRequestJson(req, SMALL_REQUEST_BODY_LIMITS);
+    if (read.tooLarge) return NextResponse.json({ error: 'The request is too large.', code: 'too-large' }, { status: 413 });
+    const body = (read.body && typeof read.body === 'object' ? read.body : {}) as Record<string, any>;
     const { uid, action } = body;
 
     // Legal review 06.11.2026 (B8): withdrawal receipts that could not be sent —
@@ -102,6 +106,8 @@ export async function POST(req: NextRequest) {
 
     return NextResponse.json({ success: true });
   } catch (error: any) {
+    // A refusal written for the caller (`QuotaError`) is passed on with its status.
+    if (error instanceof QuotaError) return NextResponse.json({ error: error.message }, { status: error.status });
     // Same as its neighbour `approve-tenant`: the five actions above write
     // through the Admin SDK, and a failure there speaks about our own documents
     // and the target account. That belongs in the log;

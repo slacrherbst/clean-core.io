@@ -150,6 +150,9 @@ export const KIND_LABEL: Readonly<Record<EvidenceKind, { one: string; many: stri
   // From engine 3.4.0 (`ENGINE_READS_340_FROM`, lib/abap/engine-reads-340-gate.ts).
   'unreleased-class': { one: 'Use of an SAP class or interface not released for ABAP Cloud', many: 'Uses of SAP classes and interfaces not released for ABAP Cloud' },
   'deprecated-api': { one: 'Use of an SAP object SAP lists as deprecated', many: 'Uses of SAP objects SAP lists as deprecated' },
+  // From engine 3.9.0 (`ENGINE_READS_390_FROM`, lib/abap/construct-findings.ts).
+  'classic-statement': { one: 'Statement ABAP Cloud does not have', many: 'Statements ABAP Cloud does not have' },
+  'runtime-risk': { one: 'Risk at run time', many: 'Risks at run time' },
 };
 
 export function kindLabel(kind: string, count: number): string {
@@ -169,13 +172,15 @@ export function findingRows(findings: readonly EvidenceFinding[]): FindingRow[] 
   for (const ef of findings) {
     const key = `${ef.kind}::${ef.objectName || ef.title}`;
     const existing = grouped.get(key);
+    // A finding that stands for several statements names each line; the row shows them all.
+    const lines = ef.lines ?? [ef.lineStart];
     if (existing) {
-      if (!existing.lines.includes(ef.lineStart)) existing.lines.push(ef.lineStart);
+      for (const line of lines) if (!existing.lines.includes(line)) existing.lines.push(line);
       if (ef.snippet && !existing.snippets.includes(ef.snippet)) existing.snippets.push(ef.snippet);
       // A row is as severe as its most severe occurrence.
       if (rank(ef.severity) < rank(existing.finding.severity)) existing.finding = ef;
     } else {
-      grouped.set(key, { finding: ef, lines: [ef.lineStart], snippets: ef.snippet ? [ef.snippet] : [] });
+      grouped.set(key, { finding: ef, lines: [...lines], snippets: ef.snippet ? [ef.snippet] : [] });
     }
   }
   const rows = Array.from(grouped.values());
@@ -547,6 +552,13 @@ const STATEMENT_OF_KIND: Readonly<Partial<Record<string, string>>> = {
   'commit-work': 'COMMIT WORK',
   'native-sql': 'native SQL (EXEC SQL or ADBC)',
   dynpro: 'CALL SCREEN or a screen MODULE',
+  'classic-statement': 'quoted in the finding',
+};
+
+/** The statements the two words above name; from engine 3.9.0 these kinds stand for others too (`ROLLBACK WORK`, `LEAVE TO TRANSACTION`). */
+const NAMED_STATEMENT: Readonly<Partial<Record<string, RegExp>>> = {
+  'commit-work': /\bCOMMIT\s+WORK\b/i,
+  dynpro: /\bCALL\s+SCREEN\b|\bMODULE\b/i,
 };
 
 export function noLevelReason(finding: Pick<EvidenceFinding, 'kind' | 'objectName' | 'snippet'>): NoLevelReason | null {
@@ -556,6 +568,7 @@ export function noLevelReason(finding: Pick<EvidenceFinding, 'kind' | 'objectNam
   // anchored at a write, not at an AUTHORITY-CHECK: no statement to name.
   const statement =
     finding.kind === 'authority-check' && !/^\s*AUTHORITY-CHECK\b/i.test(snippet) ? undefined : STATEMENT_OF_KIND[finding.kind];
+  const named = !snippet || NAMED_STATEMENT[finding.kind]?.test(snippet) !== false;
   if (statement) {
     const authObject = finding.kind === 'authority-check' ? /\bOBJECT\s+'([^']+)'/i.exec(snippet)?.[1]?.toUpperCase() : undefined;
     return {
@@ -563,7 +576,7 @@ export function noLevelReason(finding: Pick<EvidenceFinding, 'kind' | 'objectNam
       label: 'Statement',
       title: 'No level: a statement, not an SAP object',
       detail:
-        `This finding is about the ABAP statement ${statement} itself. A clean core level belongs to an SAP object that SAP's release or classification file lists, and a statement is not one — so there is no level here, rather than an unknown one.` +
+        `This finding is about the ABAP statement ${named ? statement : 'quoted in the finding'} itself. A clean core level belongs to an SAP object that SAP's release or classification file lists, and a statement is not one — so there is no level here, rather than an unknown one.` +
         (finding.kind === 'authority-check'
           ? ` ${authObject ? `The authorization object it checks, ${authObject}, is` : 'Authorization objects are'} in neither of SAP's files, so it carries no level either.`
           : ''),

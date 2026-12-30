@@ -8,6 +8,9 @@ import { readDemoSwitches, type DemoSwitches } from '@/lib/abap/demo-switches';
 import { assessAuthorityFrom } from '@/lib/abap/authority-assessment';
 import { isCustomerObject, isNamespacedObject } from '@/lib/abap/abcd-classification';
 import { engineReadsApply } from '@/lib/abap/engine-reads-gate';
+import { engineReads390Apply } from '@/lib/abap/engine-reads-390-gate';
+import { sourceForEngine } from '@/lib/abap/input-hygiene';
+import { readReachability } from '@/lib/abap/reachability';
 import { TABLE_TERMS_EN } from '@/lib/abap/plain-glossary';
 import { humaniseField, plainContext, type PlainContext } from '@/lib/abap/plain-language';
 import type { ProcessSkeleton } from '@/lib/abap/process-skeleton';
@@ -200,7 +203,24 @@ function unreachableFinding(
   input: CodeGivesAwayInput,
 ): CodeFinding | null {
   if (!engineReadsApply(input.engineVersion)) return null;
-  if (!graph.reachabilityCertain || includeMissing(statements, input.skeleton)) return null;
+  if (includeMissing(statements, input.skeleton) || (!graph.reachabilityCertain && !engineReads390Apply(input.engineVersion))) return null;
+  if (engineReads390Apply(input.engineVersion)) {
+    // From 3.9.0 the shared reading: what a gate locks, the routines called only from there included; else what nothing calls.
+    const { ranges, routines } = readReachability(sourceForEngine(source, input.engineVersion));
+    const linesOf = (of: typeof ranges) => of.reduce((n, r) => n + codeLines(lines, r.lineStart, r.lineEnd), 0);
+    const behind = ranges.filter((r) => r.why.kind === 'gate' || (r.why.kind === 'routine' && r.why.lockedLine));
+    const gate = ranges.find((r) => r.why.kind === 'gate')?.why;
+    if (gate?.kind === 'gate' && linesOf(behind) > 0) {
+      return { reader: 'unreachable-code', text: givesUnreachableBySwitch(linesOf(behind)), anchor: anchorOf(gate.line, gate.line), ask: 'it' };
+    }
+    if (!routines.length) return null;
+    return {
+      reader: 'unreachable-code',
+      text: givesUnreachableUncalled(routines.length, linesOf(ranges.filter((r) => r.why.kind === 'routine'))),
+      anchor: anchorOf(routines[0].lineStart, routines[0].lineEnd),
+      ask: 'it',
+    };
+  }
   const gates = readConstantGates(source, { engineReads: true });
   if (gates.unreachable.length) {
     const count = gates.unreachable.reduce((n, r) => n + codeLines(lines, r.lineStart, r.lineEnd), 0);

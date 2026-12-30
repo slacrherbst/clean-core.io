@@ -319,8 +319,9 @@ test.describe('the rule-based check for secrets and personal data', () => {
         !prep.scaffold.authority?.[x.unitId]?.length &&
         !(x.guards ?? []).some((g) => g.placement === 'body'),
     )!;
+    // With the unit's types, as the real request: since scaffold version 27 they name the effects the body must account for.
     const body = JSON.parse(
-      geminiTestStubFillText(`REQUEST (JSON):\n${JSON.stringify({ track: 'rap', units: [{ unitId: unit.unitId }] })}`),
+      geminiTestStubFillText(`REQUEST (JSON):\n${JSON.stringify({ track: 'rap', units: [{ unitId: unit.unitId, types: prep.scaffold.rap!.unitTypes[unit.unitId] }] })}`),
     ).units[0].body as string;
     const guard = guardBodyOf(prep);
     expect(guard(unit.unitId, body, [])).toBeNull();

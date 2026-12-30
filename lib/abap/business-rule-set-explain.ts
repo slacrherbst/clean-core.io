@@ -11,8 +11,14 @@ import { engineReads3020Apply } from './engine-reads-3020-gate';
 import { engineReads3021Apply } from './engine-reads-3021-gate';
 import { engineReads310Apply } from './engine-reads-310-gate';
 import { businessValueOf } from '../business-language/fields';
-import { limitWords, readableDate } from '../business-language/context-words';
+import { limitWords } from '../business-language/context-words';
+import { sourceForEngine } from './input-hygiene';
+import { readReachability } from './reachability';
+import { tablesOfRun } from './run-reading';
+import { reachesAChange } from './value-reach';
 import { customerTextProvenance, type CustomerTexts } from './customer-texts';
+import { dateValuesOf, datesInWords, declaredScalarTypes } from './date-values';
+import { engineReads390Apply } from './engine-reads-390-gate';
 
 /**
  * Business rules explained for a business reader — roadmap 3.0.20 "with it",
@@ -268,19 +274,6 @@ function numberWords(value: string): string {
   const n = Number(value);
   if (!Number.isFinite(n)) return value;
   return new Intl.NumberFormat('en', { minimumFractionDigits: decimals, maximumFractionDigits: decimals }).format(n);
-}
-
-/** 3.9.0: "20,210,101" in a sentence is the date the code compares with: 2021-01-01. */
-function withDates<T>(value: T): T {
-  if (typeof value === 'string') {
-    return value.replace(/\b\d{2},\d{3},\d{3}\b(?!\.\d)/g, (n) => {
-      const date = readableDate(n.replace(/,/g, ''));
-      return date.includes('-') ? date : n;
-    }) as T;
-  }
-  if (Array.isArray(value)) return value.map(withDates) as T;
-  if (value && typeof value === 'object') return Object.fromEntries(Object.entries(value).map(([k, v]) => [k, withDates(v)])) as T;
-  return value;
 }
 
 /** The value beside a limit, in the code's own precision: `500000` +1 → `500001`, `50000.00` +1 → `50000.01`. */
@@ -574,7 +567,6 @@ const OPERATOR_WORDS: Record<string, string> = {
   '>': 'above', '>=': 'at or above', '<': 'below', '<=': 'at or below', '=': 'equal to', '<>': 'other than',
 };
 
-const DATE_WORDS: Record<string, string> = { '>': 'after', '>=': 'from', '<': 'before', '<=': 'up to', '<>': 'other than' };
 
 /** "starting with TEST", "ending with -X", "containing DUMMY" — a `CP` pattern in words. */
 function patternWords(value: string): string {
@@ -633,12 +625,42 @@ function conditionFor(rule: BusinessRule, p: RuleParameter): string {
  * One place a constant that no condition tests is used for something a business reader would call a decision
  * (roadmap 3.0.21, owner decision 22.10.2026): `filter` — it narrows what the program reads (a WHERE of a SELECT, a
  * LOOP, a DELETE or an UPDATE, a READ TABLE … WITH KEY); `sets` — the program writes it into what it creates or
- * changes (an assignment, a component of a VALUE #( … ), a SET of an UPDATE).
+ * changes (an assignment, a component of a VALUE #( … ), a SET of an UPDATE). From 3.9.0 `filter` means the statement
+ * reads the rows that equal the constant; `selects` is every other WHERE — `<> c`, `> c`, one side of an OR, the rows
+ * of a DELETE or UPDATE; and `sets` stands only where the value demonstrably reaches a statement that changes data or a
+ * call (`reachesAChange`), otherwise the program `assigns` it to a field.
  */
 export interface ConstantUse extends SourceRange {
-  kind: 'filter' | 'sets';
+  kind: 'filter' | 'sets' | 'selects' | 'assigns';
   /** The routine the statement stands in, upper case, or null at program level. */
   routine: string | null;
+}
+
+/** The FORM, METHOD or FUNCTION block around a line, or null at program level. */
+function routineAround(statements: readonly AbapStatement[], line: number): SourceRange | null {
+  let start: number | null = null;
+  for (const s of statements) {
+    if (/^(?:FORM|METHOD|FUNCTION)$/i.test(s.keyword)) start = s.lineStart;
+    else if (/^END(?:FORM|METHOD|FUNCTION)$/i.test(s.keyword)) {
+      if (start !== null && line >= start && line <= s.lineEnd) return { lineStart: start, lineEnd: s.lineEnd };
+      start = null;
+    }
+  }
+  return null;
+}
+
+/** What a run of the source reaches, and the lines on which it changes a table. */
+export interface RunFacts {
+  reached(line: number): boolean;
+  changes: ReadonlySet<number>;
+}
+
+/** The run facts from engine 3.9.0; null before. */
+export function runFactsOf(source: string, engineVersion: string | null): RunFacts | null {
+  if (!engineReads390Apply(engineVersion)) return null;
+  const { at } = readReachability(sourceForEngine(source, engineVersion));
+  const changes = new Set(tablesOfRun(source, engineVersion).dependencies.filter((d) => d.access === 'write').map((d) => d.line));
+  return { reached: (line) => at(line) === null, changes };
 }
 
 /** Literals blanked, so a name inside a text does not count. */
@@ -647,32 +669,44 @@ const withoutLiterals = (text: string) => text.replace(/'(?:[^']|'')*'|`(?:[^`]|
 /**
  * Where the constant `name` (declared on `declaredAt`) filters what the program reads or sets what it writes. A
  * constant read only by a condition is a rule of its own and not looked at here; one passed to a call or shown in a
- * list is neither and is not listed. Pure — statements in, places out.
+ * list is neither and is not listed. Pure — statements in, places out. `run`: from engine 3.9.0 what a run reaches and
+ * changes; a use no run reaches is no use.
  */
-export function constantUsesOf(statements: readonly AbapStatement[], name: string, declaredAt: number): ConstantUse[] {
+export function constantUsesOf(statements: readonly AbapStatement[], name: string, declaredAt: number, run?: RunFacts | null): ConstantUse[] {
   const n = name.toLowerCase().replace(/[.*+?^${}()|[\]\\/]/g, '\\$&');
   const named = new RegExp(`(?<![\\w\\-~>/])@?${n}(?![\\w/])`, 'i');
   const out: ConstantUse[] = [];
   let routine: string | null = null;
+  // From 3.9.0: a constant declared inside a routine is known in that routine only.
+  const reads390 = !!run;
+  const home = reads390 ? routineAround(statements, declaredAt) : null;
+  const equals = new RegExp(`(?:=|\\bEQ)\\s*@?${n}(?![\\w/])`, 'i');
+  const moved = new RegExp(`^MOVE\\s+${n}\\s+TO\\b`, 'i');
   for (const s of statements) {
+    if (home && (s.lineStart < home.lineStart || s.lineStart > home.lineEnd)) continue;
     const keyword = s.keyword.toUpperCase();
     if (keyword === 'FORM' || keyword === 'METHOD') routine = (/^(?:FORM|METHOD)\s+([\w/~]+)/i.exec(s.text)?.[1] ?? '').toUpperCase();
     if (keyword === 'ENDFORM' || keyword === 'ENDMETHOD') routine = null;
     if (s.lineStart === declaredAt || /^(?:CONSTANTS|DATA|TYPES|STATICS|CLASS-DATA|IF|ELSEIF|WHEN|CHECK|WHILE|CASE)$/.test(keyword)) continue;
     const text = withoutLiterals(s.text);
-    if (!named.test(text)) continue;
+    if (!named.test(text) || (run && !run.reached(s.lineStart))) continue;
     const at = { lineStart: s.lineStart, lineEnd: s.lineEnd, routine };
     // A filter: the name after the statement's WHERE or WITH (TABLE) KEY.
     const where = /\bWHERE\b|\bWITH\s+(?:TABLE\s+)?KEY\b/i.exec(text);
     if (/^(?:SELECT|LOOP|DELETE|UPDATE|MODIFY|READ|OPEN)$/.test(keyword) && where && named.test(text.slice(where.index))) {
-      out.push({ ...at, kind: 'filter' });
+      const condition = text.slice(where.index);
+      const only = !reads390 || (/^(?:SELECT|LOOP|READ|OPEN)$/.test(keyword) && equals.test(condition) && !/\sOR\s/i.test(condition));
+      out.push({ ...at, kind: only ? 'filter' : 'selects' });
       continue;
     }
     // A write: `x = c`, `x-f = c`, `VALUE #( f = c )`, `SET f = c` — the name on the right of an `=` whose left is
     // not the constant itself and outside a WHERE.
     const head = where ? text.slice(0, where.index) : text;
     const assigned = new RegExp(`[\\w\\-~>)]\\s*=\\s*@?${n}(?![\\w/])`, 'i');
-    if (assigned.test(head) && !new RegExp(`^${n}\\s*=`, 'i').test(head.trim())) out.push({ ...at, kind: 'sets' });
+    const wholeMove = reads390 && moved.test(text.trim());
+    if (wholeMove || (assigned.test(head) && !new RegExp(`^${n}\\s*=`, 'i').test(head.trim()))) {
+      out.push({ ...at, kind: run && !reachesAChange(statements, s, name, run.changes) ? 'assigns' : 'sets' });
+    }
   }
   return out;
 }
@@ -700,20 +734,41 @@ interface RuleContext {
    * (`constantUsesOf`). Non-empty only for such a constant, which is then not `declarationOnly`.
    */
   uses: ConstantUse[];
+  /** From engine 3.9.0, for a rule that begins with a `WHERE` on a constant: where the program also writes that constant. */
+  writes: ConstantUse[];
+  /** From engine 3.9.0: the conditions name no fixed value — data of the case is compared with data, or a mark is asked for. */
+  valueFree: boolean;
+  /** From engine 3.9.0, for a rule that begins with a `WHERE`: what the statement does with the records it selects. */
+  records: string | null;
 }
 
-function contextOf(rule: BusinessRule, facts: ExplainFacts, ctx: PlainContext, reads3020 = false, reads3021 = false): RuleContext {
+/** What a statement does with the records its `WHERE` selects: "reads", "goes through", "deletes", "changes". */
+const RECORDS: Readonly<Record<string, string>> = { LOOP: 'goes through', DELETE: 'deletes', UPDATE: 'changes', MODIFY: 'changes' };
+
+function contextOf(rule: BusinessRule, facts: ExplainFacts, ctx: PlainContext, reads3020 = false, reads3021 = false, run: RunFacts | null = null): RuleContext {
+  const reads390 = run !== null;
   const tests = testsOf(rule);
   const first = tests[0] ?? rule.parameters[0];
   const stems = [...new Set(rule.parameters.map((p) => fieldStem(p.subject)).filter(Boolean))];
   const conditionLine = tests[0]?.lineStart ?? rule.parameters[0]?.lineStart ?? rule.sentences[0]?.anchors[0]?.lineStart ?? 1;
-  const statementIndex = facts.statements.findIndex((s) => s.lineStart === conditionLine && /^(?:IF|ELSEIF|WHEN|CHECK|WHILE|CASE)$/.test(s.keyword.toUpperCase()));
+  // A `WHERE` and an arm of a `COND` stand inside a statement that is no test itself (3.9.0).
+  const inside = tests[0]?.origin === 'where' || tests[0]?.origin === 'expression';
+  const statementIndex = inside
+    ? facts.statements.findIndex((s) => s.lineStart <= conditionLine && conditionLine <= s.lineEnd)
+    : facts.statements.findIndex((s) => s.lineStart === conditionLine && /^(?:IF|ELSEIF|WHEN|CHECK|WHILE|CASE)$/.test(s.keyword.toUpperCase()));
   const anchor = tests[0] ? range(tests[0].lineStart, tests[0].lineEnd) : rule.sentences[0]?.anchors[0] ? range(rule.sentences[0].anchors[0].lineStart, rule.sentences[0].anchors[0].lineEnd) : range(conditionLine);
   const declarationOnly = rule.withoutProcessElement?.reason === 'declaration-only' || tests.length === 0;
   // 3.0.21 (owner decision 22.10.2026): a constant that filters what is read or sets what is written is a business
   // decision, not "declared, not used". Only a constant that reaches no condition, WHERE or write stays as it was.
   const decl = rule.parameters[0];
-  const uses = reads3021 && declarationOnly && decl?.subject && operatorOf(decl) === 'VALUE' ? constantUsesOf(facts.statements, decl.subject, decl.lineStart) : [];
+  // 3.9.0: a constant a `WHERE` names is part of that rule; what the program writes it into still belongs to it — and
+  // is all that is left of it where no run reaches the `WHERE`.
+  const writes = run && tests[0]?.origin === 'where'
+    ? rule.parameters.filter((p) => p.origin === 'constant' && p.subject).flatMap((p) => constantUsesOf(facts.statements, p.subject!, p.lineStart, run)).filter((u) => u.kind === 'sets')
+    : [];
+  const unreached = rule.withoutProcessElement?.reason === 'unreached';
+  const uses = unreached && writes.length > 0 ? writes
+    : reads3021 && declarationOnly && decl?.subject && operatorOf(decl) === 'VALUE' ? constantUsesOf(facts.statements, decl.subject, decl.lineStart, run) : [];
   return {
     rule,
     tests,
@@ -721,14 +776,17 @@ function contextOf(rule: BusinessRule, facts: ExplainFacts, ctx: PlainContext, r
     subject: subjectWords(first, ctx),
     stems,
     declarationOnly: declarationOnly && uses.length === 0,
-    unreached: rule.withoutProcessElement?.reason === 'unreached',
+    unreached: unreached && writes.length === 0,
     control: rule.type === 'control',
-    place: tests[0] ? armAt(facts.control, tests[0].lineStart) : null,
+    place: tests[0] && !inside ? armAt(facts.control, tests[0].lineStart) : null,
     statementIndex,
     anchor: uses.length > 0 ? range(uses[0].lineStart, uses[0].lineEnd) : anchor,
     reads3020,
     reads310: ctx.reads310 === true,
     uses,
+    writes,
+    valueFree: reads390 && tests.length > 0 && tests.every((p) => valuesOf(p).length === 0),
+    records: tests[0]?.origin === 'where' ? RECORDS[facts.statements[statementIndex]?.keyword.toUpperCase() ?? ''] ?? 'reads' : null,
   };
 }
 
@@ -745,7 +803,9 @@ function usesLines(uses: readonly ConstantUse[]): string {
 function constantWhat(uses: readonly ConstantUse[]): string {
   const filter = uses.some((u) => u.kind === 'filter');
   const sets = uses.some((u) => u.kind === 'sets');
-  return [filter ? 'decides which data the program reads' : '', sets ? 'is written into what the program creates' : ''].filter(Boolean).join(' and ');
+  const selects = uses.some((u) => u.kind === 'selects');
+  if (!filter && !sets && !selects) return 'is set by the program';
+  return [filter ? 'decides which data the program reads' : '', selects ? 'decides which data the program works on' : '', sets ? 'is written into what the program creates' : ''].filter(Boolean).join(' and ');
 }
 
 const usesAnchors = (uses: readonly ConstantUse[]): SourceRange[] => uses.slice(0, 8).map((u) => range(u.lineStart, u.lineEnd));
@@ -757,16 +817,21 @@ function constantDoes(rc: RuleContext, ctx: PlainContext): ExplainedSentence {
   const value = valueWords(valuesOf(decl)[0] ?? '');
   const filters = rc.uses.filter((u) => u.kind === 'filter');
   const sets = rc.uses.filter((u) => u.kind === 'sets');
+  const selects = rc.uses.filter((u) => u.kind === 'selects');
   const parts: string[] = [];
   if (fixed) {
     // 3.9.0: the value is the name of a form, a group, a program — the evidence keeps it, a business reader needs what it is.
     const what = /^unexplained/i.test(rc.subject) ? 'a fixed technical name' : `one fixed ${rc.subject}`;
+    if (selects.length) parts.push(`The program compares its data with ${what} to choose what it works on (${usesLines(selects)}).`);
     if (filters.length) parts.push(`The program reads only data with ${what} (${usesLines(filters)}); other data is never read, so it is never processed.`);
-    if (sets.length) parts.push(`${filters.length ? 'It also writes' : 'The program writes'} ${what} into what it creates or changes (${usesLines(sets)}).`);
+    if (sets.length) parts.push(`${parts.length ? 'It also writes' : 'The program writes'} ${what} into what it creates or changes (${usesLines(sets)}).`);
+    if (!parts.length) parts.push(`The program sets ${what} (${usesLines(rc.uses)}); the code does not show it in anything it creates or changes.`);
     return { text: parts.join(' '), anchors: usesAnchors(rc.uses) };
   }
+  if (selects.length) parts.push(`The program compares ${rc.subject} with ${value} to choose the data it works on (${usesLines(selects)}).`);
   if (filters.length) parts.push(`The program reads only data with ${rc.subject} ${value} (${usesLines(filters)}); data with any other ${rc.subject} is never read, so it is never processed.`);
-  if (sets.length) parts.push(`${filters.length ? 'It also writes' : 'The program writes'} ${rc.subject} ${value} into what it creates or changes (${usesLines(sets)}).`);
+  if (sets.length) parts.push(`${parts.length ? 'It also writes' : 'The program writes'} ${rc.subject} ${value} into what it creates or changes (${usesLines(sets)}).`);
+  if (!parts.length) parts.push(`The program sets ${rc.subject} to ${value} (${usesLines(rc.uses)}); the code does not show the value in anything it creates or changes.`);
   return { text: parts.join(' '), anchors: usesAnchors(rc.uses) };
 }
 
@@ -839,7 +904,32 @@ function testAt(rc: RuleContext, p: RuleParameter, ctx: PlainContext): FirstTest
   // A condition joining other tests the parameters do not hold (a flag, a field
   // against a field) is mixed as well: its sentence names the whole condition.
   const parts = conditionFor(rc.rule, p).split(/\s+(?:AND|OR)\s+/i).length;
-  return { p, op, values, subject: subjectWords(p, ctx), mixed: others.length > 0 || parts > same.length, partners: others };
+  return { p, op, values, subject: subjectWords(p, ctx), mixed: others.length > 0 || parts > same.length || rc.valueFree, partners: others };
+}
+
+/**
+ * The records a `WHERE` selects, in words: only the tests that decide ("the status is N or W"), not the keys that find
+ * the matching record. A condition with an `OR` is said whole; where the plain wording cannot read it, by its subjects.
+ */
+function recordsWords(rc: RuleContext, ctx: PlainContext): string {
+  const first = rc.tests[0];
+  const tests = rc.tests.filter((p) => p.lineStart === first.lineStart && p.conditionText === first.conditionText);
+  const whole = conditionFor(rc.rule, first);
+  if (/\sOR\s/i.test(whole) || tests.some((p) => !p.subject || /BETWEEN|^NOT/.test(operatorOf(p)))) {
+    const phrase = phraseOf(whole, ctx, first.lineStart);
+    if (phrase !== 'its condition holds') return phrase;
+    return `a condition on ${joinWords([...new Set(tests.map((p) => theSubject(subjectWords(p, ctx))))])} holds`;
+  }
+  const byField = new Map<string, FirstTest>();
+  for (const p of tests) {
+    const key = `${p.subject}|${operatorOf(p)}`;
+    const t = byField.get(key);
+    if (t) t.values.push(...valuesOf(p));
+    else byField.set(key, { p, op: operatorOf(p), values: valuesOf(p), subject: subjectWords(p, ctx), mixed: false, partners: [] });
+  }
+  return joinWords([...byField.values()].map((t) => (t.values.length
+    ? `${theSubject(t.subject)} ${conditionWords(t)}`
+    : `${theSubject(t.subject)} is ${OPERATOR_WORDS[t.op] ?? 'compared with'} a value known only when the program runs`)));
 }
 
 function protectsOf(rc: RuleContext, sidesHolds: string[], sidesOtherwise: string[], ctx: PlainContext): ExplainedSentence {
@@ -859,6 +949,18 @@ function protectsOf(rc: RuleContext, sidesHolds: string[], sidesOtherwise: strin
   // Which side ends the flow decides the sentence: an IF whose branch returns
   // keeps the cases where it holds out, a CHECK lets only those cases through.
   // A loop skip is said as a skip: the loop goes on with the next entry.
+  if (rc.records) {
+    const first = rc.tests[0];
+    const alike = rc.tests.filter((p) => p.origin === 'where' && p.subject === first.subject && p.literal === first.literal && operatorOf(p) === operatorOf(first));
+    const places = [...new Map(alike.map((p) => [p.lineStart, { kind: 'filter' as const, lineStart: p.lineStart, lineEnd: p.lineEnd, routine: null }])).values()];
+    const at = places.length > 1 ? ` (${usesLines(places)})` : '';
+    const constant = rule.parameters.find((p) => p.origin === 'constant');
+    const written = rc.writes.length > 0 ? ` It also writes ${valuesOf(constant!).map(valueWords).join(', ')} into what it creates or changes (${usesLines(rc.writes)}).` : '';
+    return {
+      text: `The program ${rc.records} only records where ${recordsWords(rc, ctx)}${at}; any other record is left out.${written}`,
+      anchors: [...anchors, ...usesAnchors([...places.slice(1), ...rc.writes])],
+    };
+  }
   const holdsEnd = endingOf(sidesHolds) ?? (rc.control && sidesHolds.length + sidesOtherwise.length === 0 ? 'stop' : null);
   const otherwiseEnd = endingOf(sidesOtherwise);
   const what = (end: 'stop' | 'skip') => (end === 'stop' ? 'the program stops here' : 'the program skips the entry and takes the next');
@@ -891,7 +993,7 @@ function protectsOf(rc: RuleContext, sidesHolds: string[], sidesOtherwise: strin
     return { text: `It sets a limit on ${theSubject(t.subject)}: ${OPERATOR_WORDS[op]} ${numberWords(v)}, a case is handled differently from the rest.`, anchors };
   }
   const either = (list: readonly string[]) => joinWords(list.map(valueWords)).replace(/ and ([^,]+)$/, ' or $1');
-  if (rule.classes.includes('organisationseinheit') && op === '=') {
+  if (rule.classes.includes('organisationseinheit') && op === '=' && values.length > 0) {
     return { text: `It ties this part of the program to ${t.subject} ${either(values)}; other units are not handled by this branch.`, anchors };
   }
   if (op === '<>' && values.length > 0) {
@@ -913,6 +1015,11 @@ function exampleOf(rc: RuleContext, siblings: ReadonlyMap<string, string[]>, ctx
     const v = valueWords(valuesOf(decl)[0] ?? '');
     const filter = rc.uses.find((u) => u.kind === 'filter');
     const Subject = ucFirst(rc.subject);
+    const selects = rc.uses.find((u) => u.kind === 'selects');
+    if (!filter && selects) return { text: `With another value than ${v}, the program works on other data (line ${selects.lineStart}).`, anchors: [range(selects.lineStart, selects.lineEnd)] };
+    if (rc.uses.every((u) => u.kind === 'assigns')) {
+      return { text: `${Subject} is ${v} after line ${rc.uses[0].lineStart}, whatever the case; another ${rc.subject} needs a change of the program.`, anchors: [range(rc.uses[0].lineStart, rc.uses[0].lineEnd)] };
+    }
     return filter
       ? { text: `${Subject} ${v}: read and processed. Any other ${rc.subject}: not read at all (line ${filter.lineStart}).`, anchors: [range(filter.lineStart, filter.lineEnd)] }
       : { text: `Every record the program writes there gets ${rc.subject} ${v} (line ${rc.uses[0].lineStart}); another ${rc.subject} needs a change of the program.`, anchors: [range(rc.uses[0].lineStart, rc.uses[0].lineEnd)] };
@@ -1007,6 +1114,27 @@ function sidesOf(rc: RuleContext, facts: ExplainFacts, ctx: PlainContext): { hol
       otherwiseEffects: [],
     };
   }
+  if (rc.records) {
+    return {
+      holds: { text: `Where it holds: the program ${rc.records} the record.`, anchors: [rc.anchor] },
+      otherwise: { text: 'Where it does not: the record is left out.', anchors: [rc.anchor] },
+      holdsEffects: [],
+      otherwiseEffects: [],
+    };
+  }
+  if (p.gives) {
+    const target = lcFirst(humaniseField(p.gives.target, ctx));
+    const { value } = p.gives;
+    const effect = value === null ? `marks the case as “${target}”`
+      : /^(['`]).*\1$/.test(value) || isNumeric(value) ? `sets the ${target} to ${valueWords(unquote(value))}`
+        : `works out “${target}”`;
+    return {
+      holds: { text: `Where it holds: the program ${effect}.`, anchors: [rc.anchor] },
+      otherwise: { text: value === null ? `Where it does not: “${target}” stays empty.` : 'Where it does not: the other cases of the same expression decide.', anchors: [rc.anchor] },
+      holdsEffects: [effect],
+      otherwiseEffects: [],
+    };
+  }
   const place = rc.place;
   if (!place) return null;
   const body = armStatements(facts, place);
@@ -1075,22 +1203,22 @@ function headlineOf(rc: RuleContext, technical: boolean, ctx: PlainContext, hold
   // "Tolerance 1300: 10" — a name that ends in a number is kept apart from the value.
   const name = ctx.words && /\d$/.test(plainName) ? `${plainName}:` : plainName;
   const fixedValue = `${valueWords(value)}${status ? ` (${status})` : ''}`;
+  // What a use of the value does: keeps other data out, chooses the data, or stands in what the program writes.
+  const used = rc.uses.some((u) => u.kind === 'filter') ? 'only' : rc.uses.some((u) => u.kind === 'selects') ? 'chooses the data' : 'set by the program';
   if (ctx.words && isObjectName(value)) {
     const what = /^unexplained/i.test(name) ? 'Fixed technical name' : name;
     if (rc.declarationOnly) return `${what} — declared, not used`;
-    if (rc.uses.length > 0 && !technical) return rc.uses.some((u) => u.kind === 'filter') ? `Only one fixed ${lcFirst(what)}` : `${what} — set by the program`;
+    if (rc.uses.length > 0 && !technical) return used === 'only' ? `Only one fixed ${lcFirst(what)}` : `${what} — ${used}`;
   }
   if (rc.declarationOnly) return `${name} ${fixedValue} — declared, not used`;
   if (rc.uses.length > 0 && !technical) {
-    return rc.uses.some((u) => u.kind === 'filter') ? `Only ${lcFirst(name)} ${fixedValue}` : `${name} ${fixedValue} — set by the program`;
+    return used === 'only' ? `Only ${lcFirst(name)} ${fixedValue}` : `${name} ${fixedValue} — ${used}`;
   }
   // 3.9.0: the test this constant stands in, not the first of the condition: "Days above 25,000" named the value of
   // one comparison and the subject of another. Without such a test the constant keeps its own name.
   const own = ctx.words ? rc.tests.find((p) => p.viaConstant?.toLowerCase() === decl.subject?.toLowerCase())
     ?? rc.tests.find((p) => valuesOf(p).includes(value)) : undefined;
   const t = ctx.words ? (own && comparesPlainly(own) ? testAt(rc, own, ctx) : null) : firstTestOf(rc, ctx);
-  const date = ctx.words ? readableDate(value) : value;
-  if (date !== value) return `${t ? ucFirst(t.subject) : name} ${t ? DATE_WORDS[t.op] ?? '' : ''} ${date}`.replace(/\s+/g, ' ');
   const subject = t ? ucFirst(t.subject) : name;
   if (technical) return `${subject}: ${valueWords(value)} (technical setting)`;
   if (t && OPERATOR_WORDS[t.op] && t.op !== '=' && t.op !== '<>' && isNumeric(value)) {
@@ -1140,11 +1268,15 @@ function impactOf(rc: RuleContext, technical: boolean, sides: ReturnType<typeof 
     if (rc.uses.some((u) => u.kind === 'filter')) {
       points += 3;
       because.push('decides which data is read');
+    } else if (rc.uses.some((u) => u.kind === 'selects')) {
+      points += 3;
+      because.push('decides which data the program works on');
     }
     if (rc.uses.some((u) => u.kind === 'sets')) {
       points += 1;
       because.push('sets what is written');
     }
+    if (rc.uses.every((u) => u.kind === 'assigns')) because.push('fixes a value in the code');
     const places = new Set(rc.uses.map((u) => u.lineStart)).size;
     if (places > 1) {
       points += 1;
@@ -1166,6 +1298,10 @@ function impactOf(rc: RuleContext, technical: boolean, sides: ReturnType<typeof 
     // A skipped entry leaves the rest of the run going: weightier than a branch, never a stop.
     score += 2;
     reasons.push('skips entries');
+  }
+  if (rc.records) {
+    score += 2;
+    reasons.push('decides which records are processed');
   }
   const steps = rc.rule.processElements.filter((e) => e.relation === 'branch').length;
   if (steps > 0) {
@@ -1216,6 +1352,7 @@ function proposalOf(rc: RuleContext, technical: boolean, hasInclude: boolean): R
   if (tests.some((p) => (operatorOf(p) === 'CP' || operatorOf(p) === '=') && valuesOf(p).some((v) => /^(?:TEST|DUMMY|DEMO|XXX)/i.test(v)))) {
     return say('drop', `The values look like test data (${values.filter((v) => /^(?:TEST|DUMMY|DEMO|XXX)/i.test(v)).join(', ')}). If no such documents are created in production, the rule can go.`);
   }
+  if (rc.valueFree) return say('keep', `It fixes no value: data of the case itself decides. Nothing here belongs in configuration — keep it, unless the business now decides this differently.`);
   const numeric = tests.find((p) => isNumeric(valuesOf(p)[0] ?? '') && ['>', '>=', '<', '<='].includes(operatorOf(p)));
   if (numeric) {
     const v = numberWords(valuesOf(numeric)[0]);
@@ -1452,7 +1589,7 @@ function isSelectionField(subject: string | null | undefined, ctx: PlainContext)
   return ctx.selections.has((subject ?? '').toLowerCase().replace(/[<>]/g, ''));
 }
 
-function basketOf(rc: RuleContext & { holdsStop: boolean }, technical: ExplainedSentence | null, topic: RuleTopic, bf: BasketFacts): RuleExplanation['basket'] {
+function basketOf(rc: RuleContext & { holdsStop: boolean; emptyEnds: boolean }, technical: ExplainedSentence | null, topic: RuleTopic, bf: BasketFacts): RuleExplanation['basket'] {
   const anchors = [rc.anchor];
   const say = (kind: RuleBasket, text: string, at: SourceRange[] = anchors): RuleExplanation['basket'] => ({ kind, reason: { text, anchors: at } });
   if (technical) return say('technical', technical.text, technical.anchors);
@@ -1516,8 +1653,13 @@ function basketOf(rc: RuleContext & { holdsStop: boolean }, technical: Explained
       [rc.anchor, range(line)],
     );
   }
-  if (tests.length > 0 && values.length === 0) {
+  // From 3.9.0: only a missing entry that ends the case is a plausibility check; a comparison of two fields, a mark on
+  // a record or a date decides about the case.
+  if (tests.length > 0 && values.length === 0 && (!rc.valueFree || rc.emptyEnds)) {
     return say('technical', 'It checks that a value is there before the program goes on — a plausibility check, not a business rule.');
+  }
+  if (rc.valueFree && topic !== 'other') {
+    return say('business', `${ucFirst(rc.subject)}: data of the case decides here, without a fixed value (${RULE_TOPIC_LABELS[topic].toLowerCase()}), so the business is asked.`);
   }
   if (topic === 'other') {
     return say('undetermined', `The code does not show which business subject ${theSubject(rc.subject)} belongs to, so whether the business sets it is not determined.`);
@@ -1593,6 +1735,9 @@ function amountInCurrency(rc: RuleContext, ctx: PlainContext): { limit: RulePara
   return { limit, currency: valuesOf(currency)[0], subject: subjectWords(limit, ctx) };
 }
 
+/** How many comparisons one question names before it counts the rest. */
+const COMPARISONS_SHOWN = 4;
+
 function questionOf(group: QuestionInput[], ctx: PlainContext): RuleQuestion {
   const first = group[0];
   const ids = group.map((g) => g.explanation.id);
@@ -1601,6 +1746,17 @@ function questionOf(group: QuestionInput[], ctx: PlainContext): RuleQuestion {
   const base = { id: `Q-${ids[0]}`, ruleIds: ids, topic: first.explanation.topic, weight };
   const subject = first.t?.subject ?? first.rc.subject;
   const tests = group.map((g) => g.t);
+  const conditionOf = (q: QuestionInput) => phraseOf(q.t ? conditionFor(q.rc.rule, q.t.p) : q.rc.rule.label, ctx, q.rc.anchor.lineStart);
+  // From 3.9.0: the comparisons of one topic that name no value are one question.
+  if (group.length > 1 && group.every((g) => g.rc.valueFree)) {
+    const said = [...new Set(group.map(conditionOf))];
+    const more = said.length - COMPARISONS_SHOWN;
+    const list = more > 0 ? `${said.slice(0, COMPARISONS_SHOWN).join('; ')}; and ${more} more` : said.join('; ');
+    return { ...base, shape: 'values', statement: { text: `The program treats a case differently by comparing its own data, without a fixed value: ${list}.`, anchors }, ask: 'Is that still right?' };
+  }
+  if (group.length === 1 && first.rc.records) {
+    return { ...base, shape: 'values', statement: { text: `The program ${first.rc.records} only records where ${recordsWords(first.rc, ctx)}.`, anchors }, ask: 'Is that still right?' };
+  }
   // From 3.1.0: limits on one amount grouped across currencies keep each limit's currency.
   const monies = group.map((g) => amountInCurrency(g.rc, ctx));
   const money0 = monies.find((m) => m !== null);
@@ -1680,7 +1836,7 @@ function questionsOf(inputs: readonly QuestionInput[], ctx: PlainContext): RuleQ
     // An amount in one currency is asked about the amount: the currency only says what it is counted in.
     const money = amountInCurrency(q.rc, ctx);
     const stem = fieldStem(money ? money.limit.subject : q.t?.p.subject ?? q.rc.first?.subject);
-    const key = `${money ? 'amounts' : q.explanation.topic}|${stem || q.explanation.id}`;
+    const key = q.rc.valueFree ? `${q.explanation.topic}|no fixed value|` : `${money ? 'amounts' : q.explanation.topic}|${stem || q.explanation.id}`;
     groups.set(key, [...(groups.get(key) ?? []), q]);
   }
   return [...groups.values()]
@@ -1703,6 +1859,7 @@ export function explainBusinessRules(
 ): RuleSetExplanation {
   const reads3020 = engineReads3020Apply(engineVersion);
   const reads3021 = engineReads3021Apply(engineVersion);
+  const run = runFactsOf(source, engineVersion);
   const texts = engineReads310Apply(engineVersion) && customerTexts ? customerTexts : null;
   const ctx = plainContext(source, { engineVersion, ...(texts ? { customerTexts: texts } : {}) });
   const hasInclude = facts.statements.some((s) => s.keyword.toUpperCase() === 'INCLUDE' && !/^INCLUDE\s+(?:TYPE|STRUCTURE)\b/i.test(s.text));
@@ -1731,14 +1888,17 @@ export function explainBusinessRules(
   };
   const asked: QuestionInput[] = [];
   const words = ctx.words;
-  const rules: RuleExplanation[] = set.rules.map((derived) => {
+  const explained: RuleExplanation[] = set.rules.map((derived) => {
     const rule = words ? { ...derived, parameters: derived.parameters.map((p) => straightened(statesCurrency(p, words) ? { ...p, caveat: undefined } : p)) } : derived;
-    const rc = contextOf(rule, facts, ctx, reads3020, reads3021);
+    const rc = contextOf(rule, facts, ctx, reads3020, reads3021, run);
     const technical = technicalOf(rc, demoIds.has(rule.id));
     const sides = sidesOf(rc, facts, ctx);
     const { where, parents } = whereOf(rc, facts, ctx);
     const businessTopic = topicFromStems(rc.stems, rule);
-    const basket = basketOf({ ...rc, holdsStop: (sides?.holdsEffects ?? []).some((x) => STOPS.test(x)) }, technical, businessTopic, basketFacts);
+    // The side on which every tested field is empty ends the case: a missing entry, not a decision.
+    const asks = (op: string) => rc.tests.length > 0 && rc.tests.every((p) => p.operator.toUpperCase() === op);
+    const emptyEnds = (asks('IS INITIAL') && endingOf(sides?.holdsEffects ?? []) !== null) || (asks('IS NOT INITIAL') && endingOf(sides?.otherwiseEffects ?? []) !== null);
+    const basket = basketOf({ ...rc, emptyEnds, holdsStop: (sides?.holdsEffects ?? []).some((x) => STOPS.test(x)) }, technical, businessTopic, basketFacts);
     // The topic stays what it was — the reading order, and the sentences' places in it, do not move;
     // `basketTopics` groups by basket for the register and the flow.
     const topic: RuleTopic = technical ? 'technical' : businessTopic;
@@ -1761,6 +1921,10 @@ export function explainBusinessRules(
     }
     return explanation;
   });
+  // From engine 3.9.0 a date constant reads as a date, not as the number 20,201,231 (`date-values.ts`).
+  const scalarTypes = engineReads390Apply(engineVersion) ? declaredScalarTypes(facts.statements) : null;
+  const datesOf = new Map(scalarTypes ? set.rules.map((r) => [r.id, dateValuesOf(r, scalarTypes)] as const) : []);
+  const rules = explained.map((r) => datesInWords(r, datesOf.get(r.id) ?? []));
 
   const byId = new Map(rules.map((r) => [r.id, r]));
   const numberOf = (id: string) => Number(id.replace(/\D/g, '')) || 0;
@@ -1782,9 +1946,7 @@ export function explainBusinessRules(
   const order = ordered.flatMap((t) => t.ruleIds);
   const baskets: Record<RuleBasket, string[]> = { business: [], technical: [], undetermined: [] };
   for (const id of order) baskets[byId.get(id)!.basket.kind].push(id);
-  const asWritten = questionsOf(asked, ctx);
-  const questions = ctx.words ? withDates(asWritten) : asWritten;
-  if (ctx.words) rules.splice(0, rules.length, ...withDates(rules));
+  const questions = questionsOf(asked, ctx).map((q) => datesInWords(q, q.ruleIds.flatMap((id) => datesOf.get(id) ?? [])));
   if (!texts) return { rules, order, topics: ordered, baskets, questions };
   // 3.1.0 (H5b): a title or a question that says a customer text carries its provenance.
   const markedRules = rules.map((r) => {

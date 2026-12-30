@@ -5,6 +5,71 @@ All notable changes to the Clean-Core.io platform are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased] — v3.9.0
+
+Engine 5: every ABAP statement has an answer, the rule register holds the conditions that decide, and tests, transformation and delivery package follow it. New runs only — a signed run of an earlier engine keeps its findings, score, rules, route and contract.
+
+### Added — every statement has an answer (engine 5, ADR-151)
+
+- Each statement kind is allowed in ABAP Cloud, replaced, blocked, a risk at run time, or to be checked in ATC. Lists, macros, jobs, update tasks, customer exits and function modules are assessed instead of listed as not assessed.
+- Risks at run time are named with their lines and cost no points: a read in a loop, `FOR ALL ENTRIES` without a check, a commit while a cursor is open, a change without a lock.
+- One finding per subject, with every line in it.
+
+### Changed — code no run reaches is one reading for the whole product (engine 5, ADR-151)
+
+- Code after a statement that always leaves, behind a condition constants close, or in a method nothing creates is no longer described as something the program does — not on the map, in the summary, the requirements, the documentation or the target. It is named once, with its reason. The Transformation page can therefore count fewer findings than Analyze.
+- A program started by `cl=>get_instance( )->run( )` has a full map; it was empty.
+- New findings: tables of another database schema, and data clusters.
+- *The program writes X into what it creates* is said only where the value reaches a write or a call.
+- Very large or deeply nested sources are read up to a limit (20,000 macro statements, 200,000 names computed at run time); past it the map says so.
+
+### Changed — the rule register names what decides (engine 5, ADR-151)
+
+- The register now lists the conditions that decide without a fixed number, not only those compared with a value. A constant is shown inside the rule that uses it. Button and function codes are no longer business rules.
+- Each rule states its condition and its consequence; the other branch names every condition it stands for.
+
+### Added — a test case or a reason for every rule
+
+- The engine's test cases read the same guards as the rules. A rule without a case says why it has none, on the Testing page and in the package.
+
+### Changed — the generated ABAP keeps what the program does
+
+- Every external effect of the source gets its own access method in the RAP scaffold; the record table and the saver are wired. A unit that could not be generated is named: the package's README and STATUS open with *incomplete generation - X of Y units failing* instead of passing it over.
+- Each unit carries a checklist of what it must keep. Jobs, customer exits and transformations are covered, a projection behavior definition is generated, and a job runs through the action.
+
+- RAP: every `SELECT`, `UPDATE` and `DELETE` has its own access method, named by its key, with the values of its `WHERE` as parameters and the statement quoted. A generated body that leaves them out is refused. `MESSAGE … INTO` is accepted; routines that only show a list are written by the engine, without a model call; a value kept in the ABAP memory and read back in the same run is kept.
+- Code of a carried routine that no run reaches, for example behind a switch that is off, is not built. `TRACE.md` names it with its lines, its statements and the reason.
+
+### Changed — the delivery package says who wrote what
+
+- A table names what the engine read, what a model wrote and what a person decided. The uploaded files stand with their line ranges, the object with its type, and the README opens with the facts of the project.
+
+### Fixed — a handover blocked by an older contract that was not older
+
+- Creating the first process revision made the architecture contract count as out of date, and the handover was refused. Only a change of what was decided does so now.
+
+### Fixed — across the app
+
+- The IT view reloads its findings for the run it shows. The canvas, the contract, the board deck, the exports and the mail warnings of the admin page were corrected in detail after reviews.
+- Attempts on the platform key that are repeated count against the daily budget.
+
+### Changed — SAP data
+
+- The cloudification repository of 28.12.2026: 266 objects added, `HR_MAINTAIN_MASTERDATA` removed; the identifiers of SAP objects refreshed.
+
+### Fixed — a decision recorded right after its answers was lost
+
+- On the Decide page, the first answered question makes revision 1 of the process exist. The page took its own revision for somebody else's, showed "written somewhere else" and dropped the decision without a word. A revision written in this tab is now recognised as its own, whichever part of the page writes it; a real change from elsewhere still holds the write back, and the reason now stands beside the button.
+- An answer given in the first moment, before the page had read the recorded answers, was refused as "unreachable". It now waits for that read and is kept.
+
+### Security
+
+- The runner image moves from Node 22.23.4 to 22.24.0 (security releases of 11.11. and 07.12.2026), and Dependabot watches it from now on.
+
+- Findings of the security audits of December 2026 are fixed (IDs in the sealed register): Next.js 15.5.31, request limits and bounded bodies on the remaining routes, headers on every page, and mailed links signed with a key per purpose. The Firestore rules changed with it.
+- One account can use a share of the community model budget per day, 400 calls; an own model key is not counted.
+- Audit packs signed before a key rotation stay verifiable. A survey link ends with the account it was mailed to, and a project keeps at most 500 process revisions.
+
 ## [v3.8.0] — 2026-12-30
 
 The first package of the improvement plan of 29.12.2026: constants and schema-qualified native SQL are read correctly, code no run reaches costs no points, and a remote call alone no longer sends a program to CAP. New runs only — a signed run of an earlier engine keeps its findings, score, route and contract.

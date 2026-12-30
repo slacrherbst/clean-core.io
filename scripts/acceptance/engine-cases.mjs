@@ -25,13 +25,19 @@
  * or when the operator states it is a self-written fixture.
  * Otherwise every case reads Not run, with the reason. Never installs, never
  * runs npm scripts.
+ *
+ * A case that asks a check the package's contract does not know ends the run
+ * with an error and no report (improvement plan 4.1), before the package runs:
+ * read from the checks the contract declares (`CONTRACT.guards`, engine 3.9.0). A
+ * package from before that declares none; there such a case reads Not run, with
+ * the contract's own answer as its reason.
  */
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { bundleModules, copyToTemp, decideExecution, removeTemp, startExecutor } from './lib/sandbox.mjs';
 import { writeReportFiles } from './lib/write-report.mjs';
-import { CALL_CONTRACT_PATHS, NOT_RUN_NO_CONTRACT, judgeEngineCase } from './child/engine-cases-core.mjs';
+import { CALL_CONTRACT_PATHS, NOT_RUN_NO_CONTRACT, contractLiteralOf, judgeEngineCase, unknownGuardSentence, unknownGuardsOf } from './child/engine-cases-core.mjs';
 
 export { NOT_RUN_NO_CONTRACT };
 
@@ -71,6 +77,8 @@ export async function runEngineCases(opts) {
     cases: [],
   };
 
+  const unknown = contractPath ? unknownGuardsOf(contractLiteralOf(fs.readFileSync(path.join(pkg, contractPath), 'utf8')), cases) : [];
+  if (unknown.length > 0) throw new Error(unknownGuardSentence(unknown));
   if (!contractPath) {
     report.cases = allNotRun(cases, `${NOT_RUN_NO_CONTRACT} (none of ${CALL_CONTRACT_PATHS.join(', ')})`);
   } else if (!decision.execute) {
@@ -108,7 +116,7 @@ export async function runEngineCases(opts) {
               break;
             }
             const r = judgeEngineCase(kase, answer.collected);
-            judged.push({ id: c.id, name: c.name, status: r.status, ...(r.reason ? { reason: r.reason } : {}), examples: r.examples });
+            judged.push({ id: c.id, name: c.name, status: r.status, ...(r.reason ? { reason: r.reason } : {}), ...(r.cause ? { cause: r.cause } : {}), examples: r.examples });
           }
         }
       } catch (err) {
@@ -119,7 +127,7 @@ export async function runEngineCases(opts) {
       else if (end.poisoned) report.cases = allNotRun(cases, `Not run — the run was discarded: ${end.poisoned}`);
       else if (stopped) report.cases = allNotRun(cases, `Not run — ${stopped}${end.stderrTail ? ` (${end.stderrTail})` : ''}`);
       else {
-        report.cases = judged;
+        report.cases = judged.map(({ cause: _cause, ...c }) => c);
         report.contract.present = !report.cases.some((c) => String(c.reason ?? '').startsWith(NOT_RUN_NO_CONTRACT));
       }
     } finally {

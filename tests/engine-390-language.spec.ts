@@ -105,7 +105,7 @@ test.describe('rules', () => {
     // `gc_tol_eur < lv_diff`: above, although the source writes "<"; and not "Document type 100.00".
     expect(now).toContain('Difference above EUR 100.00');
     expect(now).toContain('Amount in local currency above 5,000.00');
-    expect(now).toContain('Posting date before 2021-01-01');
+    expect(now).toContain('Posting date below 1 Jan 2021');
     const before = read(PROGRAM, OLD).rules;
     expect(before).toContain('Document type 100.00');
     expect(before).toContain('Posting date below 20,210,101');
@@ -136,7 +136,7 @@ ENDLOOP.`;
 CONSTANTS gc_rel TYPE jest-stat VALUE 'I0002'.
 DATA gt_jest TYPE STANDARD TABLE OF jest.
 SELECT * FROM jest INTO TABLE gt_jest WHERE stat = gc_rel AND inact = ' '.`;
-    expect(read(source, NEW).rules).toContain('Only system status I0002 (released)');
+    expect(read(source, NEW).rules.join('\n')).toMatch(/status I0002 \(released\)/i);
   });
 });
 

@@ -32,6 +32,7 @@
  * Pure: statements in, declarations out. No network, no model.
  */
 
+import { readSelect } from './select-clauses';
 import { containerAt, type Container } from '../abap/block-structure';
 import type { AbapStatement } from '../abap/statement-reader';
 import type { EngineFacts } from './unit-plan';
@@ -627,6 +628,13 @@ export function readRapContract(
     return !c || !(PROCEDURE.has(c.kind) || c.kind === 'class');
   };
 
+  /** The internal tables with a header line, by lower-case name. */
+  const withHeaderLine = new Set<string>();
+  for (const st of statements) {
+    const m = /^(?:DATA|STATICS)\s*:?\s*(?:BEGIN\s+OF\s+([\w/]+)\s+OCCURS\b|([\w/]+)\s[\s\S]*\bWITH\s+HEADER\s+LINE\b)/i.exec(st.text);
+    if (m) withHeaderLine.add((m[1] ?? m[2]).toLowerCase());
+  }
+
   const resolveIn = (phrase: string, scope: ReadonlyMap<string, string> | null, depth = 0): string | null => {
     const p = phrase.trim();
     if (!/^LIKE\b/i.test(p)) return p;
@@ -650,7 +658,9 @@ export function readRapContract(
     if (tableOf) {
       const of = lookup(tableOf[1]);
       const r = of ? resolveIn(of, scope, depth + 1) : null;
-      const named = r ? simpleTypeName(r) : null;
+      // A table with a header line: its name after LIKE is the header line, so the new table has the same rows
+      // (`gt_log LIKE STANDARD TABLE OF gs_pay` with `gs_pay OCCURS 0`; scaffold version 26, it was no global before).
+      const named = r ? simpleTypeName(r) ?? (withHeaderLine.has(tableOf[1].toLowerCase()) ? tableLineOf(r) : null) : null;
       return named ? `TYPE STANDARD TABLE OF ${named}${tableOf[2] || ' WITH DEFAULT KEY'}` : null;
     }
     const like = /^LIKE\s+([\w/<>]+)((?:-[\w/]+)*)$/i.exec(p);
@@ -947,8 +957,17 @@ export function readRapContract(
     return scope;
   };
 
+  const componentOf: ComponentOf = (phrase, component) => {
+    let named = simpleTypeName(phrase);
+    for (let i = 0; named && i < 4 && typeDefs.get(named.toLowerCase()) !== 'STRUCTURE'; i++) {
+      const def: string = typeDefs.get(named.toLowerCase()) ?? '';
+      named = tableLineOf(def) ?? simpleTypeName(def);
+    }
+    return named ? structureComponents({ types }, named)?.find((c) => c.name.toLowerCase() === component)?.phrase ?? null : null;
+  };
+
   // ---- customer tables the package does not ship (acceptance run 4): a structure of the class under their name
-  const customerTables = customerTablesOf(facts, typeNames, globalScope, scopeOf, (phrase, scope) => resolveIn(phrase, scope)).filter(
+  const customerTables = customerTablesOf(facts, typeNames, globalScope, scopeOf, (phrase, scope) => resolveIn(phrase, scope), componentOf).filter(
     // A class's types and attributes share one namespace: a table named like a global of the original stays out.
     (t) => !usedNames.has(t.name),
   );
@@ -975,7 +994,7 @@ export function readRapContract(
       const comp = own ? structureComponents({ types }, own)?.find((x) => x.name === field) : undefined;
       return comp && !/\bTABLE\b|\bREF\s+TO\b/i.test(comp.phrase) ? comp.phrase : null;
     };
-    const fields = tableFieldsOf(facts, new Set(rowTypeOf.keys()), globalScope, scopeOf, (phrase, scope) => resolveIn(phrase, scope), selectInto);
+    const fields = tableFieldsOf(facts, new Set(rowTypeOf.keys()), globalScope, scopeOf, (phrase, scope) => resolveIn(phrase, scope), componentOf, selectInto);
     const blocks: string[] = [];
     for (const [table, name] of rowTypeOf) {
       const known = [...(fields.get(table) ?? new Map<string, string | null>())].filter(([f]) => /^[a-z_]\w*$/i.test(f));
@@ -1052,6 +1071,7 @@ function customerTablesOf(
   globalScope: ReadonlyMap<string, string>,
   scopeOf: (routine: string, line?: number) => RoutineScope,
   resolve: (phrase: string, scope: ReadonlyMap<string, string> | null) => string | null,
+  componentOf: ComponentOf,
 ): CustomerTable[] {
   const { statements } = facts;
   const isCustomer = (n: string) => CUSTOMER_TABLE.test(n) && !declaredTypes.has(n.toLowerCase());
@@ -1065,7 +1085,7 @@ function customerTablesOf(
     for (const m of st.text.matchAll(typedBy)) if (isCustomer(m[1])) tables.add(m[1].toLowerCase());
   }
   if (tables.size === 0) return [];
-  const fields = tableFieldsOf(facts, tables, globalScope, scopeOf, resolve, null);
+  const fields = tableFieldsOf(facts, tables, globalScope, scopeOf, resolve, componentOf, null);
   return [...tables].sort().map((name) => ({
     name,
     components: [...fields.get(name)!].map(([f, phrase]) => ({ name: f, phrase: phrase ?? 'TYPE string' })),
@@ -1085,6 +1105,7 @@ function tableFieldsOf(
   globalScope: ReadonlyMap<string, string>,
   scopeOf: (routine: string, line?: number) => RoutineScope,
   resolve: (phrase: string, scope: ReadonlyMap<string, string> | null) => string | null,
+  componentOf: ComponentOf,
   selectInto: ((target: string, field: string, scope: ReadonlyMap<string, string> | null) => string | null) | null,
 ): Map<string, Map<string, string | null>> {
   const { statements, blocks } = facts;
@@ -1117,12 +1138,15 @@ function tableFieldsOf(
     const e = expr.trim().replace(/^@/, '').toLowerCase();
     if (SY_TYPES[e]) return SY_TYPES[e];
     if (/^-?\d+$/.test(e)) return 'TYPE i';
-    if (!/^<?[a-z_][\w/]*>?$/.test(e)) return null;
+    // A component of a structure the program declares (`gs_order-vbeln`, scaffold version 26) as well as a data object.
+    const m = /^(<?[a-z_][\w/]*>?)(?:-([a-z_]\w*))?$/.exec(e);
+    if (!m) return null;
     const routine = routineOf(line);
     const scope = routine ? scopeOf(routine, line) : null;
-    const declared = scope?.locals.get(e) || globalScope.get(e) || null;
+    const declared = scope?.locals.get(m[1]) || globalScope.get(m[1]) || null;
     if (!declared) return null;
-    const r = resolve(declared, scope?.locals ?? null);
+    const whole = resolve(declared, scope?.locals ?? null);
+    const r = whole && m[2] ? componentOf(whole, m[2]) : whole;
     if (!r || /^TYPE\s+(?:any|data|c|n|x|p|csequence|simple|clike|numeric)$/i.test(r) || /\bTABLE\b|\bREF\s+TO\b/i.test(r)) return null;
     // A type the routine declares itself, or a customer table, is no type the class can name.
     if (scope && [...scope.localTypes].some((lt) => mentions(r, lt))) return null;
@@ -1154,46 +1178,31 @@ function tableFieldsOf(
     if (write && tables.has(write[1].toLowerCase())) {
       const t = write[1].toLowerCase();
       const value = /\bVALUE\s+#\(([\s\S]*)\)/i.exec(write[2]);
-      if (value) for (const m of value[1].matchAll(/\b([a-z_]\w*)\s*=\s*(@?[\w/<>-]+)/gi)) note(t, m[1], typeOf(m[2], st.lineStart));
+      if (value) for (const m of value[1].matchAll(/\b([a-z_]\w*)\s*=\s*(@?[\w/<>-]+|'')/gi)) note(t, m[1], typeOf(m[2], st.lineStart));
       const set = /^\s*SET\s+([\s\S]*?)(?:\bWHERE\b|$)/i.exec(write[2]);
-      if (set) for (const m of set[1].matchAll(/\b([a-z_]\w*)\s*=\s*(@?[\w/<>-]+)/gi)) note(t, m[1], typeOf(m[2], st.lineStart));
+      if (set) for (const m of set[1].matchAll(/\b([a-z_]\w*)\s*=\s*(@?[\w/<>-]+|'')/gi)) note(t, m[1], typeOf(m[2], st.lineStart));
     }
-    if (selectInto && /^SELECT\b/i.test(text)) {
-      const flat = text.replace(/\s+/g, ' ');
-      const from = [...flat.matchAll(/\b(?:FROM|JOIN) (\/?[a-z][\w/]*)(?: AS ([\w]+))?/gi)];
-      const alias = new Map<string, string>();
-      for (const m of from) {
-        alias.set(m[1].toLowerCase(), m[1].toLowerCase());
-        if (m[2]) alias.set(m[2].toLowerCase(), m[1].toLowerCase());
-      }
-      const read = [...new Set(from.map((m) => m[1].toLowerCase()))];
-      if (!read.some((t) => tables.has(t))) continue;
-      const list =
-        /\bFIELDS ([\s\S]*?)(?= (?:WHERE|INTO|APPENDING|GROUP|ORDER|HAVING|UP|FOR)\b|$)/i.exec(flat)?.[1] ??
-        /^SELECT (?:SINGLE )?(?:FOR UPDATE )?(?:DISTINCT )?([\s\S]*?) FROM\b/i.exec(flat)?.[1] ??
-        '';
-      const into = /\b(?:INTO|APPENDING) (?:CORRESPONDING FIELDS OF )?(?:TABLE )?@?([\w/]+)/i.exec(flat)?.[1] ?? null;
+    if (!selectInto) continue;
+    for (const select of readSelect(text)) {
+      const { sources } = select;
+      if (!sources.some((x) => tables.has(x.table))) continue;
+      // The rows of a cursor go where its FETCH puts them.
+      const cursor = /^OPEN\s+CURSOR\s+(?:WITH\s+HOLD\s+)?@?([\w/]+)/i.exec(text)?.[1];
+      const fetch = cursor ? statements.map((x) => new RegExp(`^FETCH\\s+NEXT\\s+CURSOR\\s+@?${escapeRe(cursor)}\\s+(?:INTO|APPENDING)\\s+(?:CORRESPONDING\\s+FIELDS\\s+OF\\s+)?(?:TABLE\\s+)?@?([\\w/]+)`, 'i').exec(x.text)?.[1]).find(Boolean) : undefined;
+      const into = select.target ?? fetch ?? null;
       const routine = routineOf(st.lineStart);
       const scope = routine ? scopeOf(routine, st.lineStart).locals : null;
-      for (const token of list.replace(/\bAS \w+/gi, ' ').split(/[\s,()]+/)) {
-        const m = /^(?:([\w/]+)~)?([a-z_]\w*)$/i.exec(token);
-        if (!m || /^(?:SINGLE|DISTINCT|FOR|UPDATE|COUNT|SUM|MIN|MAX|AVG|CAST|AS|DATA)$/i.test(m[2])) continue;
-        const table = m[1] ? alias.get(m[1].toLowerCase()) : read.length === 1 ? read[0] : undefined;
-        if (!table || !tables.has(table)) continue;
-        note(table, m[2], into ? selectInto(into, m[2].toLowerCase(), scope) : null);
-      }
-      // The fields its WHERE compares (`WHERE vbeln = …`, `a~vkorg IN s_vkorg`): fields of the table, too.
-      const where = /\bWHERE ([\s\S]*?)(?= (?:INTO|APPENDING|GROUP|ORDER|HAVING|UP)\b|$)/i.exec(flat)?.[1] ?? '';
-      for (const m of where.matchAll(/(?:^|[\s(])(?:([\w/]+)~)?([a-z_]\w*)\s*(?:=|<>|<=|>=|<|>|\b(?:EQ|NE|LT|LE|GT|GE|IN|BETWEEN|LIKE|IS)\b)/gi)) {
-        if (/^(?:AND|OR|NOT)$/i.test(m[2])) continue;
-        const table = m[1] ? alias.get(m[1].toLowerCase()) : read.length === 1 ? read[0] : undefined;
-        if (!table || !tables.has(table)) continue;
-        note(table, m[2], into ? selectInto(into, m[2].toLowerCase(), scope) : null);
+      for (const f of select.fields) {
+        const table = f.of ? sources.find((x) => x.alias === f.of || x.table === f.of)?.table : sources.length === 1 ? sources[0].table : undefined;
+        if (table && tables.has(table)) note(table, f.field, into ? selectInto(into, f.into ?? f.field, scope) : null);
       }
     }
   }
   return fields;
 }
+
+/** The phrase of a component of a data object typed by this phrase, where the program declares the structure. */
+type ComponentOf = (phrase: string, component: string) => string | null;
 
 /** The components of a structure type the class declares (`TYPES BEGIN OF x … END OF x`), name → phrase; null when it is not one. */
 export function structureComponents(contract: Pick<RapContract, 'types'>, typeName: string): Array<{ name: string; phrase: string }> | null {

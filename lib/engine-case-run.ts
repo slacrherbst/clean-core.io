@@ -4,7 +4,7 @@ import { ENGINE_CASE_PREFIX, engineCasesFile } from './testing-engine-cases';
 import type { VerifiedEngineCase } from './engine-case-provenance';
 import type { TestRunResult } from './test-verdicts';
 // The judge half of the one engine-case runtime (its source; the runner gets the same text as ENGINE_RUNTIME_JS).
-import { ENGINE_OUTCOME_MARKER, judgeEngineCase } from '../scripts/acceptance/child/engine-cases-core.mjs';
+import { ENGINE_OUTCOME_MARKER, contractLiteralOf, guardsAskedBy, judgeEngineCase, unknownGuardSentence, unknownGuardsOf } from '../scripts/acceptance/child/engine-cases-core.mjs';
 
 /**
  * The engine pass of a test run, as `/api/run-tests` plans and records it
@@ -35,7 +35,12 @@ export type EnginePlanOutcome =
   /** Nothing to plan: no engine cases, or none selected. */
   | { kind: 'none' }
   /** Engine cases exist, but the generated code does not export the call contract. */
-  | { kind: 'no-contract'; reason: string };
+  | { kind: 'no-contract'; reason: string }
+  /**
+   * A case asks a check the contract declares nowhere (improvement plan 4.1): the run ends with `reason` before the
+   * code runs and before anything is stored. Only a contract that declares its checks (engine 3.9.0) can show this.
+   */
+  | { kind: 'unknown-guard'; guards: string[]; reason: string };
 
 /**
  * What the engine pass of this run is, from the engine cases recomputed from
@@ -59,6 +64,10 @@ export function planEngineRun(
       reason: presence.path ? `${presence.path} lacks ${presence.missing.join(', ')}` : 'no srv/engine-contract module',
     };
   }
+  const asked = selected === null ? verified : verified.filter((c) => wanted.includes(String(c.id ?? '')));
+  const contract = contractLiteralOf(files.find((f) => f.path === presence.path)?.content ?? '');
+  const unknown = unknownGuardsOf(contract, asked.map((c) => ({ id: c.id, examples: c.engineCase.examples }))) as Array<{ id: string; guard: string }>;
+  if (unknown.length > 0) return { kind: 'unknown-guard', guards: [...new Set(unknown.map((u) => u.guard))], reason: unknownGuardSentence(unknown) };
   const cases = engineCasesFile(verified);
   if (!cases) return { kind: 'none' };
   return { kind: 'planned', plan: { cases, contractModule: presence.path!, patterns: wanted } };
@@ -117,9 +126,30 @@ export function engineVerdicts(stdout: string, casesJson: string, patterns: read
         message: r.examples.filter((e) => e.status === 'fail').map((e) => `${e.input}: ${e.evidence}`).join(' | '),
       };
     }
+    if (r.cause === 'not-applicable') return { ...notRun(''), message: `Not applicable: ${String(r.reason ?? 'the package leaves this check out')}`, cause: 'not-applicable' };
     const skipped = notRun(String(r.reason ?? 'not run'));
-    return r.cause === 'base-threw' ? { ...skipped, cause: 'base-threw' } : skipped;
+    return r.cause === 'base-threw' || r.cause === 'unknown-guard' ? { ...skipped, cause: r.cause } : skipped;
   });
+}
+
+/**
+ * The error of a run whose contract answered that it does not know a check a case asks (`cause: 'unknown-guard'`),
+ * or null: a package without a declared list shows it only when it is asked. The caller ends the run with it and
+ * stores nothing.
+ */
+export function unknownGuardError(results: readonly TestRunResult[], casesJson: string): string | null {
+  const hit = new Set(results.filter((r) => r.cause === 'unknown-guard').map((r) => r.id));
+  if (hit.size === 0) return null;
+  const cases = (JSON.parse(casesJson) as { cases: Array<{ id: string }> }).cases.filter((c) => hit.has(c.id));
+  return unknownGuardSentence(cases.flatMap((c) => (guardsAskedBy(c) as string[]).map((guard) => ({ id: c.id, guard }))));
+}
+
+/** The engine cases a run gave no verdict for, one by one with the reason — what a successful run says beside its results. */
+export function engineCasesWithoutVerdict(results: readonly TestRunResult[]): Array<{ id: string; reason: string }> {
+  return results
+    .filter((r) => r.id.toUpperCase().startsWith(ENGINE_CASE_PREFIX) && r.status !== 'Passed' && r.status !== 'Failed')
+    .map((r) => ({ id: r.id, reason: r.message ?? 'the run gave no reason' }))
+    .sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
 }
 
 /**
@@ -138,10 +168,12 @@ export function mergeEngineVerdicts(
     fromContract.set(r.id, r);
   }
   const decided = new Set([...fromContract.values()].filter((r) => r.status === 'Passed' || r.status === 'Failed').map((r) => r.id));
+  // A check the package leaves out on purpose (a dropped rule, key-user lines): the model's test for it is no verdict either.
+  const settled = new Set([...decided, ...[...fromContract.values()].filter((r) => r.cause === 'not-applicable').map((r) => r.id)]);
   const modelIds = new Set(model.map((r) => r.id));
   const results: TestRunResult[] = [
-    ...model.filter((r) => !decided.has(r.id)),
-    ...[...fromContract.values()].filter((r) => decided.has(r.id) || !modelIds.has(r.id)),
+    ...model.filter((r) => !settled.has(r.id)),
+    ...[...fromContract.values()].filter((r) => settled.has(r.id) || !modelIds.has(r.id)),
   ];
   return { results, viaContract: [...decided].sort() };
 }

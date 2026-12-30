@@ -1,6 +1,7 @@
 import { callGeminiWithReceipt } from '@/lib/gemini';
 import type { ModelReceipt } from '@/lib/model-receipt';
 import { buildAnalysisPrompt } from '@/lib/analysis-prompt';
+import { programFactsOrNull } from '@/lib/program-summary-facts';
 import { routeExtensibility } from '@/lib/abap/extensibility-router';
 import { APP_VERSION } from '@/lib/version';
 import { previewRunEvidence } from '@/hooks/useProjectEvidence';
@@ -56,7 +57,7 @@ export async function writeStartNarrative(input: StartNarrativeInput): Promise<S
   if (signal?.aborted) throw new DOMException('The wait for the narrative ended.', 'AbortError');
   // The run about to be made, scored by this engine's rule.
   const routeReport = routeExtensibility(evidenceReport, deployment, APP_VERSION);
-  const prompt = buildAnalysisPrompt({ targetDeployment: deployment, evidenceReport, routeReport, code: source });
+  const prompt = buildAnalysisPrompt({ targetDeployment: deployment, evidenceReport, routeReport, code: source, programFacts: programFactsOrNull(source, APP_VERSION) });
   const generated = await callGeminiWithReceipt(prompt, PRODUCT_GEMINI_MODEL, true, 'analyze', signal, firstRun ? { startRun: true } : undefined);
   const cleaned = generated.text.replace(/^```json\n?/gm, '').replace(/^```\n?/gm, '').trim();
   const parsed: unknown = JSON.parse(cleaned);

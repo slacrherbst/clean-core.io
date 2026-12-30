@@ -4,6 +4,7 @@ import { readCapabilityFacts, type CapabilityFacts } from '@/lib/documentation-c
 import { authorClaimOf } from '@/lib/program-summary-check';
 import { abapWords, programSummary, readProgramSummaryFacts, type ProgramSummaryFacts } from '@/lib/program-summary-text';
 import { BUSINESS_PAGE, buildBusinessPage, businessPageLineText, type BusinessPageTarget } from '@/lib/documentation-business-page';
+import { sourceFilesTable, uploadWords, withFileLines, type SourceFile } from '@/lib/source-files';
 import { businessStatementView, statementKind, type StatementGroup } from '@/lib/abap/business-statement-kind';
 import { readingPath, type PathItem } from '@/lib/process-documentation-path';
 import { AI_ORIGIN_MARKDOWN_CLOSE, aiOriginMarkdownOpen, UNRECORDED_AI } from '@/lib/ai-marking';
@@ -518,7 +519,7 @@ const heading = (level: 2 | 3, anchor: string, title: string): string[] => [`<a 
  * (`lib/abap/business-statement-kind.ts`). Every statement carries its lines
  * and its provenance; nothing the engine read is dropped.
  */
-export function processDocumentationToMarkdown(doc: ProcessDocumentation, opts: { originMarks?: boolean } = {}): string {
+export function processDocumentationToMarkdown(doc: ProcessDocumentation, opts: { originMarks?: boolean; files?: readonly SourceFile[] | null } = {}): string {
   const A = PROCESS_DOCUMENTATION_ANCHORS;
   // 3.0.21 (T08): a business name or lane from the naming stage is a model's, marked where it stands with the
   // cc:origin comment pair. A prompt that reads the file as context passes
@@ -562,6 +563,7 @@ export function processDocumentationToMarkdown(doc: ProcessDocumentation, opts: 
 
   out.push(`# Process documentation — ${doc.processName}`, '');
   out.push(`*\`${doc.fileName}\` · ${doc.lineCount} lines · SHA-256 \`${doc.sourceSha256.slice(0, 16)}…\` · Reconstructed from the code — to be confirmed by the business*`, '');
+  if (opts.files?.length) out.push(...sourceFilesTable(opts.files), '');
   out.push(`> ${processDocumentationDisclaimer(doc)}`, '');
   out.push(`**Contents:** ${PROCESS_DOCUMENTATION_SECTIONS.map((s) => `[${s.title}](#${s.anchor})`).join(' · ')}`, '');
 
@@ -757,6 +759,8 @@ export function processDocumentationToMarkdown(doc: ProcessDocumentation, opts: 
   /* ------------------------------------------------ 5. evidence and open decisions */
   out.push(...heading(2, A.evidence, PROCESS_DOCUMENTATION_SECTIONS[5].title));
   out.push(`- **Source:** \`${doc.fileName}\`, ${doc.lineCount} lines, SHA-256 \`${doc.sourceSha256}\``);
+  // 3.9.0: the files the text was joined from — only when the caller read them from the text this document describes.
+  if (opts.files?.length) out.push(`- **Uploaded source:** ${uploadWords(opts.files)}`);
   out.push(`- **Process:** ${doc.overview}`);
   out.push(`- **Traceability:** ${doc.traceability.sentence} A line anchor proves where a shape comes from, not that it is right for the business.`);
   if (doc.naming.notice) out.push(`- **Business names:** ${doc.naming.notice}`);
@@ -784,7 +788,7 @@ export function processDocumentationToMarkdown(doc: ProcessDocumentation, opts: 
     const next = step.next
       .map((flow) => (flow.condition ? `${flow.to} [${flow.condition}]` : flow.to))
       .join(', ');
-    out.push(`| ${cell(step.id)} | ${cell(step.kind)} | ${cell(name)} | ${cell(lane)} | ${cell(stepEvidence(step))} | ${cell(next)} |`);
+    out.push(`| ${cell(step.id)} | ${cell(step.kind)} | ${cell(name)} | ${cell(lane)} | ${cell(withFileLines(stepEvidence(step), opts.files))} | ${cell(next)} |`);
   }
   out.push('');
 

@@ -32,6 +32,7 @@ import { readBlocks } from '../abap/block-structure';
 import { createLiteralScanner, readStatements } from '../abap/statement-reader';
 import { codeMask } from '../ts-source-scan';
 import { abapStopFlagRefusals, nodeStopFlagRefusals } from './part-exit';
+import { unaccounted } from './unit-checklist';
 // The class names SAP releases for ABAP Cloud (~1,400, 9 kB gzip; written by the catalog sync) — never the catalog itself.
 import releasedClassList from '../abap/generated/released-classes.latest.json';
 import releasedInterfaceList from '../abap/generated/released-interfaces.latest.json';
@@ -530,15 +531,19 @@ function rapBodyGuards(body: string, ctx: BodyGuardContext): BodyRefusal[] {
       if (!available.has(cls) && !ABAP_ALLOWED_CLASS.test(cls) && !RELEASED_CLASSES.has(cls) && !RELEASED_INTERFACES.has(cls)) foreign.push(`${cls}=>`);
     }
   }
-  if (foreign.length > 0) out.push(refusal('foreign-call', `calls outside the logic class: ${[...new Set(foreign)].slice(0, 6).join(', ')} — neither declared by this package nor released by SAP for ABAP Cloud`));
+  if (foreign.length > 0) {
+    // Scaffold version 26: the access layer has a method for each of these; the refusal names it.
+    const methods = Object.entries(ctx.abap?.effectMethods ?? {}).filter(([name]) => statements.some((s) => ABAP_FOREIGN.test(s.text) && s.text.toUpperCase().includes(name))).map(([, m]) => `mo_access->${m}( )`);
+    out.push(refusal('foreign-call', `calls outside the logic class: ${[...new Set(foreign)].slice(0, 6).join(', ')} — neither declared by this package nor released by SAP for ABAP Cloud${methods.length > 0 ? `; use ${[...new Set(methods)].slice(0, 6).join(', ')}` : ''}`));
+  }
   if (statements.some((s) => /\bTYPE\s+f\b/i.test(s.text))) out.push(refusal('binary-number', 'TYPE f is binary floating point — amounts and quantities are packed'));
   // Scaffold version 6 (3.0.13): what ABAP Cloud does not have, a SELECT on SAP's tables, names the class does not declare.
-  const cloud = statements.filter((s) => ABAP_NOT_CLOUD.test(s.text) || ABAP_NOT_CLOUD_DECL.test(s.text)).map((s) => s.text.split(/\s+/).slice(0, 2).join(' '));
+  const cloud = statements.filter((s) => ABAP_NOT_CLOUD.test(codeOf(s)) || ABAP_NOT_CLOUD_DECL.test(s.text)).map((s) => s.text.split(/\s+/).slice(0, 2).join(' '));
   if (cloud.length > 0) {
     out.push(
       refusal(
         'cloud-statement',
-        `statements ABAP Cloud does not have: ${[...new Set(cloud)].slice(0, 6).join(', ')} — a list is left out (its data is in the attributes), a message of TYPE E/A/X is the refusal exception, of TYPE I/S/W a line in mt_messages, DESCRIBE TABLE is lines( )`,
+        `statements ABAP Cloud does not have: ${[...new Set(cloud)].slice(0, 6).join(', ')} — ${[...new Set(statements.filter((s) => ABAP_NOT_CLOUD.test(codeOf(s)) || ABAP_NOT_CLOUD_DECL.test(s.text)).map((s) => cloudRepair(s.text, ctx)))].slice(0, 5).join('; ')}`,
       ),
     );
   }
@@ -598,7 +603,7 @@ function rapBodyGuards(body: string, ctx: BodyGuardContext): BodyRefusal[] {
       written.set(t, writes[t] ?? null);
     }
     if (written.size > 0) {
-      const words = [...written].slice(0, 6).map(([t, method]) => (method ? `${t.toUpperCase()} (write it with mo_access->${method}( is_row = … ) or ( it_rows = … ))` : `${t.toUpperCase()} (not in this package and not in the access layer)`));
+      const words = [...written].slice(0, 6).map(([t, method]) => (method ? `${t.toUpperCase()} (write it with mo_access->${method}( ${/\bwrite_/.test(method) ? 'is_row = … ) or ( it_rows = … ' : '… '}))` : `${t.toUpperCase()} (not in this package and not in the access layer)`));
       out.push(refusal('customer-write', `a database write to customer tables this package does not ship: ${words.join(', ')}`));
     }
   }
@@ -607,8 +612,49 @@ function rapBodyGuards(body: string, ctx: BodyGuardContext): BodyRefusal[] {
   out.push(...abapEmptyCatchRefusals(statements));
   if (ctx.abap?.localComponents) out.push(...localStateRefusals(statements, ctx.abap));
   if (ctx.abap?.loadInput) out.push(...loadInputRefusals(statements, ctx.abap.loadInput));
+  out.push(...accessInputRefusals(body, statements, blocks, ctx.abap));
+  // Scaffold version 27: an effect of the original the body neither does nor marks would be gone without a word.
+  const cleared = [...new Set((ctx.abap?.neverCleared ?? []).filter((n) => statements.some((s) => /^CLEAR\b/i.test(s.text) && new RegExp(`(?<![\\w/>-])${escapeRe(n)}(?![\\w/-])`, 'i').test(s.text))))];
+  if (cleared.length > 0) out.push(refusal('added-clear', `CLEAR of ${cleared.slice(0, 6).join(', ')}: the original does not clear it here, and a value set before (a message, for one) would be lost — leave the CLEAR out`));
+  const gone = ctx.abap?.checklist ? unaccounted(body, ctx.abap.checklist, statements) : [];
+  if (gone.length > 0) {
+    out.push(
+      refusal(
+        'effect-missing',
+        `effects of the original the body neither does nor marks: ${gone.slice(0, 8).map((i) => `L${i.line} ${i.what}${i.routine ? ` (in ${i.routine})` : ''}${i.method ? ` -> mo_access->${i.method}( )` : i.by === 'message' ? ' -> a line in mt_messages' : ''}`).join('; ')}${gone.length > 8 ? `; and ${gone.length - 8} more` : ''} — do each at its place, or say there why not: " @cc-omitted L${gone[0].line} <reason> or " @cc-decision L${gone[0].line} <question>`,
+      ),
+    );
+  }
   if (ctx.abap?.sapTypes) out.push(...sapTypeRefusals(statements, ctx.abap));
   if (ctx.abap) out.push(...unknownAbapNames(body, statements, ctx.abap));
+  return out;
+}
+
+/**
+ * A read or a change without the values of its condition (scaffold version 28): `read_bseg_by_belnr( CHANGING … )`
+ * would answer for every document. And a check for an empty FOR ALL ENTRIES table the original does not make: it
+ * changes what the program reads, so it is said at the place or not made.
+ */
+function accessInputRefusals(body: string, statements: ReturnType<typeof readStatements>, blocks: ReturnType<typeof readBlocks>, names: AbapRegionNames | undefined): BodyRefusal[] {
+  const out: BodyRefusal[] = [];
+  const short: string[] = [];
+  for (const [method, inputs] of Object.entries(names?.accessInputs ?? {})) {
+    for (const s of statements) {
+      for (const m of codeOf(s).matchAll(new RegExp(`\\bmo_access->${method}\\s*\\(`, 'gi'))) {
+        const args = codeOf(s).slice((m.index ?? 0) + m[0].length);
+        const missing = inputs.filter((i) => !new RegExp(`(?<![\\w-])${i.split(' ')[0]}\\s*=`, 'i').test(args));
+        if (missing.length > 0) short.push(`mo_access->${method}( ) without ${missing.map((i) => i.split(' ')[0]).join(', ')} — the original's statement has a condition: hand in ${missing.join(', ')}`);
+      }
+    }
+  }
+  if (short.length > 0) out.push(refusal('access-condition', [...new Set(short)].slice(0, 6).join('; ')));
+  for (const i of names?.checklist ?? []) {
+    if (!i.driver || !i.method) continue;
+    const filled = new RegExp(`(?<![\\w-])${escapeRe(i.driver)}(?:\\[\\])?\\s+IS\\s+(?:NOT\\s+)?INITIAL|\\blines\\(\\s*${escapeRe(i.driver)}\\s*\\)`, 'i');
+    const guarded = statements.some((s, k) => new RegExp(`\\bmo_access->${i.method}\\s*\\(`, 'i').test(codeOf(s)) && (blocks.enclosing[k] ?? []).some((b) => /^IF$/i.test(statements[b.openIndex]?.keyword ?? '') && filled.test(statements[b.openIndex].text)));
+    if (guarded && !body.split('\n').some((l) => new RegExp(`^\\s*"\\s*(?:@cc-decision|@cc-omitted)\\b.*\\bL${i.line}\\b`, 'i').test(l)))
+      out.push(refusal('access-condition', `the body reads L${i.line} only where ${i.driver} has rows; the original does not ask, and then reads every row — leave the check out, or say it at the place: " @cc-decision L${i.line} <what should happen when ${i.driver} is empty>`));
+  }
   return out;
 }
 
@@ -730,7 +776,7 @@ function sapTypeRefusals(statements: ReturnType<typeof readStatements>, names: A
   if (typed.size === 0) return [];
   const words = [...typed].slice(0, 6).map(([t, row]) => {
     const read = names.sapReads?.[t];
-    const how = read ? `, read with mo_access->${read}( CHANGING ct_rows = lt_rows )` : '';
+    const how = read ? `, read with mo_access->${read}( … )` : '';
     return row
       ? `${t.toUpperCase()} (use ${row}, the row type of the logic class: DATA lt_rows TYPE STANDARD TABLE OF ${row} WITH EMPTY KEY${how}; a field by its component, ${row}-<field>)`
       : `${t.toUpperCase()} (the class has no row type for it: declare a structure of your own with the fields you need, typed with built-in types${how})`;
@@ -740,7 +786,31 @@ function sapTypeRefusals(statements: ReturnType<typeof readStatements>, names: A
 
 /** Statements ABAP Cloud does not have (the SD review: 81 WRITE, 19 MESSAGE, 4 ULINE, 2 DESCRIBE in one class). */
 const ABAP_NOT_CLOUD =
-  /^(?:WRITE|ULINE|SKIP|NEW-LINE|NEW-PAGE|FORMAT|MESSAGE|DESCRIBE|PRINT-CONTROL|TOP-OF-PAGE|END-OF-PAGE|TABLES|RANGES|REFRESH|SUPPRESS|SET\s+(?:PF-STATUS|TITLEBAR|SCREEN|CURSOR)|CALL\s+(?:SCREEN|SELECTION-SCREEN|DIALOG)|LEAVE\s+(?:TO\s+SCREEN|TO\s+TRANSACTION|PROGRAM|LIST-PROCESSING|SCREEN)|STOP|ON\s+CHANGE\s+OF|LOOP\s+AT\s+SCREEN|MODIFY\s+SCREEN)\b/i;
+  /^(?:WRITE|ULINE|SKIP|NEW-LINE|NEW-PAGE|FORMAT|MESSAGE(?![\s\S]*\sINTO\s)|DESCRIBE|PRINT-CONTROL|TOP-OF-PAGE|END-OF-PAGE|TABLES|RANGES|REFRESH|SUPPRESS|SET\s+(?:PF-STATUS|TITLEBAR|SCREEN|CURSOR)|CALL\s+(?:SCREEN|SELECTION-SCREEN|DIALOG)|LEAVE\s+(?:TO\s+SCREEN|TO\s+TRANSACTION|PROGRAM|LIST-PROCESSING|SCREEN)|STOP|ON\s+CHANGE\s+OF|LOOP\s+AT\s+SCREEN|MODIFY\s+SCREEN|(?:SET|GET)\s+PARAMETER\s+ID|(?:COMMIT|ROLLBACK)\s+WORK|SET\s+UPDATE\s+TASK|CALL\s+CUSTOMER-FUNCTION|(?:EXPORT|IMPORT)\b[\s\S]*\b(?:TO|FROM)\s+(?:MEMORY|SHARED|DATABASE))\b/i;
+/** What to write instead of one statement ABAP Cloud does not have, in the words of that statement (scaffold version 28). */
+function cloudRepair(statement: string, ctx: BodyGuardContext): string {
+  const flat = statement.replace(/\s+/g, ' ').replace(/\.$/, '').trim();
+  const head = flat.split(' ').slice(0, 2).join(' ').toUpperCase();
+  if (/^MESSAGE\b/i.test(flat)) {
+    // `e001(zfi)`, `e001`, `TYPE 'E'`, `ID … TYPE … NUMBER …`: the type says what becomes of it.
+    const type = (/\bTYPE '([AEISWX])'/i.exec(flat)?.[1] ?? /^MESSAGE ([aeiswx])\d{3}\b/i.exec(flat)?.[1] ?? '').toUpperCase();
+    const source = flat.replace(/ (?:DISPLAY LIKE '\w'|RAISING \w+)/gi, '');
+    const refusalClass = ctx.available.find((n) => /^zcx_\w+_refusal$/i.test(n)) ?? 'the refusal exception';
+    const literal = /^MESSAGE ('(?:[^']|'')*'|`[^`]*`|\|(?:[^|\\]|\\.)*\|)/i.exec(flat)?.[1];
+    const into = literal ? '' : `${source} INTO DATA(lv_text). `;
+    const text = literal ?? 'lv_text';
+    if (/^[EAX]$/.test(type)) return `MESSAGE of TYPE ${type} refuses: write ${into}RAISE EXCEPTION NEW ${refusalClass}( guard = '<guard id or empty>' text = ${text} ).`;
+    if (type) return `MESSAGE of TYPE ${type} only informs: write ${into}APPEND ${text} TO mt_messages.`;
+    return 'a MESSAGE that shows is not there, MESSAGE … INTO lv_text is: take the text with it, then RAISE EXCEPTION NEW the refusal for TYPE E, A or X, or APPEND it TO mt_messages for I, S or W';
+  }
+  if (/^(?:WRITE|ULINE|SKIP|NEW-LINE|NEW-PAGE|FORMAT|PRINT-CONTROL|TOP-OF-PAGE|END-OF-PAGE)\b/i.test(flat)) return `${flat.split(' ')[0].toUpperCase()}: a list is left out, its data is in the attributes`;
+  if (/^DESCRIBE TABLE\b/i.test(flat)) return 'DESCRIBE TABLE t LINES n is n = lines( t )';
+  if (/^REFRESH\b/i.test(flat)) return 'REFRESH t is CLEAR t';
+  if (/^(?:COMMIT|ROLLBACK|SET UPDATE)\b/i.test(flat)) return `${head}: ${/^SET/i.test(flat) ? '' : 'call the access method the checklist names for it; without one '}leave it out, the save sequence of the business object owns the transaction`;
+  if (/^(?:EXPORT|IMPORT|SET PARAMETER|GET PARAMETER)\b/i.test(flat)) return `${head}: a value the run reads back itself is kept in the mem_ attribute the checklist names; otherwise the frame says what becomes of it`;
+  if (ABAP_NOT_CLOUD_DECL.test(flat)) return 'a header line or OCCURS: declare the table WITH EMPTY KEY and a work area of its own';
+  return `${head}: screens belong to the app, leave it out`;
+}
 /** Declarations ABAP Cloud does not have: header lines and OCCURS. */
 const ABAP_NOT_CLOUD_DECL = /^(?:DATA|STATICS|TYPES)\b[\s\S]*\b(?:OCCURS\s+\d+|WITH\s+HEADER\s+LINE)\b/i;
 

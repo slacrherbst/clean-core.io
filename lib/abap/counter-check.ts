@@ -381,6 +381,9 @@ function outsideLiterals(conditionText: string): string {
 /** Every comparison the condition makes, counted outside its literals. */
 const COMPARISONS = /<>|><|>=|<=|=|>|<|\b(?:EQ|NE|GT|LT|GE|LE|CP|NP|CO|CN|CA|NA|CS|NS|IN|BETWEEN|IS)\b/g;
 
+/** A list of values in a `WHERE`: `auart IN ( 'OR', 'ZOR' )`. */
+const VALUE_LIST = /\bIN\s*\(/i;
+
 /**
  * How the needs of this rule combine on this arm.
  *
@@ -392,8 +395,10 @@ const COMPARISONS = /<>|><|>=|<=|=|>|<|\b(?:EQ|NE|GT|LT|GE|LE|CP|NP|CO|CN|CA|NA|
  * instruction that does not produce the case they were promised.
  */
 function combinationOf(rule: BusinessRule, arm: ScenarioArm, needs: number): NeedCombination {
-  if (needs <= 1) return 'single';
   const conditions = rule.parameters.filter((p) => p.origin !== 'constant');
+  // 3.9.0: a comparison of two fields names no value to list; the condition itself says what the record needs.
+  if (conditions.some((p) => p.values.length === 0)) return 'as-written';
+  if (needs <= 1) return 'single';
   // Alternatives: any one of them produces the case, and the counter-check has
   // to avoid every one of them.
   const alternatives = (): NeedCombination => (arm === 'applies' ? 'any' : 'all');
@@ -406,7 +411,8 @@ function combinationOf(rule: BusinessRule, arm: ScenarioArm, needs: number): Nee
   const hasAnd = /\bAND\b/.test(joined);
   const hasOr = /\bOR\b/.test(joined);
   const hasNot = /\bNOT\b/.test(joined);
-  if (hasNot || (hasAnd && hasOr)) return 'as-written';
+  // One field holds one value of its list, so "all of these" would ask for a record that cannot exist.
+  if (hasNot || (hasAnd && (hasOr || VALUE_LIST.test(joined)))) return 'as-written';
   if (!hasAnd && !hasOr) {
     // No connective at all, so the values stand in different conditions — the
     // arms of one `IF … ELSEIF` grading one field, which 3.4 joins as one value
@@ -437,7 +443,8 @@ function conditionPartlyRead(rule: BusinessRule): boolean {
   for (const parameter of rule.parameters) {
     if (parameter.origin === 'constant') continue;
     const values = byCondition.get(parameter.conditionText) ?? new Set<string>();
-    values.add(`${parameter.subject ?? ''}|${parameter.operator}|${parameter.literal}`);
+    // The values of an `IN ( … )` are one comparison (a WHERE, from 3.9.0): counted apart they would hide unread ones.
+    values.add(`${parameter.subject ?? ''}|${parameter.operator}${VALUE_LIST.test(parameter.conditionText) ? '' : `|${parameter.literal}`}`);
     byCondition.set(parameter.conditionText, values);
   }
   for (const [condition, values] of byCondition) {
@@ -470,7 +477,9 @@ function needsOf(parameters: readonly RuleParameter[], arm: ScenarioArm): TestDa
       subjectKind: parameter.subjectKind,
       operator: parameter.operator,
       literal: parameter.literal,
-      requirement: `${requirementWords(parameter.operator, arm)} ${parameter.literal}`,
+      requirement: parameter.values.length
+        ? `${requirementWords(parameter.operator, arm)} ${parameter.literal}`
+        : `such that ${parameter.conditionText} ${arm === 'applies' ? 'holds' : 'does not hold'}`,
       anchors: [anchor],
       caveat: parameter.caveat ?? null,
     };
@@ -564,6 +573,8 @@ const OUTCOME: Readonly<Record<TypeBasisKind, readonly [string, string]>> = Obje
   'check-leaves': ['processing goes on', 'processing leaves this block at the anchored statement'],
   'skips-iteration': ['the loop pass goes on', 'the rest of this loop pass is skipped'],
   'loop-condition': ['the body of the loop runs again', 'the loop ends'],
+  'sets-value': ['the value of this arm is taken', 'the value of this arm is not taken'],
+  'selects-records': ['the statement takes the record', 'the statement leaves the record out'],
   // Unreachable from here: a rule whose only place is a declaration produces no
   // scenario at all and is listed under `withoutScenario`. Present so the table
   // stays total over `TypeBasisKind` — a missing key would be an `undefined`

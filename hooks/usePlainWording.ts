@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { askModeOf } from '@/lib/auto-steps';
 import {
   ENGINE_ONLY,
@@ -59,13 +59,20 @@ export function usePlainWording(input: {
 } {
   const { projectId, scope, source, sentences, owner, active, modelEnabled, autoAllowed, initial = null } = input;
   const [record, setRecord] = useState<PlainWordingRecord | null>(initial);
-  const [asking, setAsking] = useState(false);
+  // The digest being asked for: an ask that ends clears only its own, whatever else the view shows by then.
+  const [askingFor, setAskingFor] = useState<string | null>(null);
   // The stored record has been read for this digest — a click is offered only then.
   const [readFor, setReadFor] = useState<string | null>(null);
   const [clicked, setClicked] = useState(false);
 
   const items = useMemo(() => (sentences ? plainItemsOf(sentences) : []), [sentences]);
   const digest = useMemo(() => (source && items.length ? plainDigestOf(scope, source, items) : ''), [scope, source, items]);
+
+  /** The project and sentences on screen now, for an answer that lands later. */
+  const latest = useRef('');
+  useEffect(() => {
+    latest.current = `${projectId}|${digest}`;
+  }, [projectId, digest]);
 
   useEffect(() => {
     if (!active || !projectId || !digest || initial) return;
@@ -81,12 +88,17 @@ export function usePlainWording(input: {
       if (mode !== 'auto') return;
       // Once per project, scope and digest in this browser, whatever the answer: a refusal is not retried on every render.
       if (!takeFirstAsk(askedThisSession, projectId, scope, digest)) return;
-      setAsking(true);
-      const fresh = await client.requestPlainWording(projectId, scope, digest, items, { automatic: true });
-      if (cancelled) return;
-      setAsking(false);
-      if (fresh) setRecord(fresh);
-    })();
+      setAskingFor(digest);
+      try {
+        const fresh = await client.requestPlainWording(projectId, scope, digest, items, { automatic: true });
+        // Never asked twice, so an answer that lands after a re-render is kept; `say` reads it only for its own digest.
+        if (fresh && latest.current === `${projectId}|${digest}`) setRecord(fresh);
+      } finally {
+        setAskingFor((held) => (held === digest ? null : held));
+      }
+    })().catch(() => {
+      // The engine's sentences stand.
+    });
     return () => {
       cancelled = true;
     };
@@ -100,16 +112,22 @@ export function usePlainWording(input: {
   const askNow = useCallback(() => {
     if (!projectId || !digest) return;
     setClicked(true);
-    setAsking(true);
+    setAskingFor(digest);
     void (async () => {
-      const client = await import('@/lib/plain-wording-client');
-      const fresh = await client.requestPlainWording(projectId, scope, digest, items, { automatic: false });
-      setAsking(false);
-      if (fresh) setRecord(fresh);
-    })();
+      try {
+        const client = await import('@/lib/plain-wording-client');
+        const fresh = await client.requestPlainWording(projectId, scope, digest, items, { automatic: false });
+        if (fresh && latest.current === `${projectId}|${digest}`) setRecord(fresh);
+      } finally {
+        setAskingFor((held) => (held === digest ? null : held));
+      }
+    })().catch(() => {
+      // The client did not load: the engine's sentences stand, and the click is offered again.
+      setClicked(false);
+    });
   }, [projectId, scope, digest, items]);
 
   const say = useMemo(() => (digest ? plainLookup(record, scope, digest) : ENGINE_ONLY), [record, scope, digest]);
   const worded = !!record && record.digest === digest && Object.keys(record.wording).length > 0;
-  return { say, state: asking ? 'asking' : worded ? 'worded' : 'engine', askNow: clickMode ? askNow : null };
+  return { say, state: askingFor !== null && askingFor === digest ? 'asking' : worded ? 'worded' : 'engine', askNow: clickMode ? askNow : null };
 }

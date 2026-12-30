@@ -33,7 +33,10 @@
  *     refused for integer inputs; an invalid date (20260230) is refused; a
  *     missing value is not 0;
  *   - **run identity**: two runs in the same millisecond get different ids and
- *     neither overwrites the other.
+ *     neither overwrites the other;
+ *   - since engine 3.9.0, **business rules** no guard case breaks, at the boundary of their condition, and **external
+ *     calls** that can fail without the original noticing (`lib/testing-rule-cases.ts`). They have no machine form: the
+ *     test under the case id asserts them.
  *
  * Every case is data — input and expected outcome — with its trace (rule id or
  * declared field, and the line). The expected results are computed here with
@@ -52,12 +55,14 @@ import { procedureLines, readOriginalContract, type OriginalContract } from './a
 import { readStatements } from './abap/statement-reader';
 import type { CallExpect, CallValue, EngineCaseCall, EngineCheckCall } from './engine-call-contract';
 import type { VerifiedEngineCase } from './engine-case-provenance';
+import { dependencyFailureCases, MAX_DEPENDENCY_CASES, MAX_RULE_CASES, ruleBoundaryCases, type LinesNotCarried, type RuleWithoutCase } from './testing-rule-cases';
 
 /* ------------------------------------------------------------------ types */
 
 export const ENGINE_CASE_PREFIX = 'TC_ENG_';
 
-export type EngineCaseFamily = 'precision' | 'guard' | 'contract' | 'run-identity';
+/** `rule` and `dependency` since engine 3.9.0 (`lib/testing-rule-cases.ts`). */
+export type EngineCaseFamily = 'precision' | 'guard' | 'contract' | 'run-identity' | 'rule' | 'dependency';
 
 export type EngineCaseKind =
   | 'precision-max'
@@ -72,19 +77,23 @@ export type EngineCaseKind =
   | 'contract-non-finite'
   | 'contract-date'
   | 'contract-null-not-zero'
-  | 'run-identity';
+  | 'run-identity'
+  | 'rule-boundary'
+  | 'dependency-failure';
 
 export const ENGINE_CASE_FAMILY_WORD: Readonly<Record<EngineCaseFamily, string>> = Object.freeze({
   precision: 'precision',
   guard: 'guard',
   contract: 'input contract',
   'run-identity': 'run identity',
+  rule: 'business rule',
+  dependency: 'external call',
 });
 
 /** Where a case comes from. Firestore-safe: no nested arrays, no `undefined`. */
 export interface EngineCaseTrace {
-  basis: 'declared-type' | 'business-rule' | 'input-contract' | 'run-identity';
-  /** The business rule a guard case breaks: `BR-004`. */
+  basis: 'declared-type' | 'business-rule' | 'input-contract' | 'run-identity' | 'external-call';
+  /** The business rule a guard or rule case is about: `BR-004`. A failing call names its rule in words only. */
   ruleId?: string;
   /** The declared field(s) a precision or contract case is about. */
   field?: string;
@@ -138,6 +147,26 @@ export interface EngineCaseDerivation {
   limits: string[];
   /** Cases past the caps, counted for STATUS ("n more not covered"). */
   notCovered: { precision: number; guard: number };
+  /** Engine 3.9.0: checks of the original no case asks, because the rebuild leaves their routine out. */
+  notApplicable?: GuardNotApplicable[];
+  /** Engine 3.9.0: the rules no engine case exercises, each with its reason. */
+  rulesWithoutCase?: RuleWithoutCase[];
+}
+
+/** One check of the original without an engine case, and why. */
+export interface GuardNotApplicable {
+  /** The plan's id of the check: `G-0283`. */
+  guard: string;
+  line: number;
+  ruleId: string | null;
+  condition: string;
+  reason: string;
+}
+
+/** What `deriveEngineCasesFor` hands in from engine 3.9.0 on; without it the derivation is the one of 3.8.0. */
+export interface EngineCaseReading {
+  /** Lines of the original the rebuild leaves out because of the source alone. */
+  notCarried: readonly LinesNotCarried[];
 }
 
 /* ---------------------------------------------------------------- limits */
@@ -1100,9 +1129,12 @@ const FAMILY_CATEGORY: Readonly<Record<EngineCaseFamily, string>> = Object.freez
   guard: 'Engine · guard',
   contract: 'Engine · input contract',
   'run-identity': 'Engine · run identity',
+  rule: 'Engine · business rule',
+  dependency: 'Engine · external call',
 });
 
-function makeCase(input: {
+/** A case before it has its id and its display texts. */
+export interface EngineCaseDraft {
   kind: EngineCaseKind;
   family: EngineCaseFamily;
   trace: EngineCaseTrace;
@@ -1110,7 +1142,9 @@ function makeCase(input: {
   description: string;
   examples: EngineCaseExample[];
   derivedFrom?: EngineTestCase['derivedFrom'];
-}): Omit<EngineTestCase, 'id'> {
+}
+
+function makeCase(input: EngineCaseDraft): Omit<EngineTestCase, 'id'> {
   const c: Omit<EngineTestCase, 'id'> = {
     name: input.name,
     category: FAMILY_CATEGORY[input.family],
@@ -1129,13 +1163,20 @@ function makeCase(input: {
 /**
  * The engine cases of one source: guards first, then precision, then the input
  * contract and run identity. Ids are `TC_ENG_01` … in that order — stable for
- * one source and one rule set.
+ * one source and one rule set. Product code calls `deriveEngineCasesFor` (`lib/engine-case-provenance.ts`), which
+ * hands in the `reading` of engine 3.9.0; the cases it adds come after every other, so the ids before them stay.
  */
-export function deriveEngineCases(source: string, rules: readonly BusinessRule[]): EngineCaseDerivation {
+export function deriveEngineCases(source: string, rules: readonly BusinessRule[], reading: EngineCaseReading | null = null): EngineCaseDerivation {
   const limits: string[] = [];
   const contract = readOriginalContract(source);
   const fields = readFields(source, contract);
-  const guards = readGuardCases(source, contract, rules, fields);
+  const everyGuard = readGuardCases(source, contract, rules, fields);
+  const whyLeftOut = (line: number) => reading?.notCarried.find((n) => line >= n.lineStart && line <= n.lineEnd)?.why ?? null;
+  const guards = everyGuard.filter((g) => whyLeftOut(g.line) === null);
+  const notApplicable = everyGuard.flatMap((g): GuardNotApplicable[] => {
+    const why = whyLeftOut(g.line);
+    return why === null ? [] : [{ guard: guardIdOf(g), line: g.line, ruleId: g.ruleId, condition: g.condition, reason: why }];
+  });
   const drafted: Array<Omit<EngineTestCase, 'id'>> = [];
 
   // Guards: checks with a business-rule id first, then source order; two cases each, up to the cap.
@@ -1169,9 +1210,30 @@ export function deriveEngineCases(source: string, rules: readonly BusinessRule[]
   const authority = authorityCase(source, guards);
   if (authority) drafted.push(authority);
 
+  let rulesWithoutCase: RuleWithoutCase[] = [];
+  if (reading) {
+    const input = { statements: readStatements(source), sourceLines: source.split(/\r\n|\r|\n/), notCarried: reading.notCarried };
+    // A guard case breaks its rule at a value only where the condition is one readable comparison.
+    const guarded = new Set([...chosenGuards].flatMap((g) => (g.ruleId && g.operator && (g.numeric || !g.operandIsField) ? [g.ruleId] : [])));
+    const byRule = ruleBoundaryCases({ ...input, rules, guarded, packed: new Map(packed.map((f) => [f.name.toUpperCase(), f.decimals])) });
+    drafted.push(...byRule.cases.map(makeCase));
+    rulesWithoutCase = byRule.without;
+    const past = byRule.without.filter((r) => r.reason.startsWith('past the first')).map((r) => r.ruleId);
+    if (past.length > 0) limits.push(`${past.length} rule cases past the first ${MAX_RULE_CASES} are not covered: ${past.join(', ')}.`);
+    const calls = dependencyFailureCases({ ...input, ruleOnLine: (line) => ruleOnLine(rules, line)?.id ?? null });
+    drafted.push(...calls.cases.map(makeCase));
+    if (calls.dropped.length > 0) limits.push(`${calls.dropped.length} cases of a failing external call past the first ${MAX_DEPENDENCY_CASES} are not covered: ${calls.dropped.join(', ')}.`);
+    for (const c of calls.notCarried) limits.push(`No case for the failure of ${c.what} (L${c.line}): ${c.why}.`);
+  }
+
   const width = Math.max(2, String(drafted.length).length);
   const cases = drafted.map((c, i) => ({ id: `${ENGINE_CASE_PREFIX}${String(i + 1).padStart(width, '0')}`, ...c }));
-  return { cases, limits, notCovered: { precision: droppedPrecision.length, guard: droppedGuards.length * 2 } };
+  return {
+    cases,
+    limits,
+    notCovered: { precision: droppedPrecision.length, guard: droppedGuards.length * 2 },
+    ...(reading ? { notApplicable, rulesWithoutCase } : {}),
+  };
 }
 
 /**
@@ -1197,7 +1259,7 @@ function isPlainObject(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
 
-const FAMILIES: readonly EngineCaseFamily[] = ['precision', 'guard', 'contract', 'run-identity'];
+const FAMILIES: readonly EngineCaseFamily[] = ['precision', 'guard', 'contract', 'run-identity', 'rule', 'dependency'];
 
 /** The engine data of a stored case, or null when it is not an engine case. Read defensively — `testCases` is client-written. */
 export function engineCaseOf(tc: Record<string, unknown> | null | undefined): EngineCaseData | null {
@@ -1243,18 +1305,19 @@ export function withEngineCases<T extends Record<string, unknown>>(
 export interface EngineCaseCounts {
   model: number;
   engine: number;
-  byFamily: Record<EngineCaseFamily, number>;
+  /** The families of engine 3.9.0 are named only where such a case is on record. */
+  byFamily: Record<Exclude<EngineCaseFamily, 'rule' | 'dependency'>, number> & Partial<Record<'rule' | 'dependency', number>>;
 }
 
 /** Engine cases and model cases, counted apart. */
 export function countEngineCases(cases: ReadonlyArray<Record<string, unknown>>): EngineCaseCounts {
-  const byFamily: Record<EngineCaseFamily, number> = { precision: 0, guard: 0, contract: 0, 'run-identity': 0 };
+  const byFamily: EngineCaseCounts['byFamily'] = { precision: 0, guard: 0, contract: 0, 'run-identity': 0 };
   let engine = 0;
   for (const tc of cases) {
     const e = engineCaseOf(tc);
     if (!e) continue;
     engine++;
-    byFamily[e.family]++;
+    byFamily[e.family] = (byFamily[e.family] ?? 0) + 1;
   }
   return { model: cases.length - engine, engine, byFamily };
 }
@@ -1263,7 +1326,7 @@ export function countEngineCases(cases: ReadonlyArray<Record<string, unknown>>):
 export function engineCaseCountsSentence(c: EngineCaseCounts): string {
   const model = `${c.model} ${c.model === 1 ? 'case' : 'cases'} written by the testing model`;
   if (c.engine === 0) return `${model} · no case derived by Clean-Core.io from the original`;
-  const parts = FAMILIES.filter((f) => c.byFamily[f] > 0).map((f) => `${c.byFamily[f]} ${ENGINE_CASE_FAMILY_WORD[f]}`);
+  const parts = FAMILIES.filter((f) => (c.byFamily[f] ?? 0) > 0).map((f) => `${c.byFamily[f]} ${ENGINE_CASE_FAMILY_WORD[f]}`);
   return `${model} · ${c.engine} derived by Clean-Core.io from the original (${parts.join(', ')})`;
 }
 
@@ -1289,7 +1352,8 @@ export function engineCasePromptSection(cases: readonly EngineTestCase[], route:
         - Write exactly one test per case below, titled with its id first: ${title}. Assert EVERY example with the literal expected value given.
         - The field names are the ORIGINAL's; map each to the generated code's own name for it. Use exact decimal comparison on strings or scaled integers — never compare binary floats.
         - If the generated code has no way to express a case's input (no such field, no such channel), the test must skip with the reason (t.skip('…') / a skipped ABAP Unit method) — never pass without asserting.
-        - Do NOT list these cases under "testCases": the product adds them itself.
+        - Do NOT list these cases under "testCases": the product adds them itself.${cases.some((c) => c.engineCase.family === 'rule' || c.engineCase.family === 'dependency') ? `
+        - A business-rule case names the branch the original takes: call the function that decides it with the input given and assert what that branch produces. A case of a failing external call: make the double of that call fail as the input says and assert what follows. The generated code may differ from the original there on purpose — then the test fails or skips with that reason; never change the expected value.` : ''}
 ${lines.join('\n')}
 `;
 }

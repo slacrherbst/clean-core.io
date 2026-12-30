@@ -9,6 +9,7 @@ import {
   QuotaError,
 } from '@/lib/firebase-admin';
 import { assertRateLimit } from '@/lib/rate-limit';
+import { rateLimitRefusal } from '@/lib/rate-limit-refusal';
 import { MODEL_HOURLY_WINDOW_MS, modelHourlyLimit } from '@/lib/model-hourly-limit';
 import { isFirestoreId } from '@/lib/firestore-id';
 import { readBoundedJson, ResponseLimitError } from '@/lib/url-validation';
@@ -216,7 +217,17 @@ export async function POST(req: NextRequest) {
       const q = rateErr as { message?: string; status?: number };
       return NextResponse.json({ error: q?.message || 'Too many requests.', code: 'model-hourly-limit' }, { status: q?.status || 429 });
     }
-    const paid = await confirmLeaseCharge(db, { projectId, leaseId: outcome.lease.leaseId });
+    let paid: Awaited<ReturnType<typeof confirmLeaseCharge>>;
+    try {
+      paid = await confirmLeaseCharge(db, { projectId, leaseId: outcome.lease.leaseId });
+    } catch (confirmErr: unknown) {
+      // A lease whose charge was never confirmed answers every retry of this run
+      // with lease-busy until it lapses, so it is taken back before the error goes out.
+      await voidLease(db, { projectId, uid: decodedToken.uid, leaseId: outcome.lease.leaseId, issuedAt: now }).catch((voidErr: unknown) =>
+        logger.error('transformation lease could not be taken back', { route: 'api/transformation/lease', error: errMessage(voidErr) }),
+      );
+      throw confirmErr;
+    }
     // A lease closed (by *Cancel*) or gone before its charge was confirmed is
     // no lease to generate under (3.0.18): said as a failure, never as success.
     if (!paid || paid.status !== 'open') {
@@ -232,10 +243,12 @@ export async function POST(req: NextRequest) {
   }
 }
 
-/** Auth and the second factor — the gates GET and DELETE share with POST. */
-async function signedInOwner(req: NextRequest): Promise<{ uid: string } | NextResponse> {
+/** Auth, a request limit and the second factor — the gates GET and DELETE share with POST. */
+async function signedInOwner(req: NextRequest, limit: { name: string; max: number }): Promise<{ uid: string } | NextResponse> {
   const decodedToken = await verifyRequestAuth(req);
   if (!decodedToken) return NextResponse.json({ error: 'Authentication required.' }, { status: 401 });
+  const limited = await rateLimitRefusal(`${limit.name}:${decodedToken.uid}`, limit.max, 60 * 60 * 1000);
+  if (limited) return limited;
   try {
     await assertMfaSatisfied(req, decodedToken);
   } catch (mfaErr: unknown) {
@@ -252,7 +265,7 @@ async function signedInOwner(req: NextRequest): Promise<{ uid: string } | NextRe
  */
 export async function DELETE(req: NextRequest) {
   try {
-    const who = await signedInOwner(req);
+    const who = await signedInOwner(req, { name: 'transformation-lease-close', max: 120 });
     if (who instanceof NextResponse) return who;
     let body: Record<string, unknown> = {};
     try {
@@ -277,7 +290,7 @@ export async function DELETE(req: NextRequest) {
 /** The account's generations this hour — read only, for the start screen's limits (owner, 13.10.2026). */
 export async function GET(req: NextRequest) {
   try {
-    const who = await signedInOwner(req);
+    const who = await signedInOwner(req, { name: 'transformation-lease-read', max: 1200 });
     if (who instanceof NextResponse) return who;
     const { db } = await getAdminDb();
     return NextResponse.json({ window: await readLeaseWindow(db, who.uid, Date.now()) });

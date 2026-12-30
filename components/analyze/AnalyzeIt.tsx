@@ -189,7 +189,7 @@ export default function AnalyzeIt({
   const hasSource = source.trim().length > 0;
   const engine = engineVersionOfProject(project);
   const reading = useSourceReading(source, hasSource, engine);
-  const itSource = useItFindings(projectId, hasSource);
+  const itSource = useItFindings(projectId, hasSource, project.activeRunId ?? '');
 
   // ── The answer (ADR-140 A17): the score in one sentence, the two largest deductions as its "why". ──
   const rule = scoreRuleFor(hero.edition ?? 'private', hero.engineVersion);

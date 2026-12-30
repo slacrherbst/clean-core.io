@@ -45,7 +45,6 @@ function answers(src: string): string[] {
 
 test('SEC-2026-525: no token exchange hands the endpoint\'s response body to the caller', () => {
   for (const [file, route] of [
-    ['app/api/fetch-s4-metadata/route.ts', 'api/fetch-s4-metadata'],
     ['app/api/test-s4-connection/route.ts', 'api/test-s4-connection'],
   ] as const) {
     const src = code(file);
@@ -57,12 +56,6 @@ test('SEC-2026-525: no token exchange hands the endpoint\'s response body to the
       expect(answer, `${file} answers with the upstream body`).not.toMatch(/errorBody/);
     }
   }
-});
-
-test('SEC-2026-525: the metadata endpoint\'s error body stays in the log too', () => {
-  const src = code('app/api/fetch-s4-metadata/route.ts');
-  expect(src).not.toMatch(/errorBody \? errorBody\.substring/);
-  expect(src).toContain("logger.warn('s4 metadata endpoint rejected'");
 });
 
 test('SEC-2026-481, SEC-2026-492: the catch answers a fixed sentence and logs the reason', () => {
@@ -102,7 +95,6 @@ test('an upstream error body reaches the log only as a shape word', () => {
   expect(shapes).toEqual(['empty', 'invalid_client', 'json', 'html', 'xml', 'text', 'text']);
 
   for (const file of [
-    'app/api/fetch-s4-metadata/route.ts',
     'app/api/test-s4-connection/route.ts',
   ]) {
     const src = code(file);

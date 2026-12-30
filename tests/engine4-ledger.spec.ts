@@ -75,7 +75,14 @@ test('shadow against today\'s engine: silent statements counted, the kinds today
   expect(r.byClass.authorization.silent).toBe(0);
   const never = Object.entries(r.byKind).filter(([, v]) => v.judged === 0 && !['declaration', 'structure'].includes(v.effect)).map(([k]) => k).sort();
   // A kind leaves this list when a reading of today's engine starts judging it; a new kind entering it fails here.
-  expect(never.filter((k) => !NEVER_JUDGED_2211.includes(k))).toEqual([]);
+  // 3.9.0: a macro is read where it is used, no longer a gap. The 21 calls of the corpus stand for assignments, so a
+  // complete reading has nothing to say about them; a macro that writes a list or calls something is judged
+  // (tests/engine-390-constructs.spec.ts). Seven kinds of the list left it: PARAMETERS, SELECT-OPTIONS, SELECTION-SCREEN,
+  // SET PARAMETER, SET PF-STATUS, SET TITLEBAR and ROLLBACK WORK are findings now, and an unknown statement is a gap.
+  expect(never.filter((k) => !NEVER_JUDGED_2211.includes(k))).toEqual(['MacroCall']);
+  expect(r.byKind.MacroCall.total).toBe(21);
+  const judgedNow = ['Parameters', 'RollbackWork', 'SelectOptions', 'SelectionScreen', 'SetParameter', 'SetPfStatus', 'SetTitlebar', 'Unknown'];
+  expect(never.filter((k) => judgedNow.includes(k))).toEqual([]);
   // Phase 2 (22.11.2026): the readings of symbols, calls, effects and flow claim their statements. Unclaimed
   // statements fall from 9,255 to 7,566 and complete files rise from 29 to 39; no LUW statement stays unclaimed.
   expect(r.engine4Unclaimed).toBe(9255);

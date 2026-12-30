@@ -16,12 +16,14 @@
 import { storedCdsCompile, storedGenerationRecord } from './transformation/generation-record';
 import { countEngineCases, engineCaseCountsSentence, engineCaseOf, engineCasesNotCoveredSentence } from './testing-engine-cases';
 import { abapTestSentencesOfProject } from './testing-abap-unit';
+import { engineReads390Apply } from './abap/engine-reads-390-gate';
 import { deriveEngineCasesOf, engineCaseProvenance, engineCasesNotCountedSentence } from './engine-case-provenance';
 import { engineVersionOfProject } from './run-engine-version';
 import { APP_VERSION } from './version';
 import { formatTextDate } from './format';
 import { sha256Hex } from './artefact-digest';
 import { countSourceLines } from './source-lines';
+import { mainObjectTypeOf, sourceFilesOf } from './source-files';
 import {
   decisionIsCurrent,
   signedOffTarget,
@@ -34,13 +36,13 @@ import type { DecisionWeighingSource } from './decision-weighing';
 import { decisionWeighing } from './decision-weighing';
 import { circularReason } from './design-option-comparison';
 import { decisionCardView } from './decision-card';
-import { decisionHeadline } from './decision-manager';
+import { decisionHeadline, needOpenOf } from './decision-manager';
 import { costBasisOf, costRevisionWords, sameCostRevision, type DecisionCostBasis, type NoCheapestCode } from './decision-cost';
 import { optionOfArchitecture } from './decision-options';
 import { sapNamesForDisplay } from './sap-naming';
 import { recommendedArchitecture } from './project-commands';
 import type { ProcessStateView } from './process-states';
-import { ruleRegisterFromSource, ruleRegisterFromView, type RuleTestInput } from './rule-register';
+import { MAX_RULE_READ_BYTES, ruleRegisterFromSource, ruleRegisterFromView, type RuleTestInput } from './rule-register';
 import { testEvidence, type RailStep } from './workflow-steps';
 import { coveringTestRunReceipt } from './test-receipt';
 import { closureSentence, failureSentence, testingClosureReading, testRunFailureReading } from './testing-closure';
@@ -245,7 +247,11 @@ export function decisionFactsOf(project: HandoverProject, keyUser?: DecisionWeig
       recommendation,
       cost: recordedCostSentence(confirmed, stored.costBasis),
       costRevision: confirmed ? costRevisionFactsOf(project, stored.costBasis, view.identity) : null,
-      conditions: view.conditions.map((c) => ({ text: sapNamesForDisplay(c.text), status: c.status === 'not-determined' ? 'not determined' : c.status })),
+      conditions: view.conditions
+        .map((c) => ({ text: sapNamesForDisplay(c.text), status: c.status === 'not-determined' ? 'not determined' : c.status }))
+        // The same sentence with the same status says nothing twice.
+        .filter((c, i, all) => all.findIndex((x) => x.text === c.text && x.status === c.status) === i),
+      openDecisionPoints: openDecisionPointsOf(stored.conditions.find((c) => c.source === 'need-open')?.evidence),
       bindings: [...view.bindings, view.run].map((b) => ({
         label: b.label,
         value: b.shown ?? `not determined — ${b.reason ?? 'no reason recorded'}`,
@@ -318,7 +324,28 @@ export function ruleTestInputOf(project: HandoverProject): RuleTestInput {
   const cases = Array.isArray(project.testCases) ? (project.testCases as unknown as Array<Record<string, unknown>>) : [];
   const receipt = coveringTestRunReceipt(project as Parameters<typeof coveringTestRunReceipt>[0]);
   const verdicts = receipt ? Object.fromEntries(receipt.verdicts.map((v) => [v.id, v.status])) : null;
-  return { cases, verdicts };
+  const source = signedSourceOf(project)?.source ?? null;
+  const engineVersion = engineVersionOfProject(project);
+  if (!source || !engineReads390Apply(engineVersion) || new TextEncoder().encode(source).length > MAX_RULE_READ_BYTES) return { cases, verdicts };
+  // Engine 3.9.0: every rule without a passed engine case says why (item 4.2 of the improvement plan).
+  const derivation = deriveEngineCasesOf(source, engineVersion);
+  if (!derivation?.rulesWithoutCase) return { cases, verdicts };
+  return {
+    cases,
+    verdicts,
+    withoutCase: Object.fromEntries(derivation.rulesWithoutCase.map((r) => [r.ruleId, r.reason])),
+    notRun: notRunWords(cases),
+    ...(receipt ? { viaContract: receipt.engine?.viaContract ?? [] } : {}),
+  };
+}
+
+/** What the last run said about each case it gave no verdict for (`message`, one line), by case id. */
+function notRunWords(cases: ReadonlyArray<Record<string, unknown>>): Record<string, string> {
+  return Object.fromEntries(
+    cases
+      .filter((c) => c.status !== 'Passed' && c.status !== 'Failed' && typeof c.message === 'string' && c.message.trim())
+      .map((c) => [String(c.id ?? ''), String(c.message).replace(/\s+/g, ' ').trim().slice(0, 300)]),
+  );
 }
 
 /**
@@ -385,7 +412,8 @@ function testFactsWithEngineCases(project: HandoverProject, phases: readonly Rai
   // are counted from that same derivation, only while it is the one the stored
   // cases came from and the test phase is not stale — otherwise the reason is said.
   const testsStale = phases.find((p) => p.key === 'testing')?.state === 'stale';
-  const provenance = engineCaseProvenance(list, deriveEngineCasesOf(signedSourceOf(project)?.source ?? null, engineVersionOfProject(project)), testsStale);
+  const derivation = deriveEngineCasesOf(signedSourceOf(project)?.source ?? null, engineVersionOfProject(project));
+  const provenance = engineCaseProvenance(list, derivation, testsStale);
   // Each verified id counts once; every other stored engine entry — a duplicate copy included — counts as not derived.
   const verifiedIds = new Set(provenance.verified.map((c) => c.id));
   const counted = countEngineCases(list.filter((tc) => !engineCaseOf(tc) || verifiedIds.has(String(tc.id ?? ''))));
@@ -409,6 +437,21 @@ function testFactsWithEngineCases(project: HandoverProject, phases: readonly Rai
     if (left.precision + left.guard > 0) detail.push(engineCasesNotCoveredSentence(left));
   } else if (provenance.notCoveredReason) {
     detail.push(engineCasesNotCountedSentence(provenance.notCoveredReason));
+  }
+  // Engine 3.9.0 (item 4.1): every engine case has a verdict or is named with its reason, and so is every check of the
+  // original no case asks. `rulesWithoutCase` is only there from that engine on.
+  if (derivation?.rulesWithoutCase && !testsStale) {
+    const receipt = coveringTestRunReceipt(project as Parameters<typeof coveringTestRunReceipt>[0]);
+    if (receipt) {
+      const verdicts = new Map(receipt.verdicts.map((v) => [v.id, v.status]));
+      const words = notRunWords(list);
+      for (const c of provenance.verified) {
+        const v = verdicts.get(c.id);
+        if (v !== 'Passed' && v !== 'Failed') detail.push(`${c.id} has no verdict from the run: ${words[c.id] ?? 'the run gave no reason'}.`);
+      }
+    }
+    for (const g of derivation.notApplicable ?? []) detail.push(`Check ${g.guard} of the original (L${g.line}, ${g.condition}) has no engine case — not applicable: ${g.reason}.`);
+    for (const limit of derivation.limits.filter((l) => /external call|No case for the failure/.test(l))) detail.push(limit);
   }
   return { ...facts, detail };
 }
@@ -547,6 +590,21 @@ export function scoreFactsOf(project: HandoverProject, evidence: ScoreEvidence |
 
 /* -------------------------------------------------------------- the facts */
 
+/** The type of the main object, the joined files and the authorization checks, all read from the text itself. */
+function uploadFactsOf(text: string | null): Pick<DeliveryFacts['source'], 'objectType' | 'files' | 'authorityLines'> {
+  if (text === null) return { objectType: null, files: null, authorityLines: [] };
+  return {
+    objectType: mainObjectTypeOf(text),
+    files: sourceFilesOf(text),
+    authorityLines: text.split(/\r?\n/).flatMap((line, i) => (/^\s*AUTHORITY-CHECK\b/i.test(line) ? [i + 1] : [])),
+  };
+}
+
+function openDecisionPointsOf(evidence: string | null | undefined): number | null {
+  const open = needOpenOf(evidence);
+  return open && open !== 'legacy' ? open.decisions : null;
+}
+
 export function deliveryFactsOf(
   project: HandoverProject,
   opts: {
@@ -579,6 +637,8 @@ export function deliveryFactsOf(
       sha256: fp?.sha256 ?? (source ? sha256Hex(source) : null),
       lines: typeof fp?.lineCount === 'number' ? fp.lineCount : source ? countSourceLines(source) : null,
       matchesSignedRun: signed !== null,
+      // 3.9.0: read from the text the lines of this package count in — the signed one, or the only one there is.
+      ...uploadFactsOf(signed?.source ?? (fp?.sha256 ? null : source || null)),
     },
     run: {
       id: runId,

@@ -20,8 +20,12 @@ export interface TestRunResult {
   name: string;
   status: RunnerVerdict;
   message?: string;
-  /** An engine case's structural not-run cause (`engineVerdicts`): `base-threw` — the code threw on the accepted base request. */
-  cause?: 'base-threw';
+  /**
+   * An engine case's structural not-run cause (`engineVerdicts`): `base-threw` — the code threw on the accepted base
+   * request; `not-applicable` — the package leaves the check out on purpose and says why; `unknown-guard` — the
+   * package knows nothing of the check, which ends the run (`unknownGuardError`).
+   */
+  cause?: 'base-threw' | 'not-applicable' | 'unknown-guard';
 }
 
 /**

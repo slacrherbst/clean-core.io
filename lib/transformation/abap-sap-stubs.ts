@@ -113,8 +113,9 @@ const behaviorHandler = [
 
 /**
  * `cl_abap_behavior_saver` (scaffold version 18): the base of the saver class a business object with an unmanaged or
- * an additional save carries (`rap-save.ts`). Its methods take no parameter here: the real ones are typed by the
- * behavior definition, and the saver the scaffold writes only redefines `save_modified`.
+ * an additional save carries (`rap-save.ts`). The real `save_modified` is typed by the behavior definition; here its
+ * parameters are generic (`TYPE data`), so the saver the scaffold writes (it reads `create-rec`, `update-rec` and
+ * `delete-rec` since version 26) is parsed and its other names are still checked. The other methods take none.
  */
 const behaviorSaver = [
   HEAD,
@@ -124,7 +125,7 @@ const behaviorSaver = [
   '    METHODS check_before_save.',
   '    METHODS adjust_numbers.',
   '    METHODS save.',
-  '    METHODS save_modified.',
+  '    METHODS save_modified IMPORTING create TYPE data OPTIONAL update TYPE data OPTIONAL delete TYPE data OPTIONAL CHANGING reported TYPE data OPTIONAL.',
   '    METHODS cleanup.',
   '    METHODS cleanup_finalize.',
   'ENDCLASS.',

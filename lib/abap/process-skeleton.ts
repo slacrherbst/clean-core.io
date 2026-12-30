@@ -1,8 +1,8 @@
 import { withParsedSource, type AbapStatement, type SourceRange } from './statement-reader';
 import { sourceForEngine } from './input-hygiene';
-import { type Block, type BlockStructure } from './block-structure';
-import { type Branch, type ControlFlowReport } from './control-flow';
-import { type CallGraphReport } from './call-graph';
+import { readBlocks, type Block, type BlockStructure } from './block-structure';
+import { readControlFlowFrom, type Branch, type ControlFlowReport } from './control-flow';
+import { readCallGraphFrom, type CallGraphReport } from './call-graph';
 import { buildProcessFacts, sourceOfFacts, type ProcessFacts } from './process-facts';
 import { type LuwEvent, type UpdateRegistration } from './luw-states';
 import { type BatchInputCall } from './batch-input';
@@ -10,7 +10,10 @@ import { engineReads310Apply } from './engine-reads-310-gate';
 import { engineReads320Apply } from './engine-reads-320-gate';
 import { engineReads350Apply } from './engine-reads-350-gate';
 import { engineReads360Apply } from './engine-reads-360-gate';
-import { engine4ProcessSkeleton, type Engine4Contracts } from './engine4-process';
+import { engineReads390Apply } from './engine-reads-390-gate';
+import { readReachability } from './reachability';
+import { CANDIDATES_READ, engine4ProcessSkeleton, type Engine4Contracts } from './engine4-process';
+import { macroExpansionEnds } from './skeleton/macro-budget';
 import { engineReads352FixesApply } from './engine-reads-352-fixes-gate';
 import { APP_VERSION } from '../version';
 import { SkeletonGraph, type SkeletonReadings } from './skeleton/graph';
@@ -417,7 +420,9 @@ export type SkeletonNoteReason =
   | 'entry-not-applicable'
   | 'entry-trigger-not-determined'
   | 'fork-without-join'
-  | 'expansion-depth-reached';
+  | 'expansion-depth-reached'
+  /** Engine 3.9.0: from here on macro calls are not expanded, or an open name lists no candidates (`macro-budget.ts`). */
+  | 'reading-limit-reached';
 
 export interface SkeletonNote extends SourceRange {
   reason: SkeletonNoteReason;
@@ -511,6 +516,11 @@ export function buildProcessSkeletonFrom(facts: ProcessFacts, options: SkeletonB
     // Engine 3.6.0: engine 4 draws the map from the source the facts were read from (`engine4-process.ts`).
     const text = sourceOfFacts(facts);
     if (text === undefined) throw new Error('buildProcessSkeletonFrom: engine 3.6.0 needs facts built by buildProcessFacts (they carry their source).');
+    if (reads.reads390) {
+      const drawn = reachedSkeleton(text, facts, options.engine4Contracts);
+      readFor.set(drawn, reads);
+      return drawn;
+    }
     // Today's map of the same facts lends engine 4 its labels (`relabel`): the words every consumer reads stay.
     const labels = withParsedSource(() => new SkeletonBuilder(facts.statements, facts.structure, facts.control, facts.calls, reads.reads310, reads.reads320, reads.reads350, reads.reads352Fixes).build());
     const drawn = engine4ProcessSkeleton(text, facts.statements, labels, options.engine4Contracts);
@@ -531,9 +541,64 @@ export function buildProcessSkeletonFrom(facts: ProcessFacts, options: SkeletonB
     reads.reads320,
     reads.reads350,
     reads.reads352Fixes,
+    reads.reads390,
   ).build());
   readFor.set(skeleton, reads);
   return skeleton;
+}
+
+/**
+ * From engine 3.9.0: the map of what a run reaches (`reachability.ts`). Code no run reaches — behind a gate constants
+ * close, after a statement that always leaves, in a routine whose only call stands there — draws no step and opens no
+ * sub-process; its routines are listed under `notDrawn.unreached`. The statements keep their numbers, so every node still
+ * points into `facts.statements`.
+ */
+function reachedSkeleton(text: string, facts: ProcessFacts, contracts: SkeletonBuildOptions['engine4Contracts']): ProcessSkeleton {
+  const reached = readReachability(text);
+  const statements = reached.statements.size
+    // The frame of a FORM stays: it ends the event block before it.
+    ? facts.statements.map((s) => (reached.statements.has(s.index) && !/^(?:END)?FORM\b/i.test(s.text) ? { ...s, keyword: '', text: '' } : s))
+    : facts.statements;
+  const drawn = withParsedSource(() => {
+    const structure = reached.statements.size ? readBlocks(statements) : facts.structure;
+    const control = reached.statements.size ? readControlFlowFrom(statements, structure) : facts.control;
+    const calls = readCallGraphFrom(statements, structure, { programRead: true });
+    const labels = new SkeletonBuilder(statements, structure, control, calls, true, true, true, true, true).build();
+    const limits = { macrosEndAt: macroExpansionEnds(statements, structure), candidates: CANDIDATES_READ };
+    return engine4ProcessSkeleton(reached.reached, statements, labels, contracts, limits, true);
+  });
+  // A FORM something the source leaves open may perform is not said to be unreached, but noted: it is not drawn, and why.
+  // A screen module keeps its own rule.
+  const unreached = drawn.notDrawn.unreached.filter((u) => u.kind === 'module');
+  // With an include missing, nothing is called dead; that no call stands in this source is still said, as before.
+  if (reached.includeMissing) unreached.push(...drawn.notDrawn.unreached.filter((u) => u.kind === 'form' && !reached.routines.some((r) => r.name === u.name)));
+  const said = new Set([...unreached, ...reached.routines].map((u) => u.name.toUpperCase()));
+  for (const u of drawn.notDrawn.unreached) {
+    if (said.has(u.name.toUpperCase())) continue;
+    drawn.notes.push({
+      reason: 'entry-trigger-not-determined',
+      detail: `${u.name} is not drawn: nothing in this source surely calls it. Its name stands as a value, or another program can call it, so whether it runs is not determined.`,
+      snippet: statements.find((s) => s.lineStart === u.lineStart)?.text ?? u.name,
+      lineStart: u.lineStart,
+      lineEnd: u.lineStart,
+    });
+  }
+  // Code after a statement that always leaves: one note per passage with its own lines, not one per emptied statement.
+  drawn.notes = drawn.notes.filter((n) => n.reason !== 'unreachable-after-abort' || reached.at(n.lineStart) === null);
+  for (const r of reached.ranges) {
+    if (r.why.kind !== 'after') continue;
+    drawn.notes.push({
+      reason: 'unreachable-after-abort',
+      detail: `No run comes to this code: it stands after ${r.why.statement} (L${r.why.line}), which always leaves.`,
+      snippet: facts.statements.find((s) => s.lineStart >= r.lineStart)?.text ?? '',
+      lineStart: r.lineStart,
+      lineEnd: r.lineEnd,
+    });
+  }
+  for (const r of reached.routines) unreached.push({ name: r.name, kind: 'form', lineStart: r.lineStart, lineEnd: r.lineEnd });
+  drawn.notDrawn.unreached = unreached.sort((a, b) => a.lineStart - b.lineStart);
+  drawn.notDrawn.unreachedLines = unreached.reduce((sum, u) => sum + u.lineEnd - u.lineStart + 1, 0);
+  return drawn;
 }
 
 /** Which gated readings a build for `engineVersion` carries; absent, this release's. */
@@ -545,11 +610,12 @@ function readsOf(engineVersion: string | null | undefined): SkeletonReadings {
     reads350: engineReads350Apply(version),
     reads360: engineReads360Apply(version),
     reads352Fixes: engineReads352FixesApply(version),
+    reads390: engineReads390Apply(version),
   };
 }
 
 function sameReadings(a: SkeletonReadings, b: SkeletonReadings): boolean {
-  return a.reads310 === b.reads310 && a.reads320 === b.reads320 && a.reads350 === b.reads350 && a.reads352Fixes === b.reads352Fixes && a.reads360 === b.reads360;
+  return a.reads310 === b.reads310 && a.reads320 === b.reads320 && a.reads350 === b.reads350 && a.reads352Fixes === b.reads352Fixes && a.reads360 === b.reads360 && a.reads390 === b.reads390;
 }
 
 /** The readings each skeleton built here was drawn with — kept beside it, so the skeleton's own shape is unchanged. */
@@ -679,12 +745,14 @@ class SkeletonBuilder {
      * run of an older engine, whose map stays as it was.
      */
     private reads352Fixes = false,
+    /** Engine 3.9.0 (`ENGINE_READS_390_FROM`): macro calls are expanded up to a limit (`macro-budget.ts`). False for a run of an older engine. */
+    private reads390 = false,
   ) {}
 
   /** The gated readings of this build, as the passes take them. */
   private readings(): SkeletonReadings {
     // This builder draws engines before 3.6.0 only; from 3.6.0 engine 4 draws the map (`buildProcessSkeletonFrom`).
-    return { reads310: this.reads310, reads320: this.reads320, reads350: this.reads350, reads352Fixes: this.reads352Fixes, reads360: false };
+    return { reads310: this.reads310, reads320: this.reads320, reads350: this.reads350, reads352Fixes: this.reads352Fixes, reads360: false, reads390: false };
   }
 
   build(): ProcessSkeleton {
@@ -780,6 +848,7 @@ class SkeletonBuilder {
       readers: this.readers,
       entryReader: this.entryReader,
       runEntries: this.runEntries,
+      macrosEndAt: this.reads390 ? macroExpansionEnds(this.statements, this.structure) : null,
     }, this.walk, this.readings());
     walkEntries(walker, entries);
     // ADR-054, once every region is walked: an early end is only early where

@@ -76,6 +76,11 @@ import { TARGET_EDITION_NAMES } from './sap-naming';
 import { AI_MARKING_BASIS, AI_ORIGIN_MARKDOWN_CLOSE, AI_ORIGIN_NOT_RECORDED, aiMarkingField, aiOriginMarkdownOpen, aiOriginMarksIn, aiMarkingStatement, commentSyntaxOf, hasAiMarking, UNRECORDED_AI, withAiMarking, type AiAuthorship, type AiMarkingField } from './ai-marking';
 import { modelFilledFiles, UNRECORDED_AUTHORSHIP, type AiAuthorshipFacts, type AiSource } from './ai-authorship';
 import { KEY_USER_STEPS_PATH } from './key-user-route';
+import { RAP_OPEN_DECISIONS_LEAD, rapOpenDecisionsIn } from './transformation/rap-decisions';
+import { designPackageLines, readDesignAgainstPackage, type DesignPackageReading } from './design-package-gap';
+import { blockerLine, incompleteGenerationOf, type IncompleteGeneration } from './generation-completeness';
+import { abaplintCoverageOf, abaplintWords, authorshipRows, functionLines, incompleteTag, whoWroteWhatLines, type AbaplintCoverage } from './delivery-truth';
+import { linesWithFiles, sourceFilesTable, uploadWords, withFileLines, type SourceFile } from './source-files';
 
 /* ------------------------------------------------------------------ types */
 
@@ -231,6 +236,8 @@ export interface DecisionFacts {
    */
   costRevision: CostRevisionFacts | null;
   conditions: Array<{ text: string; status: string }>;
+  /** 3.9.0: the decision points of the process without an answer, as the decision record counted them; absent or null when it did not. */
+  openDecisionPoints?: number | null;
   bindings: Array<{ label: string; value: string }>;
   reversibility: string | null;
 }
@@ -347,6 +354,15 @@ export interface DeliveryFacts {
     lines: number | null;
     /** The source on the project still hashes to the one the active run signed. */
     matchesSignedRun: boolean;
+    /** 3.9.0: the type of the uploaded main object, read from the source (`mainObjectTypeOf`). */
+    objectType?: string | null;
+    /**
+     * 3.9.0: the files the analysed text was joined from (`lib/source-files.ts`): empty for one text, null when it is
+     * not recorded. Absent on facts built before this field existed; nothing is said then.
+     */
+    files?: SourceFile[] | null;
+    /** 3.9.0: the lines of the source with an AUTHORITY-CHECK. */
+    authorityLines?: number[];
   };
   run: {
     id: string | null;
@@ -369,6 +385,8 @@ export interface DeliveryFacts {
   referenceSection: string;
   /** Roadmap 3.0.12, step E: how the stored package was made — absent or null for a package from before. */
   generation?: (GenerationRecord & { contextDigest: string | null }) | null;
+  /** 3.9.0: which object sources of the package abaplint read — set by `finishDeliveryPackage` from the files. */
+  abaplintCoverage?: AbaplintCoverage | null;
   /**
    * Roadmap 3.0.13 (CAP shell): the server's `cds compile` of the stored package's model and service — absent or null
    * when none is on record. The CAP capabilities are `implemented` only on a compile that ran with 0 errors.
@@ -1068,6 +1086,13 @@ export function packageCapabilities(reading: PackageReading, facts: DeliveryFact
             status: 'open',
             evidence: `Sources and metadata under src/, ${activationStatusPhrase(facts.generation.activation)} — see ${ABAP_CHECK_MD_PATH}. Not imported into, activated in or run in an SAP system.`,
           }
+        : incompleteTag(facts)
+        ? {
+            key: 'abap-objects',
+            label: 'ABAP objects for an abapGit import',
+            status: 'open',
+            evidence: `Sources and metadata under src/; ${incompleteTag(facts)}. Not imported into, activated in or run in an SAP system.`,
+          }
         : {
             key: 'abap-objects',
             label: 'ABAP objects for an abapGit import',
@@ -1205,8 +1230,10 @@ function capArchitectureProposed(reading: PackageReading, facts: DeliveryFacts):
 
 /** What was built, in one sentence — the reviewer's "Mock-backed Express prototype; CAP architecture proposed, not implemented". */
 export function implementationStatement(reading: PackageReading, facts: DeliveryFacts): string {
+  // 3.9.0: a scaffold with functions missing, or one its own checks refuse, is not called an implementation.
+  const what = incompleteTag(facts) ? 'Incomplete scaffold' : 'Delivered implementation';
   if (reading.kind === 'abap') {
-    return 'Delivered implementation: ABAP objects for an abapGit import — not imported into, activated in or run in an SAP system.';
+    return `${what}: ABAP objects for an abapGit import — not imported into, activated in or run in an SAP system.`;
   }
   if (reading.kind !== 'node') return 'Delivered implementation: none — the package holds documents only.';
   const capShell = reading.capRuntime && reading.capServed && reading.serviceCds.length > 0;
@@ -1214,10 +1241,10 @@ export function implementationStatement(reading: PackageReading, facts: Delivery
   // errors says so; where none ran here, the service is to be checked where CAP is installed (owner, 14.10.2026).
   const capRunning = capShell && facts.cdsCompile?.ran === true && facts.cdsCompile.errors === 0;
   const capToCheck = capShell && facts.cdsCompile?.ran !== true;
-  const what = capRunning ? 'CAP service' : capToCheck ? `CAP service (${CAP_TO_CHECK})` : capShell ? 'CAP service not verified by cds compile' : reading.express.length ? 'Express service' : 'Node.js code';
+  const service = capRunning ? 'CAP service' : capToCheck ? `CAP service (${CAP_TO_CHECK})` : capShell ? 'CAP service not verified by cds compile' : reading.express.length ? 'Express service' : 'Node.js code';
   // CO review F10: no SAP client says where the data does not come from, not that it is synthetic.
   const data = reading.sapClient.length ? 'with an SAP client in the code (no connection verified)' : 'on data whose source is not recorded';
-  const delivered = `delivered implementation: ${what} ${data}`;
+  const delivered = `${what.charAt(0).toLowerCase()}${what.slice(1)}: ${service} ${data}`;
   return capArchitectureProposed(reading, facts) && !capShell
     ? `CAP architecture proposed; ${delivered}.`
     : `${delivered.charAt(0).toUpperCase()}${delivered.slice(1)}.`;
@@ -1333,15 +1360,45 @@ function scriptWords(name: string, command: string): string {
   return 'as defined in package.json';
 }
 
-export function buildReadme(entries: readonly BundleEntry[], reading: PackageReading, facts: DeliveryFacts): string {
+/** The blockers of an incomplete generation as the first step before import or build (owner decision for 3.9.0). */
+function blockerStep(incomplete: IncompleteGeneration, before: string): string[] {
+  const shown = incomplete.blockers.slice(0, 25);
+  const more = incomplete.blockers.length - shown.length;
+  return [
+    `1. First close what stands in the way — ${incomplete.line}. ${before}`,
+    ...shown.map((b) => `   - ${blockerLine(b)}`),
+    ...(more > 0 ? [`   - and ${more} more, listed in \`STATUS.md\``] : []),
+  ];
+}
+
+/** What the reader has to know first: what is written, what the check read, and whether a test ran. */
+function firstFacts(facts: DeliveryFacts, reading: PackageReading, entries: readonly BundleEntry[]): string[] {
+  if (reading.kind === 'documents-only') return [];
+  const out = functionLines(facts, entries);
+  const g = facts.generation;
+  if (g?.activation) out.push(`**Activation check:** ${activationWords(g.activation, facts.abaplintCoverage)}. Only your SAP system activates the objects; nobody has done that yet.`);
+  else if (g?.typeCheck) out.push(`**Type check:** ${typeCheckStatusPhrase(g.typeCheck)}.`);
+  out.push(`**Tests:** ${TEST_STATUS_WORDS[facts.tests.status].toLowerCase()}. ${facts.tests.sentence}`);
+  return out;
+}
+
+export function buildReadme(entries: readonly BundleEntry[], reading: PackageReading, facts: DeliveryFacts, ai?: PackageAiGeneration | null, incomplete: IncompleteGeneration | null = null): string {
   const lines: string[] = [];
+  // owner decision for 3.9.0: a package with failing units is delivered, and its first line says so.
+  if (incomplete) lines.push(`**${incomplete.line}**`, '');
   const route = facts.route === 'abap-cloud' ? 'ABAP Cloud developer extensibility' : 'side-by-side extension';
-  lines.push(`# ${facts.projectName} — delivery package (${route})`, '');
+  // One reading of what is missing: the line above says it when units fail, the title only when that line is absent.
+  const tag = incomplete ? null : incompleteTag(facts);
+  lines.push(`# ${facts.projectName} — delivery package (${route})${tag ? `: ${tag}` : ''}`, '');
   lines.push(
     `**Review version — not approved for production.** Built by Clean-Core.io ${facts.appVersion} on ${day(facts.generatedAt)}. Read \`STATUS.md\` first: it says what is decided, what is open, and how the tests stand.`,
     '',
   );
   lines.push(implementationStatement(reading, facts), '');
+  for (const l of firstFacts(facts, reading, entries)) lines.push(`- ${l}`);
+  if (lines[lines.length - 1] !== '') lines.push('');
+  if (facts.source.files !== undefined) lines.push(`**Uploaded source:** ${uploadWords(facts.source.files)}`, '');
+  if (ai !== undefined) lines.push(...whoWroteWhatLines(authorshipRows(facts, ai, entries)));
 
   lines.push('## Files', '');
   const paths = entries.map((e) => e.path).sort((a, b) => order(a) - order(b) || a.localeCompare(b));
@@ -1360,6 +1417,10 @@ export function buildReadme(entries: readonly BundleEntry[], reading: PackageRea
     lines.push('');
     lines.push('## Getting started', '');
     let n = 1;
+    if (incomplete) {
+      lines.push(...blockerStep(incomplete, 'Until then the build, the tests or the calls of these functions fail:'));
+      n = 2;
+    }
     lines.push(`${n++}. Install Node.js ${PACKAGE_NODE_MAJOR} and run \`npm install\`. No lockfile ships: commit yours, and CI switches to \`npm ci\`.`);
     const has = (s: string) => scripts.some(([name]) => name === s);
     // SAP CAP is the reader's to install (owner decision 14.10.2026): how to check and start it, said plainly.
@@ -1387,6 +1448,10 @@ export function buildReadme(entries: readonly BundleEntry[], reading: PackageRea
     );
     lines.push('## Getting started', '');
     let n = 1;
+    if (incomplete) {
+      lines.push(...blockerStep(incomplete, 'Until then objects do not activate in the test client, or the run ends at these methods:'));
+      n = 2;
+    }
     if (entries.some((e) => e.path === '.abapgit.xml')) {
       lines.push(
         `${n++}. Import with abapGit into a development package whose ABAP language version is ABAP for Cloud Development: on SAP S/4HANA on-premise or SAP Cloud ERP Private (formerly SAP S/4HANA Cloud Private Edition) with the open-source abapGit (New Offline, Import ZIP, or push this package to a Git repository and link it with New Online); on SAP BTP ABAP Environment or SAP S/4HANA Cloud Public Edition (part of SAP Cloud ERP) with the abapGit version SAP ships for ABAP Cloud (in ADT), whose supported object types SAP documents.`,
@@ -1401,6 +1466,12 @@ export function buildReadme(entries: readonly BundleEntry[], reading: PackageRea
       }
     }
     lines.push(`${n++}. Activate the objects in ADT and fix what does not activate.`);
+    const unpublished = entries.find((e) => /^src\/.+\.srvb\.xml$/i.test(e.path));
+    if (unpublished) {
+      lines.push(
+        `${n++}. Publish the service binding \`${unpublished.path.split('/').pop()!.replace(/\.srvb\.xml$/i, '').toUpperCase()}\` in ADT. It ships unpublished, so the service has no URL before that. \`NOT_RELEASED\` and the empty \`BIND_TYPE_DATA\` in its file are how abapGit writes every unpublished binding, not a defect.`,
+      );
+    }
     const unit = entries.find((e) => /\.clas\.abap$/i.test(e.path) && /test/i.test(e.path));
     if (unit) lines.push(`${n++}. Run the ABAP Unit class \`${unit.path.split('/').pop()!.replace(/\.clas\.abap$/i, '').toUpperCase()}\` in ADT.`);
     lines.push('');
@@ -1458,6 +1529,13 @@ function rulesLine(r: RuleFacts): string {
   return `${counts}${basis} Each rule is in \`${RULE_REGISTER_PATH}\`.`;
 }
 
+/** Why "4 of 4 rules decided" and "7 decision points have no answer" are both true (3.9.0); null with no open point on record. */
+function decisionPointsLine(d: DecisionFacts): string | null {
+  const n = d.openDecisionPoints ?? 0;
+  if (n === 0) return null;
+  return `Counted apart from the business rules: ${plural(n, 'decision point')} without an answer when the decision was recorded. A business rule is a value or condition the code decides with, answered in the rule register. A decision point is a branch of the process map, answered step by step in the Business view. Deciding every rule answers no decision point.`;
+}
+
 function scoreLine(s: ScoreFacts): string {
   if (s.signed === null) return 'Not computed by the signed run.';
   return `${s.signed}/100 — a Clean-Core.io grade, not an SAP figure; its derivation is in \`docs/decision.md\`.`;
@@ -1482,6 +1560,9 @@ export interface StatusInputs {
    * table (read from srv/lib/input-contract.ts, `inputReadsIn`). Absent or empty: none.
    */
   inputReads?: readonly string[];
+  /** 3.9.0: the manifest's `aiGeneration` and the files, for "Who wrote what". Absent: the section is left out. */
+  aiGeneration?: PackageAiGeneration | null;
+  entries?: readonly BundleEntry[];
   /** 3.0.17: the Node package carries the original's AUTHORITY-CHECKs in srv/lib/authority.ts (fail closed). */
   authoritySeam?: boolean;
   /** 3.0.18: the CAP package's scopes and role template (xs-security.json, `capAuthorizationIn`). Absent: none read. */
@@ -1492,13 +1573,19 @@ export interface StatusInputs {
   saverUnwired?: boolean;
   /** 3.0.20: the custom entity's fields whose type was not resolved from the original, carried as text (`rapUnresolvedTypesIn`). */
   unresolvedTypes?: readonly string[];
+  /** Scaffold version 26: the effects of the original no released API is known for (`rapOpenDecisionsIn`). */
+  openDecisions?: readonly string[];
+  /** 3.9.0: the solution design against the package (`lib/design-package-gap.ts`). Absent or null: nothing to compare. */
+  designGap?: DesignPackageReading | null;
+  /** 3.9.0: the failing units of the generation (`lib/generation-completeness.ts`); null for a complete one. */
+  incomplete?: IncompleteGeneration | null;
 }
 
 /**
  * Roadmap 3.0.12, step E (design §12.1, §16, §18): one line for the table —
  * how the package was made — or null for a package from before 3.0.12.
  */
-export function generationLine(g: DeliveryFacts['generation'] | null): string | null {
+export function generationLine(g: DeliveryFacts['generation'] | null, coverage?: AbaplintCoverage | null): string | null {
   if (!g) return null;
   if (g.path === 'single-call') {
     return `In one model call${g.fallbackReason ? ` — the engine could not build a scaffold for this program (${g.fallbackReason})` : ''}. Functions are not anchored to ABAP lines.`;
@@ -1508,7 +1595,7 @@ export function generationLine(g: DeliveryFacts['generation'] | null): string | 
   // 3.0.13: on the ABAP route the server's activation check is the status — a record from before keeps its words.
   // 3.0.13: on the Node route the server's type check, and whether the cases ran, are the status as well.
   const activation = g.activation
-    ? `; ${activationStatusPhrase(g.activation)}`
+    ? `; ${activationWords(g.activation, coverage)}`
     : e.status === 'not-activatable'
       ? '; generated — not activatable'
       : g.typeCheck && !g.typeCheck.runnable
@@ -1522,7 +1609,7 @@ export function generationLine(g: DeliveryFacts['generation'] | null): string | 
 }
 
 /** The "How this code was built" section of STATUS.md: counts, what is not written and why, the checks. */
-export function howBuiltLines(g: DeliveryFacts['generation'] | null): string[] {
+export function howBuiltLines(g: DeliveryFacts['generation'] | null, coverage?: AbaplintCoverage | null): string[] {
   if (!g) return [];
   const lines: string[] = ['## How this code was built', ''];
   if (g.path === 'single-call') {
@@ -1536,7 +1623,7 @@ export function howBuiltLines(g: DeliveryFacts['generation'] | null): string[] {
     '',
     `- Functions: ${e.units} — ${e.written} written${e.repaired ? ` (${e.repaired} after a repair round)` : ''}, ${e.empty?.length ? `${e.empty.length} left empty by the model, ` : ''}${e.notWritten.length} left as stubs. The generation is **${generationStatusWords(g)}**.`,
   );
-  if (g.activation) lines.push(...activationLines(g.activation));
+  if (g.activation) lines.push(...activationLines(g.activation, coverage));
   if (g.typeCheck) lines.push(...typeCheckLines(g.typeCheck));
   if (g.cdsCompile) lines.push(...cdsCompileLines(g.cdsCompile));
   for (const u of e.unverified ?? []) lines.push(`- Not verified: ${u}. A case that did not run is no evidence.`);
@@ -1589,9 +1676,15 @@ function cdsCompileLines(c: CdsCompileCheck): string[] {
   return out;
 }
 
+/** The check in one phrase, with how many of the package's sources it read where that is known (3.9.0). */
+function activationWords(a: AbapActivation, coverage?: AbaplintCoverage | null): string {
+  if (!coverage) return activationStatusPhrase(a);
+  return `${a.activatable ? '' : 'generated — not activatable: '}${abaplintWords(a, coverage)}`;
+}
+
 /** The activation check in STATUS.md, with where the raw findings are. */
-function activationLines(a: AbapActivation): string[] {
-  return [`- Activation check (Clean-Core.io's server, before saving): ${activationStatusPhrase(a)}. Every finding: \`${ABAP_CHECK_MD_PATH}\` and \`${ABAP_CHECK_JSON_PATH}\`.`];
+function activationLines(a: AbapActivation, coverage?: AbaplintCoverage | null): string[] {
+  return [`- Activation check (Clean-Core.io's server, before saving): ${activationWords(a, coverage)}. Every finding: \`${ABAP_CHECK_MD_PATH}\` and \`${ABAP_CHECK_JSON_PATH}\`.`];
 }
 
 /** The "Code checks" section of STATUS.md: counts by severity, then every finding with its file and line. */
@@ -1672,7 +1765,7 @@ export function nextSteps(reading: PackageReading, facts: DeliveryFacts, capabil
   if (cap && cap.status === 'to-check') {
     out.push(`Check the CAP service in your environment: ${CAP_YOURS}. Run ${CAP_CHECK_AND_START}.`);
   } else if (cap && cap.status !== 'implemented') {
-    out.push('Either build the proposed CAP architecture (service model and @sap/cds runtime) or record that the delivered implementation is the target.');
+    out.push('Either build the proposed CAP architecture (service model and @sap/cds runtime) or record that what is in this package is the target.');
   }
   if (reading.publisher.length) {
     out.push('Decide whether the process needs eventing at all; if it does, bind the publisher to a released event or BAdI and test it end to end in SAP.');
@@ -1727,31 +1820,39 @@ export function buildStatus(facts: DeliveryFacts, inputs: StatusInputs): string 
   const { reading, capabilities, files, lints } = inputs;
   const s = facts.source;
   const lines: string[] = [];
-  lines.push(`# ${facts.projectName} — status of this package`, '');
+  // The same words as README's first line and the ZIP's name.
+  const incomplete = inputs.incomplete ? inputs.incomplete.line.replace(/^I/, 'i') : incompleteTag(facts);
+  lines.push(`# ${facts.projectName} — status of this package${incomplete ? `: ${incomplete}` : ''}`, '');
   lines.push(
-    `**Review version — not approved for production.** Built by Clean-Core.io ${facts.appVersion} on ${day(facts.generatedAt)} from what the project holds. Every line below is read from a record or from the files in this package — none of it was written by a language model.`,
+    `**Review version — not approved for production.** Built by Clean-Core.io ${facts.appVersion} on ${day(facts.generatedAt)} from what the project holds. Every line of this file is read from a record or from the files in this package, without a language model.${inputs.aiGeneration ? ' Other parts of the package were written by one: see "Who wrote what".' : ''}`,
     '',
   );
   const row = (k: string, v: string) => lines.push(`| ${k} | ${v.replace(/\|/g, '\\|')} |`);
   lines.push('| | |', '|---|---|');
-  row('Program', s.fileName ? `\`${s.fileName}\`${s.lines !== null ? ` (${s.lines.toLocaleString('en-US')} lines)` : ''}` : 'Not recorded');
+  row('Program', s.fileName ? `\`${s.fileName}\`${s.lines !== null ? ` (${s.lines.toLocaleString('en-US')} lines${s.objectType ? `, ${s.objectType}` : ''})` : ''}` : 'Not recorded');
+  if (s.files !== undefined) row('Uploaded source', uploadWords(s.files));
   row('Source SHA-256', s.sha256 ? `\`${s.sha256}\`${s.matchesSignedRun ? '' : ' — does **not** match the source on the project any more'}` : 'Not recorded');
   row('Signed analysis run', facts.run.id ? `\`${facts.run.id}\`${facts.run.engineVersion ? ` (engine ${facts.run.engineVersion})` : ''} — see "How to verify"` : 'None');
-  if (facts.run.model !== undefined) row('Language model', analysisModelLine(facts.run.model));
+  if (facts.run.model !== undefined) row('Language model in the signed analysis', analysisModelLine(facts.run.model));
   row('Target decision', decisionLine(facts.decision));
   row('Business rules', rulesLine(facts.rules));
   row('Tests', `${TEST_STATUS_WORDS[facts.tests.status]} — ${facts.tests.sentence}`);
   row('Data mode', dataMode(reading).sentence);
-  row('Delivered implementation', implementationStatement(reading, facts));
+  row('What is in it', implementationStatement(reading, facts));
   if (lints) row('Code checks', lints.length === 0 ? 'No finding.' : `${lintCountLine(lints)} — see "Code checks".`);
-  const built = generationLine(facts.generation ?? null);
+  const built = generationLine(facts.generation ?? null, facts.abaplintCoverage);
   if (built) row('How the code was built', built);
+  if (inputs.incomplete) row('Generation', `**${inputs.incomplete.line}** — the blockers are the first of the "Next steps".`);
+  if (inputs.designGap) row('Design and package', inputs.designGap.gaps.length ? `${plural(inputs.designGap.gaps.length, 'difference')} — see "Design and package".` : 'No difference in the points compared.');
   row('Clean Core Score', scoreLine(facts.score));
   row('Production use', 'Blocked — review version, not approved for production.');
   lines.push('');
 
+  if (inputs.aiGeneration !== undefined) lines.push(...whoWroteWhatLines(authorshipRows(facts, inputs.aiGeneration, inputs.entries ?? [])));
+  if (s.files?.length) lines.push('## Uploaded source', '', ...sourceFilesTable(s.files), '');
+
+  // The decision itself stands in the table above; here is what it was chosen from, and why (3.9.0: said once).
   lines.push('## Target decision', '');
-  lines.push(decisionLine(facts.decision), '');
   if (facts.decision.identity) lines.push(`Record: ${facts.decision.identity}.`, '');
   lines.push('Options considered (the four every decision is made between):', '');
   for (const o of DECISION_OPTIONS) {
@@ -1780,13 +1881,15 @@ export function buildStatus(facts: DeliveryFacts, inputs: StatusInputs): string 
   lines.push('The full record — bindings, conditions, reversibility — is in `docs/decision.md`.', '');
 
   lines.push('## Business rules', '');
-  lines.push(rulesLine(facts.rules));
-  if (facts.rules.state === 'read') {
+  if (facts.rules.state !== 'read') lines.push(rulesLine(facts.rules));
+  else {
     const k = facts.rules.counts;
     const c = ruleStateCounts(facts.rules.rows);
-    lines.push('', `${RULE_STATE_WORDS.open}: ${c.open} · ${RULE_STATE_WORDS.approved}: ${c.approved} · ${RULE_STATE_WORDS['changed-on-purpose']}: ${c['changed-on-purpose']}`);
+    lines.push(`${RULE_STATE_WORDS.open}: ${c.open} · ${RULE_STATE_WORDS.approved}: ${c.approved} · ${RULE_STATE_WORDS['changed-on-purpose']}: ${c['changed-on-purpose']}`);
     lines.push('', `Keep: ${k.keep} · Change deliberately: ${k.change} · Drop: ${k.drop} · Clarify: ${k.clarify} · Undecided: ${k.undecided}`);
   }
+  const points = decisionPointsLine(facts.decision);
+  if (points) lines.push('', points);
   lines.push('');
 
   lines.push('## Tests', '');
@@ -1803,7 +1906,7 @@ export function buildStatus(facts: DeliveryFacts, inputs: StatusInputs): string 
   }
   const count = (st: PackageStatus) => files.filter((f) => f.status === st).length;
   lines.push(
-    `Files besides STATUS.md and manifest.json: ${files.length} — ${count('implemented')} implemented, ${count('stub')} stub, ${count('proposed')} proposed. Every file, with its status and SHA-256, is in \`manifest.json\`.`,
+    `Files besides STATUS.md and manifest.json: ${files.length} — ${count('implemented')} implemented, ${count('open')} open, ${count('stub')} stub, ${count('proposed')} proposed${count('to-check') ? `, ${count('to-check')} to check` : ''}. Every file, with its status and SHA-256, is in \`manifest.json\`.`,
     '',
   );
   if (inputs.engineCounterparts?.length) {
@@ -1825,13 +1928,15 @@ export function buildStatus(facts: DeliveryFacts, inputs: StatusInputs): string 
     );
   }
   if (inputs.capAuthorization) lines.push(capAuthorizationWords(inputs.capAuthorization), '');
+  if (inputs.openDecisions?.length) lines.push(`${RAP_OPEN_DECISIONS_LEAD}:`, '', ...inputs.openDecisions.map((d) => `- ${d}`), '');
   if (inputs.noInput?.length) lines.push(rapNoInputWords(inputs.noInput), '');
   if (inputs.unresolvedTypes?.length) lines.push(rapUnresolvedTypesWords(inputs.unresolvedTypes), '');
-  const notable = files.filter((f) => f.status === 'stub' || f.status === 'proposed');
+  const notable = files.filter((f) => f.status === 'open' || f.status === 'stub' || f.status === 'proposed');
   for (const f of notable) lines.push(`- \`${f.path}\` — ${f.status}${f.note ? `: ${f.note}` : ''}`);
   if (notable.length) lines.push('');
 
-  lines.push(...howBuiltLines(facts.generation ?? null));
+  lines.push(...designPackageLines(inputs.designGap));
+  lines.push(...howBuiltLines(facts.generation ?? null, facts.abaplintCoverage));
   if (lints) lines.push(...codeChecksLines(lints));
 
   lines.push('## Known limits', '');
@@ -1840,7 +1945,10 @@ export function buildStatus(facts: DeliveryFacts, inputs: StatusInputs): string 
   lines.push('');
 
   lines.push('## Next steps', '');
-  nextSteps(reading, facts, capabilities).forEach((step, i) => lines.push(`${i + 1}. ${step}`));
+  const first = inputs.incomplete
+    ? [`Close the blockers of the generation — ${inputs.incomplete.line}:\n${inputs.incomplete.blockers.map((b) => `   - ${blockerLine(b)}`).join('\n')}`]
+    : [];
+  [...first, ...nextSteps(reading, facts, capabilities)].forEach((step, i) => lines.push(`${i + 1}. ${step}`));
   lines.push('');
 
   lines.push('## How to verify', '');
@@ -1971,6 +2079,8 @@ export function buildDecisionRecord(facts: DeliveryFacts): string {
   lines.push('### Conditions', '');
   if (d.conditions.length) for (const c of d.conditions) lines.push(`- [${c.status}] ${c.text}`);
   else lines.push(d.identity ? 'The record carries no condition.' : 'No decision record, so no conditions.');
+  const points = decisionPointsLine(d);
+  if (points) lines.push('', points);
   lines.push('');
 
   lines.push('## Clean Core Score — how it was derived', '');
@@ -2009,7 +2119,7 @@ export function buildDecisionRecord(facts: DeliveryFacts): string {
     const locked = x.unreachable
       ? ` — ${x.unreachable.lines.length === x.lines.length ? 'all' : x.unreachable.lines.join(', ')} unreachable: ${why}; charged all the same`
       : '';
-    lines.push(`| ${x.label} | ${x.count} | ${x.first} | ${x.additional} | ${x.cap} | −${x.points}${x.capped ? ' (capped)' : ''} | ${x.lines.length ? x.lines.join(', ') : '—'}${locked} |`);
+    lines.push(`| ${x.label} | ${x.count} | ${x.first} | ${x.additional} | ${x.cap} | −${x.points}${x.capped ? ' (capped)' : ''} | ${x.lines.length ? linesWithFiles(x.lines, facts.source.files) : '—'}${locked} |`);
   }
   if (m.deductions.length === 0) lines.push('| No finding costs points | 0 | — | — | — | 0 | — |');
   lines.push('');
@@ -2018,7 +2128,7 @@ export function buildDecisionRecord(facts: DeliveryFacts): string {
     lines.push(
       `Constructs the engine did not assess: ${plural(m.notAssessed.kinds, 'kind')} (${plural(m.notAssessed.places, 'place')}), −${m.notAssessed.points} → **${m.score}**${m.floored ? ` (floor ${SCORE_FLOOR})` : ''}.`,
     );
-    for (const g of m.notAssessed.gaps) lines.push(`- ${g.label}: ${g.count}, first at line ${g.firstLine}`);
+    for (const g of m.notAssessed.gaps) lines.push(`- ${g.label}: ${g.count}, first at ${withFileLines(`line ${g.firstLine}`, facts.source.files)}`);
   }
   if (m.free) {
     lines.push(
@@ -2030,7 +2140,7 @@ export function buildDecisionRecord(facts: DeliveryFacts): string {
     lines.push('', 'Findings in code no run reaches cost nothing under this rule. If that code were called again, they would cost:');
     for (const u of m.unreached) lines.push(`- ${u.label}: ${plural(u.count, 'finding')}${u.objects.length ? ` (${u.objects.join(', ')})` : ''}, ${plural(u.points, 'point')} more, ${u.lines.length === 1 ? 'line' : 'lines'} ${u.lines.join(', ')}`);
   }
-  lines.push('', 'The lines refer to the signed source (SHA-256 in `STATUS.md`).');
+  lines.push('', `The lines refer to the signed source (SHA-256 in \`STATUS.md\`)${facts.source.files?.length ? ', the joined text; the file and its own line stand in brackets' : ''}.`);
   return `${lines.join('\n').trimEnd()}\n`;
 }
 
@@ -2043,6 +2153,13 @@ export function buildDecisionRecord(facts: DeliveryFacts): string {
  * this file lets a reader check each one. Always written, with "not read" or
  * "not detected" when there is no row, so its absence never has to be read.
  */
+/** The register with each rule's lines named in the file they stand in (3.9.0); as it was for one text. */
+function withRuleFiles(facts: DeliveryFacts): RuleRegister {
+  const files = facts.source.files;
+  if (facts.rules.state !== 'read' || !files?.length) return facts.rules;
+  return { ...facts.rules, rows: facts.rules.rows.map((r) => (r.evidence ? { ...r, evidence: withFileLines(r.evidence, files) } : r)) };
+}
+
 export function buildRuleRegister(facts: DeliveryFacts): string {
   const lines: string[] = [];
   lines.push(`# ${facts.projectName} — business rule register`, '');
@@ -2050,7 +2167,7 @@ export function buildRuleRegister(facts: DeliveryFacts): string {
     'Written by Clean-Core.io from the records of the project, without a model. Not signed — the signed record is the audit pack. Every answer is a self-declaration of the signed-in account that gave it, not part of the signed run.',
     '',
   );
-  lines.push(...ruleRegisterMarkdown(facts.rules));
+  lines.push(...ruleRegisterMarkdown(withRuleFiles(facts)));
   if (facts.rules.state === 'read') lines.push('', 'The lines refer to the source whose SHA-256 is in `STATUS.md`.');
   lines.push('', `The same rows, as CSV for a spreadsheet: \`${RULE_REGISTER_CSV_PATH}\`.`);
   return `${lines.join('\n').trimEnd()}\n`;
@@ -2100,6 +2217,11 @@ export function buildManifest(
       sha256: facts.source.sha256,
       lines: facts.source.lines,
       matchesSignedRun: facts.source.matchesSignedRun,
+      ...(facts.source.objectType ? { objectType: facts.source.objectType } : {}),
+      // 3.9.0: the uploaded files of a joined text, in their order; [] for one text, null when not recorded.
+      ...(facts.source.files !== undefined
+        ? { files: facts.source.files?.map((f) => ({ file: f.file, object: f.object, lines: f.lines, joinedLines: f.ranges.map((r) => ({ from: r.from, to: r.to })) })) ?? null }
+        : {}),
     },
     run: {
       id: facts.run.id,
@@ -2287,12 +2409,15 @@ export interface FinishedPackage {
   manifest: ManifestFile[];
   /** The code checks STATUS.md lists; `null` when the package holds no Node code. */
   lints: GeneratedCodeLintFinding[] | null;
+  /** The failing units, for the ZIP's name (`deliveryZipName`); null for a complete generation. */
+  incomplete: IncompleteGeneration | null;
 }
 
 /** `checks/abaplint.md`, with the ABAP sources added after the check (an ABAP Unit class from Testing) named as not checked. */
 function activationMarkdownFor(a: AbapActivation, entries: readonly BundleEntry[]): string {
   const later = entries.filter((e) => /^src\/.+\.(?:abap|asddls)$/i.test(e.path) && a.paths.length > 0 && !a.paths.includes(e.path)).map((e) => e.path);
-  const md = activationMarkdown(a);
+  const coverage = abaplintCoverageOf(a, entries);
+  const md = coverage ? activationMarkdown(a).replace(activationStatusPhrase(a), activationWords(a, coverage)) : activationMarkdown(a);
   if (!later.length) return md;
   return `${md}\nNot part of this check — added to the package after the code was stored (for example the ABAP Unit class written in Testing): ${later.map((p) => `\`${p}\``).join(', ')}. Run abaplint over the package to check them too.\n`;
 }
@@ -2309,6 +2434,8 @@ export function finishDeliveryPackage(input: {
   layout: 'package' | 'flat';
   /** Names the original declares as packed decimals (`packedDecimalFields`), for the decimal code check. */
   decimalFields?: readonly string[];
+  /** The stored solution design and the source it was written for; compared with the package, never changed. */
+  design?: { text: string | null | undefined; code?: string | null };
 }): FinishedPackage {
   let facts = input.facts;
   let entries = input.entries.filter((e) => !['README.md', 'STATUS.md', 'manifest.json', 'docs/decision.md', KEY_USER_STEPS_PATH, COST_REVISION_PATH, RULE_REGISTER_PATH, RULE_REGISTER_CSV_PATH].includes(e.path));
@@ -2347,6 +2474,7 @@ export function finishDeliveryPackage(input: {
       { path: ABAP_CHECK_JSON_PATH, content: activationJson(activation), origin: 'engine' as const },
     ];
   }
+  facts = { ...facts, abaplintCoverage: abaplintCoverageOf(activation, entries) };
   const read = readPackage(entries, facts.route);
   // Roadmap 3.0.19: a key-user decision delivers documents only — the ABAP route
   // it was read on is not a package of ABAP objects when none is in it.
@@ -2360,7 +2488,7 @@ export function finishDeliveryPackage(input: {
     ? [{ path: COST_REVISION_PATH, content: buildCostRevision(facts), origin: 'engine' }]
     : [];
   const register: BundleEntry = { path: RULE_REGISTER_PATH, content: buildRuleRegister(facts), origin: 'engine' };
-  const registerCsv: BundleEntry = { path: RULE_REGISTER_CSV_PATH, content: ruleRegisterCsv(facts.rules), origin: 'engine' };
+  const registerCsv: BundleEntry = { path: RULE_REGISTER_CSV_PATH, content: ruleRegisterCsv(withRuleFiles(facts)), origin: 'engine' };
   // Roadmap 3.0.19: the key-user step list travels as a document of its own, beside the decision it follows.
   const keyUserSteps: BundleEntry[] = facts.keyUser ? [{ path: KEY_USER_STEPS_PATH, content: facts.keyUser.markdown, origin: 'engine' }] : [];
   // README names STATUS.md, manifest.json and itself, so it is written over the final list.
@@ -2375,7 +2503,9 @@ export function finishDeliveryPackage(input: {
     { path: 'README.md', content: '', origin: 'engine' },
     { path: 'manifest.json', content: '', origin: 'engine' },
   ];
-  const readme: BundleEntry = { path: 'README.md', content: buildReadme(finalPaths, reading, facts), origin: 'engine' };
+  const incomplete = incompleteGenerationOf(facts.generation, entries);
+  const designGap = input.design && !keyUserWhole ? readDesignAgainstPackage(input.design.text, entries, input.design.code) : null;
+  const readme: BundleEntry = { path: 'README.md', content: buildReadme(finalPaths, reading, facts, ai.field, incomplete), origin: 'engine' };
 
   const describeFile = (e: BundleEntry): ManifestFile => {
     const c = classifyFile(e, reading, facts);
@@ -2386,12 +2516,12 @@ export function finishDeliveryPackage(input: {
   const lints = reading.kind === 'node' ? generatedCodeLints(entries, { decimalFields: input.decimalFields }) : null;
   const engineCounterparts = [...new Set(entries.filter((e) => /^src\/.+_access\.clas\.abap$/i.test(e.path)).flatMap((e) => engineCounterpartsIn(e.content)))];
   const inputReads = entries.filter((e) => e.path === 'srv/lib/input-contract.ts').flatMap((e) => inputReadsIn(e.content));
-  const status: BundleEntry = { path: 'STATUS.md', content: buildStatus(facts, { reading, capabilities, files: beforeStatus, lints, engineCounterparts, inputReads, authoritySeam: entries.some((e) => e.path === 'srv/lib/authority.ts'), capAuthorization: capAuthorizationOf(entries), noInput: rapNoInputIn(entries.filter((e) => e.path.startsWith('src/'))), unresolvedTypes: rapUnresolvedTypesIn(entries.filter((e) => e.path.startsWith('src/'))), saverUnwired: entries.some((e) => e.path.startsWith('src/') && rapSaverUnwired(e.content)) }), origin: 'engine' };
+  const status: BundleEntry = { path: 'STATUS.md', content: buildStatus(facts, { reading, capabilities, files: beforeStatus, aiGeneration: ai.field, entries, lints, engineCounterparts, inputReads, authoritySeam: entries.some((e) => e.path === 'srv/lib/authority.ts'), capAuthorization: capAuthorizationOf(entries), noInput: rapNoInputIn(entries.filter((e) => e.path.startsWith('src/'))), unresolvedTypes: rapUnresolvedTypesIn(entries.filter((e) => e.path.startsWith('src/'))), saverUnwired: entries.some((e) => e.path.startsWith('src/') && rapSaverUnwired(e.content)), openDecisions: rapOpenDecisionsIn(entries.filter((e) => e.path.startsWith('src/'))), designGap, incomplete }), origin: 'engine' };
   const listed = [...entries, decision, ...keyUserSteps, ...costRevision, register, registerCsv, readme, status]
     .sort((a, b) => order(a.path) - order(b.path) || a.path.localeCompare(b.path))
     .map(describeFile);
   const manifest: BundleEntry = { path: 'manifest.json', content: buildManifest(facts, { reading, capabilities, files: listed, notes, aiGeneration: ai.field }), origin: 'engine' };
 
   const files = [status, readme, manifest, decision, ...keyUserSteps, ...costRevision, register, registerCsv, ...entries].map((e) => ({ path: e.path, content: e.content }));
-  return { files, reading, capabilities, manifest: listed, lints };
+  return { files, reading, capabilities, manifest: listed, lints, incomplete };
 }

@@ -20,6 +20,7 @@ import { inputReadsIn } from './input-lists';
 import { displaysIn } from './display-node';
 import { capAuthorizationIn, capAuthorizationWords } from './cap-shell';
 import { rapNoInputIn, rapNoInputWords, rapSaveIn, rapUnresolvedTypesIn, rapUnresolvedTypesWords } from './rap-save';
+import { RAP_OMISSIONS_LEAD, RAP_OPEN_DECISIONS_LEAD, rapOmissionsIn, rapOpenDecisionsIn } from './rap-decisions';
 import { INITIAL_ASSUMPTION, initialAssumptionsIn } from './initial-node';
 import { ABAP_UNIT_EVIDENCE_LINE, goldenMasterInInclude } from '../testing-abap-unit';
 import { SCAFFOLD_VERSION, type FillOutcome, type FilledBy, type Scaffold, type ScaffoldFile, type Trace, type UnitPlan } from './types';
@@ -76,6 +77,8 @@ export function traceOf(plan: UnitPlan, scaffold: Pick<Scaffold, 'files' | 'regi
   const capAuthorization = xsSecurity ? capAuthorizationIn(xsSecurity.content, scaffold.files.find((f) => f.path === 'srv/service.cds')?.content ?? '') : null;
   const bdef = scaffold.files.find((f) => f.path.endsWith('.bdef.asbdef'));
   const rapSave = bdef ? rapSaveIn(bdef.content) : null;
+  const openDecisions = rapOpenDecisionsIn(scaffold.files);
+  const omissions = rapOmissionsIn(scaffold.files);
   const noInput = rapNoInputIn(scaffold.files);
   const unresolvedTypes = rapUnresolvedTypesIn(scaffold.files);
   const displays = scaffold.files.filter((f) => f.path.startsWith('srv/') && f.path.endsWith('.ts')).flatMap((f) => displaysIn(f.content));
@@ -154,6 +157,7 @@ export function traceOf(plan: UnitPlan, scaffold: Pick<Scaffold, 'files' | 'regi
     functions,
     units,
     notCarried: plan.notCarried,
+    ...(plan.unreachedCode?.length ? { unreachedCode: plan.unreachedCode } : {}),
     openRules: plan.rules.filter((r) => r.decision === 'open').map((r) => r.id),
     droppedRules: plan.rules.filter((r) => r.decision === 'drop').map((r) => r.id),
     ...(goldenMaster ? { goldenMaster } : {}),
@@ -163,6 +167,8 @@ export function traceOf(plan: UnitPlan, scaffold: Pick<Scaffold, 'files' | 'regi
     ...(displays.length ? { displays } : {}),
     ...(capAuthorization ? { capAuthorization } : {}),
     ...(rapSave ? { rapSave } : {}),
+    ...(openDecisions.length ? { openDecisions } : {}),
+    ...(omissions.length ? { omissions } : {}),
     ...(noInput.length ? { noInput } : {}),
     ...(unresolvedTypes.length ? { unresolvedTypes } : {}),
     ...(lookupLists.length ? { lookupLists } : {}),
@@ -210,6 +216,10 @@ export function traceMarkdown(trace: Trace): string {
   const fixtures = trace.notCarried.filter((n) => n.reason === 'fixture');
   const unreachable = trace.notCarried.filter((n) => n.reason === 'unreachable');
   if (unreachable.length) lines.push(`- Not carried over — never reached in the original: ${unreachable.map((n) => `${n.routine} (L${n.lineStart}–L${n.lineEnd})`).join(', ')}.`);
+  if (trace.unreachedCode?.length) {
+    lines.push('- Not carried over — code of a carried routine that no run of the original reaches. If a constant there is meant to be switched, change it in the source and analyse it again:');
+    for (const u of trace.unreachedCode) lines.push(`  - L${u.lineStart}–L${u.lineEnd} ${u.why}${u.effects.length ? `: ${u.effects.map((e) => inertText(e)).join('; ')}` : ''}.`);
+  }
   // Scaffold 20 (3.0.19): a program that splits — these routines are configured by a key user, not generated.
   const keyUser = trace.notCarried.filter((n) => n.reason === 'key-user');
   if (keyUser.length) lines.push(`- Not generated — configured by a key user from docs/key-user-steps.md: ${keyUser.map((n) => `${n.routine} (L${n.lineStart}–L${n.lineEnd})`).join(', ')}. No function was written and no model was asked for them.`);
@@ -237,6 +247,14 @@ export function traceMarkdown(trace: Trace): string {
   }
   if (trace.capAuthorization) lines.push(`- ${capAuthorizationWords(trace.capAuthorization)}`);
   if (trace.rapSave) lines.push(`- Implementation type of the business object: ${trace.rapSave}.`);
+  if (trace.openDecisions?.length) {
+    lines.push(`- ${RAP_OPEN_DECISIONS_LEAD}:`);
+    for (const d of trace.openDecisions) lines.push(`  - ${d}`);
+  }
+  if (trace.omissions?.length) {
+    lines.push(`- ${RAP_OMISSIONS_LEAD}:`);
+    for (const o of trace.omissions) lines.push(`  - ${o}`);
+  }
   if (trace.noInput?.length) lines.push(`- ${rapNoInputWords(trace.noInput)}`);
   if (trace.unresolvedTypes?.length) lines.push(`- ${rapUnresolvedTypesWords(trace.unresolvedTypes)}`);
   if (trace.inputReads?.length) {

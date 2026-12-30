@@ -30,9 +30,9 @@ const CC_021 = readFileSync(join(process.cwd(), 'tests', 'korpus', 'cases', 'CC-
   '\n',
 );
 
-function read(code: string, deployment: 'public' | 'private' = 'private') {
-  const evidence = buildAbapEvidence(code, 'source.abap', deployment);
-  return { evidence, route: routeExtensibility(evidence, deployment, APP_VERSION) };
+function read(code: string, deployment: 'public' | 'private' = 'private', engine: string = APP_VERSION) {
+  const evidence = buildAbapEvidence(code, 'source.abap', deployment, undefined, engine);
+  return { evidence, route: routeExtensibility(evidence, deployment, engine) };
 }
 
 test.describe('G4-F2 — an include whose source was not uploaded', () => {
@@ -47,20 +47,28 @@ test.describe('G4-F2 — an include whose source was not uploaded', () => {
   });
 
   test('costs the score what every unassessed kind costs, and the score no longer reads as close to clean core', () => {
-    const { evidence, route } = read(CC_021);
-    expect(evidence.findings).toHaveLength(0);
-    // The convention, not a new rule: five points per kind not assessed.
-    expect(route.cleanCoreScore).toBe(scoreWithUnassessed(scoreFromFindings(evidence.findings, scoreRuleFor('private', APP_VERSION)), evidence.coverage.gaps.length));
-    expect(route.cleanCoreScore).toBeLessThan(95);
-    expect(scoreBand(route.cleanCoreScore).key).not.toBe('light');
+    // The list output of line 7 is a kind not assessed until 3.8.0 and a finding from 3.9.0; it costs five points either way.
+    for (const [engine, found, gaps] of [['3.8.0', [], 2], [APP_VERSION, ['classic-statement 7'], 1]] as const) {
+      const { evidence, route } = read(CC_021, 'private', engine);
+      expect(evidence.findings.map((f) => `${f.kind} ${f.lineStart}`), engine).toEqual(found);
+      expect(evidence.coverage.gaps, engine).toHaveLength(gaps);
+      // The convention, not a new rule: five points per kind not assessed.
+      expect(route.cleanCoreScore).toBe(scoreWithUnassessed(scoreFromFindings(evidence.findings, scoreRuleFor('private', engine)), evidence.coverage.gaps.length));
+      expect(route.cleanCoreScore, engine).toBe(90);
+      expect(route.cleanCoreScore).toBeLessThan(95);
+      expect(scoreBand(route.cleanCoreScore).key).not.toBe('light');
+    }
   });
 
   test('lowers the route confidence below the reading without it', () => {
-    const { route } = read(CC_021);
-    const withoutInclude = read(CC_021.replace(/^INCLUDE zcc_ref_021_rules\.$/m, '')).route;
-    expect(route.recommendedRoute).toBe(withoutInclude.recommendedRoute);
-    expect(route.confidenceScore).toBeLessThan(withoutInclude.confidenceScore);
-    expect(route.confidenceScore).toBeLessThan(55);
+    // From 3.9.0 the list output is read, so without the include nothing is left open: 70, and the include costs 15 of it.
+    for (const [engine, withInclude, without] of [['3.8.0', 50, 55], [APP_VERSION, 55, 70]] as const) {
+      const { route } = read(CC_021, 'private', engine);
+      const withoutInclude = read(CC_021.replace(/^INCLUDE zcc_ref_021_rules\.$/m, ''), 'private', engine).route;
+      expect(route.recommendedRoute).toBe(withoutInclude.recommendedRoute);
+      expect(route.confidenceScore).toBeLessThan(withoutInclude.confidenceScore);
+      expect([route.confidenceScore, withoutInclude.confidenceScore], engine).toEqual([withInclude, without]);
+    }
   });
 
   test('the recommendation says what was not read instead of "no legacy pattern was detected"', () => {

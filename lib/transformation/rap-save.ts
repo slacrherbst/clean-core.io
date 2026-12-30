@@ -13,11 +13,17 @@
  * Only where the engine reads the reason in the statements; otherwise the type stays `managed`. TRACE.md names the
  * reason (`@cc-save` in the behavior definition, `rapSaveIn`).
  *
+ * Since scaffold version 26 a batch input transaction is a write of SAP's data as well, writes in macros and native
+ * SQL count, and the saver is wired: what the run hands to the access layer's writing methods is written in the save
+ * phase, through those methods (`rap-persistence.ts`).
+ *
  * Pure: statements and the call graph's writes in, the decision out. No network, no model.
  */
 
 import type { AbapStatement } from '../abap/statement-reader';
 import type { CallGraphReport } from '../abap/call-graph';
+import { isDatasetDeletion, isEntityManipulation } from '../abap/open-sql-discrimination';
+import type { ExternalEffect } from './external-effects';
 
 export type RapSaveKind = 'managed' | 'unmanaged-save' | 'additional-save';
 
@@ -34,7 +40,7 @@ const READING_BAPI = /^BAPI_TRANSACTION_|_(?:GET\w*|GETDETAIL\w*|GETLIST|LIST\w*
 const CHANGE_DOCUMENT = /^(?:CHANGEDOCUMENT_\w+|\w+_WRITE_DOCUMENT)$/;
 const customer = (table: string) => /^[ZY]/i.test(table) || /^\/\w+\//.test(table);
 
-export function rapSaveOf(facts: { statements: readonly AbapStatement[]; graph: Pick<CallGraphReport, 'databaseWrites'> }): RapSave {
+export function rapSaveOf(facts: { statements: readonly AbapStatement[]; graph: Pick<CallGraphReport, 'databaseWrites'> }, effects: readonly ExternalEffect[] = []): RapSave {
   const unmanaged: Array<{ what: string; object: string }> = [];
   const additional: Array<{ what: string; object: string }> = [];
   for (const st of facts.statements) {
@@ -49,7 +55,15 @@ export function rapSaveOf(facts: { statements: readonly AbapStatement[]; graph: 
     const bo = /^MODIFY\s+ENTITIES\s+OF\s+([\w/]+)/i.exec(st.text);
     if (bo && !customer(bo[1])) unmanaged.push({ what: `MODIFY ENTITIES OF ${bo[1].toUpperCase()} (L${st.lineStart})`, object: bo[1].toUpperCase() });
   }
+  for (const e of effects) {
+    if (e.kind === 'post') unmanaged.push({ what: `CALL TRANSACTION ${e.object} (L${e.line})`, object: e.object });
+    if (e.kind === 'sql' && e.verb === 'write') unmanaged.push({ what: `a write to ${e.object} (L${e.line})`, object: e.object });
+    // A module named at run time whose name the source closes: the statement alone does not say it.
+    if (e.kind === 'call' && /^BAPI_/.test(e.object) && !READING_BAPI.test(e.object) && !unmanaged.some((x) => x.what === `${e.object} (L${e.line})`)) unmanaged.push({ what: `${e.object} (L${e.line})`, object: e.object });
+  }
   for (const w of facts.graph.databaseWrites) {
+    // `MODIFY ENTITIES OF …` is read above, by its business object; `DELETE DATASET` is a file.
+    if (isEntityManipulation(w.text ?? '') || isDatasetDeletion(w.text ?? '')) continue;
     if (!customer(w.table)) unmanaged.push({ what: `${w.keyword} ${w.table} (L${w.lineStart})`, object: w.table });
   }
   const pick = unmanaged.length > 0 ? { kind: 'unmanaged-save' as const, list: unmanaged } : additional.length > 0 ? { kind: 'additional-save' as const, list: additional } : null;
@@ -80,8 +94,8 @@ export function rapSaveTagLine(save: RapSave): string {
 }
 
 /**
- * The plain statement that the saver is not wired (owner decision 18.10.2026): STATUS.md, TRACE.md and the file's
- * manifest note say it, and nothing in the package claims that a change is persisted.
+ * The plain statement that the saver is not wired (owner decision 18.10.2026): STATUS.md and the file's manifest note
+ * say it of a package generated before scaffold version 26, whose saver names the methods and calls none.
  */
 export const RAP_SAVE_NOT_WIRED = 'save_modified names the access-layer methods but does not call them yet; changes are not persisted until it is wired';
 
@@ -92,8 +106,8 @@ export const RAP_SAVE_OPEN = '@cc-open SAVE:';
 export const rapSaverUnwired = (content: string) => /^\s*METHOD\s+save_modified\s*\./im.test(content) && content.includes(RAP_SAVE_OPEN);
 
 export function rapSaveWords(save: RapSave): string {
-  if (save.kind === 'unmanaged-save') return `managed with unmanaged save — the original writes SAP's data through ${save.reasons.join(', ')}: no persistent table, and the saver writes nothing yet (${RAP_SAVE_NOT_WIRED})`;
-  if (save.kind === 'additional-save') return `managed with additional save — the original writes its own table and, besides it, ${save.reasons.join(', ')}: the saver writes nothing yet (${RAP_SAVE_NOT_WIRED})`;
+  if (save.kind === 'unmanaged-save') return `managed with unmanaged save — the original writes SAP's data through ${save.reasons.join(', ')}: no persistent table, the saver writes the records of the run and hands the original's writes to the access layer`;
+  if (save.kind === 'additional-save') return `managed with additional save — the original writes its own table and, besides it, ${save.reasons.join(', ')}: the framework writes the records, the saver hands the rest to the access layer`;
   return 'managed — the original writes only its own tables';
 }
 

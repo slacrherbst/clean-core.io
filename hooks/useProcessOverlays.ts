@@ -40,12 +40,9 @@ import type { OverlayDefinition, ProcessNavigation } from '@/lib/process-navigat
  *
  * The levels themselves are not computed here at all: `gradeSapObject` is
  * server-only (CLAUDE.md), so the distinct objects go through
- * `useAbcdCatalogLookup` and `/api/abcd-classify` in one batch, exactly as
+ * `useAbcdCatalogLookup` and `/api/abcd-classify`, exactly as
  * `UsageRiskMatrix` and `PublicCloudFitPanel` do.
  */
-
-/** `/api/abcd-classify` refuses more than 500 objects in one call. */
-const MAX_GRADED = 500;
 
 interface Derived {
   sites: ObjectSite[];
@@ -79,14 +76,13 @@ export function useProcessOverlays(
     let cancelled = false;
 
     const build = async () => {
-      const [tablesModule, callsModule, evidenceModule] = await Promise.all([
-        import('@/lib/abap/table-dependencies'),
-        import('@/lib/abap/call-graph'),
+      const [runModule, evidenceModule] = await Promise.all([
+        import('@/lib/abap/run-reading'),
         import('@/lib/abap/evidence-model'),
       ]);
       if (cancelled) return;
-      const calls = callsModule.readCallGraph(source);
-      const sites = objectSites(tablesModule.readTableDependencies(source), calls);
+      const calls = runModule.callsOfRun(source, engineVersion);
+      const sites = objectSites(runModule.tablesOfRun(source, engineVersion), calls);
       const findings = evidenceModule.buildAbapEvidence(source, fileName, undefined, undefined, engineVersion).findings;
       if (cancelled) return;
       setHeld({ key, value: { sites, findings, calls } });
@@ -109,11 +105,11 @@ export function useProcessOverlays(
   );
 
   // Only the objects that actually sit behind an element are graded: the rest
-  // are not on the map, and the route's batch is bounded.
+  // are not on the map. The lookup asks in batches of the route's limit.
   const objects = useMemo(() => {
     const placed: ObjectSite[] = [];
     for (const sites of byElement.values()) placed.push(...sites);
-    return lookupObjects(placed).slice(0, MAX_GRADED);
+    return lookupObjects(placed);
   }, [byElement]);
 
   // The run's engine decides the level rule as well (3.5.8, `ENGINE_READS_358_FROM`).

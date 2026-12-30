@@ -2,7 +2,8 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { getAuth } from '@/lib/firebase';
-import { createStandProbe, standMoved, standNoticeUp, type RevisionStand } from '@/lib/workspace-revision';
+import { onOwnRevision } from '@/lib/process-revisions-client';
+import { createStandProbe, ownRevisionFollows, standMoved, standNoticeUp, type RevisionStand } from '@/lib/workspace-revision';
 
 /**
  * The workspace's Stand, and the two exits when it has moved — roadmap 6.9,
@@ -200,6 +201,21 @@ export function useWorkspaceRevision(
       setSeen(revision);
     },
     [probe],
+  );
+
+  // Every revision this tab writes, whichever component writes it (the answers on Decide make revision 1 exist).
+  const heldNow = useRef(held);
+  useEffect(() => {
+    heldNow.current = held;
+  }, [held]);
+  useEffect(
+    () =>
+      onOwnRevision((id, revision) => {
+        if (id !== projectId || !ownRevisionFollows(heldNow.current, revision)) return;
+        heldNow.current = revision;
+        adopt(revision);
+      }),
+    [projectId, adopt],
   );
 
   return {

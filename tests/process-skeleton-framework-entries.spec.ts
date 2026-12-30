@@ -15,6 +15,15 @@ const starts = (source: string) =>
     .filter((n) => n.kind === 'start')
     .map((n) => [n.label, n.anchor?.lineStart, n.detail?.origin, n.detail?.trigger]);
 
+/** The FORMs the map leaves out: said to be reached by nothing, or noted because something outside may perform them (3.9.0). */
+const notDrawnOf = (source: string, engineVersion?: string) => {
+  const skeleton = buildProcessSkeleton(source, engineVersion ? { engineVersion } : {});
+  return {
+    unreached: skeleton.notDrawn.unreached.map((u) => u.name),
+    noted: skeleton.notes.flatMap((n) => /^(\S+) is not drawn: nothing in this source surely calls it\./.exec(n.detail)?.[1] ?? []),
+  };
+};
+
 test.describe('ALV callbacks named by literal', () => {
   const alv = (program: string) => [
     'REPORT zalv_callbacks.', //                                                  1
@@ -96,13 +105,17 @@ test.describe('ALV callbacks named by literal', () => {
       ['PAGE_HEADER', 17, 'callback', 'ALV IT_EVENTS'],
       ['PAGE_FOOTER', 20, 'callback', 'ALV IT_EVENTS'],
     ]);
-    expect(buildProcessSkeleton(source).notDrawn.unreached.map((u) => u.name)).toEqual(['PRINT_JOB']);
+    expect(notDrawnOf(source, '3.8.0')).toEqual({ unreached: ['PRINT_JOB'], noted: [] });
+    // 3.9.0: the row holds its name, and what reads the row is not in the source — not drawn, with that reason.
+    expect(notDrawnOf(source)).toEqual({ unreached: [], noted: ['PRINT_JOB'] });
   });
 
   test('the callback program named by literal as another program: its FORMs are not this source', () => {
     const skeleton = buildProcessSkeleton(alv("'ZOTHER_PROGRAM'"));
     expect(skeleton.nodes.filter((n) => n.kind === 'start').map((n) => n.label)).toEqual(['START-OF-SELECTION']);
-    expect(skeleton.notDrawn.unreached.map((u) => u.name)).toEqual(['SET_PF', 'HANDLE_UCOMM', 'PAGE_HEADER']);
+    expect(notDrawnOf(alv("'ZOTHER_PROGRAM'"), '3.8.0')).toEqual({ unreached: ['SET_PF', 'HANDLE_UCOMM', 'PAGE_HEADER'], noted: [] });
+    // 3.9.0: the names are handed over, so whether something performs these FORMs is not determined.
+    expect(notDrawnOf(alv("'ZOTHER_PROGRAM'"))).toEqual({ unreached: [], noted: ['SET_PF', 'HANDLE_UCOMM', 'PAGE_HEADER'] });
   });
 });
 
@@ -167,7 +180,9 @@ test.describe('form-based user exits (USEREXIT_*)', () => {
       ['userexit_save_document_prepare', 4, 'form', 'user exit'],
     ]);
     const skeleton = buildProcessSkeleton(source);
-    expect(skeleton.notDrawn.unreached.map((u) => u.name)).toEqual(['UNUSED_HELPER']);
+    expect(notDrawnOf(source, '3.8.0')).toEqual({ unreached: ['UNUSED_HELPER'], noted: [] });
+    // 3.9.0: a part of a function group; another include of it may perform the FORM.
+    expect(notDrawnOf(source)).toEqual({ unreached: [], noted: ['UNUSED_HELPER'] });
     const note = skeleton.notes.find((n) => n.reason === 'entry-trigger-not-determined' && n.lineStart === 4);
     expect(note?.detail).toContain('user-exit convention');
   });

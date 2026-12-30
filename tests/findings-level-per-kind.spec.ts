@@ -125,11 +125,12 @@ test.describe('the level facet counts statements as statements, not as Unknown',
     // AUTHORITY-CHECK and COMMIT WORK; SUBMIT (lv_prog), the hard-coded
     // file paths ('C:\temp\…', one row) and — since engine 3.0.12
     // (DSAG B1) — the security review task on the AUTHORITY-CHECK whose result
-    // nobody reads name nothing.
+    // nobody reads name nothing; from 3.9.0 the runtime risk too (UP TO 10 ROWS without ORDER BY).
     expect(counts.statements).toBe(2);
-    expect(counts.noObject).toBe(3);
+    expect(counts.noObject).toBe(4);
     expect(rows.filter((r) => noLevelReason(r.finding)?.kind === 'no-object').map((r) => r.finding.kind).sort()).toEqual([
       'hardcoded-value',
+      'runtime-risk',
       'security-review',
       'submit',
     ]);

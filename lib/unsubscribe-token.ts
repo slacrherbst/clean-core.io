@@ -1,4 +1,5 @@
-import { createHash, createHmac, timingSafeEqual } from 'crypto';
+import { createHash } from 'crypto';
+import { linkSignatureValid, signLink } from '@/lib/link-signature';
 
 /**
  * Signed unsubscribe links for bulk mail.
@@ -9,7 +10,8 @@ import { createHash, createHmac, timingSafeEqual } from 'crypto';
  * token itself has to carry the identity and be unforgeable.
  *
  * Same construction as `lib/approval-token.ts` — HMAC-SHA256 over a base64url
- * payload, timing-safe comparison, fail-closed on a missing secret — with the
+ * payload, timing-safe comparison, fail-closed on a missing secret
+ * (`lib/link-signature.ts`, a key derived for unsubscribe links alone) — with the
  * literal purpose `unsub` inside the signed payload. That domain separation is
  * what makes it safe to share `PILOT_APPROVAL_SECRET` with the approval tokens:
  * a token minted for one purpose can never verify for the other, and no new
@@ -34,18 +36,6 @@ const PURPOSE = 'unsub';
  */
 export type UnsubscribePurpose = 'unsub' | 'inv-unsub';
 
-function getSecret(): string {
-  const s = process.env.PILOT_APPROVAL_SECRET;
-  if (!s || s.length < 16) {
-    throw new Error('PILOT_APPROVAL_SECRET is not configured (minimum 16 characters).');
-  }
-  return s;
-}
-
-function sign(payload: string): string {
-  return createHmac('sha256', getSecret()).update(payload).digest('hex');
-}
-
 /** Normalised form used for both signing and the suppression key. */
 export function normaliseEmail(email: string): string {
   return (email || '').trim().toLowerCase();
@@ -66,7 +56,7 @@ export function createUnsubscribeToken(email: string, ttlMs: number = DEFAULT_TT
   const exp = Date.now() + ttlMs;
   const payload = `${purpose}.${normaliseEmail(email)}.${exp}`;
   const b64 = Buffer.from(payload).toString('base64url');
-  return `${b64}.${sign(payload)}`;
+  return `${b64}.${signLink('unsubscribe', payload)}`;
 }
 
 /**
@@ -85,10 +75,7 @@ export function verifyUnsubscribeToken(token: string, expectedPurpose: Unsubscri
     throw new Error('Malformed unsubscribe link.');
   }
 
-  const expected = sign(payload);
-  const a = Buffer.from(sig, 'utf8');
-  const b = Buffer.from(expected, 'utf8');
-  if (a.length !== b.length || !timingSafeEqual(a, b)) {
+  if (!linkSignatureValid('unsubscribe', payload, sig)) {
     throw new Error('Invalid unsubscribe link.');
   }
 

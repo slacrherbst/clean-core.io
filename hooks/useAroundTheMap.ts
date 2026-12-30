@@ -79,7 +79,7 @@ export function useAroundTheMap({
           customerTexts,
           narrative,
         });
-        const reading: SourceReading = { skeleton: proc.skeleton, context: proc.context, ruleSet, tables: tablesOf(readTableAccess(source)) };
+        const reading: SourceReading = { skeleton: proc.skeleton, context: proc.context, ruleSet, tables: tablesOf(readTableAccess(source, engineVersion)) };
         if (!cancelled) setRead({ key, text, reading, failed: false });
       } catch {
         if (!cancelled) setRead({ key, text: null, reading: null, failed: true });

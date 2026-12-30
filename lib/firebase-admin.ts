@@ -811,15 +811,19 @@ export async function setAdminClaim(uid: string, isAdmin: boolean, actorUid: str
   // it leaves a row for an attempt whose mirror denies, which is the honest
   // half-state.
   const auditRow = await auditEventRecord(db, actorUid, isAdmin ? 'GRANT_ADMIN' : 'REVOKE_ADMIN', uid);
+  // In a transaction that reads the erasure marker: the marker and the deletion of the profile are one batch, so
+  // this write lands before both or sees the marker.
+  const erasedRef: DocumentReference = db.collection('erased_accounts').doc(uid);
   const writeMirror = async () => {
-    const batch = db.batch();
-    batch.set(
-      db.collection('users').doc(uid),
-      { isAdmin, updatedAt: FieldValue.serverTimestamp() },
-      { merge: true },
-    );
-    batch.set(db.collection('audit_events').doc(), auditRow);
-    await batch.commit();
+    await db.runTransaction(async (tx: Transaction) => {
+      const erased = await tx.get(erasedRef);
+      if (erased.exists) {
+        if (isAdmin) throw new QuotaError(PROFILE_GONE, 404);
+      } else {
+        tx.set(db.collection('users').doc(uid), { isAdmin, updatedAt: FieldValue.serverTimestamp() }, { merge: true });
+      }
+      tx.set(db.collection('audit_events').doc(), auditRow);
+    });
   };
 
   await writeMirror();
@@ -1189,29 +1193,35 @@ export async function deleteUserDataAndAccount(
   //     erasure that cannot complete is worse than a proof the operator loses,
   //     and the critical log says the deployment lacks the secret.
   const proofAddresses = [profileAddress, invitedAddress].filter((a): a is string => !!a);
-  await tryDelete('proof-log', async () => {
-    try {
-      await retainProofsOfErasedAccount(db as unknown as ProofLogDb, () => FieldValue.delete(), {
-        uid,
-        addresses: proofAddresses,
-        endedAt: new Date(),
-        ending: deps.ending ?? 'account-deletion',
-      });
-    } catch (e) {
-      if (!(e instanceof PseudonymPepperMissingError)) throw e;
-      logger.critical('account erasure: PSEUDONYM_PEPPER is not set — proof records deleted instead of pseudonymised', { code: e.code });
-      await deleteCollectionByUid('consent_events');
-      await deleteCollectionByUid(BYOK_AGREEMENT_EVENTS);
-      await deleteCollectionByUid('email_events', 'uid');
-      await deleteCollectionByUid(INVITATION_DELIVERY_RECORDS, 'inviterUid');
-      for (const address of new Set(proofAddresses)) {
-        const rows = await db.collection('email_events').where('to', 'array-contains', address).get();
-        await commitInChunks(db, rows.docs.map((row: ErasableDoc) => (batch: WriteBatch) => batch.delete(row.ref as DocumentReference)));
+  // Run here and once more in step 5b: a write that read the profile may still commit until the profile is gone.
+  // The same end date both times, so the records named after it are written once.
+  const endedAt = new Date();
+  const pseudonymiseProofs = async () => {
+    await tryDelete('proof-log', async () => {
+      try {
+        await retainProofsOfErasedAccount(db as unknown as ProofLogDb, () => FieldValue.delete(), {
+          uid,
+          addresses: proofAddresses,
+          endedAt,
+          ending: deps.ending ?? 'account-deletion',
+        });
+      } catch (e) {
+        if (!(e instanceof PseudonymPepperMissingError)) throw e;
+        logger.critical('account erasure: PSEUDONYM_PEPPER is not set — proof records deleted instead of pseudonymised', { code: e.code });
+        await deleteCollectionByUid('consent_events');
+        await deleteCollectionByUid(BYOK_AGREEMENT_EVENTS);
+        await deleteCollectionByUid('email_events', 'uid');
+        await deleteCollectionByUid(INVITATION_DELIVERY_RECORDS, 'inviterUid');
+        for (const address of new Set(proofAddresses)) {
+          const rows = await db.collection('email_events').where('to', 'array-contains', address).get();
+          await commitInChunks(db, rows.docs.map((row: ErasableDoc) => (batch: WriteBatch) => batch.delete(row.ref as DocumentReference)));
+        }
+        const legacy = [...new Set(proofAddresses)].map((a) => db.collection('email_suppressions').doc(suppressionId(a)));
+        await commitInChunks(db, legacy.map((ref) => (batch: WriteBatch) => batch.delete(ref)));
       }
-      const legacy = [...new Set(proofAddresses)].map((a) => db.collection('email_suppressions').doc(suppressionId(a)));
-      await commitInChunks(db, legacy.map((ref) => (batch: WriteBatch) => batch.delete(ref)));
-    }
-  });
+    });
+  };
+  await pseudonymiseProofs();
 
   //     The security log keeps its rows for the retention period
   //     (`docs/DATA-RETENTION.md`), pseudonymised (legal review of 05.11.2026):
@@ -1225,30 +1235,33 @@ export async function deleteUserDataAndAccount(
   //     Without `PSEUDONYM_PEPPER` no keyed hash can be made; the rows naming
   //     the account are then deleted, as the proof records are above, rather
   //     than kept with its uid.
-  await tryDelete('audit_events', async () => {
-    const named = new Map<unknown, ErasableDoc>();
-    for (const field of ['actorUid', 'targetUid']) {
-      for (const row of (await db.collection('audit_events').where(field, '==', uid).get()).docs) named.set(row.ref, row);
-    }
-    let pseudonym: string | null = null;
-    try {
-      pseudonym = erasedAccountPseudonym(uid, proofAddresses);
-    } catch (e) {
-      if (!(e instanceof PseudonymPepperMissingError)) throw e;
-      logger.critical('account erasure: PSEUDONYM_PEPPER is not set — security log rows of the account deleted instead of pseudonymised', { code: e.code });
-    }
-    const writes: Array<(batch: WriteBatch) => void> = [];
-    for (const row of named.values()) {
-      const ref = row.ref as DocumentReference;
-      if (pseudonym === null) {
-        writes.push((batch) => batch.delete(ref));
-        continue;
+  const pseudonymiseAuditRows = async () => {
+    await tryDelete('audit_events', async () => {
+      const named = new Map<unknown, ErasableDoc>();
+      for (const field of ['actorUid', 'targetUid']) {
+        for (const row of (await db.collection('audit_events').where(field, '==', uid).get()).docs) named.set(row.ref, row);
       }
-      const update = auditRowErasureUpdate(row.data() || {}, uid, pseudonym, FieldValue.delete());
-      if (update) writes.push((batch) => batch.update(ref, update));
-    }
-    await commitInChunks(db, writes);
-  });
+      let pseudonym: string | null = null;
+      try {
+        pseudonym = erasedAccountPseudonym(uid, proofAddresses);
+      } catch (e) {
+        if (!(e instanceof PseudonymPepperMissingError)) throw e;
+        logger.critical('account erasure: PSEUDONYM_PEPPER is not set — security log rows of the account deleted instead of pseudonymised', { code: e.code });
+      }
+      const writes: Array<(batch: WriteBatch) => void> = [];
+      for (const row of named.values()) {
+        const ref = row.ref as DocumentReference;
+        if (pseudonym === null) {
+          writes.push((batch) => batch.delete(ref));
+          continue;
+        }
+        const update = auditRowErasureUpdate(row.data() || {}, uid, pseudonym, FieldValue.delete());
+        if (update) writes.push((batch) => batch.update(ref, update));
+      }
+      await commitInChunks(db, writes);
+    });
+  };
+  await pseudonymiseAuditRows();
 
   //     The operator's signup notification about this account, written before
   //     it carried the account's uid: found by its subject, which is built from
@@ -1346,6 +1359,8 @@ export async function deleteUserDataAndAccount(
     } catch (e) {
       erasureErrors.push(`second sweep: ${e instanceof Error ? e.message : String(e)}`);
     }
+    await pseudonymiseProofs();
+    await pseudonymiseAuditRows();
     await tryDelete('write_ceilings', () => db.collection('write_ceilings').doc(uid).delete());
     await tryDelete('test_run_locks', () => db.collection('test_run_locks').doc(uid).delete());
   }
@@ -1710,12 +1725,14 @@ export async function adminApproveUser(adminUid: string, targetUid: string) {
   await ensureInitialized();
   const { db, FieldValue } = await getAdminDb();
   const current = await db.collection('users').doc(targetUid).get();
+  if (!current.exists) throw new QuotaError(PROFILE_GONE, 404);
   const batch = db.batch();
-  batch.set(db.collection('users').doc(targetUid), {
-    ...reinstatedEntitlements(current.exists ? current.data() : undefined),
+  // An update: it fails, and the batch with it, when the profile is gone by the time this commits.
+  batch.update(db.collection('users').doc(targetUid), {
+    ...reinstatedEntitlements(current.data()),
     activatedAt: FieldValue.serverTimestamp(),
     updatedAt: FieldValue.serverTimestamp(),
-  }, { merge: true });
+  });
   batch.set(db.collection('registration_requests').doc(targetUid), {
     status: 'approved',
   }, { merge: true });
@@ -1728,7 +1745,14 @@ export async function adminApproveUser(adminUid: string, targetUid: string) {
   // no symptom an admin could see, because every screen would say the account is
   // fine. Re-enabling is idempotent for an account that was never disabled.
   const auth = await getAdminAuth();
-  await auth.updateUser(targetUid, { disabled: false });
+  try {
+    await auth.updateUser(targetUid, { disabled: false });
+  } catch (err: unknown) {
+    // The records are committed. Said as what it is, with the way out: the
+    // console offers Reinstate again only after a revoke.
+    logger.error('approve-user: sign-in could not be switched back on', { error: providerErrorShape(err) });
+    throw new QuotaError('The account is approved in the records, but its sign-in could not be switched back on. Revoke the account and reinstate it.', 502);
+  }
 }
 
 /**
@@ -1893,6 +1917,8 @@ export async function adminDeleteUser(adminUid: string, targetUid: string) {
   } catch {
     /* named by the hash of the uid */
   }
+  // On record before anything is deleted; the cascade puts the hash in place of the uid in this row too.
+  await logAuditEvent(db, adminUid, 'DELETE_USER_CASCADE_STARTED', targetUid);
   await deleteUserDataAndAccount(targetUid);
   let subject = 'erased-account';
   try {
@@ -2124,8 +2150,10 @@ export async function deleteOwnModelKey(
    * delete: in Settings (the default) or by the operator after a declaration
    * in text form (clause 11). Recorded in the proof log when the deleted key
    * was Anthropic's. Returns whether an agreement ended.
+   *
+   * `audit`: a row for `audit_events` that commits with the deletion.
    */
-  opts: { ending?: Extract<ByokAgreementEnding, 'settings' | 'text-form'> } = {},
+  opts: { ending?: Extract<ByokAgreementEnding, 'settings' | 'text-form'>; audit?: Awaited<ReturnType<typeof auditEventRecord>> } = {},
 ): Promise<{ agreementEnded: boolean }> {
   await ensureInitialized();
   const { db, FieldValue } = await getAdminDb();
@@ -2136,6 +2164,7 @@ export async function deleteOwnModelKey(
     const anthropicRecord = await tx.get(secrets.doc('anthropic') as DocumentReference);
     const agreementEnded = anthropicRecord.exists;
     for (const provider of MODEL_KEY_PROVIDERS) tx.delete(secrets.doc(provider));
+    if (opts.audit) tx.set(db.collection('audit_events').doc(), opts.audit);
     if (agreementEnded) byokAgreementEventWrite(tx, db, FieldValue, uid, { kind: 'ended', ending: opts.ending ?? 'settings' });
     if (!profile.exists) return { agreementEnded };
     tx.update(profileRef, {
@@ -2267,26 +2296,26 @@ export async function adminBlockOwnModelKey(adminUid: string, uid: string): Prom
   const { db, FieldValue } = await getAdminDb();
   const profileRef: DocumentReference = db.collection('users').doc(uid);
   const secrets = db.collection('user_secrets').doc(uid).collection('providers');
+  // The audit row commits with the block, so a blocked key never stands without it.
+  const audit = await auditEventRecord(db, adminUid, 'BYOK_BLOCK', uid);
   const blocked = await db.runTransaction(async (tx: Transaction) => {
     const profile = await tx.get(profileRef);
     const records = await Promise.all(MODEL_KEY_PROVIDERS.map((p) => tx.get(secrets.doc(p) as DocumentReference)));
     const stored = records.filter((r) => r.exists);
+    tx.set(db.collection('audit_events').doc(), audit);
     if (stored.length === 0) return false;
     for (const r of stored) tx.update(r.ref, { blockedAt: FieldValue.serverTimestamp() });
     if (stored.some((r) => r.id === 'anthropic')) byokAgreementEventWrite(tx, db, FieldValue, uid, { kind: 'blocked' });
     if (profile.exists) tx.update(profileRef, { byokBlocked: true, updatedAt: FieldValue.serverTimestamp() });
     return true;
   });
-  await logAuditEvent(db, adminUid, 'BYOK_BLOCK', uid);
   return { blocked };
 }
 
 /** 3.0.21 — the operator deletes the key after an ending in text form (clause 11). */
 export async function adminEndByokAgreement(adminUid: string, uid: string): Promise<{ agreementEnded: boolean }> {
-  const out = await deleteOwnModelKey(uid, { ending: 'text-form' });
   const { db } = await getAdminDb();
-  await logAuditEvent(db, adminUid, 'BYOK_DELETE_TEXT_FORM', uid);
-  return out;
+  return deleteOwnModelKey(uid, { ending: 'text-form', audit: await auditEventRecord(db, adminUid, 'BYOK_DELETE_TEXT_FORM', uid) });
 }
 
 

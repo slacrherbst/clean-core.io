@@ -117,6 +117,8 @@ export interface PlainContext {
    * absent) for an older engine, which keeps its picture.
    */
   readonly reads310?: boolean;
+  /** From 3.9.0: a subroutine or method call ends the search for what set `sy-subrc`. */
+  readonly reads390?: boolean;
   /**
    * Where an internal table's rows come from, by lower-case table name → lower-case database table: the table a
    * `SELECT … INTO TABLE` fills it from, or the row type of `TYPE [STANDARD] TABLE OF <dbtab>`. Read for 3.1.0.
@@ -293,6 +295,7 @@ export function plainContext(source: string, options: PlainOptions = {}): PlainC
     const tables = new Set<string>();
     const flags = new Set<string>();
     const reads310 = engineReads310Apply(options.engineVersion === undefined ? APP_VERSION : options.engineVersion);
+    const reads390 = engineReads390Apply(options.engineVersion === undefined ? APP_VERSION : options.engineVersion);
     const sources = new Map<string, string>();
     const selected = new Set<string>();
     /** Tables whose `sources` entry is only their declared row type: a `SELECT` that fills them says more. */
@@ -344,7 +347,7 @@ export function plainContext(source: string, options: PlainOptions = {}): PlainC
     const words = wordingEngine(options.engineVersion)
       ? { words: sourceWords(lines, statements, { constants, types, flags, sources }) } : {};
     return reads310
-      ? { lines, statements, selections, constants, types, tables, flags, reads310, sources, selected, stateMachine, ...words, ...(customer ? { customer, customerUsed: new Map<string, string>() } : {}) }
+      ? { lines, statements, selections, constants, types, tables, flags, reads310, ...(reads390 ? { reads390 } : {}), sources, selected, stateMachine, ...words, ...(customer ? { customer, customerUsed: new Map<string, string>() } : {}) }
       : { lines, statements, selections, constants, types, tables, flags };
   } catch {
     return EMPTY_CONTEXT;
@@ -1330,6 +1333,7 @@ const BLOCK_START = /^(?:FORM|ENDFORM|METHOD|ENDMETHOD|MODULE|ENDMODULE|FUNCTION
 function setterBefore(ctx: PlainContext, line: number | undefined): Setter {
   if (!line) return { kind: 'unknown' };
   const before = ctx.statements.filter((s) => s.line < line);
+  let closed = 0;
   for (let i = before.length - 1; i >= 0; i--) {
     const text = before[i].text;
     if (BLOCK_START.test(text)) break;
@@ -1350,6 +1354,11 @@ function setterBefore(ctx: PlainContext, line: number | undefined): Setter {
     if (/^AUTHORITY-CHECK\b/i.test(text)) return { kind: 'authority' };
     if (ctx.words && /^CALL\s+FUNCTION\b/i.test(text)) return callSetter(text);
     if (/^CALL\s+(?:FUNCTION|TRANSACTION|METHOD|DIALOG)\b/i.test(text)) return { kind: 'call' };
+    // From 3.9.0: a subroutine or a method may run its own statements, so what stood before it no longer set the code.
+    // A call inside a branch that is already closed again does not count: the run need not have passed it.
+    if (/^END(?:IF|CASE|TRY|LOOP|DO|WHILE)\b/i.test(text)) closed += 1;
+    else if (closed > 0 && /^(?:IF|CASE|TRY|LOOP|DO|WHILE)\b/i.test(text)) closed -= 1;
+    if (ctx.reads390 && closed === 0 && /^PERFORM\b|^(?:[\w/<>]+(?:->|=>))+[\w/~]+\s*\(/i.test(text)) return { kind: 'call' };
     if (/^OPEN\s+DATASET\b/i.test(text)) return { kind: 'open' };
     if (/^(?:INSERT|UPDATE|MODIFY|DELETE)\b/i.test(text)) return ctx.words ? writeSetter(text, ctx) : { kind: 'write' };
     if (/^(?:LOOP\s+AT|ENDLOOP)\b/i.test(text)) return { kind: 'loop' };

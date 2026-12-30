@@ -27,7 +27,7 @@ const read = (rel: string) => fs.readFileSync(path.join(ROOT, rel), 'utf8');
 const EXAMPLE = read('tests/fixtures/starter-examples-3.0.17/Z_MM_PO_APPROVAL.abap').replace(/\r\n/g, '\n');
 
 function heroFor(edition: 'public' | 'private', engine: string) {
-  const evidence = buildAbapEvidence(EXAMPLE, 'Z_MM_PO_APPROVAL.abap', edition);
+  const evidence = buildAbapEvidence(EXAMPLE, 'Z_MM_PO_APPROVAL.abap', edition, undefined, engine);
   const signed = routeExtensibility(evidence, edition, engine).cleanCoreScore;
   const gaps = evidence.coverage && !evidence.coverage.complete
     ? evidence.coverage.gaps.map((g) => ({ label: g.label, count: g.count, firstLine: g.firstLine }))
@@ -58,8 +58,8 @@ test.describe('the hero adds up to the signed score', () => {
   }
 
   test('the measured case of the mockup: Private Edition 37, Public Edition 23', () => {
-    const priv = heroFor('private', APP_VERSION);
-    const pub = heroFor('public', APP_VERSION);
+    const priv = heroFor('private', '3.8.0');
+    const pub = heroFor('public', '3.8.0');
     expect(priv.signed).toBe(37);
     expect(pub.signed).toBe(23);
     // The two direct writes to EBAN are the largest single deduction, 23 points, at L246 and L455.
@@ -73,16 +73,27 @@ test.describe('the hero adds up to the signed score', () => {
     expect(pub.model.free).toBeNull();
     // 4 kinds not assessed, 5 points each.
     expect(priv.model.notAssessed).toMatchObject({ kinds: 4, points: 20 });
+    // Engine 5 (3.9.0) assesses two of the four kinds, ten points back; the statements ABAP Cloud does not have cost
+    // their twelve. The largest deduction and what is free stay.
+    const now = heroFor('private', '3.9.0');
+    expect(now.signed).toBe(35);
+    expect(heroFor('public', '3.9.0').signed).toBe(21);
+    expect(now.model.notAssessed).toMatchObject({ kinds: 2, points: 10 });
+    expect(now.model.deductions.find((d) => d.kind === 'classic-statement')).toMatchObject({ points: 12 });
+    expect(now.model.largest).toMatchObject({ what: 'kind', deduction: { kind: 'standard-table-write', points: 23 } });
+    expect(now.model.free?.pointsWhereCharged).toBe(14);
   });
 });
 
 test.describe('the other edition\'s figure (owner decision Q1)', () => {
   test('computed from the same findings under the other rule — the figure the other edition signs', () => {
-    const priv = heroFor('private', APP_VERSION);
-    const other = otherEditionFigure(priv.evidence.findings, priv.gaps.length, 'private', APP_VERSION);
-    expect(other).toEqual({ edition: 'public', score: 23, sameRule: false });
-    const back = otherEditionFigure(priv.evidence.findings, priv.gaps.length, 'public', APP_VERSION);
-    expect(back).toMatchObject({ edition: 'private', score: 37, sameRule: false });
+    for (const [engine, privateScore, publicScore] of [['3.8.0', 37, 23], ['3.9.0', 35, 21]] as const) {
+      const priv = heroFor('private', engine);
+      const other = otherEditionFigure(priv.evidence.findings, priv.gaps.length, 'private', engine);
+      expect(other).toEqual({ edition: 'public', score: publicScore, sameRule: false });
+      const back = otherEditionFigure(priv.evidence.findings, priv.gaps.length, 'public', engine);
+      expect(back).toMatchObject({ edition: 'private', score: privateScore, sameRule: false });
+    }
   });
 
   test('a run signed before 3.0.9 was scored by one rule for both editions, and says so', () => {

@@ -71,6 +71,7 @@ import { readBatchInputFrom, type BatchInputCall } from './batch-input';
 import { containerAt, readBlocks, type Block as NestingBlock } from './block-structure';
 import { enclosingBranches, negateCondition, type EnclosingBranch } from './enclosing-branches';
 import { sourceForEngine } from './input-hygiene';
+import { reachedSource } from './reachability';
 
 /**
  * A caveat **on** a statement — never in its place.
@@ -680,8 +681,10 @@ function pluralSubject(condition: string): string | null {
 }
 
 /** The counterpart of `conditionSubject` for an `ELSE` branch. */
-function elseSubject(previous: AbapStatement | undefined): string {
+function elseSubject(previous: AbapStatement | undefined, reads390: boolean): string {
   if (!previous) return 'Otherwise';
+  // From 3.9.0: after an ELSEIF the ELSE is the opposite of every condition above it, not of the last one alone.
+  if (reads390 && previous.keyword.toUpperCase() === 'ELSEIF') return 'Otherwise';
   const { subject, term, comparison } = conditionSubject(previous.text);
   if (!term || !comparison || pluralSubject(previous.text) === null) return 'Otherwise';
   // The opposite keeps the boundary: after `< 100`, 100 belongs in the ELSE branch,
@@ -690,6 +693,8 @@ function elseSubject(previous: AbapStatement | undefined): string {
   if (comparison === '<=') return `Greater ${term.plural}`;
   if (comparison === '>') return `Equal or smaller ${term.plural}`;
   if (comparison === '>=') return `Smaller ${term.plural}`;
+  // From 3.9.0: the opposite of `<> x` is x itself, which the condition's own words say.
+  if (reads390 && comparison === '<>') return 'Otherwise';
   return `Other ${term.plural}`;
   void subject;
 }
@@ -1946,7 +1951,7 @@ function leaveSentence(statement: AbapStatement, statements: readonly AbapStatem
 }
 
 /** An assignment in a branch: „Negative Beträge setzen die Route auf INVALID." */
-function branchAssignment(statement: AbapStatement, stack: Block[], statements: readonly AbapStatement[]): Draft | null {
+function branchAssignment(statement: AbapStatement, stack: Block[], statements: readonly AbapStatement[], reads390: boolean): Draft | null {
   const assign = /^(\S+)\s*=\s*('[^']*'|`[^`]*`|-?\d+)\s*$/.exec(statement.text);
   if (!assign) return null;
   const branch = [...stack].reverse().find((block) => block.kind === 'if' || block.kind === 'elseif' || block.kind === 'else');
@@ -1959,7 +1964,7 @@ function branchAssignment(statement: AbapStatement, stack: Block[], statements: 
   // article („das Feld …").
   const plural =
     branch.kind === 'else'
-      ? elseSubject(branch.previous) === 'Otherwise' ? null : elseSubject(branch.previous)
+      ? elseSubject(branch.previous, reads390) === 'Otherwise' ? null : elseSubject(branch.previous, reads390)
       : pluralSubject(branch.head.text);
   // An `rv_`/`cv_`/`ev_` is the result of the routine itself: the case
   // *receives* this value. An ordinary variable, by contrast, is *set*.
@@ -2928,9 +2933,9 @@ function branchChain(statements: readonly AbapStatement[], index: number, loops:
  * an `ELSEIF sy-subrc …` the statement before the `IF` counts, because what stands between
  * `IF` and `ELSEIF` belongs to the previous branch and does not run here.
  */
-function branchSubject(branch: Branch, statements: readonly AbapStatement[], chainHead: number): Lead {
+function branchSubject(branch: Branch, statements: readonly AbapStatement[], chainHead: number, reads390: boolean): Lead {
   if (branch.kind === 'else') {
-    const subject = elseSubject(branch.previous);
+    const subject = elseSubject(branch.previous, reads390);
     return lead(subject === 'Otherwise' ? subject : `For ${lowerFirst(subject)}`);
   }
   const head = branch.head.text;
@@ -3049,7 +3054,8 @@ function branchSentences(
   origins: Map<string, ValueOrigin>,
   loops: ReadonlySet<number>,
   stacks: Block[][],
-  guard?: Draft | null,
+  guard: Draft | null,
+  reads390: boolean,
 ): Draft[] {
   const branches = branchChain(statements, index, loops);
   if (!branches) return [];
@@ -3068,7 +3074,7 @@ function branchSentences(
       .filter((fragment): fragment is string => fragment !== null);
     if (fragments.length === 0) continue;
     const phrase = enumerate(fragments);
-    const subject = guarded?.subject ?? branchSubject(branch, statements, index);
+    const subject = guarded?.subject ?? branchSubject(branch, statements, index, reads390);
     parts.push({ branch, subject, phrase });
     drafts.push({
       anchors: [range(branch.head), ...branch.body.map(range)],
@@ -3242,13 +3248,15 @@ export function buildBusinessStatements(source: string, options: { engineVersion
   // With an engine named, the source is read as that engine reads it (3.4.0 input hygiene, `sourceForEngine`), so a
   // CR-only file gives the same lines here as in the skeleton and the evidence. Without one the
   // source is read as given, as every release before 3.4.0 and the frozen business digests read it.
-  const read = options.engineVersion === undefined ? source : sourceForEngine(source, options.engineVersion);
+  // From 3.9.0 a sentence is formed only from code a run reaches (`reachability.ts`).
+  const read = options.engineVersion === undefined ? source : reachedSource(sourceForEngine(source, options.engineVersion), options.engineVersion);
   // Parse once (3.5.0, ADR-133): one reading of `source` for the statements and the facts below.
   // Engine 3.5.2 (`engine-reads-352-fixes-gate.ts`): the unit-of-work reading of the skeleton of that engine.
   const reads352Fixes = options.engineVersion !== undefined && engineReads352FixesApply(options.engineVersion);
-  const built = withParsedSource(() => buildBusinessStatementsRead(read, reads352Fixes));
+  const reads390 = options.engineVersion !== undefined && engineReads390Apply(options.engineVersion);
+  const built = withParsedSource(() => buildBusinessStatementsRead(read, reads352Fixes, reads390));
   // Engine 3.9.0 (ADR-151): the same statements in business words. Only for a run that names its engine.
-  if (!options.engineVersion || !engineReads390Apply(options.engineVersion)) return built;
+  if (!reads390) return built;
   const say = statementWords(plainContext(read, { engineVersion: options.engineVersion }), read);
   return built.map((statement) => {
     const line = statement.anchors[0]?.lineStart;
@@ -3258,7 +3266,7 @@ export function buildBusinessStatements(source: string, options: { engineVersion
   });
 }
 
-function buildBusinessStatementsRead(source: string, reads352Fixes: boolean): BusinessStatement[] {
+function buildBusinessStatementsRead(source: string, reads352Fixes: boolean, reads390: boolean): BusinessStatement[] {
   const statements = readStatements(source);
   // The same reading as in the skeleton: the sentence condenses the model's
   // effect status (2.12); it does not form one of its own.
@@ -3278,7 +3286,7 @@ function buildBusinessStatementsRead(source: string, reads352Fixes: boolean): Bu
     // branch names everything it does; from the guard it takes over the sentence opening and
     // what only the guard knows — what the return protects against.
     const guard = guardSentence(statements, i, origins, context);
-    const branches = branchSentences(statements, i, origins, loops, stacks, guard);
+    const branches = branchSentences(statements, i, origins, loops, stacks, guard, reads390);
     const first = branches.find(
       (draft) => draft.tag === `branch${statements[i].lineStart}` || draft.tag === `chain${statements[i].lineStart}`,
     );
@@ -3335,7 +3343,7 @@ function buildBusinessStatementsRead(source: string, reads352Fixes: boolean): Bu
   for (let i = 0; i < statements.length; i += 1) {
     const statement = statements[i];
     const stack = stacks[i];
-    const branch = branchAssignment(statement, stack, statements);
+    const branch = branchAssignment(statement, stack, statements, reads390);
     if (branch) {
       out.push(build(branch));
       continue;

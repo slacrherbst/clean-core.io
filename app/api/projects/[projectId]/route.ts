@@ -5,6 +5,7 @@ import { refuseInactiveAccount } from '@/lib/account-read-gate';
 import { logger, errMessage } from '@/lib/logger';
 import { isFirestoreId } from '@/lib/firestore-id';
 import { readerFacingOwnerName } from '@/lib/project-gate';
+import { rateLimitRefusal } from '@/lib/rate-limit-refusal';
 
 /**
  * GET /api/projects/{projectId}  — roadmap 5.4
@@ -35,6 +36,10 @@ export async function GET(
     if (!decoded) {
       return NextResponse.json({ error: 'Authentication required.' }, { status: 401 });
     }
+
+    // Every tool of a project asks here once or twice when it opens; the window is far above that.
+    const limited = await rateLimitRefusal(`project-read:${decoded.uid}`, 1200, 60 * 60 * 1000);
+    if (limited) return limited;
 
     // The subject is a project's evidence, so a token from before the second
     // factor reads it here no more than it does anywhere else.
@@ -131,6 +136,9 @@ export async function DELETE(
     if (!decoded) {
       return NextResponse.json({ error: 'Authentication required.' }, { status: 401 });
     }
+
+    const limited = await rateLimitRefusal(`project-delete:${decoded.uid}`, 120, 60 * 60 * 1000);
+    if (limited) return limited;
 
     // Server-side MFA gate: deleting a project destroys its runs, and those
     // are the evidence chain. An ID token obtained before the TOTP prompt must

@@ -2,8 +2,9 @@ import type { CustomerTexts } from '@/lib/abap/customer-texts';
 import { APP_VERSION } from './version';
 import { engineReads390Apply } from './abap/engine-reads-390-gate';
 import { aiModelWords, UNRECORDED_AI } from '@/lib/ai-marking';
-import { readCallGraph, type CallGraphReport } from '@/lib/abap/call-graph';
-import { readTableDependencies } from '@/lib/abap/table-dependencies';
+import type { CallGraphReport } from '@/lib/abap/call-graph';
+import { reachedSource } from '@/lib/abap/reachability';
+import { callsOfRun, reachedLineOf, tablesOfRun } from '@/lib/abap/run-reading';
 import { deriveBusinessRules, type BusinessRuleSet } from '@/lib/abap/business-rule-set';
 import { readDemoSwitches } from '@/lib/abap/demo-switches';
 import { assessCoverage } from '@/lib/abap/coverage';
@@ -349,8 +350,9 @@ export function buildProcessDocument(input: ProcessDocumentInput): ProcessDocume
   const lines = source.replace(/\r\n?/g, '\n').split('\n');
   const engine = input.engine ?? buildProcessDocumentation({ source, map, engineVersion: input.engineVersion, customerTexts: input.customerTexts ?? null });
   const nav = buildNavigation(map);
-  const calls = readCallGraph(source);
-  const tables = readTableDependencies(source);
+  const engineVersion = input.engineVersion === undefined ? APP_VERSION : input.engineVersion;
+  const calls = callsOfRun(source, engineVersion);
+  const tables = tablesOfRun(source, engineVersion);
   const allSites = objectSites(tables, calls);
   const sites = sitesByElement(map, nav, allSites, calls);
   // Engine 3.9.0 (ADR-151): the business language library beside the glossary.
@@ -399,10 +401,10 @@ export function buildProcessDocument(input: ProcessDocumentInput): ProcessDocume
   const byId = new Map(map.elements.map((e) => [e.id, e]));
   const routines = routinesOf(calls);
   const unreachable = new Set(calls.unreachable.map((r) => r.toUpperCase()));
-  const reachedLine = (line: number) => {
+  const reachedLine = reachedLineOf(source, engineVersion, (line) => {
     const r = routineAt(routines, line);
     return !r || !unreachable.has(r.name);
-  };
+  });
   const statementById = new Map(engine.statements.map((s) => [s.id, s]));
   const sentenceAt = new Map(engine.steps.map((s) => [s.id, s.statementId]));
   const program = (/^\s*(?:REPORT|PROGRAM|FUNCTION-POOL)\s+([\w/]+)/im.exec(source)?.[1] ?? map.processName.replace(/\.\w+$/, '')).toUpperCase();
@@ -758,7 +760,7 @@ export function buildProcessDocument(input: ProcessDocumentInput): ProcessDocume
   // INITIALIZATION (`s_bedat-low = sy-datum - 365`).
   const scope: DataScopeReport = (() => {
     try {
-      return readDataScope(source);
+      return readDataScope(source, input.engineVersion);
     } catch {
       return { reads: [], derived: [], defaults: [] };
     }
@@ -1462,7 +1464,8 @@ export function buildProcessDocument(input: ProcessDocumentInput): ProcessDocume
   // The 3–5 points a reader must know: the weightiest rules (a threshold
   // first), then what the code shows as a risk — SAP data changed directly,
   // values fixed in the code, changes saved in several places.
-  const ruleRank = (r: PdRule) => (/\b(?:above|below|at most|at least|more than|less than|over|under)\b/i.test(r.condition) ? 0 : 1);
+  // Above or below zero is no threshold somebody set.
+  const ruleRank = (r: PdRule) => (/\b(?:above|below|at most|at least|more than|less than|over|under)\b(?! 0(?![.,]?\d))/i.test(r.condition) ? 0 : 1);
   const weighty = rules
     .map((r, i) => ({ r, i }))
     .filter(({ r }) => /^BR-\d+$/.test(r.ref) && !/^Always/.test(r.condition))
@@ -1542,6 +1545,7 @@ export function buildProcessDocument(input: ProcessDocumentInput): ProcessDocume
   const appendix = technicalTrace(engine, {
     routines,
     unreachable,
+    listUnreached: engineReads390Apply(engineVersion),
     labelOf: (routine) => {
       const e = map.elements.find((x) => x.technicalName.toUpperCase() === routine && !isEvent(x));
       return e ? nameOf(e) : null;
@@ -1578,7 +1582,7 @@ export function buildProcessDocument(input: ProcessDocumentInput): ProcessDocume
     questions,
     appendix,
     // Owner 11.10.2026: what the program can do — the business page says from it what it does not.
-    facts: capabilityFactsOf(source, skeleton, { calls, tables }),
+    facts: capabilityFactsOf(reachedSource(source, engineVersion), skeleton, { calls, tables }),
   });
 }
 
@@ -1596,6 +1600,8 @@ function effectRank(phrase: string): number {
 export interface TraceContext {
   routines: ReadonlyArray<{ name: string; lineStart: number; lineEnd: number }>;
   unreachable: ReadonlySet<string>;
+  /** From engine 3.9.0: a routine no run reaches gets its marked group although no statement is formed from it. */
+  listUnreached?: boolean;
   labelOf?: (routine: string) => string | null;
   /** Event blocks of the main program, with their first line. */
   entries?: ReadonlyArray<{ label: string; line: number }>;
@@ -1652,6 +1658,12 @@ export function technicalTrace(engine: ProcessDocumentation, ctx: TraceContext):
       groups.set(g.routine, group);
     }
     group.statements.push({ text: statement.text, anchors: statement.anchors.map(copy) });
+  }
+  // A routine no run reaches is said once, here and marked: its statements are no statements about the program (3.9.0).
+  if (ctx.listUnreached) {
+    for (const r of ctx.routines) {
+      if (ctx.unreachable.has(r.name) && !groups.has(r.name)) groups.set(r.name, { routine: r.name, label: ctx.labelOf?.(r.name) ?? null, anchor: anchor(r.lineStart, r.lineEnd), reached: false, statements: [] });
+    }
   }
   const ordered = [...groups.values()].sort((a, b) => (a.anchor?.lineStart ?? 0) - (b.anchor?.lineStart ?? 0));
 

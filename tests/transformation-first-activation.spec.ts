@@ -166,22 +166,27 @@ test.describe('B — data typed by an SAP table: a row type of the class, and a 
 
   test("the run's body shape is refused, naming the row type; the row type passes and activates", () => {
     const ctx = guardContextOf(p, unit.id);
-    const refused = bodyGuards('DATA: lt_vbak TYPE STANDARD TABLE OF vbak,\n      lt_vbap TYPE STANDARD TABLE OF vbap.\nmo_access->read_vbak( CHANGING ct_rows = lt_vbak ).', ctx).find((r) => r.code === 'sap-type');
-    expect(refused?.message).toContain('VBAK (use ty_vbak_row, the row type of the logic class: DATA lt_rows TYPE STANDARD TABLE OF ty_vbak_row WITH EMPTY KEY, read with mo_access->read_vbak( CHANGING ct_rows = lt_rows )');
+    // Scaffold version 28: the methods are named by the condition and take its values; the checklist shows the whole call.
+    const refused = bodyGuards('DATA: lt_vbak TYPE STANDARD TABLE OF vbak,\n      lt_vbap TYPE STANDARD TABLE OF vbap.\nmo_access->read_vbak_by_vkorg_auart( EXPORTING it_vkorg = s_vkorg it_auart = s_auart CHANGING ct_rows = lt_vbak ).', ctx).find((r) => r.code === 'sap-type');
+    expect(refused?.message).toContain('VBAK (use ty_vbak_row, the row type of the logic class: DATA lt_rows TYPE STANDARD TABLE OF ty_vbak_row WITH EMPTY KEY, read with mo_access->read_vbak_by_vkorg_auart( … )');
     expect(refused?.message).toContain('VBAP (use ty_vbap_row');
     for (const typed of ['DATA ls_x TYPE vbak.', 'DATA lv_x TYPE vbak-vbeln.', 'DATA lt_x TYPE SORTED TABLE OF vbap WITH UNIQUE KEY vbeln posnr.', 'DATA ls_x TYPE LINE OF vbak.']) {
       expect(bodyGuards(typed, ctx).map((r) => r.code), typed).toContain('sap-type');
     }
     const body = [
       'DATA lt_vbak TYPE STANDARD TABLE OF ty_vbak_row WITH EMPTY KEY.',
-      'mo_access->read_vbak( CHANGING ct_rows = lt_vbak ).',
+      'mo_access->read_vbak_by_vkorg_auart( EXPORTING it_vkorg = s_vkorg it_auart = s_auart CHANGING ct_rows = lt_vbak ).',
       'gt_orders = CORRESPONDING #( lt_vbak ).',
       'IF gt_orders IS INITIAL.',
       "  APPEND 'No orders' TO mt_messages.",
       'ENDIF.',
     ].join('\n');
-    expect(bodyGuards(body, ctx)).toEqual([]);
-    const r = abapCheck(candidateFiles(p, new Map([[unit.id, body]])));
+    // The unit's lines read VBAP as well (SUM_ITEMS, folded). The run's body never did, and since scaffold version 27 that is said:
+    expect(bodyGuards(body, ctx).map((r) => r.code)).toEqual(['effect-missing']);
+    // …and it is the only thing said: the row type itself passes. With the second read the body passes whole.
+    const whole = `${body}\nDATA lt_vbap TYPE STANDARD TABLE OF ty_vbap_row WITH EMPTY KEY.\nmo_access->read_vbap_by_vbeln( EXPORTING iv_vbeln = p_vbeln CHANGING ct_rows = lt_vbap ).`;
+    expect(bodyGuards(whole, ctx)).toEqual([]);
+    const r = abapCheck(candidateFiles(p, new Map([[unit.id, whole]])));
     expect(r.ran && r.activation.activatable, syntaxOf(r)).toBe(true);
   });
 

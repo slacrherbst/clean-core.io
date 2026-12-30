@@ -55,6 +55,8 @@ import { readHookImplementations, type HookImplementation } from './engine-rules
 import { readTableDependencies } from './table-dependencies';
 import { getSapObjectStates, isSapDatabaseTable, resolveApi } from './catalog-service';
 import { isCustomerObject } from './abcd-classification';
+import { APP_VERSION } from '../version';
+import { engineReads390Apply } from './engine-reads-390-gate';
 import releasedInterfaceList from './generated/released-interfaces.latest.json';
 import releasedClassList from './generated/released-classes.latest.json';
 
@@ -369,12 +371,16 @@ function typedRows(statements: readonly AbapStatement[], isStandard: (t: string)
 /* --------------------------------------------------------------- reading */
 
 /** The key-user reading of one program — see the file comment. Deterministic; no model, no network. */
-export function readKeyUserCandidates(input: KeyUserInput): KeyUserReading {
+export function readKeyUserCandidates(input: KeyUserInput, engineVersion: string | null = APP_VERSION): KeyUserReading {
+  const reads390 = engineReads390Apply(engineVersion);
   const statements = readStatements(input.code);
-  const hooks = readHookImplementations(statements, input.fileName, { engineReads: true });
+  const hooks = readHookImplementations(statements, input.fileName, { engineReads: true, reads390 });
   const deps = readTableDependencies(input.code).dependencies.filter((d) => d.access !== 'reference' && !d.possibleTargetOf && /^[\w/]+$/.test(d.table));
   const isStandard = (t: string) => !isCustomerObject(t) && isSapDatabaseTable(t);
   const rows = typedRows(statements, isStandard);
+
+  // From 3.9.0 the class of an object variable is read from its declaration.
+  const classOf = reads390 ? objectClasses(statements) : null;
 
   const candidates: Omit<KeyUserCandidate, 'id'>[] = [];
   const rejected: Omit<KeyUserRejection, 'id'>[] = [];
@@ -539,7 +545,7 @@ export function readKeyUserCandidates(input: KeyUserInput): KeyUserReading {
     }
     const blockers = [
       ...blockersFromFindings(findingsAt((line) => members.some((m) => within(line, m)))),
-      ...statementBlockers(executable, 'hook', definedClasses(statements)),
+      ...statementBlockers(executable, 'hook', definedClasses(statements), classOf),
     ];
     const delegated = members.filter((m) => m.delegatedTo);
     for (const m of delegated.filter((d) => !blockers.some((b) => b.code === 'logic-not-in-source' && within(b.line, d)))) blockers.push({ code: 'logic-not-in-source', line: m.lineStart, text: `hands its work to ${m.delegatedTo}, whose logic this source does not contain` });
@@ -599,7 +605,9 @@ export function readKeyUserCandidates(input: KeyUserInput): KeyUserReading {
   const listStatements = statements.filter((s) => !inHook(s.lineStart) && !inDefinition(s.lineStart));
   const listExecutable = listStatements.filter((s) => !DECLARATIONS.has(s.keyword) && !FRAMES.has(s.keyword));
   const listReads = deps.filter((d) => d.access === 'read' && !inHook(d.line));
-  const output = listExecutable.filter((s) => /^(?:WRITE|ULINE|SKIP|NEW-LINE|FORMAT)\b/i.test(s.text) || OUTPUT_CALL.test(maskLiterals(s.text)));
+  const output = listExecutable.filter((s) => /^(?:WRITE|ULINE|SKIP|NEW-LINE|FORMAT)\b/i.test(s.text) || OUTPUT_CALL.test(maskLiterals(s.text))
+    // From 3.9.0: the name of a called function module stands in a literal.
+    || (reads390 && OUTPUT_CALL.test(/^CALL\s+FUNCTION\s+'([\w/]+)'/i.exec(s.text)?.[1] ?? '')));
   const programName = /^(?:REPORT|PROGRAM)\s+([\w/]+)/i.exec(statements.find((s) => s.keyword === 'REPORT' || s.keyword === 'PROGRAM')?.text ?? '')?.[1];
   if (listExecutable.length > 0) {
     const part: KeyUserPart = { kind: 'list', name: upper(programName ?? input.fileName.replace(/\.[^.]*$/, '')) };
@@ -609,7 +617,7 @@ export function readKeyUserCandidates(input: KeyUserInput): KeyUserReading {
       .filter((f) => !((f.kind === 'unreleased-api' || f.kind === 'classic-api') && OUTPUT_CALL.test(f.objectName ?? '')));
     const blockers: KeyUserBlocker[] = [
       ...blockersFromFindings(listFindings),
-      ...statementBlockers(listExecutable, 'list', definedClasses(statements)),
+      ...statementBlockers(listExecutable, 'list', definedClasses(statements), classOf),
     ];
     const counted = listExecutable.filter((s) => !output.includes(s));
     if (counted.length > KEY_USER_LIST_MAX_STATEMENTS) {
@@ -764,6 +772,17 @@ function blockRanges(statements: readonly AbapStatement[]): Range[] {
   return out;
 }
 
+/** The class each object variable is declared with: `DATA x TYPE REF TO c`, `DATA(x) = NEW c( )`. */
+function objectClasses(statements: readonly AbapStatement[]): ReadonlyMap<string, string> {
+  const out = new Map<string, string>();
+  for (const s of statements) {
+    const code = maskLiterals(s.text);
+    const m = /^(?:DATA|CLASS-DATA|STATICS)\s*:?\s*([\w/]+)\s+TYPE\s+REF\s+TO\s+([\w/]+)/i.exec(code) ?? /\bDATA\(\s*([\w/]+)\s*\)\s*=\s*NEW\s+([\w/]+)\s*\(/i.exec(code);
+    if (m) out.set(upper(m[1]), upper(m[2]));
+  }
+  return out;
+}
+
 /** Local and global classes the source defines: a call of one is logic in this source. */
 function definedClasses(statements: readonly AbapStatement[]): ReadonlySet<string> {
   return new Set(statements.map((s) => /^CLASS\s+([\w/]+)\s+(?:DEFINITION|IMPLEMENTATION)\b/i.exec(s.text)?.[1]).filter((n): n is string => Boolean(n)).map(upper));
@@ -777,8 +796,15 @@ function blockersFromFindings(findings: ReadonlyArray<{ kind: string; lineStart:
 }
 
 /** What a statement does that key-user tools do not, beyond what the findings already say. */
-function statementBlockers(executable: readonly AbapStatement[], where: 'hook' | 'list', ownClasses: ReadonlySet<string>): KeyUserBlocker[] {
+function statementBlockers(executable: readonly AbapStatement[], where: 'hook' | 'list', ownClasses: ReadonlySet<string>, classOf: ReadonlyMap<string, string> | null): KeyUserBlocker[] {
   const out: KeyUserBlocker[] = [];
+  const classCall = (cls: string, at: number) => {
+    if (ownClasses.has(cls) || /^(?:IF_|CX_)/.test(cls) || RELEASED_CLASSES.has(cls) || RELEASED_INTERFACES.has(cls)) return;
+    // From 3.9.0: an exception class carries a message, no logic of the program.
+    if (classOf && /^(?:[ZY]|\/\w+\/|L)CX_/.test(cls)) return;
+    if (isCustomerObject(cls) || /^LCL_/.test(cls)) out.push({ code: 'logic-not-in-source', line: at, text: `calls ${cls}, whose logic this source does not contain` });
+    else if (where === 'hook') out.push({ code: 'unreleased-api', line: at, text: `calls ${cls}, which SAP's synced list does not release for ABAP Cloud` });
+  };
   for (const s of executable) {
     const code = maskLiterals(s.text).trim();
     const raw = s.text;
@@ -806,12 +832,14 @@ function statementBlockers(executable: readonly AbapStatement[], where: 'hook' |
     if (/\b(?:CL_HTTP_CLIENT|CL_WEB_HTTP_CLIENT_MANAGER|IF_HTTP_CLIENT|CL_HTTP_DESTINATION_PROVIDER)\b/i.test(code)) {
       out.push({ code: 'external-call', line: at, text: `calls another system over HTTP at line ${at}` });
     }
-    if (where === 'hook') {
+    // From 3.9.0 a method call counts in the list as in a hook, and through an object whose class the source names.
+    if (where === 'hook' || classOf) {
       for (const m of code.matchAll(/\b([\w/]+)\s*=>\s*\w+|\bNEW\s+([\w/]+)\s*\(|\bCALL\s+METHOD\s+([\w/]+)\s*=>/gi)) {
-        const cls = upper(m[1] ?? m[2] ?? m[3]);
-        if (ownClasses.has(cls) || /^(?:IF_|CX_)/.test(cls) || RELEASED_CLASSES.has(cls) || RELEASED_INTERFACES.has(cls)) continue;
-        if (isCustomerObject(cls) || /^LCL_/.test(cls)) out.push({ code: 'logic-not-in-source', line: at, text: `calls ${cls}, whose logic this source does not contain` });
-        else out.push({ code: 'unreleased-api', line: at, text: `calls ${cls}, which SAP's synced list does not release for ABAP Cloud` });
+        classCall(upper(m[1] ?? m[2] ?? m[3]), at);
+      }
+      for (const m of classOf ? code.matchAll(/(?<![\w>-])([\w/]+)->[\w/~]+\s*(?:\(|\bEXPORTING\b|\.?$)/gi) : []) {
+        const cls = classOf?.get(upper(m[1]));
+        if (cls) classCall(cls, at);
       }
     }
   }

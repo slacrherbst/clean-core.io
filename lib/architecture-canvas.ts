@@ -135,6 +135,16 @@ function weaker(a: string | null, b: string | null): string | null {
   return CONFIDENCE_ORDER.indexOf(a) >= CONFIDENCE_ORDER.indexOf(b) ? a : b;
 }
 
+/** What the program does with one object, every operation with its count: "read ×2, write". */
+function gapWhat(kinds: readonly string[]): string {
+  return [...new Set(kinds)]
+    .map((kind) => {
+      const n = kinds.filter((k) => k === kind).length;
+      return n > 1 && kind !== 'bdc' ? `${gapWord(kind)} ×${n}` : gapWord(kind);
+    })
+    .join(', ');
+}
+
 function gapWord(kind: string): string {
   switch (kind) {
     case 'bdc':
@@ -198,10 +208,11 @@ export function architectureCanvasModel(args: {
     .map((s) => ({ ...s, lines: uniqSorted(s.lines) }))
     .sort((a, b) => tagRank[a.tag] - tagRank[b.tag] || a.lines[0] - b.lines[0]);
 
-  const gapMap = new Map<string, { object: string; kind: string; lines: number[]; findingIds: string[] }>();
+  const gapMap = new Map<string, { object: string; kind: string; kinds: string[]; lines: number[]; findingIds: string[] }>();
   for (const f of findings) {
     if (f.successor || !f.objectName || !STANDARD_KINDS.has(f.kind)) continue;
-    const held = gapMap.get(f.objectName) ?? { object: f.objectName, kind: f.kind, lines: [], findingIds: [] };
+    const held = gapMap.get(f.objectName) ?? { object: f.objectName, kind: f.kind, kinds: [], lines: [], findingIds: [] };
+    held.kinds.push(f.kind);
     held.lines.push(f.lineStart);
     held.findingIds.push(f.id);
     gapMap.set(f.objectName, held);
@@ -212,7 +223,7 @@ export function architectureCanvasModel(args: {
     .map((g) => ({
     key: `gap:${g.object}`,
     object: g.object,
-    what: g.findingIds.length > 1 && g.kind !== 'bdc' ? `${gapWord(g.kind)} ×${g.findingIds.length}` : gapWord(g.kind),
+    what: gapWhat(g.kinds),
     lines: uniqSorted(g.lines),
     findingIds: g.findingIds,
   }));

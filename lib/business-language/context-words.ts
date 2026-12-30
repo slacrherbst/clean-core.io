@@ -1,3 +1,4 @@
+import { formatTextDate } from '../format';
 import type { AuthorComment } from '../abap/author-comments';
 import type { PlainTerm } from '../abap/plain-glossary';
 import {
@@ -231,5 +232,5 @@ export function callOutcome(name: string, success: boolean, ctx: SourceWords): s
 /** A date constant of the code (`20261231`) as a date; anything else unchanged. */
 export function readableDate(value: string): string {
   const m = /^((?:19|20|99)\d{2})(0[1-9]|1[0-2])(0[1-9]|[12]\d|3[01])$/.exec(value);
-  return m ? `${m[1]}-${m[2]}-${m[3]}` : value;
+  return m ? formatTextDate(new Date(Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3])))) ?? value : value;
 }

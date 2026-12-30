@@ -2,6 +2,8 @@ import { readStatements, type AbapStatement } from './statement-reader';
 import { readCallGraphFrom, type AuthorityCheck } from './call-graph';
 import { readBatchInputFrom, type BatchInputCall } from './batch-input';
 import { readBlocks } from './block-structure';
+import { APP_VERSION } from '../version';
+import { engineReads390Apply } from './engine-reads-390-gate';
 
 /**
  * The authorization check assessed — roadmap 3.0.7, from the
@@ -62,6 +64,8 @@ export interface AuthorityAssessment {
 
 /** The display activity of the `ACTVT` field: 03. */
 const DISPLAY_ACTIVITY = '03';
+/** Activities of SAP's list that change nothing: display, print, display change documents, read, look up. */
+const READING_ACTIVITIES = new Set([DISPLAY_ACTIVITY, '04', '08', '33', 'F4']);
 
 /** Function codes that only confirm or leave a screen: Enter, Back, Exit, Cancel, a new transaction. */
 const NON_CHANGING_OK_CODE = /^(?:\/0+|ENTE|\/EBACK|\/EEND|\/ECAN|\/BACK|\/N.*)$/i;
@@ -81,11 +85,11 @@ function mayChange(call: BatchInputCall): boolean {
   return call.fields.some((f) => !f.key) || call.okCodes.some((code) => !NON_CHANGING_OK_CODE.test(code));
 }
 
-export function assessAuthority(source: string): AuthorityAssessment {
-  return assessAuthorityFrom(readStatements(source));
+export function assessAuthority(source: string, engineVersion?: string | null): AuthorityAssessment {
+  return assessAuthorityFrom(readStatements(source), engineVersion);
 }
 
-export function assessAuthorityFrom(statements: AbapStatement[]): AuthorityAssessment {
+export function assessAuthorityFrom(statements: AbapStatement[], engineVersion: string | null = APP_VERSION): AuthorityAssessment {
   const graph = readCallGraphFrom(statements, readBlocks(statements));
 
   // Ranges: SELECT-OPTIONS and RANGES, and the constants a FIELD may name.
@@ -111,6 +115,11 @@ export function assessAuthorityFrom(statements: AbapStatement[]): AuthorityAsses
     ...readBatchInputFrom(statements).filter(mayChange).map((c) => ({ line: c.line, target: c.transaction ?? 'CALL TRANSACTION', via: 'batch-input' as const })),
   ].sort((a, b) => a.line - b.line);
 
+  // From 3.9.0: "no check for a change activity" is said only when no check asks for another activity, and none asks for
+  // one this source does not show (a parameter).
+  const mayAskForChange = engineReads390Apply(engineVersion) && graph.authorityChecks.some((check) => check.fields.some((field) => (
+    field.id === 'ACTVT' && !field.dummy && field.value !== undefined && !READING_ACTIVITIES.has(valueOf(field.value) ?? ''))));
+
   const issues: AuthorityIssue[] = [];
   for (const check of graph.authorityChecks) {
     const object = check.object ?? check.objectExpression;
@@ -126,7 +135,7 @@ export function assessAuthorityFrom(statements: AbapStatement[]): AuthorityAsses
           detail: `${object} checks ${field.id} against ${field.value} only: the HIGH value, an exclusion or a pattern of the selection ${low[1]} is never checked, so an interval selects values nobody checked.`,
         });
       }
-      if (field.id === 'ACTVT' && valueOf(field.value) === DISPLAY_ACTIVITY && writes.length > 0) {
+      if (field.id === 'ACTVT' && valueOf(field.value) === DISPLAY_ACTIVITY && writes.length > 0 && !mayAskForChange) {
         const first = writes[0];
         issues.push({
           kind: 'display-activity-while-writing',

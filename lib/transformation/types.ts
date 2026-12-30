@@ -267,8 +267,37 @@ export const PLAN_VERSION = 2;
  * Also in 25: CAP — API_BUSINESS_PARTNER, an OData V2 service without the `_SRV` suffix, is required as `odata-v2`
  * beside its V2 path, as SAP's CAP sample connects it (`odataKindOf`, cap-shell.ts; capire/xtravels).
  * Nothing signed changes (§12.3).
+ * 26 (29.12.2026, two acceptance programs: a routine posting through batch input stayed a stub because the access
+ * interface had no method for it, and the record table held a key and a timestamp only): RAP — the access layer has a
+ * method for every effect the original has outside its own memory (batch input and other transactions, remote,
+ * customer and computed function modules, SUBMIT, a FORM of another program, native SQL, a macro's writes, HTTP, mail,
+ * PC files; `external-effects.ts`), none for lines no run reaches, and none is cut off by a cap; a method without a
+ * known released API carries `@cc-decision` (rap-decisions.ts); a refused call names the method to use instead. The
+ * record table holds what the original persists and reports, the status of the run and the administrative fields, the
+ * action takes the date ranges as from and to and writes the records, and `save_modified` calls the access layer's
+ * writing methods (rap-persistence.ts). CAP and Node are unchanged. Nothing signed changes (§12.3).
+ * 27 (30.12.2026, the same two programs measured again): RAP — a row type holds only the fields a SELECT names
+ * (`select-clauses.ts`; before, `INTO CORRESPONDING FIELDS OF TABLE gt_pay` behind WHERE gave it `of`, `table` and
+ * `gt_pay`); a background job, a customer exit and a transformation have a method; the end of the transaction, the
+ * session's state, screens and list output are said at their place (`@cc-omitted`, `@cc-decision`) and in TRACE.md; each
+ * unit has a checklist of its effects, and a body that neither does nor marks one is refused (`unit-checklist.ts`);
+ * listed rows become records of the run; a value has one column; a range of any elementary type is a from and a to of
+ * the action; a global's VALUE is its start value; the projection has a behavior definition, so the service offers
+ * the action, and the application job runs the action, so a job leaves records. CAP and Node are unchanged. Nothing
+ * signed changes (§12.3).
+ * 28 (30.12.2026, the first generation on 27: a body read all of BSEG for a `SELECT SINGLE … WHERE belnr = …`): RAP - a
+ * SELECT, an UPDATE … SET and a DELETE FROM have a method each, named after the table and the columns of the condition,
+ * with the condition's values as parameters and the statement quoted in the interface and the default implementation
+ * (`access-queries.ts`, `query-methods.ts`); a call without those values is refused, and so is a check for an empty FOR
+ * ALL ENTRIES table the original does not make, unless it says so; a value left in the ABAP memory or a SET PARAMETER
+ * and read back in the same run is kept in an attribute; a routine that only shows a list is written by the engine
+ * (`display-units.ts`); a check on the return code of a statement that no longer exists is answered by the frame
+ * (`return-codes.ts`); a ROLLBACK the run goes on after drops the writes that wait for the save (`discard_writes`,
+ * `keep_writes`); a CLEAR the original does not make is refused; MESSAGE … INTO is allowed, and a refused MESSAGE names what to write instead. CAP and Node change
+ * in one thing both tracks share: a check compared with a constant is raw where that constant is declared, also when
+ * another routine writes a variable of the same name (from engine 3.9.0). Nothing signed changes (§12.3).
  */
-export const SCAFFOLD_VERSION = 25;
+export const SCAFFOLD_VERSION = 28;
 
 /* -------------------------------------------------------------- budgets */
 
@@ -378,6 +407,8 @@ export interface PlanGuard {
   decision: RuleDecision;
   /** False for a check of a dropped rule, a fixture or an unreachable routine. */
   carried: boolean;
+  /** Why no run comes to the check, in words (engine 3.9.0). */
+  unreached?: string;
   /**
    * Refuses the whole input (an error message, RAISE, LEAVE, STOP, a CHECK at event level), stops the step
    * (RETURN, EXIT outside a loop, a CHECK in a FORM/METHOD/FUNCTION/MODULE outside a loop — it leaves the routine and
@@ -478,6 +509,16 @@ export interface Unit {
   promptOverCap?: { chars: number; reason: string };
 }
 
+/** Code of a carried routine no run of the original reaches (engine 3.9.0): not built, and said in TRACE.md and to the model. */
+export interface UnreachedCode {
+  lineStart: number;
+  lineEnd: number;
+  /** Why, in words: "is closed off by the condition in L8 (GC_LIVE)". */
+  why: string;
+  /** What it would do: its statements that read, change or call something, shortened. */
+  effects: string[];
+}
+
 export interface NotCarried {
   routine: string;
   /** `key-user` (scaffold 20, roadmap 3.0.19): configured by a key user in a program that splits — not generated. */
@@ -530,6 +571,8 @@ export interface UnitPlan {
   /** CSV delimiter the original declares (`;`), else `,`. */
   csvDelimiter: string;
   notCarried: NotCarried[];
+  /** Absent before engine 3.9.0 and where every line of a carried routine is reached. */
+  unreachedCode?: UnreachedCode[];
   folded: Array<{ routine: string; into: string }>;
   /**
    * Scaffold 17: where the original has no entry point, the FORMs the process begins at — no PERFORM of the source
@@ -711,8 +754,12 @@ export interface AbapRegionNames {
    * is refused, naming the row type (scaffold version 11, the first SAP activation, 15.10.2026).
    */
   sapTypes?: Record<string, string | null>;
+  /** What a body may not call itself → the access method that does (`VA02` → `post_va02`, `Z_PRICE_CHECK` → `call_z_price_check`; scaffold version 26). */
+  effectMethods?: Record<string, string>;
   /** SAP tables the access layer reads → the access method that reads them (`vbak` → `read_vbak`). */
   sapReads?: Record<string, string>;
+  /** Access methods that stand for a statement with a condition → the values a call hands in (`iv_belnr = gs_pay-belnr`; scaffold version 28). */
+  accessInputs?: Record<string, string[]>;
   /**
    * A part of a split routine (FI review C, 18.10.2026): the parent's locals, every one its shared structure holds. A
    * body that uses one bare without it being handed over, or names `cs_local`, is refused with the handed ones listed.
@@ -728,6 +775,34 @@ export interface AbapRegionNames {
    * its first demo-data routine; `never` — any other body; absent — the class has no input.
    */
   loadInput?: 'once' | 'never';
+  /**
+   * Every effect of the original in the unit's lines that the body has to do or to mark with a reason (scaffold
+   * version 27, `unit-checklist.ts`). A body that does neither for one of them is refused.
+   */
+  checklist?: ChecklistItem[];
+  /**
+   * Globals the unit's ABAP neither clears nor has filled by a statement (scaffold version 28): a body that CLEARs one
+   * loses a value the original keeps, a message above all, and is refused.
+   */
+  neverCleared?: string[];
+}
+
+/** One effect of the original a body accounts for. */
+export interface ChecklistItem {
+  line: number;
+  /** The statement as the original writes it, shortened. */
+  what: string;
+  /** The routine folded into the unit it stands in; null in the unit's own lines. */
+  routine: string | null;
+  /** How a body does it: a method of the access layer, `CALL TRANSFORMATION id`, a line in mt_messages, or an attribute that keeps a value of the session. */
+  by: 'method' | 'transformation' | 'message' | 'memory';
+  method: string | null;
+  /** The object it touches, as the original names it. */
+  object: string;
+  /** The whole call where the engine knows it, and what the body does with the result (scaffold version 28). */
+  call?: string;
+  /** The table of FOR ALL ENTRIES the original does not ask first: a body that does says so at the place. */
+  driver?: string;
 }
 
 /**
@@ -767,6 +842,7 @@ export type BodyRefusalCode =
   | 'unterminated'
   | 'guard-shadowed'
   | 'foreign-call'
+  | 'added-clear'
   | 'too-long'
   | 'binary-number'
   | 'guard-missing'
@@ -775,13 +851,16 @@ export type BodyRefusalCode =
   | 'authority-unused'
   | 'unknown-field'
   | 'cloud-statement'
+  /** A read or a change of the access layer without the values of the original's condition, or behind a check the original does not make (scaffold version 28). */
+  | 'access-condition'
   | 'unknown-name'
   | 'sap-select'
   | 'customer-select'
   | 'customer-write'
   | 'sap-type'
   | 'part-exit'
-  | 'empty-catch';
+  | 'empty-catch'
+  | 'effect-missing';
 
 export interface BodyRefusal {
   code: BodyRefusalCode;
@@ -969,6 +1048,7 @@ export interface Trace {
   functions: Array<{ name: string; file: string; owner: 'engine' | 'fill'; unitId: string | null; abap: Array<{ lineStart: number; lineEnd: number }>; rules: string[] }>;
   units: TraceUnit[];
   notCarried: NotCarried[];
+  unreachedCode?: UnreachedCode[];
   openRules: string[];
   droppedRules: string[];
   /** 3.0.13 (6, A4): the golden master — the original's demo cases carried as test data (ABAP Unit `ltc_golden_master`, or Node's test/fixtures/original-demo.json), and whether their rows reach the logic. Absent when none was written. */
@@ -991,6 +1071,10 @@ export interface Trace {
   rapSave?: string;
   /** 3.0.18 (QM-03, FI-F09): the logic's input tables no caller in the package hands in (`rapNoInputIn`). Absent when none. */
   noInput?: string[];
+  /** Scaffold version 26, RAP: the effects of the original no released API is known for (`rap-decisions.ts`); absent when none. */
+  openDecisions?: string[];
+  /** What the package leaves out on purpose, each with its place and reason (`@cc-omitted`, scaffold version 27). */
+  omissions?: string[];
   /**
    * Since scaffold version 22 (owner decision 22.10.2026): the custom entity's fields whose type the engine did not
    * resolve from the original, each carried as text with its declaration and line (`rapUnresolvedTypesIn`). Absent when none.

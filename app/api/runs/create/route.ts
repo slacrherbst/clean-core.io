@@ -46,28 +46,24 @@ import {
 import { catalogSnapshotRefFor } from '@/lib/abap/catalog-snapshots';
 import { readBoundedBody, ResponseLimitError } from '@/lib/url-validation';
 import { countSourceLines } from '@/lib/source-lines';
+import { mainObjectTypeOf } from '@/lib/source-files';
 import { isTargetChange, projectTarget } from '@/lib/target-change';
 import { portfolioStepFor } from '@/lib/portfolio/run-context';
 
 /**
  * The most ABAP one request may be asked to analyse.
  *
- * Measured, not guessed: `deriveBusinessRules` is quadratic in the source, and
- * on this machine it took 2.5 s at 380 KB, 10.4 s at 780 KB and 67 s at
- * 1.58 MB. `firestore.rules` caps a stored `legacyCode` at 1 MB, which is about
- * 17 s of CPU per request — and this route does not read from Firestore at all
- * when the body carries its own `legacyCode`, so even that cap was not in the
- * way. 256 KiB is roughly a second at the far end,
- * and seven times the largest ABAP anybody has put through the product (the
- * 37 KB starter example). Refused before the quota is reserved, like the
+ * 256 KiB is seven times the largest starter example (37 KB). The derivation
+ * reads a source of that size through indexes and within work budgets counted in
+ * steps, never by the clock (`lib/engine4/values.ts`, `lib/abap/skeleton/macro-budget.ts`),
+ * so a run has a bound of its own beside this one. A stored `legacyCode` may be
+ * larger (`firestore.rules`), and a body may carry its own source, which is why
+ * the ceiling stands here. Refused before the quota is reserved, like the
  * `looksLikeAbap` gate below, so an input we will not read costs nothing.
  *
  * The same ceiling is declared in
  * `app/api/projects/[projectId]/process-states/route.ts`, the other route that
- * runs the expensive derivation. It is two constants rather than one because
- * its home would be `lib/`, and the algorithmic half of this finding — an index
- * instead of a linear scan per statement — is being changed there at the same
- * time.
+ * runs the derivation, and for the browser in `lib/source-limit.ts`.
  */
 const MAX_ANALYSED_SOURCE_BYTES = 256 * 1024;
 
@@ -275,7 +271,7 @@ export async function POST(req: NextRequest) {
     // `looksLikeAbap` existed and ran only in the browser, so the check that
     // stops a pasted e-mail becoming a signed ABAP analysis was on the side that
     // does not decide. Posting prose straight here passed the truthiness test
-    // above, fell through `detectObjectType` to the catch-all `ABAP Source`, cost
+    // above, fell through `mainObjectTypeOf` to the catch-all `ABAP Source`, cost
     // a unit of the community quota and produced a run with `status: 'completed'`
     // — a completed analysis of something that contains no ABAP construct.
     //
@@ -403,15 +399,6 @@ export async function POST(req: NextRequest) {
       throw quotaErr;
     }
 
-    const detectObjectType = (code: string): string => {
-      if (/^\s*CLASS\s+/im.test(code)) return 'Class';
-      if (/^\s*INTERFACE\s+/im.test(code)) return 'Interface';
-      if (/^\s*FUNCTION\s+/im.test(code)) return 'Function Module';
-      if (/^\s*REPORT\s+/im.test(code)) return 'Report';
-      if (/^\s*FORM\s+/im.test(code)) return 'Form Routine';
-      return 'ABAP Source';
-    };
-
     const targetFileName = uploadedFileName || 'unknown_file.abap';
 
     // deterministic server-side calculations
@@ -472,7 +459,9 @@ export async function POST(req: NextRequest) {
         delete analysisObj.complexityScore;
         delete analysisObj.criticalityScore;
         analysisObj.cleanCoreScore = cleanCoreScore;
-        if (!analysisObj.extensibilityRouting) {
+        // Any other shape (a text, a list) cannot carry the fields below.
+        const routing: unknown = analysisObj.extensibilityRouting;
+        if (!routing || typeof routing !== 'object' || Array.isArray(routing)) {
           analysisObj.extensibilityRouting = {};
         }
         analysisObj.extensibilityRouting.recommendedRoute = extensibilityReport.recommendedRoute;
@@ -695,7 +684,7 @@ export async function POST(req: NextRequest) {
         // with a source — so an old run and its audit pack still verify.
         lineCount: countSourceLines(legacyCode),
         byteSize: encoder.encode(legacyCode).byteLength,
-        objectType: detectObjectType(legacyCode),
+        objectType: mainObjectTypeOf(legacyCode),
       },
       analyzerVersion: APP_VERSION,
       rulesetVersion,
@@ -991,7 +980,7 @@ export async function POST(req: NextRequest) {
                 lineCount: countSourceLines(legacyCode),
                 byteSize: encoder.encode(legacyCode).byteLength,
                 uploadedAt: new Date().toISOString(),
-                objectType: detectObjectType(legacyCode),
+                objectType: mainObjectTypeOf(legacyCode),
               },
               modelCard: {
                 // Mirrors the run's own answer: a card that named a provider and

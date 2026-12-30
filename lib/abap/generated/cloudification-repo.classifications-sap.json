@@ -3,9 +3,10 @@
   "source": "https://raw.githubusercontent.com/SAP/abap-atc-cr-cv-s4hc/main/src/objectClassifications_SAP.json",
   "release": "classifications-sap",
   "formatVersion": "2",
-  "fetchedAt": "2026-12-03T07:24:22.940Z",
-  "sourceSha256": "70ea2beee43d694df890b865d9d179f704927077c1eb7927c82ef3b523910a89",
-  "entryCount": 8977
+  "fetchedAt": "2026-12-28T06:22:50.162Z",
+  "sourceSha256": "77d991dff86316ed81211f56750fcff7a341bd8b7365c577dcebb5fd3dc75837",
+  "entryCount": 9242,
+  "commit": "f5ca7597fdc36e7bfa909f32c7d5bdec935bf437"
  },
  "entries": {
   "/ACCGO/CAS_APPL_APPLY_API": {
@@ -28982,7 +28983,6 @@
   "BAPI_MATERIAL_GET_PRODUCTHIER": {
    "state": "classicAPI",
    "tadir": "FUNC",
-   "appComponent": "SD-SLS",
    "labels": [
     "remote-enabled"
    ]
@@ -39684,6 +39684,26 @@
    "tadir": "CLAS",
    "appComponent": "BC-SRV-GBT-GOS"
   },
+  "CL_BSPWDCMP_BSPWDCOMPONEN_CN00": {
+   "state": "classicAPI",
+   "tadir": "CLAS",
+   "appComponent": "CA-WUI-APF"
+  },
+  "CL_BSPWDCMP_BSPWDCOMPONEN_CN01": {
+   "state": "classicAPI",
+   "tadir": "CLAS",
+   "appComponent": "CA-WUI-APF"
+  },
+  "CL_BSPWD_F1HELP_PROXY": {
+   "state": "classicAPI",
+   "tadir": "CLAS",
+   "appComponent": "CA-WUI-UI"
+  },
+  "CL_BSPWD_UTIL": {
+   "state": "classicAPI",
+   "tadir": "CLAS",
+   "appComponent": "CA-WUI-WKB"
+  },
   "CL_BSP_APPLICATION": {
    "state": "classicAPI",
    "tadir": "CLAS",
@@ -39713,6 +39733,41 @@
    "state": "classicAPI",
    "tadir": "CLAS",
    "appComponent": "BC-BSP"
+  },
+  "CL_BSP_DLC_CONFIGURATION2": {
+   "state": "classicAPI",
+   "tadir": "CLAS",
+   "appComponent": "CA-WUI-UI-RT"
+  },
+  "CL_BSP_DLC_CONFIG_ADV_SEARCH": {
+   "state": "classicAPI",
+   "tadir": "CLAS",
+   "appComponent": "CA-WUI-CON"
+  },
+  "CL_BSP_DLC_CONFIG_GRID_BASED": {
+   "state": "classicAPI",
+   "tadir": "CLAS",
+   "appComponent": "CA-WUI-CON"
+  },
+  "CL_BSP_DLC_CONFIG_UTIL": {
+   "state": "classicAPI",
+   "tadir": "CLAS",
+   "appComponent": "CA-WUI-CON"
+  },
+  "CL_BSP_DLC_TABLE_UTILITY": {
+   "state": "classicAPI",
+   "tadir": "CLAS",
+   "appComponent": "CA-WUI-CON"
+  },
+  "CL_BSP_DLC_VIEW_DESCRIPTOR": {
+   "state": "classicAPI",
+   "tadir": "CLAS",
+   "appComponent": "CA-WUI-UI-RT"
+  },
+  "CL_BSP_DLC_XML_STORAGE2": {
+   "state": "classicAPI",
+   "tadir": "CLAS",
+   "appComponent": "CA-WUI-CON"
   },
   "CL_BSP_ELEMENT": {
    "state": "classicAPI",
@@ -39779,7 +39834,42 @@
    "tadir": "CLAS",
    "appComponent": "BC-BSP"
   },
+  "CL_BSP_WD_2COLLECTION_WRAPPER": {
+   "state": "classicAPI",
+   "tadir": "CLAS",
+   "appComponent": "CA-WUI-UI-RT"
+  },
+  "CL_BSP_WD_ACTION_PROVIDER": {
+   "state": "classicAPI",
+   "tadir": "CLAS",
+   "appComponent": "CA-WUI"
+  },
+  "CL_BSP_WD_ADVSEARCH_CONTROLLER": {
+   "state": "classicAPI",
+   "tadir": "CLAS",
+   "appComponent": "CA-WUI-UI-RT"
+  },
+  "CL_BSP_WD_APPL_CONTROLLER": {
+   "state": "classicAPI",
+   "tadir": "CLAS",
+   "appComponent": "CA-WUI-UI-RT"
+  },
   "CL_BSP_WD_COLLECTION_WRAPPER": {
+   "state": "classicAPI",
+   "tadir": "CLAS",
+   "appComponent": "CA-WUI-UI-RT"
+  },
+  "CL_BSP_WD_COMPONENT_CONTROLLER": {
+   "state": "classicAPI",
+   "tadir": "CLAS",
+   "appComponent": "CA-WUI-UI-RT"
+  },
+  "CL_BSP_WD_COMPONENT_USAGE": {
+   "state": "classicAPI",
+   "tadir": "CLAS",
+   "appComponent": "CA-WUI-UI-RT"
+  },
+  "CL_BSP_WD_CONTEXT": {
    "state": "classicAPI",
    "tadir": "CLAS",
    "appComponent": "CA-WUI-UI-RT"
@@ -39789,7 +39879,117 @@
    "tadir": "CLAS",
    "appComponent": "CA-WUI-UI-RT"
   },
+  "CL_BSP_WD_CONTEXT_NODE_ASP": {
+   "state": "classicAPI",
+   "tadir": "CLAS",
+   "appComponent": "CA-WUI-UI-RT"
+  },
+  "CL_BSP_WD_CONTEXT_NODE_DDLB": {
+   "state": "classicAPI",
+   "tadir": "CLAS",
+   "appComponent": "CA-WUI-UI-RT"
+  },
+  "CL_BSP_WD_CONTEXT_NODE_TREE": {
+   "state": "classicAPI",
+   "tadir": "CLAS",
+   "appComponent": "CA-WUI-UI-RT"
+  },
+  "CL_BSP_WD_CONTEXT_NODE_TV": {
+   "state": "classicAPI",
+   "tadir": "CLAS",
+   "appComponent": "CA-WUI-UI-RT"
+  },
   "CL_BSP_WD_CONTROLLER": {
+   "state": "classicAPI",
+   "tadir": "CLAS",
+   "appComponent": "CA-WUI-UI-RT"
+  },
+  "CL_BSP_WD_CUSTOM_CONTROLLER": {
+   "state": "classicAPI",
+   "tadir": "CLAS",
+   "appComponent": "CA-WUI-UI-RT"
+  },
+  "CL_BSP_WD_HIST_MANAGER_BASE": {
+   "state": "classicAPI",
+   "tadir": "CLAS",
+   "appComponent": "CA-WUI-UI-RT"
+  },
+  "CL_BSP_WD_MESSAGE_SERVICE": {
+   "state": "classicAPI",
+   "tadir": "CLAS",
+   "appComponent": "CA-WUI-UI-RT"
+  },
+  "CL_BSP_WD_MIXED_NODE": {
+   "state": "classicAPI",
+   "tadir": "CLAS",
+   "appComponent": "CA-WUI-UI-RT"
+  },
+  "CL_BSP_WD_OVW_VIEWSET": {
+   "state": "classicAPI",
+   "tadir": "CLAS",
+   "appComponent": "CA-WUI-CON"
+  },
+  "CL_BSP_WD_REFERENCE_TOOL": {
+   "state": "classicAPI",
+   "tadir": "CLAS",
+   "appComponent": "CA-WUI-UI-RT"
+  },
+  "CL_BSP_WD_REP_VIEW": {
+   "state": "classicAPI",
+   "tadir": "CLAS",
+   "appComponent": "CA-WUI-UI-RT"
+  },
+  "CL_BSP_WD_TREE_NODE_FACTORY": {
+   "state": "classicAPI",
+   "tadir": "CLAS",
+   "appComponent": "CA-WUI-UI-RT"
+  },
+  "CL_BSP_WD_TREE_NODE_PROXY": {
+   "state": "classicAPI",
+   "tadir": "CLAS",
+   "appComponent": "CA-WUI-UI-RT"
+  },
+  "CL_BSP_WD_VALUEHELP_F4DESCR": {
+   "state": "classicAPI",
+   "tadir": "CLAS",
+   "appComponent": "CA-WUI-UI-RT"
+  },
+  "CL_BSP_WD_VALUEHELP_NAVDESCR": {
+   "state": "classicAPI",
+   "tadir": "CLAS",
+   "appComponent": "CA-WUI-UI-RT"
+  },
+  "CL_BSP_WD_VALUEHELP_PLDESCR": {
+   "state": "classicAPI",
+   "tadir": "CLAS",
+   "appComponent": "CA-WUI-UI-RT"
+  },
+  "CL_BSP_WD_VALUE_NODE": {
+   "state": "classicAPI",
+   "tadir": "CLAS",
+   "appComponent": "CA-WUI-UI-RT"
+  },
+  "CL_BSP_WD_VIEW_CONTROLLER": {
+   "state": "classicAPI",
+   "tadir": "CLAS",
+   "appComponent": "CA-WUI-UI-RT"
+  },
+  "CL_BSP_WD_VIEW_CONTR_EMPTY": {
+   "state": "classicAPI",
+   "tadir": "CLAS",
+   "appComponent": "CA-WUI-UI"
+  },
+  "CL_BSP_WD_VIEW_GROUP_CONTEXT": {
+   "state": "classicAPI",
+   "tadir": "CLAS",
+   "appComponent": "CA-WUI-UI-RT"
+  },
+  "CL_BSP_WD_VIEW_MANAGER": {
+   "state": "classicAPI",
+   "tadir": "CLAS",
+   "appComponent": "CA-WUI-UI-RT"
+  },
+  "CL_BSP_WD_WINDOW": {
    "state": "classicAPI",
    "tadir": "CLAS",
    "appComponent": "CA-WUI-UI-RT"
@@ -40017,6 +40217,76 @@
    "tadir": "CLAS",
    "appComponent": "BC-WD-ABA-PB"
   },
+  "CL_CHTMLB_CALENDAR_FREEBUSY2": {
+   "state": "classicAPI",
+   "tadir": "CLAS",
+   "appComponent": "CA-WUI-UI-TAG"
+  },
+  "CL_CHTMLB_CONFIG": {
+   "state": "classicAPI",
+   "tadir": "CLAS",
+   "appComponent": "CA-WUI-UI-TAG"
+  },
+  "CL_CHTMLB_CONFIG_CELLERATOR": {
+   "state": "classicAPI",
+   "tadir": "CLAS",
+   "appComponent": "CA-WUI-UI-TAG"
+  },
+  "CL_CHTMLB_CONFIG_GRID": {
+   "state": "classicAPI",
+   "tadir": "CLAS",
+   "appComponent": "CA-WUI-UI-TAG"
+  },
+  "CL_CHTMLB_CONFIG_GRID_CELL": {
+   "state": "classicAPI",
+   "tadir": "CLAS",
+   "appComponent": "CA-WUI-UI-TAG"
+  },
+  "CL_CHTMLB_CONFIG_TABLE": {
+   "state": "classicAPI",
+   "tadir": "CLAS",
+   "appComponent": "CA-WUI-UI-TAG"
+  },
+  "CL_CHTMLB_CONFIG_TREE": {
+   "state": "classicAPI",
+   "tadir": "CLAS",
+   "appComponent": "CA-WUI-UI-TAG"
+  },
+  "CL_CHTMLB_CONFIG_UTILITY": {
+   "state": "classicAPI",
+   "tadir": "CLAS",
+   "appComponent": "CA-WUI-UI-TAG"
+  },
+  "CL_CHTMLB_CONTENT": {
+   "state": "classicAPI",
+   "tadir": "CLAS",
+   "appComponent": "CA-WUI-UI-TAG"
+  },
+  "CL_CHTMLB_HEADER": {
+   "state": "classicAPI",
+   "tadir": "CLAS",
+   "appComponent": "CA-WUI-UI-TAG"
+  },
+  "CL_CHTMLB_OVERVIEW_FORM_CONFIG": {
+   "state": "classicAPI",
+   "tadir": "CLAS",
+   "appComponent": "CA-WUI-UI-TAG"
+  },
+  "CL_CHTMLB_OVERVIEW_TAB_CONFIG": {
+   "state": "classicAPI",
+   "tadir": "CLAS",
+   "appComponent": "CA-WUI-UI-TAG"
+  },
+  "CL_CHTMLB_PAGE_TYPE": {
+   "state": "classicAPI",
+   "tadir": "CLAS",
+   "appComponent": "CA-WUI-UI-TAG"
+  },
+  "CL_CHTMLB_TABLE_EXTENSION": {
+   "state": "classicAPI",
+   "tadir": "CLAS",
+   "appComponent": "CA-WUI-UI-TAG"
+  },
   "CL_CI_CATEGORY_ROOT": {
    "state": "classicAPI",
    "tadir": "CLAS",
@@ -40133,6 +40403,166 @@
    "tadir": "CLAS",
    "appComponent": "BC-ABA-LA"
   },
+  "CL_CRMS4_BILLING_FWD_SVC_CNTR": {
+   "state": "classicAPI",
+   "tadir": "CLAS",
+   "appComponent": "CRM-S4-BTX"
+  },
+  "CL_CRMS4_BILLING_PROCESS_FWD": {
+   "state": "classicAPI",
+   "tadir": "CLAS",
+   "appComponent": "CRM-S4-BTX"
+  },
+  "CL_CRMS4_FSM_REPL_CHKLST_INST": {
+   "state": "classicAPI",
+   "tadir": "CLAS",
+   "appComponent": "CRM-S4-INT-FSM"
+  },
+  "CL_CRMS4_FSM_SC_FWD": {
+   "state": "classicAPI",
+   "tadir": "CLAS",
+   "appComponent": "CRM-S4-INT-FSM"
+  },
+  "CL_CRMS4_ICO_EXEC_STATUS_FWD": {
+   "state": "classicAPI",
+   "tadir": "CLAS",
+   "appComponent": "CRM-S4-BTX"
+  },
+  "CL_CRMS4_INTERCOMP_SRVORD_FWD": {
+   "state": "classicAPI",
+   "tadir": "CLAS",
+   "appComponent": "CRM-S4-BTX"
+  },
+  "CL_CRMS4_MAINT_NOTIF_FWD": {
+   "state": "classicAPI",
+   "tadir": "CLAS",
+   "appComponent": "CRM-S4-BTX"
+  },
+  "CL_CRMS4_MPLAN_FWD": {
+   "state": "classicAPI",
+   "tadir": "CLAS",
+   "appComponent": "CRM-S4-BTX"
+  },
+  "CL_CRMS4_PROCESS_DELIVERY_BWD": {
+   "state": "classicAPI",
+   "tadir": "CLAS",
+   "appComponent": "CRM-S4-BTX"
+  },
+  "CL_CRMS4_PROCESS_GI_BWD": {
+   "state": "classicAPI",
+   "tadir": "CLAS",
+   "appComponent": "CRM-S4-BTX"
+  },
+  "CL_CRMS4_PROCESS_GOODS_MOV_BWD": {
+   "state": "classicAPI",
+   "tadir": "CLAS",
+   "appComponent": "CRM-S4-BTX"
+  },
+  "CL_CRMS4_PROCESS_MGI_DLV_BWD": {
+   "state": "classicAPI",
+   "tadir": "CLAS",
+   "appComponent": "CRM-S4-BTX"
+  },
+  "CL_CRMS4_PROCESS_PO_COMPLN_BWD": {
+   "state": "classicAPI",
+   "tadir": "CLAS",
+   "appComponent": "CRM-S4-BTX"
+  },
+  "CL_CRMS4_PROCESS_PO_CONF_BWD": {
+   "state": "classicAPI",
+   "tadir": "CLAS",
+   "appComponent": "CRM-S4-BTX"
+  },
+  "CL_CRMS4_PROCESS_PR_BWD": {
+   "state": "classicAPI",
+   "tadir": "CLAS",
+   "appComponent": "CRM-S4-BTX"
+  },
+  "CL_CRMS4_PROCESS_RESERV_BWD": {
+   "state": "classicAPI",
+   "tadir": "CLAS",
+   "appComponent": "CRM-S4-BTX"
+  },
+  "CL_CRMS4_PROC_ACCOUNTING_FWD": {
+   "state": "classicAPI",
+   "tadir": "CLAS",
+   "appComponent": "CRM-S4-BTX"
+  },
+  "CL_CRMS4_PROC_ACC_FWD_SRVC": {
+   "state": "classicAPI",
+   "tadir": "CLAS",
+   "appComponent": "CRM-S4-SRV-CTR"
+  },
+  "CL_CRMS4_PROC_MAINT_FWD": {
+   "state": "classicAPI",
+   "tadir": "CLAS",
+   "appComponent": "CRM-S4-BTX"
+  },
+  "CL_CRMS4_PROC_MASTER_AGR_FWD": {
+   "state": "classicAPI",
+   "tadir": "CLAS",
+   "appComponent": "CRM-S4-SOM"
+  },
+  "CL_CRMS4_PROC_SALESDOC_BWD": {
+   "state": "classicAPI",
+   "tadir": "CLAS",
+   "appComponent": "CRM-S4-BTX"
+  },
+  "CL_CRMS4_PROC_SALESDOC_FWD": {
+   "state": "classicAPI",
+   "tadir": "CLAS",
+   "appComponent": "CRM-S4-BTX"
+  },
+  "CL_CRMS4_PROC_SRVCONF_FWD": {
+   "state": "classicAPI",
+   "tadir": "CLAS",
+   "appComponent": "CRM-S4-BTX"
+  },
+  "CL_CRMS4_PROC_SRVORDER_FWD": {
+   "state": "classicAPI",
+   "tadir": "CLAS",
+   "appComponent": "CRM-S4-BTX"
+  },
+  "CL_CRMS4_REPA_CREATE_FWD": {
+   "state": "classicAPI",
+   "tadir": "CLAS",
+   "appComponent": "CRM-S4-IHR"
+  },
+  "CL_CRMS4_REV_ACC_FWD": {
+   "state": "classicAPI",
+   "tadir": "CLAS",
+   "appComponent": "CRM-S4-BTX"
+  },
+  "CL_CRMS4_SERVICE_COSTING_FWD": {
+   "state": "classicAPI",
+   "tadir": "CLAS",
+   "appComponent": "CRM-S4-BTX"
+  },
+  "CL_CRMS4_SETTLE_RULE_GEN_FWD": {
+   "state": "classicAPI",
+   "tadir": "CLAS",
+   "appComponent": "CRM-S4-BTX"
+  },
+  "CL_CRMS4_SOLN_QTAN_CREATE_FWD": {
+   "state": "classicAPI",
+   "tadir": "CLAS",
+   "appComponent": "CRM-S4-SOL-SQ"
+  },
+  "CL_CRMS4_SOLO_ORC_FWD_HANDLER": {
+   "state": "classicAPI",
+   "tadir": "CLAS",
+   "appComponent": "CRM-S4-SOL-SLO"
+  },
+  "CL_CRMS4_SOM_ODI_CONTR_FWD": {
+   "state": "classicAPI",
+   "tadir": "CLAS",
+   "appComponent": "CRM-S4-SOM"
+  },
+  "CL_CRMS4_SOM_ODI_ORDER_FWD": {
+   "state": "classicAPI",
+   "tadir": "CLAS",
+   "appComponent": "CRM-S4-SOM"
+  },
   "CL_CRMS4_SOM_PROD_SPEC_API": {
    "state": "classicAPI",
    "tadir": "CLAS",
@@ -40149,7 +40579,37 @@
     "transactional-consistent"
    ]
   },
+  "CL_CRMS4_SOM_REV_ACC_FWD": {
+   "state": "classicAPI",
+   "tadir": "CLAS",
+   "appComponent": "CRM-S4-SOM"
+  },
+  "CL_CRMS4_SOM_SALESDOC_FWD": {
+   "state": "classicAPI",
+   "tadir": "CLAS",
+   "appComponent": "CRM-S4-SOM"
+  },
+  "CL_CRMS4_SRVC_CNTR_COSTING_FWD": {
+   "state": "classicAPI",
+   "tadir": "CLAS",
+   "appComponent": "CRM-S4-BTX"
+  },
+  "CL_CRMS4_UPLOAD_FSCM_CM_SRV": {
+   "state": "classicAPI",
+   "tadir": "CLAS",
+   "appComponent": "CRM-S4-BTX"
+  },
+  "CL_CRMS4_UPLOAD_FSCM_CM_SRVC": {
+   "state": "classicAPI",
+   "tadir": "CLAS",
+   "appComponent": "CRM-S4-BTX"
+  },
   "CL_CRM_BOL_ABSTR_BO": {
+   "state": "classicAPI",
+   "tadir": "CLAS",
+   "appComponent": "CA-WUI-GOL-BOL"
+  },
+  "CL_CRM_BOL_BO_COL": {
    "state": "classicAPI",
    "tadir": "CLAS",
    "appComponent": "CA-WUI-GOL-BOL"
@@ -40159,12 +40619,182 @@
    "tadir": "CLAS",
    "appComponent": "CA-WUI-GOL-BOL"
   },
+  "CL_CRM_BOL_CUSTOM_TX_CTXT": {
+   "state": "classicAPI",
+   "tadir": "CLAS",
+   "appComponent": "CA-WUI-GOL-BOL"
+  },
+  "CL_CRM_BOL_DQUERY_SERVICE": {
+   "state": "classicAPI",
+   "tadir": "CLAS",
+   "appComponent": "CA-WUI-GOL-BOL"
+  },
   "CL_CRM_BOL_ENTITY": {
    "state": "classicAPI",
    "tadir": "CLAS",
    "appComponent": "CA-WUI-GOL-BOL"
   },
+  "CL_CRM_BOL_ENTITY_COL": {
+   "state": "classicAPI",
+   "tadir": "CLAS",
+   "appComponent": "CA-WUI-GOL-BOL"
+  },
+  "CL_CRM_BOL_ENTITY_FACTORY": {
+   "state": "classicAPI",
+   "tadir": "CLAS",
+   "appComponent": "CA-WUI-GOL-BOL"
+  },
+  "CL_CRM_BOL_ENTITY_TEMPLATE": {
+   "state": "classicAPI",
+   "tadir": "CLAS",
+   "appComponent": "CA-WUI-GOL-BOL"
+  },
+  "CL_CRM_BOL_FILTER": {
+   "state": "classicAPI",
+   "tadir": "CLAS",
+   "appComponent": "CA-WUI-GOL-BOL"
+  },
+  "CL_CRM_BOL_QUERY_SERVICE": {
+   "state": "classicAPI",
+   "tadir": "CLAS",
+   "appComponent": "CA-WUI-GOL-BOL"
+  },
+  "CL_CRM_BOL_RELATION_FILTER": {
+   "state": "classicAPI",
+   "tadir": "CLAS",
+   "appComponent": "CA-WUI-GOL-BOL"
+  },
+  "CL_CRM_BOL_TX_MANAGER": {
+   "state": "classicAPI",
+   "tadir": "CLAS",
+   "appComponent": "CA-WUI-GOL-BOL"
+  },
+  "CL_CRM_BOL_UNIQUE_BO_COL": {
+   "state": "classicAPI",
+   "tadir": "CLAS",
+   "appComponent": "CA-WUI-GOL-BOL"
+  },
   "CL_CRM_EMAIL_DATA": {
+   "state": "classicAPI",
+   "tadir": "CLAS",
+   "appComponent": "CA-WUI"
+  },
+  "CL_CRM_ES_CONTEXT_NODE": {
+   "state": "classicAPI",
+   "tadir": "CLAS",
+   "appComponent": "CA-WUI-ES"
+  },
+  "CL_CRM_ES_VIEW_CONTROLLER": {
+   "state": "classicAPI",
+   "tadir": "CLAS",
+   "appComponent": "CA-WUI-ES"
+  },
+  "CL_CRM_GENERIC_IL_NEW": {
+   "state": "classicAPI",
+   "tadir": "CLAS",
+   "appComponent": "CA-WUI-GOL-GIL"
+  },
+  "CL_CRM_GENIL_BAPI_MESS_CONT": {
+   "state": "classicAPI",
+   "tadir": "CLAS",
+   "appComponent": "CA-WUI-GOL-GIL"
+  },
+  "CL_CRM_GENIL_CONTAINER_OBJECT": {
+   "state": "classicAPI",
+   "tadir": "CLAS",
+   "appComponent": "CA-WUI-GOL-GIL"
+  },
+  "CL_CRM_GENIL_CONTAINER_TOOLS": {
+   "state": "classicAPI",
+   "tadir": "CLAS",
+   "appComponent": "CA-WUI-GOL-GIL"
+  },
+  "CL_CRM_GENIL_CONT_OBJLIST_BASE": {
+   "state": "classicAPI",
+   "tadir": "CLAS",
+   "appComponent": "CA-WUI-GOL-GIL"
+  },
+  "CL_CRM_GENIL_CONT_OBJLIST_UR": {
+   "state": "classicAPI",
+   "tadir": "CLAS",
+   "appComponent": "CA-WUI-GOL-GIL"
+  },
+  "CL_CRM_GENIL_CUST": {
+   "state": "classicAPI",
+   "tadir": "CLAS",
+   "appComponent": "CA-WUI-GOL-GIL"
+  },
+  "CL_CRM_GENIL_GLOBAL_MESS_CONT": {
+   "state": "classicAPI",
+   "tadir": "CLAS",
+   "appComponent": "CA-WUI-GOL-GIL"
+  },
+  "CL_CRM_GENIL_MESS_CONT_MANAGER": {
+   "state": "classicAPI",
+   "tadir": "CLAS",
+   "appComponent": "CA-WUI-GOL-GIL"
+  },
+  "CL_CRM_GENIL_MODEL_SERVICE": {
+   "state": "classicAPI",
+   "tadir": "CLAS",
+   "appComponent": "CA-WUI-GOL-GIL"
+  },
+  "CL_CRM_GENIL_SIMPLE_MESS_CONT": {
+   "state": "classicAPI",
+   "tadir": "CLAS",
+   "appComponent": "CA-WUI-GOL-GIL"
+  },
+  "CL_CRM_UI_DATA_CONTEXT_SRV": {
+   "state": "classicAPI",
+   "tadir": "CLAS",
+   "appComponent": "CA-WUI-APF"
+  },
+  "CL_CRM_UI_DESCRIPTOR_OBJECT": {
+   "state": "classicAPI",
+   "tadir": "CLAS",
+   "appComponent": "CA-WUI-APF"
+  },
+  "CL_CRM_UI_DESCRIPTOR_OBJ_SRV": {
+   "state": "classicAPI",
+   "tadir": "CLAS",
+   "appComponent": "CA-WUI-APF"
+  },
+  "CL_CRM_UI_EXT_NAV_SERVICE": {
+   "state": "classicAPI",
+   "tadir": "CLAS",
+   "appComponent": "CA-WUI-APF"
+  },
+  "CL_CRM_UI_FRAME_APP_CONTROLLER": {
+   "state": "classicAPI",
+   "tadir": "CLAS",
+   "appComponent": "CA-WUI-APF"
+  },
+  "CL_CRM_UI_LTX_NAVBAR_PARAM": {
+   "state": "classicAPI",
+   "tadir": "CLAS",
+   "appComponent": "CA-WUI-APF"
+  },
+  "CL_CRM_UI_NAVIGATION_SERVICE": {
+   "state": "classicAPI",
+   "tadir": "CLAS",
+   "appComponent": "CA-WUI-APF"
+  },
+  "CL_CRM_UI_OBJECT_MAPPING_SRV": {
+   "state": "classicAPI",
+   "tadir": "CLAS",
+   "appComponent": "CA-WUI-APF"
+  },
+  "CL_CRM_UI_PARAMETER_UTIL": {
+   "state": "classicAPI",
+   "tadir": "CLAS",
+   "appComponent": "CA-WUI-APF"
+  },
+  "CL_CRM_UI_PROFILE": {
+   "state": "classicAPI",
+   "tadir": "CLAS",
+   "appComponent": "CA-WUI-APF"
+  },
+  "CL_CRM_WEB_UTILITY": {
    "state": "classicAPI",
    "tadir": "CLAS",
    "appComponent": "CA-WUI"
@@ -40616,6 +41246,26 @@
    "tadir": "CLAS",
    "appComponent": "BC-SRV-BR"
   },
+  "CL_GENIL_NODE_HANDLER_BASE": {
+   "state": "classicAPI",
+   "tadir": "CLAS",
+   "appComponent": "CA-WUI-GOL-GIL"
+  },
+  "CL_GENIL_NODE_HANDLER_FACTORY": {
+   "state": "classicAPI",
+   "tadir": "CLAS",
+   "appComponent": "CA-WUI-GOL-GIL"
+  },
+  "CL_GENIL_NODE_HANDLER_TX": {
+   "state": "classicAPI",
+   "tadir": "CLAS",
+   "appComponent": "CA-WUI-GOL-GIL"
+  },
+  "CL_GENIL_REL_FILTER_BASE": {
+   "state": "classicAPI",
+   "tadir": "CLAS",
+   "appComponent": "CA-WUI-GOL-GIL"
+  },
   "CL_GFW": {
    "state": "classicAPI",
    "tadir": "CLAS",
@@ -40695,6 +41345,21 @@
    "state": "classicAPI",
    "tadir": "CLAS",
    "appComponent": "BC-SRV-GBT-GOS"
+  },
+  "CL_GRM_CASE_DATAEXCH_HANDLER": {
+   "state": "classicAPI",
+   "tadir": "CLAS",
+   "appComponent": "PSM-GM-GTR-GEN"
+  },
+  "CL_GRM_DX_DATAEXCH_HANDLER": {
+   "state": "classicAPI",
+   "tadir": "CLAS",
+   "appComponent": "PSM-GM-GTR-GEN"
+  },
+  "CL_GS_PTC_BSPWDCOMPONENT_CN01": {
+   "state": "classicAPI",
+   "tadir": "CLAS",
+   "appComponent": "CA-WUI-APF"
   },
   "CL_GUI_ALV_GRID": {
    "state": "classicAPI",
@@ -43061,6 +43726,161 @@
    "tadir": "CLAS",
    "appComponent": "BC-SRV-QUE"
   },
+  "CL_THTMLB_ADVANCEDSEARCH": {
+   "state": "classicAPI",
+   "tadir": "CLAS",
+   "appComponent": "CA-WUI-UI-TAG"
+  },
+  "CL_THTMLB_AREAFRAME": {
+   "state": "classicAPI",
+   "tadir": "CLAS",
+   "appComponent": "CA-WUI-UI-TAG"
+  },
+  "CL_THTMLB_AREAFRAMESETTER": {
+   "state": "classicAPI",
+   "tadir": "CLAS",
+   "appComponent": "CA-WUI-UI-TAG"
+  },
+  "CL_THTMLB_BUTTON": {
+   "state": "classicAPI",
+   "tadir": "CLAS",
+   "appComponent": "CA-WUI-UI-TAG"
+  },
+  "CL_THTMLB_CELLERATOR": {
+   "state": "classicAPI",
+   "tadir": "CLAS",
+   "appComponent": "CA-WUI-UI-TAG"
+  },
+  "CL_THTMLB_CHECKBOX": {
+   "state": "classicAPI",
+   "tadir": "CLAS",
+   "appComponent": "CA-WUI-UI-TAG"
+  },
+  "CL_THTMLB_EVENT_TABLEVIEW": {
+   "state": "classicAPI",
+   "tadir": "CLAS",
+   "appComponent": "CA-WUI-UI-TAG"
+  },
+  "CL_THTMLB_FILEUPLOAD": {
+   "state": "classicAPI",
+   "tadir": "CLAS",
+   "appComponent": "CA-WUI-UI-TAG"
+  },
+  "CL_THTMLB_GRID": {
+   "state": "classicAPI",
+   "tadir": "CLAS",
+   "appComponent": "CA-WUI-UI-TAG"
+  },
+  "CL_THTMLB_GRID_CELL": {
+   "state": "classicAPI",
+   "tadir": "CLAS",
+   "appComponent": "CA-WUI-UI-TAG"
+  },
+  "CL_THTMLB_IMAGE": {
+   "state": "classicAPI",
+   "tadir": "CLAS",
+   "appComponent": "CA-WUI-UI-TAG"
+  },
+  "CL_THTMLB_INPUTFIELD": {
+   "state": "classicAPI",
+   "tadir": "CLAS",
+   "appComponent": "CA-WUI-UI-TAG"
+  },
+  "CL_THTMLB_LABEL": {
+   "state": "classicAPI",
+   "tadir": "CLAS",
+   "appComponent": "CA-WUI-UI-TAG"
+  },
+  "CL_THTMLB_LINK": {
+   "state": "classicAPI",
+   "tadir": "CLAS",
+   "appComponent": "CA-WUI-UI-TAG"
+  },
+  "CL_THTMLB_PROGRESSINDICATOR": {
+   "state": "classicAPI",
+   "tadir": "CLAS",
+   "appComponent": "CA-WUI-UI-TAG"
+  },
+  "CL_THTMLB_SEARCHAREA": {
+   "state": "classicAPI",
+   "tadir": "CLAS",
+   "appComponent": "CA-WUI-UI-TAG"
+  },
+  "CL_THTMLB_SEARCHBUTTONSAREA": {
+   "state": "classicAPI",
+   "tadir": "CLAS",
+   "appComponent": "CA-WUI-UI-TAG"
+  },
+  "CL_THTMLB_SEARCHCRITERIAFRAME": {
+   "state": "classicAPI",
+   "tadir": "CLAS",
+   "appComponent": "CA-WUI-UI-TAG"
+  },
+  "CL_THTMLB_SEARCHFRAME": {
+   "state": "classicAPI",
+   "tadir": "CLAS",
+   "appComponent": "CA-WUI-UI-TAG"
+  },
+  "CL_THTMLB_SEARCHRESULTFRAME": {
+   "state": "classicAPI",
+   "tadir": "CLAS",
+   "appComponent": "CA-WUI-UI-TAG"
+  },
+  "CL_THTMLB_SEARCHSAVINGAREA": {
+   "state": "classicAPI",
+   "tadir": "CLAS",
+   "appComponent": "CA-WUI-UI-TAG"
+  },
+  "CL_THTMLB_SEARCHTAGAREA": {
+   "state": "classicAPI",
+   "tadir": "CLAS",
+   "appComponent": "CA-WUI-UI-TAG"
+  },
+  "CL_THTMLB_SPACING": {
+   "state": "classicAPI",
+   "tadir": "CLAS",
+   "appComponent": "CA-WUI-UI-TAG"
+  },
+  "CL_THTMLB_TABLE_VIEW": {
+   "state": "classicAPI",
+   "tadir": "CLAS",
+   "appComponent": "CA-WUI-UI-TAG"
+  },
+  "CL_THTMLB_TABLE_VIEW_RESTORE": {
+   "state": "classicAPI",
+   "tadir": "CLAS",
+   "appComponent": "CA-WUI-UI-TAG"
+  },
+  "CL_THTMLB_TEXTAREA": {
+   "state": "classicAPI",
+   "tadir": "CLAS",
+   "appComponent": "CA-WUI-UI-TAG"
+  },
+  "CL_THTMLB_TEXTVIEW": {
+   "state": "classicAPI",
+   "tadir": "CLAS",
+   "appComponent": "CA-WUI-UI-TAG"
+  },
+  "CL_THTMLB_TOOLBAR": {
+   "state": "classicAPI",
+   "tadir": "CLAS",
+   "appComponent": "CA-WUI-UI-TAG"
+  },
+  "CL_THTMLB_TRAY": {
+   "state": "classicAPI",
+   "tadir": "CLAS",
+   "appComponent": "CA-WUI-UI-TAG"
+  },
+  "CL_THTMLB_TREE": {
+   "state": "classicAPI",
+   "tadir": "CLAS",
+   "appComponent": "CA-WUI-UI-TAG"
+  },
+  "CL_THTMLB_UTIL": {
+   "state": "classicAPI",
+   "tadir": "CLAS",
+   "appComponent": "CA-WUI-UI-TAG"
+  },
   "CL_TREE_CONTROL_BASE": {
    "state": "classicAPI",
    "tadir": "CLAS",
@@ -43299,6 +44119,106 @@
    "state": "classicAPI",
    "tadir": "CLAS",
    "appComponent": "BC-DWB-UTL-BRR"
+  },
+  "CL_WCF_ATTACHMENTS_SERVICE": {
+   "state": "classicAPI",
+   "tadir": "CLAS",
+   "appComponent": "CA-WUI-UI"
+  },
+  "CL_WCF_BPF_SERVICE": {
+   "state": "classicAPI",
+   "tadir": "CLAS",
+   "appComponent": "CA-WUI-UI"
+  },
+  "CL_WCF_BSP_APPLICATION": {
+   "state": "classicAPI",
+   "tadir": "CLAS",
+   "appComponent": "CA-WUI-UI-RT"
+  },
+  "CL_WCF_BSP_BASE_SP_2": {
+   "state": "classicAPI",
+   "tadir": "CLAS",
+   "appComponent": "CA-WUI-SEA"
+  },
+  "CL_WCF_BSP_BASE_SP_CTXT_2": {
+   "state": "classicAPI",
+   "tadir": "CLAS",
+   "appComponent": "CA-WUI-SEA"
+  },
+  "CL_WCF_BSP_BASE_SQ_2": {
+   "state": "classicAPI",
+   "tadir": "CLAS",
+   "appComponent": "CA-WUI-SEA"
+  },
+  "CL_WCF_BSP_BASE_SQ_CN00_2": {
+   "state": "classicAPI",
+   "tadir": "CLAS",
+   "appComponent": "CA-WUI-SEA"
+  },
+  "CL_WCF_BSP_BASE_SQ_CN01_2": {
+   "state": "classicAPI",
+   "tadir": "CLAS",
+   "appComponent": "CA-WUI-SEA"
+  },
+  "CL_WCF_BSP_BASE_SQ_CTXT_2": {
+   "state": "classicAPI",
+   "tadir": "CLAS",
+   "appComponent": "CA-WUI-SEA"
+  },
+  "CL_WCF_BSP_BASE_SR_2": {
+   "state": "classicAPI",
+   "tadir": "CLAS",
+   "appComponent": "CA-WUI-SEA"
+  },
+  "CL_WCF_BSP_BASE_SR_CN00_2": {
+   "state": "classicAPI",
+   "tadir": "CLAS",
+   "appComponent": "CA-WUI-SEA"
+  },
+  "CL_WCF_BSP_BASE_SR_CTXT_2": {
+   "state": "classicAPI",
+   "tadir": "CLAS",
+   "appComponent": "CA-WUI-SEA"
+  },
+  "CL_WCF_BSP_DSP_F4": {
+   "state": "classicAPI",
+   "tadir": "CLAS",
+   "appComponent": "CA-WUI-SEA"
+  },
+  "CL_WCF_CSP_HELPER": {
+   "state": "classicAPI",
+   "tadir": "CLAS",
+   "appComponent": "CA-WUI"
+  },
+  "CL_WCF_FLEX_WORKFLOW_SERVICE": {
+   "state": "classicAPI",
+   "tadir": "CLAS",
+   "appComponent": "CA-WUI-UI"
+  },
+  "CL_WCF_GENIL_ABSTR_COMPONENT": {
+   "state": "classicAPI",
+   "tadir": "CLAS",
+   "appComponent": "CA-WUI-GOL-GIL"
+  },
+  "CL_WCF_OUTPUT_CONTROL_NODE": {
+   "state": "classicAPI",
+   "tadir": "CLAS",
+   "appComponent": "CA-WUI-UI"
+  },
+  "CL_WCF_OUTPUT_CONTROL_SERVICE": {
+   "state": "classicAPI",
+   "tadir": "CLAS",
+   "appComponent": "CA-WUI-UI"
+  },
+  "CL_WCF_REUSE_UI5_LIB_NODE": {
+   "state": "classicAPI",
+   "tadir": "CLAS",
+   "appComponent": "CA-WUI-UI"
+  },
+  "CL_WCF_SITUATION_HANDLING": {
+   "state": "classicAPI",
+   "tadir": "CLAS",
+   "appComponent": "CA-WUI-CON"
   },
   "CL_WDG_UR_WEB_ICON_REPOSITORY": {
    "state": "classicAPI",
@@ -44845,6 +45765,11 @@
    "tadir": "CLAS",
    "appComponent": "BC-WD-ABA-REN"
   },
+  "CL_WEBCUIF_SWITCH": {
+   "state": "classicAPI",
+   "tadir": "CLAS",
+   "appComponent": "CA-WUI"
+  },
   "CL_WEB_DYNPRO": {
    "state": "classicAPI",
    "tadir": "CLAS",
@@ -45913,6 +46838,11 @@
    "tadir": "CLAS",
    "appComponent": "BC-MID-RFC-BG"
   },
+  "CX_BOL_EXCEPTION": {
+   "state": "classicAPI",
+   "tadir": "CLAS",
+   "appComponent": "CA-WUI-GOL-BOL"
+  },
   "CX_BO_ACTION_CANCELLED": {
    "state": "classicAPI",
    "tadir": "CLAS",
@@ -45922,6 +46852,21 @@
    "state": "classicAPI",
    "tadir": "CLAS",
    "appComponent": "BC-BMT-WFM"
+  },
+  "CX_BSP_WD_CONV_FAILED": {
+   "state": "classicAPI",
+   "tadir": "CLAS",
+   "appComponent": "CA-WUI-UI-RT"
+  },
+  "CX_BSP_WD_DUPL_MESS_SUBSCR": {
+   "state": "classicAPI",
+   "tadir": "CLAS",
+   "appComponent": "CA-WUI-UI-RT"
+  },
+  "CX_BSP_WD_INCORRECT_IMPLEMENT": {
+   "state": "classicAPI",
+   "tadir": "CLAS",
+   "appComponent": "CA-WUI-UI-RT"
   },
   "CX_BTF_INTERNAL_ERROR": {
    "state": "classicAPI",
@@ -45987,6 +46932,11 @@
    "state": "classicAPI",
    "tadir": "CLAS",
    "appComponent": "BC-WD-ABA-PB"
+  },
+  "CX_CHTMLB_EXCEPTION": {
+   "state": "classicAPI",
+   "tadir": "CLAS",
+   "appComponent": "CA-WUI-UI-TAG"
   },
   "CX_CI_CHKV_EMPTY_VARIANT": {
    "state": "classicAPI",
@@ -46087,6 +47037,71 @@
    "state": "classicAPI",
    "tadir": "CLAS",
    "appComponent": "BC-ABA-LA"
+  },
+  "CX_CRM_BOL_METH_EXEC_FAILED": {
+   "state": "classicAPI",
+   "tadir": "CLAS",
+   "appComponent": "CA-WUI-GOL-BOL"
+  },
+  "CX_CRM_CIC_DATA_INCONSISTENCY": {
+   "state": "classicAPI",
+   "tadir": "CLAS",
+   "appComponent": "CA-WUI-GOL-GIL"
+  },
+  "CX_CRM_CIC_DUPLICATE_ENTRY": {
+   "state": "classicAPI",
+   "tadir": "CLAS",
+   "appComponent": "CA-WUI-GOL-GIL"
+  },
+  "CX_CRM_CIC_NO_ENTRY": {
+   "state": "classicAPI",
+   "tadir": "CLAS",
+   "appComponent": "CA-WUI-GOL-GIL"
+  },
+  "CX_CRM_CIC_PARAMETER_ERROR": {
+   "state": "classicAPI",
+   "tadir": "CLAS",
+   "appComponent": "CA-WUI-GOL-GIL"
+  },
+  "CX_CRM_GENIL_CONVERSION_ERROR": {
+   "state": "classicAPI",
+   "tadir": "CLAS",
+   "appComponent": "CA-WUI-GOL-GIL"
+  },
+  "CX_CRM_GENIL_DUPLICATE_KEY": {
+   "state": "classicAPI",
+   "tadir": "CLAS",
+   "appComponent": "CA-WUI-GOL-GIL"
+  },
+  "CX_CRM_GENIL_DUPLICATE_REL": {
+   "state": "classicAPI",
+   "tadir": "CLAS",
+   "appComponent": "CA-WUI-GOL-GIL"
+  },
+  "CX_CRM_GENIL_GENERAL_ERROR": {
+   "state": "classicAPI",
+   "tadir": "CLAS",
+   "appComponent": "CA-WUI-GOL-GIL"
+  },
+  "CX_CRM_GENIL_MODEL_ERROR": {
+   "state": "classicAPI",
+   "tadir": "CLAS",
+   "appComponent": "CA-WUI-GOL-GIL"
+  },
+  "CX_CRM_GENIL_MODEL_ERROR2": {
+   "state": "classicAPI",
+   "tadir": "CLAS",
+   "appComponent": "CA-WUI-GOL-GIL"
+  },
+  "CX_CRM_GENIL_NOT_IMPLEMENTED": {
+   "state": "classicAPI",
+   "tadir": "CLAS",
+   "appComponent": "CA-WUI-GOL-GIL"
+  },
+  "CX_CRM_UNSUPPORTED_OBJECT": {
+   "state": "classicAPI",
+   "tadir": "CLAS",
+   "appComponent": "CA-WUI-GOL-GIL"
   },
   "CX_DEST_API": {
    "state": "classicAPI",
@@ -46629,6 +47644,11 @@
    "state": "classicAPI",
    "tadir": "CLAS",
    "appComponent": "BC-SRV-BR"
+  },
+  "CX_GENIL_TEXT_ACCESS_ERROR": {
+   "state": "classicAPI",
+   "tadir": "CLAS",
+   "appComponent": "CA-WUI-GOL-GIL"
   },
   "CX_GET_RTDD_ERROR": {
    "state": "classicAPI",
@@ -48843,6 +49863,11 @@
    "state": "classicAPI",
    "tadir": "CLAS",
    "appComponent": "BC-DWB-UTL"
+  },
+  "CX_WCF_BPATH_PARSING_ERROR": {
+   "state": "classicAPI",
+   "tadir": "CLAS",
+   "appComponent": "CA-WUI-GOL-BOL"
   },
   "CX_WDC_COMPILER_EXCEPTION": {
    "state": "classicAPI",
@@ -51273,17 +52298,6 @@
     "transactional-consistent"
    ]
   },
-  "HR_MAINTAIN_MASTERDATA": {
-   "state": "classicAPI",
-   "tadir": "FUNC",
-   "successors": [
-    {
-     "name": "CL_HRPA_MASTERDATA_BL",
-     "tadir": "CLAS"
-    }
-   ],
-   "appComponent": "PA-PA"
-  },
   "HR_MONAT_ABLAUF_LEBENSJAHR": {
    "state": "classicAPI",
    "tadir": "FUNC",
@@ -51898,7 +52912,27 @@
    "tadir": "INTF",
    "appComponent": "CA-WUI-GOL-BOL"
   },
+  "IF_BOL_BO_COL_MULTI_SEL": {
+   "state": "classicAPI",
+   "tadir": "INTF",
+   "appComponent": "CA-WUI-GOL-BOL"
+  },
   "IF_BOL_BO_PROPERTY_ACCESS": {
+   "state": "classicAPI",
+   "tadir": "INTF",
+   "appComponent": "CA-WUI-GOL-BOL"
+  },
+  "IF_BOL_COL_SORTING": {
+   "state": "classicAPI",
+   "tadir": "INTF",
+   "appComponent": "CA-WUI-GOL-BOL"
+  },
+  "IF_BOL_COMM": {
+   "state": "classicAPI",
+   "tadir": "INTF",
+   "appComponent": "CA-WUI-GOL-BOL"
+  },
+  "IF_BOL_ENTITY_ACCESS": {
    "state": "classicAPI",
    "tadir": "INTF",
    "appComponent": "CA-WUI-GOL-BOL"
@@ -51909,6 +52943,16 @@
    "appComponent": "CA-WUI-GOL-BOL"
   },
   "IF_BOL_ENTITY_COL_ITERATOR": {
+   "state": "classicAPI",
+   "tadir": "INTF",
+   "appComponent": "CA-WUI-GOL-BOL"
+  },
+  "IF_BOL_PROPERTY_CALCULATOR": {
+   "state": "classicAPI",
+   "tadir": "INTF",
+   "appComponent": "CA-WUI-GOL-BOL"
+  },
+  "IF_BOL_TRANSACTION_CONTEXT": {
    "state": "classicAPI",
    "tadir": "INTF",
    "appComponent": "CA-WUI-GOL-BOL"
@@ -51932,6 +52976,36 @@
    "state": "classicAPI",
    "tadir": "INTF",
    "appComponent": "BC-BSP"
+  },
+  "IF_BSP_DLC_CONFIGURATION": {
+   "state": "classicAPI",
+   "tadir": "INTF",
+   "appComponent": "CA-WUI-UI-RT"
+  },
+  "IF_BSP_DLC_CONFIG_APPL": {
+   "state": "classicAPI",
+   "tadir": "INTF",
+   "appComponent": "CA-WUI-UI-RT"
+  },
+  "IF_BSP_DLC_CONFIG_ATTRIB": {
+   "state": "classicAPI",
+   "tadir": "INTF",
+   "appComponent": "CA-WUI-UI-RT"
+  },
+  "IF_BSP_DLC_MULTI_CONF_ENABLED": {
+   "state": "classicAPI",
+   "tadir": "INTF",
+   "appComponent": "CA-WUI-UI-RT"
+  },
+  "IF_BSP_DLC_OBJ_TYPE_CALLBACK": {
+   "state": "classicAPI",
+   "tadir": "INTF",
+   "appComponent": "CA-WUI-CON"
+  },
+  "IF_BSP_DLC_VIEW_DESCRIPTOR": {
+   "state": "classicAPI",
+   "tadir": "INTF",
+   "appComponent": "CA-WUI-UI-RT"
   },
   "IF_BSP_ELEMENT": {
    "state": "classicAPI",
@@ -51977,6 +53051,111 @@
    "state": "classicAPI",
    "tadir": "INTF",
    "appComponent": "BC-BSP"
+  },
+  "IF_BSP_WD_COMPONENT_USAGE": {
+   "state": "classicAPI",
+   "tadir": "INTF",
+   "appComponent": "CA-WUI-UI-RT"
+  },
+  "IF_BSP_WD_CUSTOM_F4_CALLBACK": {
+   "state": "classicAPI",
+   "tadir": "INTF",
+   "appComponent": "CA-WUI-UI-RT"
+  },
+  "IF_BSP_WD_DATA_LOSS_HANDLER": {
+   "state": "classicAPI",
+   "tadir": "INTF",
+   "appComponent": "CA-WUI-UI-RT"
+  },
+  "IF_BSP_WD_DYN_BTN_CONTROL": {
+   "state": "classicAPI",
+   "tadir": "INTF",
+   "appComponent": "CA-WUI-UI-RT"
+  },
+  "IF_BSP_WD_EVENT_HANDLER": {
+   "state": "classicAPI",
+   "tadir": "INTF",
+   "appComponent": "CA-WUI-UI-RT"
+  },
+  "IF_BSP_WD_EXT_PROPERTY_ACCESS": {
+   "state": "classicAPI",
+   "tadir": "INTF",
+   "appComponent": "CA-WUI-UI-RT"
+  },
+  "IF_BSP_WD_HISTORY_MANAGER_DISP": {
+   "state": "classicAPI",
+   "tadir": "INTF",
+   "appComponent": "CA-WUI-UI-RT"
+  },
+  "IF_BSP_WD_HISTORY_STATE": {
+   "state": "classicAPI",
+   "tadir": "INTF",
+   "appComponent": "CA-WUI-UI-RT"
+  },
+  "IF_BSP_WD_HISTORY_STATE_DESCR": {
+   "state": "classicAPI",
+   "tadir": "INTF",
+   "appComponent": "CA-WUI-UI-RT"
+  },
+  "IF_BSP_WD_MESSAGE_HANDLER": {
+   "state": "classicAPI",
+   "tadir": "INTF",
+   "appComponent": "CA-WUI-UI-RT"
+  },
+  "IF_BSP_WD_MODEL_SETTER_GETTER": {
+   "state": "classicAPI",
+   "tadir": "INTF",
+   "appComponent": "CA-WUI-UI-RT"
+  },
+  "IF_BSP_WD_POPUP": {
+   "state": "classicAPI",
+   "tadir": "INTF",
+   "appComponent": "CA-WUI-UI-RT"
+  },
+  "IF_BSP_WD_STATE_CONTEXT": {
+   "state": "classicAPI",
+   "tadir": "INTF",
+   "appComponent": "CA-WUI-UI-RT"
+  },
+  "IF_BSP_WD_TOOLBAR_CALLBACK": {
+   "state": "classicAPI",
+   "tadir": "INTF",
+   "appComponent": "CA-WUI-UI-RT"
+  },
+  "IF_BSP_WD_TREE_NODE": {
+   "state": "classicAPI",
+   "tadir": "INTF",
+   "appComponent": "CA-WUI-UI-RT"
+  },
+  "IF_BSP_WD_VALUEHELP_DESCRIPTOR": {
+   "state": "classicAPI",
+   "tadir": "INTF",
+   "appComponent": "CA-WUI-UI-RT"
+  },
+  "IF_BSP_WD_VALUEHELP_F4DESCR": {
+   "state": "classicAPI",
+   "tadir": "INTF",
+   "appComponent": "CA-WUI-UI-RT"
+  },
+  "IF_BSP_WD_VALUEHELP_PLDESCR": {
+   "state": "classicAPI",
+   "tadir": "INTF",
+   "appComponent": "CA-WUI-UI-RT"
+  },
+  "IF_BSP_WD_VIEW_GROUP_CONTEXT": {
+   "state": "classicAPI",
+   "tadir": "INTF",
+   "appComponent": "CA-WUI-UI-RT"
+  },
+  "IF_BSP_WD_VIEW_MANAGER": {
+   "state": "classicAPI",
+   "tadir": "INTF",
+   "appComponent": "CA-WUI-UI-RT"
+  },
+  "IF_BSP_WD_WINDOW_MANAGER": {
+   "state": "classicAPI",
+   "tadir": "INTF",
+   "appComponent": "CA-WUI-UI-RT"
   },
   "IF_BSP_WRITER": {
    "state": "classicAPI",
@@ -52123,6 +53302,16 @@
    "tadir": "INTF",
    "appComponent": "BC-SRV-GBT-GOS"
   },
+  "IF_CRMS4_DATA_EXCH_BTX": {
+   "state": "classicAPI",
+   "tadir": "INTF",
+   "appComponent": "CRM-S4-BTX"
+  },
+  "IF_CRMS4_DATA_EXCH_BTX_BULK": {
+   "state": "classicAPI",
+   "tadir": "INTF",
+   "appComponent": "CRM-S4-BTX"
+  },
   "IF_CRMS4_SOM_PRODUCT_SPECIFIC": {
    "state": "classicAPI",
    "tadir": "INTF",
@@ -52130,6 +53319,41 @@
    "labels": [
     "transactional-consistent"
    ]
+  },
+  "IF_CRMS4_SRV_LOGISTICS_BWD": {
+   "state": "classicAPI",
+   "tadir": "INTF",
+   "appComponent": "CRM-S4-BTX"
+  },
+  "IF_CRM_UI_DATA_CONTEXT": {
+   "state": "classicAPI",
+   "tadir": "INTF",
+   "appComponent": "CA-WUI-APF"
+  },
+  "IF_CRM_UI_DESCRIPTOR_OBJECT": {
+   "state": "classicAPI",
+   "tadir": "INTF",
+   "appComponent": "CA-WUI-APF"
+  },
+  "IF_CRM_UI_NAVIGATION_SERVICE": {
+   "state": "classicAPI",
+   "tadir": "INTF",
+   "appComponent": "CA-WUI-APF"
+  },
+  "IF_CRM_UI_OBJ_MAPPER": {
+   "state": "classicAPI",
+   "tadir": "INTF",
+   "appComponent": "CA-WUI-APF"
+  },
+  "IF_CRM_UI_PROFILE": {
+   "state": "classicAPI",
+   "tadir": "INTF",
+   "appComponent": "CA-WUI-APF"
+  },
+  "IF_CRM_WEB_CALLBACK": {
+   "state": "classicAPI",
+   "tadir": "INTF",
+   "appComponent": "CA-WUI"
   },
   "IF_CUSTOMIZING": {
    "state": "classicAPI",
@@ -53009,12 +54233,47 @@
    "tadir": "INTF",
    "appComponent": "BC-SRV-FP"
   },
+  "IF_GENIL_APPL_ALTERNATIVE_DSIL": {
+   "state": "classicAPI",
+   "tadir": "INTF",
+   "appComponent": "CA-WUI-GOL-GIL"
+  },
+  "IF_GENIL_APPL_DYN_META_INFO": {
+   "state": "classicAPI",
+   "tadir": "INTF",
+   "appComponent": "CA-WUI-GOL-GIL"
+  },
   "IF_GENIL_APPL_INTLAY": {
    "state": "classicAPI",
    "tadir": "INTF",
    "appComponent": "CA-WUI-GOL-GIL"
   },
+  "IF_GENIL_APPL_MODEL": {
+   "state": "classicAPI",
+   "tadir": "INTF",
+   "appComponent": "CA-WUI-GOL-GIL"
+  },
+  "IF_GENIL_BOOLEAN": {
+   "state": "classicAPI",
+   "tadir": "INTF",
+   "appComponent": "CA-WUI-GOL-GIL"
+  },
   "IF_GENIL_CONTAINER_OBJECT": {
+   "state": "classicAPI",
+   "tadir": "INTF",
+   "appComponent": "CA-WUI-GOL-GIL"
+  },
+  "IF_GENIL_CONTAINER_OBJECTLIST": {
+   "state": "classicAPI",
+   "tadir": "INTF",
+   "appComponent": "CA-WUI-GOL-GIL"
+  },
+  "IF_GENIL_CONT_ROOT_OBJECT": {
+   "state": "classicAPI",
+   "tadir": "INTF",
+   "appComponent": "CA-WUI-GOL-GIL"
+  },
+  "IF_GENIL_CONT_ROOT_OBJECTLIST": {
    "state": "classicAPI",
    "tadir": "INTF",
    "appComponent": "CA-WUI-GOL-GIL"
@@ -53029,7 +54288,42 @@
    "tadir": "INTF",
    "appComponent": "CA-WUI-GOL-GIL"
   },
+  "IF_GENIL_MSG_SERVICE_ACCESS": {
+   "state": "classicAPI",
+   "tadir": "INTF",
+   "appComponent": "CA-WUI-GOL-GIL"
+  },
+  "IF_GENIL_NODE_HANDLER_BASE": {
+   "state": "classicAPI",
+   "tadir": "INTF",
+   "appComponent": "CA-WUI-GOL-GIL"
+  },
+  "IF_GENIL_NODE_HANDLER_QUERY": {
+   "state": "classicAPI",
+   "tadir": "INTF",
+   "appComponent": "CA-WUI-GOL-GIL"
+  },
+  "IF_GENIL_NODE_HANDLER_TX": {
+   "state": "classicAPI",
+   "tadir": "INTF",
+   "appComponent": "CA-WUI-GOL-GIL"
+  },
+  "IF_GENIL_OBJ_ATTR_PROPERTIES": {
+   "state": "classicAPI",
+   "tadir": "INTF",
+   "appComponent": "CA-WUI-GOL-GIL"
+  },
   "IF_GENIL_OBJ_MODEL": {
+   "state": "classicAPI",
+   "tadir": "INTF",
+   "appComponent": "CA-WUI-GOL-GIL"
+  },
+  "IF_GENIL_RELATION_FILTER": {
+   "state": "classicAPI",
+   "tadir": "INTF",
+   "appComponent": "CA-WUI-GOL-GIL"
+  },
+  "IF_GENIL_RELATION_FILTER_VALUE": {
    "state": "classicAPI",
    "tadir": "INTF",
    "appComponent": "CA-WUI-GOL-GIL"
@@ -55444,6 +56738,16 @@
    "tadir": "INTF",
    "appComponent": "BC-SRV-QUE"
   },
+  "IF_THTMLB_MULTI_FILE_UPLOAD": {
+   "state": "classicAPI",
+   "tadir": "INTF",
+   "appComponent": "CA-WUI-UI-TAG"
+  },
+  "IF_THTMLB_ROW_TEMPLATE": {
+   "state": "classicAPI",
+   "tadir": "INTF",
+   "appComponent": "CA-WUI-UI-TAG"
+  },
   "IF_UDM_BUPA_TRANSACTION_DATA": {
    "state": "classicAPI",
    "tadir": "INTF",
@@ -55470,6 +56774,11 @@
     }
    ],
    "appComponent": "FIN-FB-MDF"
+  },
+  "IF_UI_LINK_PARAMETER_CLASS": {
+   "state": "classicAPI",
+   "tadir": "INTF",
+   "appComponent": "CA-WUI-APF"
   },
   "IF_USMDZ7_RS_MESSAGE": {
    "state": "classicAPI",
@@ -55786,6 +57095,16 @@
    "state": "classicAPI",
    "tadir": "INTF",
    "appComponent": "BC-DWB-UTL-BRR"
+  },
+  "IF_WCF_ASYNC_UPDATE_DESCRIPTOR": {
+   "state": "classicAPI",
+   "tadir": "INTF",
+   "appComponent": "CA-WUI-UI-TAG"
+  },
+  "IF_WCF_S4_EXT_CONTEXT_NODE": {
+   "state": "classicAPI",
+   "tadir": "INTF",
+   "appComponent": "CA-WUI-UI-RT"
   },
   "IF_WDL_CORE": {
    "state": "classicAPI",

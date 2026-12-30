@@ -32,22 +32,26 @@ import { sha256Hex } from '../artefact-digest';
 import { abapDeliveryOf } from './abap-delivery';
 import { deriveBusinessRules, type BusinessRule, type BusinessRuleSet } from '../abap/business-rule-set';
 import { APP_VERSION } from '../version';
-import { readCallGraphFrom, type CallGraphReport, type FormDefinition } from '../abap/call-graph';
+import { engineReads390Apply } from '../abap/engine-reads-390-gate';
+import { readReachability, unreachedInRoutine } from '../abap/reachability';
+import { callsOfRun } from '../abap/run-reading';
+import { readCallGraphFrom, type CallGraphReport } from '../abap/call-graph';
 import { containerAt, readBlocks, type BlockStructure, type Container } from '../abap/block-structure';
-import { procedureLines, readGuardsFrom, readOriginalContract, type OriginalContract } from '../abap/original-contract';
+import { procedureLines, readOriginalContract, type OriginalContract } from '../abap/original-contract';
 import { readStatements, type AbapStatement } from '../abap/statement-reader';
 import { materialRules, type MaterialRule } from '../testing-rule-trace';
 import { sliceFor } from './abap-slice';
 import { FILL_CONTEXT_MAX_CHARS, FILL_REQUEST_MARK, LEASED_PROMPT_MAX_CHARS, fillInstructionHeader } from './fill-prompt';
-import { readGoldenMaster } from './golden-master';
 import { assignBaseValues } from './base-values';
-import { guardBasisReader } from './guard-basis';
+import { constantTest, guardBasisReader } from './guard-basis';
 import { camelName, kebab, pascalName, rapNameOf, titleOf } from './naming';
 
 export { camelName, pascalName };
+import { classifyRoutines, implicitStartOfSelection, type Routine } from './routine-scope';
+import { calledFromOutsideOf } from './routine-scope';
+export { calledFromOutsideOf, methodKey, ownerClassOf, routineKeyOf } from './routine-scope';
 import {
   DENSE_UNITS,
-  FOLD_MAX_LINES,
   HARD_SLICE_CHARS,
   HARD_SLICE_LINES,
   MAX_UNITS_REFUSE,
@@ -66,7 +70,11 @@ import {
   type Unit,
   type UnitKind,
   type UnitPlan,
+  type UnreachedCode,
 } from './types';
+
+/** Statements that read, change or call something — what an unreached line would have done. */
+const EFFECT_KEYWORDS = new Set(['SELECT', 'INSERT', 'UPDATE', 'MODIFY', 'DELETE', 'CALL', 'PERFORM', 'SUBMIT', 'COMMIT', 'ROLLBACK', 'OPEN', 'TRANSFER', 'EXEC', 'EXPORT', 'WRITE', 'MESSAGE']);
 
 /* ------------------------------------------------------------ the facts */
 
@@ -85,100 +93,35 @@ export interface EngineFacts {
   engineVersion?: string | null;
 }
 
+/**
+ * The statements and calls a target is built from. From engine 3.9.0 (`reachability.ts`) without the effects no run
+ * reaches: no access method, no save sequence and no write for them. An unreached statement keeps its place and loses its
+ * text; the frame of a FORM or METHOD stays, the plan names it as not carried.
+ */
+function reachedEffects(text: string, read: AbapStatement[], blocks: BlockStructure, engineVersion: string | null): Pick<EngineFacts, 'statements' | 'graph'> {
+  const graph = readCallGraphFrom(read, blocks);
+  if (!engineReads390Apply(engineVersion)) return { statements: read, graph };
+  const run = callsOfRun(text, engineVersion);
+  const dead = readReachability(text).statements;
+  return {
+    statements: dead.size ? read.map((s) => (dead.has(s.index) && !/^(?:END)?(?:FORM|METHOD)\b/i.test(s.text) ? { ...s, keyword: '', text: '' } : s)) : read,
+    // A source without an entry point: the FORMs called from outside are read off the unreached ones (`calledFromOutsideOf`).
+    graph: calledFromOutsideOf({ statements: read, blocks, graph }).length ? { ...run, unreachable: graph.unreachable } : run,
+  };
+}
+
 /** `engineVersion`: the engine the rules are read for (3.0.20 demo switches) — the project's run's. */
 export function readEngineFacts(source: string, engineVersion: string | null = APP_VERSION): EngineFacts {
   const text = source.replace(/\r\n?/g, '\n');
-  const statements = readStatements(text);
-  const blocks = readBlocks(statements);
-  const graph = readCallGraphFrom(statements, blocks);
+  const read = readStatements(text);
+  const blocks = readBlocks(read);
+  const { statements, graph } = reachedEffects(text, read, blocks, engineVersion);
   const contract = readOriginalContract(text);
   const ruleSet = deriveBusinessRules(text, engineVersion);
   return { source: text, lines: text.split('\n'), statements, blocks, graph, contract, ruleSet, material: materialRules(ruleSet), engineVersion };
 }
 
 /* --------------------------------------------------------------- naming */
-
-/**
- * A demo-data routine by its name: a name part that starts with DEMO, FIXTURE or TESTDATA, or says SAMPLE
- * DATA. "Sample" alone is not demo data — in quality management it is the inspection sample, and the QM
- * acceptance program's ASSESS_SAMPLE (the routine that judges each sample) was dropped as a fixture with
- * its eight checks (scaffold 15, 16.10.2026). A part, not a substring: DEMOGRAPHIC_SPLIT is no demo either.
- */
-const DEMO_NAME = /(?:^|_)[ZY]?(?:DEMO(?:S|DATA|CASE)?|FIXTURES?|TEST_?DATA|SAMPLE_?DATA)(?:_|$)/i;
-
-/** Program-level statements that run nothing: the program head, declarations, the selection screen, class bodies. */
-const NOT_RUN_AT_PROGRAM_LEVEL = new Set([
-  'REPORT', 'PROGRAM', 'FUNCTION-POOL', 'CLASS-POOL', 'INTERFACE-POOL', 'TYPE-POOL', 'INCLUDE', 'TYPE-POOLS', 'TYPES', 'TYPE', 'DATA', 'CONSTANTS', 'STATICS', 'CLASS-DATA',
-  'TABLES', 'NODES', 'INFOTYPES', 'RANGES', 'FIELD-SYMBOLS', 'PARAMETERS', 'PARAMETER', 'SELECT-OPTIONS', 'SELECTION-SCREEN',
-  'CLASS', 'ENDCLASS', 'INTERFACE', 'ENDINTERFACE', 'DEFINE', 'END-OF-DEFINITION', 'TEXT',
-]);
-
-/**
- * The statements ABAP runs as an implicit START-OF-SELECTION: executable statements at program level, outside every
- * event block, routine, method and class (scaffold 15, 16.10.2026). A report without the keyword runs them when it is
- * started, and they were nowhere in the orchestrator's lines: the model wrote the main path from the reading-order
- * comment alone. Consecutive statements form one range; a macro's body is skipped.
- */
-function implicitStartOfSelection(statements: readonly AbapStatement[], containers: Container[]): Array<{ lineStart: number; lineEnd: number; routine: string }> {
-  const ranges: Array<{ lineStart: number; lineEnd: number; routine: string }> = [];
-  let inMacro = false;
-  let open = false;
-  for (const s of statements) {
-    if (s.keyword === 'DEFINE') inMacro = true;
-    const runs = !inMacro && !NOT_RUN_AT_PROGRAM_LEVEL.has(s.keyword) && containerAt(containers, s.lineStart) === null;
-    if (s.keyword === 'END-OF-DEFINITION') inMacro = false;
-    if (!runs) {
-      open = false;
-      continue;
-    }
-    const last = ranges[ranges.length - 1];
-    if (open && last) last.lineEnd = Math.max(last.lineEnd, s.lineEnd);
-    else ranges.push({ lineStart: s.lineStart, lineEnd: s.lineEnd, routine: 'START-OF-SELECTION (implicit)' });
-    open = true;
-  }
-  return ranges;
-}
-
-/** The local class a METHOD container implements (upper case), or null when it stands in none. */
-export function ownerClassOf(containers: readonly Container[], method: Container): string | null {
-  return containers.find((k) => k.kind === 'class' && k.lineStart <= method.lineStart && method.lineEnd <= k.lineEnd)?.name ?? null;
-}
-
-/** `LCL_INVOICE=>CALCULATE_TAX`: a method by its class, the bare name where the source shows no class. */
-export const methodKey = (owner: string | null, name: string) => (owner ? `${owner}=>${name}` : name);
-
-/** The plan's key of a FORM or METHOD container: the FORM's name, a method by its class (`methodKey`). */
-export function routineKeyOf(containers: readonly Container[], c: Container): string {
-  return c.kind === 'method' ? methodKey(ownerClassOf(containers, c), c.name) : c.name;
-}
-
-/**
- * The FORMs the original is called at when it has no entry point of its own (scaffold 17, 18.10.2026): no event
- * block, no module, no function module and no statement at program level. The process map then begins at every FORM
- * no PERFORM of the source names — its caller is outside this source (`formEntries`, lib/abap/process-skeleton.ts;
- * DESIGN.md §5.8) — and draws what those perform as their steps. The transformation said the same program had no
- * entry point and dropped the FORM as never reached: the order-integrity example's only process was in no package.
- * Both now say one thing — no entry point, the process begins at these FORMs, called from outside — and these FORMs
- * and the ones they perform are carried. Empty when the original has an entry point. In source order.
- */
-export function calledFromOutsideOf(facts: Pick<EngineFacts, 'statements' | 'blocks' | 'graph'>): string[] {
-  const { statements, blocks, graph } = facts;
-  if (blocks.containers.some((c) => c.kind === 'event' || c.kind === 'module' || c.kind === 'function')) return [];
-  if (implicitStartOfSelection(statements, blocks.containers).length > 0) return [];
-  const forms = new Set(graph.forms.map((f) => f.name));
-  const roots = graph.neverPerformed.filter((n) => forms.has(n));
-  // Routines that only perform one another in a ring: the process map's own fallback, every unreached FORM.
-  const beginnings = roots.length > 0 ? roots : graph.unreachable.filter((n) => forms.has(n));
-  const unreached = new Set(graph.unreachable);
-  const out = new Set<string>();
-  const visit = (name: string) => {
-    if (out.has(name) || !forms.has(name) || !unreached.has(name)) return;
-    out.add(name);
-    for (const e of graph.edges) if (e.from === name && e.fromKind === 'form') visit(e.to);
-  };
-  for (const b of beginnings) visit(b);
-  return graph.forms.filter((f) => out.has(f.name)).map((f) => f.name);
-}
 
 /** The FORMs of `calledFromOutsideOf` the process begins at — those no other of them performs — with their units. */
 function calledFromOutsideEntries(outside: ReadonlySet<string>, graph: CallGraphReport, unitOf: (routine: string) => Unit | null): NonNullable<UnitPlan['calledFromOutside']> {
@@ -636,23 +579,6 @@ export interface PlanInput {
   engineVersion?: string | null;
 }
 
-interface Routine {
-  /**
-   * The routine's key in the plan: the FORM's name, or `CLASS=>METHOD` for a method of a local class (scaffold 17,
-   * 18.10.2026). Methods of different classes share names — `CALCULATE_TAX` of an invoice and of a credit note — and
-   * keyed by the bare name the second replaced the first: the order-integrity example's five methods became three
-   * units, and the two lost ones were in no list of what is not carried.
-   */
-  key: string;
-  name: string;
-  kind: 'form' | 'method';
-  lineStart: number;
-  lineEnd: number;
-  parameters: FormDefinition['parameters'];
-  /** For a method: the local class. */
-  owner: string | null;
-}
-
 /**
  * The fallback name of the program (a project's name, when the source names none) as the engine writes it into
  * comments, labels and string constants of its own files. The name the source declares is an ABAP identifier
@@ -676,88 +602,10 @@ export function planUnits(source: string, input: PlanInput = {}, given?: EngineF
   const decisions = new Map((input.decisions ?? []).map((d) => [d.id, d]));
   const decision = (id: string | null): RuleDecision => (id ? decisionOf(decisions.get(id)?.answer) : 'keep');
 
-  // ---- routines: FORMs, then methods of local classes (in source order)
-  const routines: Routine[] = graph.forms.map((f) => ({ key: f.name, name: f.name, kind: 'form', lineStart: f.lineStart, lineEnd: f.lineEnd, parameters: f.parameters, owner: null }));
-  for (const c of blocks.containers) {
-    if (c.kind !== 'method') continue;
-    const owner = ownerClassOf(blocks.containers, c);
-    routines.push({ key: methodKey(owner, c.name), name: c.name, kind: 'method', lineStart: c.lineStart, lineEnd: c.lineEnd, parameters: [], owner });
-  }
+  // ---- routines: FORMs, methods of local classes; helpers, demo data, what nothing reaches (routine-scope.ts)
+  const { routines, byName, keyOf, fromKey, unreachable, outsideCalled, reachable, helper, fixture, configured, hostOf } = classifyRoutines(facts, input.keyUser?.ranges ?? []);
   if (routines.length === 0 && !blocks.containers.some((c) => c.kind === 'event')) {
     throw new PlanRefusal('no-routine', 'The source holds no routine and no event block — nothing to anchor a function to.');
-  }
-  const byName = new Map(routines.map((r) => [r.key, r]));
-  /** The key of the routine a FORM or METHOD container is (`routineKeyOf`). */
-  const keyOf = (c: Container) => routineKeyOf(blocks.containers, c);
-  const unreachable = new Set(graph.unreachable);
-  // No entry point (scaffold 17): the FORMs the process map begins at, called from outside — carried, not unreachable.
-  const outsideCalled = new Set(calledFromOutsideOf(facts));
-
-  // ---- callers (PERFORM edges; '(program)' for event blocks and program level), as the measurement counts them
-  // A caller by its key: a method's PERFORM is the call of that class's method, not of every method of its name.
-  const fromKey = (e: { from: string | null; lineStart: number }): string | null => {
-    const c = e.from === null ? null : containerAt(blocks.containers, e.lineStart);
-    return c && (c.kind === 'form' || c.kind === 'method') && c.name === e.from ? keyOf(c) : e.from;
-  };
-  const callers = new Map<string, Set<string>>();
-  for (const e of graph.edges) {
-    if (!callers.has(e.to)) callers.set(e.to, new Set());
-    callers.get(e.to)!.add(fromKey(e) ?? '(program)');
-  }
-  const within = (line: number, r: { lineStart: number; lineEnd: number }) => line >= r.lineStart && line <= r.lineEnd;
-  const rulesIn = (r: Routine) => material.filter((m) => (m.routine ?? '').toUpperCase() === r.name && (r.kind === 'form' || m.ranges.some((x) => within(x.lineStart, r)))).length;
-  const guardsIn = (r: Routine) => contract.guards.filter((g) => within(g.line, r)).length;
-  const writesIn = (r: Routine) => graph.databaseWrites.filter((w) => within(w.lineStart, r)).length;
-
-  const reachable = routines.filter((r) => r.kind === 'method' || !unreachable.has(r.name) || outsideCalled.has(r.name));
-  const helper = new Set<string>();
-  const fixture = new Set<string>();
-  // The original's demo cases, read by their shape rather than their name (`golden-master.ts`): the routine
-  // that builds the baseline rows from literals and the one that holds the case switch are demo data too.
-  // The QM acceptance program's BUILD_BASELINE (580 lines of literal rows) went to the model in five parts,
-  // and the PM program's APPLY_CASE as a unit over budget (scaffold 15, 16.10.2026).
-  const demoCases = readGoldenMaster(facts.source);
-  const demoByShape = new Set(demoCases ? [demoCases.baseRoutine.name, demoCases.caseRoutine.name].filter(Boolean).map((n) => n.toUpperCase()) : []);
-  for (const r of reachable) {
-    if (r.kind !== 'form') continue;
-    const span = r.lineEnd - r.lineStart + 1;
-    const nCallers = callers.get(r.name)?.size ?? 0;
-    // Demo data first: a small demo routine is still demo data, not a helper of its caller.
-    if (DEMO_NAME.test(r.name) || demoByShape.has(r.name)) fixture.add(r.name);
-    else if (span < FOLD_MAX_LINES && rulesIn(r) === 0 && guardsIn(r) === 0 && writesIn(r) === 0 && nCallers === 1) helper.add(r.name);
-  }
-  // Scaffold 20 (3.0.19): a routine wholly inside the lines a key user configures is no unit (`PlanInput.keyUser`).
-  const keyUserRanges = input.keyUser?.ranges ?? [];
-  const configured = new Set<string>();
-  for (const r of reachable) {
-    if (fixture.has(r.name) || helper.has(r.name)) continue;
-    if (keyUserRanges.some((k) => r.lineStart >= k.lineStart && r.lineEnd <= k.lineEnd)) configured.add(r.key);
-  }
-  for (let changed = configured.size > 0; changed; ) {
-    changed = false;
-    for (const r of reachable) {
-      if (r.kind !== 'form' || configured.has(r.key) || fixture.has(r.name)) continue;
-      const from = callers.get(r.name);
-      if (!from || from.size === 0 || graph.callbacks.some((c) => c.to === r.name)) continue;
-      if ([...from].every((c) => configured.has(c))) {
-        configured.add(r.key);
-        helper.delete(r.name);
-        changed = true;
-      }
-    }
-  }
-  // Reached only from demo-data routines: also a fixture (§7.1 rule 6).
-  for (let changed = true; changed; ) {
-    changed = false;
-    for (const r of reachable) {
-      if (r.kind !== 'form' || helper.has(r.name) || fixture.has(r.name)) continue;
-      const from = callers.get(r.name);
-      if (!from || from.size === 0 || graph.callbacks.some((c) => c.to === r.name)) continue;
-      if ([...from].every((c) => fixture.has(c))) {
-        fixture.add(r.name);
-        changed = true;
-      }
-    }
   }
 
   // ---- reading order: depth-first from the event blocks and program level, call sites in source order
@@ -790,17 +638,6 @@ export function planUnits(source: string, input: PlanInput = {}, given?: EngineF
   };
   for (const c of rootCalls) visit(c.to);
   for (const r of [...reachable].sort((a, b) => a.lineStart - b.lineStart)) visit(r.key);
-
-  // ---- folding: a helper goes into its single caller; chains resolve to the first non-folded host
-  const hostOf = (name: string, depth = 0): string | null => {
-    if (!helper.has(name)) return name;
-    if (depth > 64) return null;
-    const from = [...(callers.get(name) ?? [])][0];
-    if (!from || from === '(program)') return '(program)';
-    const r = byName.get(from);
-    if (!r) return '(program)'; // called from an event block or module: the orchestrator
-    return hostOf(from, depth + 1);
-  };
 
   // ---- units
   const units: Unit[] = [];
@@ -974,7 +811,8 @@ export function planUnits(source: string, input: PlanInput = {}, given?: EngineF
   // ---- guards
   const inLoop = loopLines(statements);
   const inProcedure = procedureLines(statements);
-  const constants = statements.filter((st) => st.keyword === 'CONSTANTS').map((st) => /^CONSTANTSs*:?s*([w/]+)/i.exec(st.text)?.[1] ?? '').filter(Boolean);
+  // Before engine 3.9.0 no constant was ever found here; those plans stay as they were.
+  const isConstant = engineReads390Apply(facts.engineVersion ?? null) ? constantTest(statements, blocks.containers) : undefined;
   // A work area holds an input record when its rows are of a structure the contract maps to `record`
   // (defect E): a row of an internal table the program builds itself is a computed value.
   const recordInput = recordInputOf(facts, notCarried);
@@ -983,8 +821,12 @@ export function planUnits(source: string, input: PlanInput = {}, given?: EngineF
       const s = n ? recordInput.lineStructureOf(n) : null;
       return !!s && recordInput.structures.has(s);
     });
-  const basisReader = guardBasisReader(statements, blocks.containers, contract.inputs.map((i) => i.name), constants, isInputRecord);
-  const guards: PlanGuard[] = readGuardsFrom(statements).map((g) => {
+  const basisReader = guardBasisReader(statements, blocks.containers, contract.inputs.map((i) => i.name), isConstant, isInputRecord);
+  const reach = engineReads390Apply(facts.engineVersion ?? null) ? readReachability(facts.source) : null;
+  const unreachedAt = reach ? (line: number) => unreachedInRoutine(reach.at(line)) : null;
+  const guards: PlanGuard[] = contract.guards.map((g) => {
+    // From 3.9.0: a check no run comes to is declared with its reason, never silently missing (`contractGuardsOf`).
+    const unreached = unreachedAt?.(g.line) ?? null;
     const rule = ruleIdOnLine(ruleSet.rules, g.line);
     const d = rule ? decision(rule) : 'keep';
     const c = containerOf(g.line);
@@ -1001,7 +843,7 @@ export function planUnits(source: string, input: PlanInput = {}, given?: EngineF
     const helperName = `${prefix}_${rule ? `${rule.replace(/-/g, '_')}_` : ''}${tag}`;
     let place: PlanGuard['place'] = 'not-carried';
     let unit: Unit | null = null;
-    if (d !== 'drop') {
+    if (d !== 'drop' && !unreached) {
       if (c && (c.kind === 'form' || c.kind === 'method')) {
         unit = unitOf(keyOf(c));
         if (unit) place = unit.kind === 'orchestrator' ? 'orchestrator' : 'unit';
@@ -1036,6 +878,7 @@ export function planUnits(source: string, input: PlanInput = {}, given?: EngineF
       rule,
       decision: d,
       carried: place !== 'not-carried',
+      ...(unreached ? { unreached } : {}),
       outcome,
       subject: subjectOf(g.condition),
       place,
@@ -1064,6 +907,17 @@ export function planUnits(source: string, input: PlanInput = {}, given?: EngineF
   const fields = readContractFields(facts, notCarried);
   const missingBaseValues = withInitialBase(fields, recordInputOf(facts, notCarried).accumulated, assignBaseValues(fields, facts, notCarried, input.engineVersion));
 
+  // ---- code of a carried routine no run reaches: not built, never silently (TRACE.md, the slice)
+  const carriedLine = (line: number) => units.some((u) => u.abap.some((a) => line >= a.lineStart && line <= a.lineEnd));
+  const unreachedCode: UnreachedCode[] = (reach?.ranges ?? []).flatMap((r) => {
+    const why = unreachedInRoutine(r.why);
+    if (!why || !carriedLine(r.lineStart)) return [];
+    const effects = readStatements(facts.source)
+      .filter((s) => s.lineStart >= r.lineStart && s.lineEnd <= r.lineEnd && EFFECT_KEYWORDS.has(s.keyword))
+      .map((s) => `L${s.lineStart} ${s.text.replace(/\s+/g, ' ').slice(0, 80)}`);
+    return [{ lineStart: r.lineStart, lineEnd: r.lineEnd, why, effects: effects.length > 6 ? [...effects.slice(0, 6), `${effects.length - 6} more`] : effects }];
+  });
+
   // ---- split above the hard budget or the fill prompt's cap (§7.2, 3.0.17), then budgets from the slices
   const plan: UnitPlan = {
     version: PLAN_VERSION,
@@ -1078,6 +932,7 @@ export function planUnits(source: string, input: PlanInput = {}, given?: EngineF
     missingBaseValues,
     csvDelimiter: csvDelimiterOf(statements),
     notCarried: notCarried.sort((a, b) => a.lineStart - b.lineStart),
+    ...(unreachedCode.length ? { unreachedCode } : {}),
     folded,
     ...(outsideCalled.size > 0 ? { calledFromOutside: calledFromOutsideEntries(outsideCalled, graph, unitOf) } : {}),
     abapDelivery: abapDeliveryOf(facts),

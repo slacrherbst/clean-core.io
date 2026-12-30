@@ -22,6 +22,7 @@ import { since390 } from './helpers/reads-390';
  * deterministic engine writes the same sentences. Server-free: no page, no
  * model call.
  */
+// The two checks are performed since 3.9.0: the documentation says nothing any more about a FORM no run reaches.
 const CO_SOURCE = `REPORT zco_fold_pairs.
 PARAMETERS: p_demo AS CHECKBOX DEFAULT 'X',
             p_csv  AS CHECKBOX.
@@ -43,9 +44,13 @@ TYPES: BEGIN OF ty_master,
        END OF ty_out.
 DATA: gv_blocked   TYPE i,
       gv_run_state TYPE c LENGTH 20,
-      gs_out       TYPE ty_out.
+      gs_out       TYPE ty_out,
+      gs_master    TYPE ty_master,
+      gs_driver    TYPE ty_driver.
 
 START-OF-SELECTION.
+  PERFORM check_master USING gs_master gv_blocked CHANGING gv_run_state.
+  PERFORM check_driver USING gv_blocked gc_x gs_driver CHANGING gv_run_state.
   PERFORM simulate_all_periods.
   PERFORM build_output.
   IF p_csv = gc_x.

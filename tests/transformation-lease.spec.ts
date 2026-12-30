@@ -479,13 +479,13 @@ test.describe('the lease route', () => {
     expect(src).toMatch(/issueLease\(db, \{\s*projectId,\s*uid: decodedToken\.uid,\s*generationToken,\s*runId,\s*plannedCalls,\s*now,\s*charged: false,/);
     expect(src).toMatch(/if \(!\(isRunId\(runId\) && isFirestoreId\(runId\)\)\) \{\s*return NextResponse\.json\(/);
     const del = src.slice(src.indexOf('export async function DELETE'));
-    expect(del).toContain('signedInOwner(req)');
+    expect(del).toContain('signedInOwner(req, {');
     expect(del).toContain('closeLease(db, { projectId, leaseId }, { uid: who.uid })');
     const gate = src.slice(src.indexOf('async function signedInOwner'), src.indexOf('export async function DELETE'));
     expect(gate).toContain('verifyRequestAuth(req)');
     expect(gate).toContain('assertMfaSatisfied(req, decodedToken)');
     const get = src.slice(src.indexOf('export async function GET'));
-    expect(get).toContain('signedInOwner(req)');
+    expect(get).toContain('signedInOwner(req, {');
     expect(get).toContain('readLeaseWindow(db, who.uid');
   });
 

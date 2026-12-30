@@ -41,7 +41,11 @@
  * this file as `__cc_probe/runtime.mjs`).
  *
  * The contract a generated package exports (`lib/engine-call-contract.ts`, code-draft rule 24):
- *   CONTRACT = { version: 1, baseRequest, fields: { ORIGINAL_NAME: 'request.path' | 'list[].key' | null } }
+ *   CONTRACT = { version: 1, baseRequest, fields: { ORIGINAL_NAME: 'request.path' | 'list[].key' | null },
+ *                guards?: { carried: ['G-0061'], notApplicable: { 'G-0283': 'why' } } }
+ *                              `guards` (engine 3.9.0): every check of the original the plan knows — those the package
+ *                              carries, and those it leaves out with the reason. A case that asks a check in
+ *                              neither list ends the run (`unknownGuardsOf`); one in the second is not applicable.
  *   validate(request)        → { ok, errors: [{ field, rule, message }], normalized }
  *   simulate(request)        → { ok, runId, records, errors }
  *   getRun(runId)            → the stored run ({ runId, … }) or null
@@ -99,6 +103,67 @@ function authorityRefusalOf(answer) {
 }
 
 const isObject = (v) => typeof v === 'object' && v !== null && !Array.isArray(v);
+
+/* ------------------------------------------------- the checks a contract knows */
+
+/** Structural causes of a case that did not run, beside its words: the check is unknown to the package, or left out with a reason. */
+const NOT_RUN_CAUSES = new Set(['unknown-guard', 'not-applicable']);
+
+/** The checks a contract declares (`CONTRACT.guards`): `{ carried, notApplicable }`, or null when it declares none (a package from before engine 3.9.0, a model-written contract). */
+export function declaredGuards(contract) {
+  const g = isObject(contract) ? contract.guards : null;
+  if (!isObject(g) || !Array.isArray(g.carried)) return null;
+  return {
+    carried: new Set(g.carried.map((x) => String(x).toUpperCase())),
+    notApplicable: new Map(Object.entries(isObject(g.notApplicable) ? g.notApplicable : {}).map(([id, why]) => [id.toUpperCase(), String(why).slice(0, 240)])),
+  };
+}
+
+/** The checks a case asks by name (`G-0061`), each once. */
+export function guardsAskedBy(kase) {
+  const out = [];
+  for (const e of Array.isArray(kase?.examples) ? kase.examples : []) {
+    const id = e?.call?.check?.guard;
+    if (typeof id === 'string' && !out.includes(id)) out.push(id);
+  }
+  return out;
+}
+
+/**
+ * The cases that ask a check the contract knows nothing about: `[{ id, guard }]`. Empty when the contract declares no
+ * list. Read before anything runs: the cases and the contract come from one definition, so an entry here means the
+ * package was built for another source or another engine — the run ends, it does not leave the cases out.
+ */
+export function unknownGuardsOf(contract, cases) {
+  const known = declaredGuards(contract);
+  if (!known) return [];
+  const out = [];
+  for (const c of Array.isArray(cases) ? cases : []) {
+    for (const guard of guardsAskedBy(c)) {
+      if (!known.carried.has(guard.toUpperCase()) && !known.notApplicable.has(guard.toUpperCase())) out.push({ id: String(c.id), guard });
+    }
+  }
+  return out;
+}
+
+/** The error an unknown check ends a run with. */
+export function unknownGuardSentence(unknown) {
+  const guards = [...new Set(unknown.map((u) => u.guard))];
+  const ids = [...new Set(unknown.map((u) => u.id))];
+  return `The run ended before any result was recorded: the package's call contract does not know ${guards.slice(0, 12).join(', ')}${guards.length > 12 ? ` and ${guards.length - 12} more` : ''}, which ${ids.slice(0, 12).join(', ')}${ids.length > 12 ? ` and ${ids.length - 12} more` : ''} ask${ids.length === 1 ? 's' : ''}. The cases and the code were built from different readings of the original. Generate the code again, then the tests.`;
+}
+
+/** The `CONTRACT` object an engine-written contract module holds as a JSON literal, read without running it; null when it is not written so. */
+export function contractLiteralOf(source) {
+  const m = /^export const CONTRACT = (\{[\s\S]*?^\});$/m.exec(String(source).replace(/\r\n/g, '\n'));
+  if (!m) return null;
+  try {
+    const parsed = JSON.parse(m[1]);
+    return isObject(parsed) ? parsed : null;
+  } catch {
+    return null;
+  }
+}
 
 /** Errors JavaScript throws by itself: a crash, not a refusal the code decided on. */
 const CRASHES = new Set(['TypeError', 'ReferenceError', 'SyntaxError']);
@@ -303,7 +368,7 @@ function answerIn(raw) {
  */
 export function outcomeIn(raw) {
   if (!isObject(raw)) return null;
-  if (typeof raw.notRunnable === 'string') return { notRunnable: raw.notRunnable.slice(0, 300) };
+  if (typeof raw.notRunnable === 'string') return { notRunnable: raw.notRunnable.slice(0, 300), ...(NOT_RUN_CAUSES.has(raw.cause) ? { cause: raw.cause } : {}) };
   const out = {};
   if (raw.threw !== undefined) {
     out.threw = String(raw.threw).slice(0, 200);
@@ -339,7 +404,7 @@ export function outcomeIn(raw) {
  */
 export function judge(call, out) {
   if (!out) return { status: 'not-runnable', evidence: 'no outcome was reported' };
-  if (out.notRunnable) return { status: 'not-runnable', evidence: out.notRunnable };
+  if (out.notRunnable) return { status: 'not-runnable', evidence: out.notRunnable, ...(out.cause ? { cause: out.cause } : {}) };
   const e = call.expect ?? {};
   const threw = out.threw !== undefined;
   const errors = out.errors ?? [];
@@ -537,7 +602,13 @@ export function judgeEngineCase(kase, collected) {
     examples.push({ input: e.input, ...judge(e.call, out) });
   });
   const verdict = caseVerdict(examples);
-  return { status: verdict.status, ...(verdict.reason ? { reason: verdict.reason } : {}), examples };
+  // An unknown check is said whatever else the case showed; "not applicable" only when that is all that kept it from running.
+  const cause = examples.some((x) => x.cause === 'unknown-guard')
+    ? 'unknown-guard'
+    : verdict.status === 'Not run' && examples.length > 0 && examples.every((x) => x.cause === 'not-applicable')
+      ? 'not-applicable'
+      : null;
+  return { status: verdict.status, ...(verdict.reason ? { reason: verdict.reason } : {}), ...(cause ? { cause } : {}), examples };
 }
 
 /* -------------------------------------------------------------- the collector */
@@ -644,6 +715,14 @@ async function collectControl(mod, state) {
 /** Execute one call against the contract: the raw outcome `judge` reads. */
 async function execute(mod, call, state) {
   const contract = mod.CONTRACT;
+  // The checks the contract declares (engine 3.9.0): one it leaves out is not applicable whatever the call is — the
+  // request would run past it and read as a failure of the package — and one it does not know is said as that.
+  const known = typeof call.check?.guard === 'string' ? declaredGuards(contract) : null;
+  if (known) {
+    const id = call.check.guard.toUpperCase();
+    if (known.notApplicable.has(id)) return { notRunnable: `${call.check.guard}: ${known.notApplicable.get(id)}`, cause: 'not-applicable' };
+    if (!known.carried.has(id)) return { notRunnable: `the contract's check does not know ${call.check.guard}`, cause: 'unknown-guard' };
+  }
   if (call.op === 'compute') {
     const c = call.compute ?? {};
     let acc = c.start;
@@ -770,7 +849,7 @@ async function executeCheck(mod, call, state) {
   if (r.notRunnable !== undefined) return { notRunnable: r.notRunnable };
   if (r.threw !== undefined) return { via: 'check', threw: r.threw, crash: r.crash };
   const a = r.answer;
-  if (isObject(a) && a.known === false) return { notRunnable: `the contract's check does not know ${call.check.guard}` };
+  if (isObject(a) && a.known === false) return { notRunnable: `the contract's check does not know ${call.check.guard}`, cause: 'unknown-guard' };
   if (isObject(a) && a.notFilled === true) return { notRunnable: `the predicate of ${call.check.guard} is not written (a stub)` };
   if (isObject(a) && Array.isArray(a.unsupported) && a.unsupported.length > 0) {
     return { notRunnable: `the predicate of ${call.check.guard} reads ${a.unsupported.slice(0, 4).map((m) => String(m).slice(0, 40)).join(', ')}, a computed value in no form the port fixes (only system fields and declared decimals are handed in)` };

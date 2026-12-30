@@ -390,7 +390,7 @@ export function summaryWithoutTables(inputs: ProgramInputs | null): CardSummary 
       ? `It works with ${joinList(parts)}${list ? `, and ${list}` : ''}.`
       : list
         ? `It ${list}.`
-        : 'Its inputs and calls are not visible in the code either.';
+        : 'The code shows no input, no named function module call, no call of another program and no list output.';
   const technical = [
     inputs.parameters.length > 0 ? `inputs ${inputs.parameters.join(', ')}` : null,
     inputs.functionModules.length > 0 ? `calls ${inputs.functionModules.join(', ')}` : null,

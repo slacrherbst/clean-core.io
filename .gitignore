@@ -10,6 +10,8 @@ dist/
 playwright-report/
 /test-results/
 *.tsbuildinfo
+# Written by google-github-actions/auth in CI. Never commit, never upload.
+gha-creds-*.json
 scratch/
 .agents/
 .antigravity/

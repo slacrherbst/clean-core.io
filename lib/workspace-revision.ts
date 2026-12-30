@@ -91,6 +91,14 @@ export function standMoved(held: number | null | undefined, seen: number | null 
 }
 
 /**
+ * May a screen that holds `held` take over `own`, a revision this tab wrote itself? Only as the direct successor of
+ * what it holds: when somebody else wrote in between, the screen is stale all the same and the notice has to say so.
+ */
+export function ownRevisionFollows(held: number | null | undefined, own: number): boolean {
+  return held === undefined || own === (held ?? 0) + 1;
+}
+
+/**
  * Is the "the Stand has moved" notice up?
  *
  * `kept` is the newest Stand the reader already answered with *keep*. Keeping
