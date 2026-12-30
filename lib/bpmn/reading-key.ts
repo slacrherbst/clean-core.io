@@ -35,5 +35,5 @@ export function readingExportsKey(source: string, options: ReadingOptions): stri
   // Customer texts change the plain file too; without them the key is what it was.
   if (options.customerTexts) base.push(JSON.stringify(options.customerTexts));
   if (!naming) return JSON.stringify(base);
-  return JSON.stringify([...base, [naming.digest, naming.namedAt, naming.origin?.textSha256 ?? null, naming.origin?.provider ?? null, naming.origin?.modelId ?? null, naming.madeFrom ?? null]]);
+  return JSON.stringify([...base, [naming.digest, naming.namedAt, naming.origin?.textSha256 ?? null, naming.origin?.provider ?? null, naming.origin?.modelId ?? null, naming.madeFrom ?? null, naming.origin?.byok ?? null, naming.origin?.issuedAt ?? null]]);
 }

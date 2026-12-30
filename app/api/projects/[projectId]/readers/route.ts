@@ -174,6 +174,7 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ proj
     const invitesSnap = await gate.db
       .collection('projects').doc(gate.projectId)
       .collection('invitations')
+      .where('status', '==', 'accepted')
       .get();
     const invitations = invitesSnap.docs.map((d: InviteDoc) =>
       invitationOf(d.id, d.data() as Record<string, unknown>, gate.projectId));

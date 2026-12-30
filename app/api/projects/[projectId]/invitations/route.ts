@@ -68,9 +68,10 @@ import {
  *      most, a shorter lifetime — a longer one is not honoured, it is replaced
  *      by the default (`invitationExpiry`). An invitation whose author or expiry
  *      the caller chooses is a form, not a grant.
- *   2. **An invitation is created, never written again.** `DocumentReference.create()`
+ *   2. **An invitation is created, never overwritten.** `DocumentReference.create()`
  *      fails if the document exists, the same way roadmap 3.2 writes a revision.
- *      No `set`, no merge. The id is 24 random bytes, so nothing collides and
+ *      No `set`, no merge; what changes later is its status
+ *      and the fields that go with it (accepted, revoked). The id is 24 random bytes, so nothing collides and
  *      nothing is enumerable.
  *   3. **No invitation outlives a mail that did not go out.** The document has
  *      to exist before the link can name it, so the order is create → send →
@@ -90,9 +91,8 @@ import {
  * the invitations with them:
  * `recursiveDelete` on the project document descends into every subcollection.
  *
- * The owner's overview and the withdrawal are roadmap 5.5 and belong in this
- * file as `GET` and in `[invitationId]/route.ts` as `DELETE`; neither exists
- * yet, and nothing here assumes them.
+ * The owner's overview is `GET` in this file, the withdrawal `DELETE` in
+ * `[invitationId]/route.ts`.
  *
  * Owner only. An administrator cannot invite anybody to a project they cannot
  * read themselves — `firestore.rules` took reading away from the console on

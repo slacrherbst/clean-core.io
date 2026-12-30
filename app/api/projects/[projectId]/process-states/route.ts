@@ -68,8 +68,8 @@ import { readBoundedJson, ResponseLimitError } from '@/lib/url-validation';
  * Everything else is 3.2's shape, because the properties are the same ones:
  * `projects/{projectId}/process_states/{n}` through the Admin SDK, created with
  * `DocumentReference.create()` so a written revision is never written again;
- * account and time from the server and never from the body; owner only, for
- * reading as for writing. `firestore.rules` has no match for the subcollection,
+ * account and time from the server and never from the body; reading is by
+ * membership, writing is the owner's. `firestore.rules` has no match for the subcollection,
  * so no client reads or writes it and **no rules change and no rules deploy**
  * are needed. Project and account deletion take it along: both call
  * `recursiveDelete` on the project document, which descends into every

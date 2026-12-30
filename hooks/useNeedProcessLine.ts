@@ -19,8 +19,9 @@ import type { Project } from '@/lib/types';
  */
 export function useNeedProcessLine(project: Project | null, ruleStates: StatesReadOutcome | null): string | null {
   const engineVersion = engineVersionOfProject(project);
-  const reading = useSourceReading(typeof project?.legacyCode === 'string' ? project.legacyCode : '', true, engineVersion);
   const signed = useMemo(() => signedSourceOf(project), [project]);
+  // The signed source, as the map below: after a change the project holds a source no run has read.
+  const reading = useSourceReading(signed?.source ?? '', true, engineVersion);
   const [processSummary, setProcessSummary] = useState<{ source: string; summary: ProcessSummary | null } | null>(null);
   // The summary's inputs as values, so a snapshot that changes another field of the project does not count again.
   const summarySource = signed?.source ?? null;

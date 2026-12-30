@@ -73,8 +73,9 @@ const ANSWER_BODY_LIMITS = { maxBytes: MAX_ANSWER_LENGTH * 6 + 64 * 1024, timeou
  * account deletion take it with them (`recursiveDelete`). No rules change, no
  * rules deploy.
  *
- * Owner only, for reading as for writing: the names are derived from the code,
- * and an administrator cannot read a project's code either (16.09.2026).
+ * Reading is by membership (the owner and an invited reader), writing is the
+ * owner's: the names are derived from the code, and an administrator cannot
+ * read a project's code either (16.09.2026).
  */
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
