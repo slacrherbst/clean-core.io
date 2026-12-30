@@ -647,7 +647,7 @@ const MAX_SENTENCE_CONDITION = 180;
 function phraseOf(condition: string, ctx: PlainContext, line: number): string {
   const phrase = shortPhraseOf(condition, ctx, line);
   if (ctx.reads395 !== true) return phrase;
-  return phrase.replace(/^(nothing|no [\w-]+(?: [\w-]+){0,3}|(?:an )?entry|entries) found$/, (_, what: string) => (what === 'entries' ? 'entries were found' : `${what === 'entry' ? 'an entry' : what} was found`));
+  return phrase.replace(/(^| and | or |, )(nothing|no [\w-]+(?: [\w-]+){0,3}?|(?:an )?entry|entries) found(?=$|,| and | or )/g, (_, before: string, what: string) => `${before}${what === 'entries' ? 'entries were' : `${what === 'entry' ? 'an entry' : what} was`} found`);
 }
 
 function shortPhraseOf(condition: string, ctx: PlainContext, line: number): string {
