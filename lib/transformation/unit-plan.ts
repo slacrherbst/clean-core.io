@@ -70,7 +70,11 @@ import {
   type Unit,
   type UnitKind,
   type UnitPlan,
+  type UnreachedCode,
 } from './types';
+
+/** Statements that read, change or call something — what an unreached line would have done. */
+const EFFECT_KEYWORDS = new Set(['SELECT', 'INSERT', 'UPDATE', 'MODIFY', 'DELETE', 'CALL', 'PERFORM', 'SUBMIT', 'COMMIT', 'ROLLBACK', 'OPEN', 'TRANSFER', 'EXEC', 'EXPORT', 'WRITE', 'MESSAGE']);
 
 /* ------------------------------------------------------------ the facts */
 
@@ -903,6 +907,17 @@ export function planUnits(source: string, input: PlanInput = {}, given?: EngineF
   const fields = readContractFields(facts, notCarried);
   const missingBaseValues = withInitialBase(fields, recordInputOf(facts, notCarried).accumulated, assignBaseValues(fields, facts, notCarried, input.engineVersion));
 
+  // ---- code of a carried routine no run reaches: not built, never silently (TRACE.md, the slice)
+  const carriedLine = (line: number) => units.some((u) => u.abap.some((a) => line >= a.lineStart && line <= a.lineEnd));
+  const unreachedCode: UnreachedCode[] = (reach?.ranges ?? []).flatMap((r) => {
+    const why = unreachedInRoutine(r.why);
+    if (!why || !carriedLine(r.lineStart)) return [];
+    const effects = readStatements(facts.source)
+      .filter((s) => s.lineStart >= r.lineStart && s.lineEnd <= r.lineEnd && EFFECT_KEYWORDS.has(s.keyword))
+      .map((s) => `L${s.lineStart} ${s.text.replace(/\s+/g, ' ').slice(0, 80)}`);
+    return [{ lineStart: r.lineStart, lineEnd: r.lineEnd, why, effects: effects.length > 6 ? [...effects.slice(0, 6), `${effects.length - 6} more`] : effects }];
+  });
+
   // ---- split above the hard budget or the fill prompt's cap (§7.2, 3.0.17), then budgets from the slices
   const plan: UnitPlan = {
     version: PLAN_VERSION,
@@ -917,6 +932,7 @@ export function planUnits(source: string, input: PlanInput = {}, given?: EngineF
     missingBaseValues,
     csvDelimiter: csvDelimiterOf(statements),
     notCarried: notCarried.sort((a, b) => a.lineStart - b.lineStart),
+    ...(unreachedCode.length ? { unreachedCode } : {}),
     folded,
     ...(outsideCalled.size > 0 ? { calledFromOutside: calledFromOutsideEntries(outsideCalled, graph, unitOf) } : {}),
     abapDelivery: abapDeliveryOf(facts),

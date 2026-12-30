@@ -33,7 +33,7 @@ export type Unreached =
 
 /** Why no run comes to a line inside a routine that is called, in words — null for a routine nothing reached calls. */
 export function unreachedInRoutine(why: Unreached | null): string | null {
-  if (why?.kind === 'gate') return `stands behind the condition in L${why.line} no run meets${why.constants.length ? ` (${why.constants.join(', ')})` : ''}`;
+  if (why?.kind === 'gate') return `is closed off by the condition in L${why.line}${why.constants.length ? ` (${why.constants.join(', ')})` : ''}`;
   if (why?.kind === 'after') return `stands after L${why.line}, where the program always leaves`;
   return null;
 }

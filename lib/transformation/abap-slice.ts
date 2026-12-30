@@ -8,7 +8,7 @@
  *   3. the global TYPES/DATA/CONSTANTS statements whose names its lines read,
  *      at most `SLICE_DECLARATION_CHARS` characters (cut, and said so);
  *   4. up to three call sites with their actual parameters;
- *   5. masked: the lines of rules the owner dropped
+ *   5. masked: the lines no run of the original reaches (engine 3.9.0), and the lines of rules the owner dropped
  *      (`* [BR-007 dropped by the owner — not carried over]`).
  *
  * Excluded: other routines' bodies (their signatures reach the prompt as
@@ -72,6 +72,8 @@ function sliceLines(
   facts: EngineFacts,
   ranges: Unit['abap'],
   masks: Map<number, string>,
+  /** Lines no run of the original reaches, with the reason (engine 3.9.0). */
+  unreached: Map<number, string>,
   width: number,
   maskedOut: AbapSlice['masked'],
 ): string[] {
@@ -85,6 +87,12 @@ function sliceLines(
         const first = !masks.has(line - 1) || masks.get(line - 1) !== rule || line === r.lineStart;
         out.push(numbered(line, first ? `* [${rule} dropped by the owner — not carried over]` : '*', width));
         maskedOut.push({ line, rule });
+        commentRun = 0;
+        continue;
+      }
+      const why = unreached.get(line);
+      if (why) {
+        out.push(numbered(line, unreached.get(line - 1) !== why || line === r.lineStart ? `* [no run of the original comes here: it ${why} — not carried over]` : '*', width));
         commentRun = 0;
         continue;
       }
@@ -102,15 +110,17 @@ function sliceLines(
 }
 
 /** The slice of `unit` — see the file comment. */
-export function sliceFor(unit: Unit, plan: Pick<UnitPlan, 'rules' | 'units'>, facts: EngineFacts): AbapSlice {
+export function sliceFor(unit: Unit, plan: Pick<UnitPlan, 'rules' | 'units' | 'unreachedCode'>, facts: EngineFacts): AbapSlice {
   const width = Math.max(4, String(facts.lines.length).length);
   const masks = new Map<number, string>();
   for (const r of plan.rules) {
     if (r.decision !== 'drop') continue;
     for (const rg of r.ranges) for (let l = rg.lineStart; l <= rg.lineEnd; l++) if (!masks.has(l)) masks.set(l, r.id);
   }
+  const unreached = new Map<number, string>();
+  for (const u of plan.unreachedCode ?? []) for (let l = u.lineStart; l <= u.lineEnd; l++) unreached.set(l, u.why);
   const masked: AbapSlice['masked'] = [];
-  const own = sliceLines(facts, unit.abap, masks, width, masked);
+  const own = sliceLines(facts, unit.abap, masks, unreached, width, masked);
   const text = own.join('\n');
 
   // Declarations the lines read, one level of type references followed.

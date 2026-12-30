@@ -37,6 +37,9 @@ Engine 5: every ABAP statement has an answer, the rule register holds the condit
 - Every external effect of the source gets its own access method in the RAP scaffold; the record table and the saver are wired. A unit that could not be generated is named: the package's README and STATUS open with *incomplete generation - X of Y units failing* instead of passing it over.
 - Each unit carries a checklist of what it must keep. Jobs, customer exits and transformations are covered, a projection behavior definition is generated, and a job runs through the action.
 
+- RAP: every `SELECT`, `UPDATE` and `DELETE` has its own access method, named by its key, with the values of its `WHERE` as parameters and the statement quoted. A generated body that leaves them out is refused. `MESSAGE … INTO` is accepted; routines that only show a list are written by the engine, without a model call; a value kept in the ABAP memory and read back in the same run is kept.
+- Code of a carried routine that no run reaches, for example behind a switch that is off, is not built. `TRACE.md` names it with its lines, its statements and the reason.
+
 ### Changed — the delivery package says who wrote what
 
 - A table names what the engine read, what a model wrote and what a person decided. The uploaded files stand with their line ranges, the object with its type, and the README opens with the facts of the project.

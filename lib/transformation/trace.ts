@@ -157,6 +157,7 @@ export function traceOf(plan: UnitPlan, scaffold: Pick<Scaffold, 'files' | 'regi
     functions,
     units,
     notCarried: plan.notCarried,
+    ...(plan.unreachedCode?.length ? { unreachedCode: plan.unreachedCode } : {}),
     openRules: plan.rules.filter((r) => r.decision === 'open').map((r) => r.id),
     droppedRules: plan.rules.filter((r) => r.decision === 'drop').map((r) => r.id),
     ...(goldenMaster ? { goldenMaster } : {}),
@@ -215,6 +216,10 @@ export function traceMarkdown(trace: Trace): string {
   const fixtures = trace.notCarried.filter((n) => n.reason === 'fixture');
   const unreachable = trace.notCarried.filter((n) => n.reason === 'unreachable');
   if (unreachable.length) lines.push(`- Not carried over — never reached in the original: ${unreachable.map((n) => `${n.routine} (L${n.lineStart}–L${n.lineEnd})`).join(', ')}.`);
+  if (trace.unreachedCode?.length) {
+    lines.push('- Not carried over — code of a carried routine that no run of the original reaches. If a constant there is meant to be switched, change it in the source and analyse it again:');
+    for (const u of trace.unreachedCode) lines.push(`  - L${u.lineStart}–L${u.lineEnd} ${u.why}${u.effects.length ? `: ${u.effects.map((e) => inertText(e)).join('; ')}` : ''}.`);
+  }
   // Scaffold 20 (3.0.19): a program that splits — these routines are configured by a key user, not generated.
   const keyUser = trace.notCarried.filter((n) => n.reason === 'key-user');
   if (keyUser.length) lines.push(`- Not generated — configured by a key user from docs/key-user-steps.md: ${keyUser.map((n) => `${n.routine} (L${n.lineStart}–L${n.lineEnd})`).join(', ')}. No function was written and no model was asked for them.`);

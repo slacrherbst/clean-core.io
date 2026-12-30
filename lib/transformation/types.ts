@@ -508,6 +508,16 @@ export interface Unit {
   promptOverCap?: { chars: number; reason: string };
 }
 
+/** Code of a carried routine no run of the original reaches (engine 3.9.0): not built, and said in TRACE.md and to the model. */
+export interface UnreachedCode {
+  lineStart: number;
+  lineEnd: number;
+  /** Why, in words: "is closed off by the condition in L8 (GC_LIVE)". */
+  why: string;
+  /** What it would do: its statements that read, change or call something, shortened. */
+  effects: string[];
+}
+
 export interface NotCarried {
   routine: string;
   /** `key-user` (scaffold 20, roadmap 3.0.19): configured by a key user in a program that splits — not generated. */
@@ -560,6 +570,8 @@ export interface UnitPlan {
   /** CSV delimiter the original declares (`;`), else `,`. */
   csvDelimiter: string;
   notCarried: NotCarried[];
+  /** Absent before engine 3.9.0 and where every line of a carried routine is reached. */
+  unreachedCode?: UnreachedCode[];
   folded: Array<{ routine: string; into: string }>;
   /**
    * Scaffold 17: where the original has no entry point, the FORMs the process begins at — no PERFORM of the source
@@ -1029,6 +1041,7 @@ export interface Trace {
   functions: Array<{ name: string; file: string; owner: 'engine' | 'fill'; unitId: string | null; abap: Array<{ lineStart: number; lineEnd: number }>; rules: string[] }>;
   units: TraceUnit[];
   notCarried: NotCarried[];
+  unreachedCode?: UnreachedCode[];
   openRules: string[];
   droppedRules: string[];
   /** 3.0.13 (6, A4): the golden master — the original's demo cases carried as test data (ABAP Unit `ltc_golden_master`, or Node's test/fixtures/original-demo.json), and whether their rows reach the logic. Absent when none was written. */
