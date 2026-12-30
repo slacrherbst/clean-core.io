@@ -77,12 +77,6 @@ export default function DemoAnalyze({ data }: { data: DemoAnalyzeData }) {
   );
 }
 
-/** Reads the query through the router, so it stands behind its own boundary: the page around it stays static. */
-function FollowHash() {
-  useFollowHash();
-  return null;
-}
-
 function Business({ data }: { data: DemoAnalyzeData }) {
   const [walking, setWalking] = useState(false);
   const [move, setMove] = useState<TourMove | null>(null);
