@@ -21,9 +21,9 @@ export function listedWithoutAnswer(source: string, options: { engineVersion: st
     if (empty.length !== 1 || others.length < 2 || p.lines[empty[0].head as number].units[1]?.up === 'OTHERS') continue;
     const which = emptyCase(p, b, empty);
     if (!which || askedElsewhere(p, b, empty[0])) continue;
-    const name = answers(p, others[0]).find((x) => others.every((o) => answers(p, o).includes(x)) && word(p, x));
+    const name = answers(p, others[0]).filter((x) => others.every((o) => answers(p, o).includes(x))).sort((x, y) => Number(!word(p, x)) - Number(!word(p, y)))[0];
     if (!name || fallback(p, b.opener, name)) continue;
-    const said = word(p, name);
+    const said = word(p, name) ?? 'value';
     const end = goesOn(p, b.opener, name, others);
     out.push({
       kind: 'listed-without-answer',
@@ -48,7 +48,7 @@ function askedElsewhere(p: Program, b: Block, arm: Branch): boolean {
   const field = p.lines[b.opener as number].units[1]?.up.split('-').pop();
   const values = p.lines[arm.head as number].units.slice(1).map((x) => literalOf(p, x, arm.head as number)).filter((x) => x !== null);
   return p.lines.some((s) => !s.dead && (s.index < b.first || s.index > b.last) && ['If', 'ElseIf', 'Check'].includes(s.kind)
-    && s.units.some((x) => x.up.split('-').pop() === field) && s.units.some((x) => values.includes(literalOf(p, x, s.index))));
+    && s.units.some((x) => x.up.split('-').pop() === field) && s.units.some((x) => values.includes(literalOf(p, x, s.index) ?? '')));
 }
 
 const empties = (p: Program, s: Line): boolean => s.kind === 'Clear' || (s.kind === 'Assignment' && s.units.length === 3 && ['', 0].includes(numberOf(literalOf(p, s.units[2], s.index)) ?? (literalOf(p, s.units[2], s.index)?.trim() || '-')));

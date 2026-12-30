@@ -3,6 +3,7 @@ import {
 } from './effect/calculations';
 import { listedWithoutAnswer } from './effect/answers';
 import { everythingWhenEmpty, recordsReadAgain, valuesCarriedOver } from './effect/carried-over';
+import { checksLeftOut, limitWithoutCurrency, settingSwitchesOff } from './effect/exemptions';
 import { groupsInPieces } from './effect/groups';
 import { branchesCaughtBefore, limitsReadTwoWays } from './effect/ladders';
 import { checkBehindSetting, failureCountsAsZero, missingBasis, mixedCurrencyTotal, onlyOneUnitConverted, validToday } from './effect/missing-values';
@@ -36,4 +37,7 @@ export const EFFECT_DETECTORS: readonly TalkingPointDetector[] = [
   capAfterRounding,
   settingOverruled,
   secondPersonByLastChange,
+  checksLeftOut,
+  settingSwitchesOff,
+  limitWithoutCurrency,
 ];

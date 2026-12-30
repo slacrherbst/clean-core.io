@@ -27,9 +27,9 @@ export function onlyWholeUnits(source: string, options: { engineVersion: string 
     const unit = n === null ? undefined : HOW_LONG[n];
     if (!unit || told.has(unit)) continue;
     const from = u[i - 1].kind === 'name' ? u[i - 1].up : null;
-    const named = [from, s.units[0].up].map((x) => (x ? `${x} ${word(p, x) ?? ''}` : '')).join(' ');
+    const named = (x: string | null) => (x ? `${x} ${word(p, x) ?? ''}` : '');
     // Rounding by 60 says hours only where minutes go in or hours come out: seconds become minutes the same way.
-    if (n === 60 && !/hour|hrs|std|stund|minute/i.test(named)) continue;
+    if (n === 60 && !/hour|hrs|std|stund/i.test(named(s.units[0].up)) && !/min/i.test(named(from))) continue;
     if (n === 24 && !/hour|hrs|std|stund/i.test(`${from} ${from ? word(p, from) : ''}`)) continue;
     const target = s.units[0].up;
     if (p.lines.some((x) => !x.dead && x.units.some((y, k) => y.up === 'MOD' && numberOf(literalOf(p, x.units[k + 1], x.index)) === n))) continue;
@@ -107,11 +107,10 @@ export function capAfterRounding(source: string, options: { engineVersion: strin
   for (const b of p.tree.blocks) {
     if (b.kind !== 'if' || b.opener === null || b.branches.length !== 1 || p.lines[b.opener].dead) continue;
     const s = p.lines[b.opener];
-    const cap = tests(conditionOf(s.units.slice(1))).find((t) => (t.op === '>' || t.op === '>=') && t.right.length === 1 && subjectOf(t));
-    const name = cap ? subjectOf(cap) : null;
-    if (!cap || !name) continue;
-    const set = body(p, b.branches[0]).find((x) => x.kind === 'Assignment' && x.units.length === 3 && x.units[0].up === name && x.units[2].up === cap.right[0].up);
+    const caps = tests(conditionOf(s.units.slice(1))).filter((t) => (t.op === '>' || t.op === '>=') && t.right.length === 1 && subjectOf(t));
+    const set = body(p, b.branches[0]).find((x) => x.kind === 'Assignment' && x.units.length === 3 && caps.some((t) => x.units[0].up === subjectOf(t) && x.units[2].up === t.right[0].up));
     if (!set) continue;
+    const name = set.units[0].up;
     const unit = unitAround(p, s.index);
     const before = inside(p, { first: unit.first, last: s.index - 1 });
     const last = [...before].reverse().find((x) => writesOf(x).some((w) => w.name === name) || (x.kind === 'Perform' && x.units.slice(2).some((y) => y.up === name)));

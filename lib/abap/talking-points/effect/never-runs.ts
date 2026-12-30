@@ -34,22 +34,26 @@ export function stepsThatNeverRun(source: string, options: { engineVersion: stri
   };
   for (const r of p.reach.ranges) {
     if (r.why.kind === 'routine') continue;
-    // A gate that always holds switches off its ELSE; what is off is the range itself in both cases.
     const lines = p.lines.filter((s) => s.row >= r.lineStart && s.endRow <= r.lineEnd && s.units.length > 0);
-    if (!lines.some((s) => TELLING.has(s.kind))) continue;
-    const what = deed(p, lines);
+    // A gate that always holds leaves its other way unused: the work is done, only differently.
+    if (r.why.kind === 'gate' && lines.length && p.lines[lines[0].index - 1]?.kind === 'Else') continue;
+    // A trace that is switched off is meant to be off.
+    if (!lines.some((s) => TELLING.has(s.kind)) || lines.every((s) => /TRACE|DEBUG/.test(s.units.map((x) => x.up).join(' ')) || s.kind === 'EndIf')) continue;
+    // A routine called further down in the part does not name what the part does.
+    const main = lines.find((s) => TELLING.has(s.kind));
+    const what = main?.kind === 'Perform' || !lines.some((s) => s.kind === 'Perform') ? deed(p, lines) : null;
     const printed = !what && r.why.kind === 'after' && lines.every((s) => ['Loop', 'EndLoop', 'Write', 'Skip', 'Uline'].includes(s.kind));
     const rule = what ? null : ruleIn(p, lines);
     const at = { from: r.lineStart, to: r.lineEnd };
     const how = r.why.kind === 'gate' ? HOW.gate : HOW.after;
     const called = lines.filter((s) => s.kind === 'Perform').map((s) => p.forms.get(s.units[1]?.up ?? '')?.start.row).filter((x): x is number => x !== undefined);
     if (printed) add('A part of the printed list', how, at, [r.why.line, r.lineStart], 1);
-    else if (what) add(`The step “${upper(what)}”`, how, at, [r.why.line, r.lineStart, ...called.slice(0, 1)], 2);
+    else if (what) add(`The step “${upper(what)}”`, how, at, [r.why.line, r.lineStart, ...called.slice(0, 1)], acts(p, lines) ? 2 : 1);
     else if (rule) add(`The special treatment of ${rule}`, how, at, [r.why.line, r.lineStart], 2);
-    else if (lines.length > 2) {
+    else if (lines.length > 2 || acts(p, lines)) {
       out.push({
         kind: 'part-switched-off', title: 'A part of the program is switched off and never runs', detail: how, question: ASK,
-        lineStart: r.lineStart, lineEnd: r.lineEnd, proof: [r.why.line, r.lineStart].filter((x, i, a) => a.indexOf(x) === i).sort((a, b) => a - b), weight: 1,
+        lineStart: r.lineStart, lineEnd: r.lineEnd, proof: [r.why.line, r.lineStart, ...called.slice(0, 1)].filter((x, i, a) => a.indexOf(x) === i).sort((a, b) => a - b), weight: 1,
       });
     }
   }
@@ -57,6 +61,14 @@ export function stepsThatNeverRun(source: string, options: { engineVersion: stri
     const lines = p.lines.filter((s) => s.row > x.lineStart && s.endRow < x.lineEnd && s.units.length > 0);
     return { ...x, lines, what: routine(p, x.name) };
   }).filter((x) => x.what && / /.test(x.what) && x.lines.some((s) => TELLING.has(s.kind)));
+  // A step whose name says nothing to anybody is still a step nobody starts.
+  const silent = p.reach.routines.find((x) => x.kind === 'form' && !idle.some((i) => i.name === x.name) && !out.some((o) => o.proof.includes(x.lineStart)) && acts(p, p.lines.filter((s) => s.row > x.lineStart && s.endRow < x.lineEnd)));
+  if (!idle.length && silent) {
+    out.push({
+      kind: 'step-never-runs', title: 'A step written in the program is never started', detail: silent.lockedLine ? HOW.locked : HOW.routine, question: ASK,
+      lineStart: silent.lineStart, lineEnd: silent.lineEnd, proof: [silent.lineStart, ...(silent.lockedLine ? [silent.lockedLine] : [])].sort((a, b) => a - b), weight: 1,
+    });
+  }
   if (idle.length > 3) {
     out.push({
       kind: 'step-never-runs', title: `${idle.length} steps written in the program never happen`,
@@ -64,9 +76,19 @@ export function stepsThatNeverRun(source: string, options: { engineVersion: stri
       question: ASK, lineStart: idle[0].lineStart, lineEnd: idle[0].lineEnd, proof: idle.map((x) => x.lineStart), weight: 2,
     });
   } else {
-    for (const x of idle) add(`The step “${x.what}”`, x.lockedLine ? HOW.locked : HOW.routine, { from: x.lineStart, to: x.lineEnd }, [x.lineStart, ...(x.lockedLine ? [x.lockedLine] : [])], 2);
+    for (const x of idle) add(`The step “${x.what}”`, x.lockedLine ? HOW.locked : HOW.routine, { from: x.lineStart, to: x.lineEnd }, [x.lineStart, ...(x.lockedLine ? [x.lockedLine] : [])], acts(p, x.lines) ? 2 : 1);
   }
   return out;
+}
+
+const ACTS = new Set(['Update', 'Insert', 'Modify', 'Delete', 'CallTransaction', 'Submit', 'Transfer', 'AuthorityCheck', 'Message', 'Write', 'CallFunction', 'CallMethod', 'MethodCall']);
+
+/** Does the step change, send, print or refuse something, itself or in a routine it calls? One that only reads says less. */
+function acts(p: Program, lines: readonly Line[], depth = 0): boolean {
+  return lines.some((s) => ACTS.has(s.kind) || (s.kind === 'Perform' && depth < 3 && (() => {
+    const f = p.forms.get(s.units[1]?.up ?? '');
+    return !!f && acts(p, p.lines.slice(f.first + 1, f.last), depth + 1);
+  })()));
 }
 
 /** The first case a switched-off part tests for: "shipping condition 03". */

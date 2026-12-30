@@ -13,7 +13,7 @@ export function word(p: Program, name: string, strict = false): string | null {
   if (!p.words.words || /^(?:SY|SYST)-/.test(name)) return null;
   const said = variableWords(name, p.words.words);
   if (!said || /unexplained|\d$|^.{0,2}$/i.test(said) || (strict && EMPTY_WORDS.test(said))) return null;
-  if (/^(?:temporary\b|(?:all|old|new|current|previous|planned|actual|open|start|end)$)/i.test(said)) return null;
+  if (/^(?:temporary\b|(?:all|old|new|current|previous|planned|actual|open|start|end|total|list|sum|keep)$)/i.test(said)) return null;
   if (/\bprice unit$/i.test(said)) return 'price';
   // The number names the person or the thing: one customer, not one customer number.
   const thing = /^(customer|supplier|material|equipment|delivery|invoice|order|project|contract)(?:\/\w+)? number$/i.exec(said);
@@ -32,6 +32,9 @@ export function lower(text: string): string {
 
 /** "a price", "an exchange rate". */
 export const article = (noun: string): string => `${/^(?:[aeiou]|hour)/i.test(noun) && !/^(?:uni|use|eu)/i.test(noun) ? 'an' : 'a'} ${noun}`;
+
+/** "Without a price", "Without nights". */
+export const without = (noun: string): string => `Without ${/[^sui]s$/i.test(noun) ? noun : article(noun)}`;
 
 const UNITS: Readonly<Record<string, string>> = {
   G: 'grams', KG: 'kilograms', TO: 'tons', T: 'tons', LB: 'pounds', ST: 'pieces', KAR: 'cartons', PAL: 'pallets', M: 'meters', L: 'liters', DEM: 'German marks', EUR: 'euro', USD: 'US dollar',
@@ -131,13 +134,13 @@ export function routine(p: Program, name: string): string | null {
 /** What a piece of code does, read off its most telling statement: a routine, a call, a message, a change. */
 export function deed(p: Program, lines: readonly Line[]): string | null {
   for (const s of lines) {
-    if (s.kind === 'Perform' && s.units[1]?.kind === 'name') { const w = routine(p, s.units[1].up); if (w) return w; }
+    if (s.kind === 'Perform' && s.units[1]?.kind === 'name') { const w = routine(p, s.units[1].up); if (w && / /.test(w)) return w; }
   }
   const report = lines.find((s) => s.kind === 'Submit')?.units[1]?.up;
-  if (report && p.words.words) { const w = reportWords(report, p.words.words); if (w && !/unexplained|^run /i.test(w)) return w; }
+  if (report && p.words.words) { const w = reportWords(report, p.words.words); if (w && !/unexplained|^run |\bAPI\b|\d$/i.test(w)) return w; }
   for (const s of lines) {
     const name = s.kind === 'CallFunction' ? s.units[2]?.value : undefined;
-    if (name && p.words.words) { const w = functionWords(name, p.words.words); if (w && !/^run |unexplained|does not/i.test(w)) return w; }
+    if (name && p.words.words) { const w = functionWords(name, p.words.words); if (w && !/^run |unexplained|does not|\bAPI\b|\d$/i.test(w)) return w; }
   }
   return null;
 }

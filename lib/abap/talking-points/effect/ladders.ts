@@ -1,7 +1,7 @@
 import type { Block, Branch } from '../../../engine4/blocks';
 import type { TalkingPoint } from '../types';
 import { conditionOf, conjuncts, disjuncts, keyOf, meet, rest, spansOf, subjectOf, type Condition, type Span, type Test } from './conditions';
-import { body, literalOf, numberOf, programOf, type Line, type Program, type Unit } from './program';
+import { body, declarationOf, literalOf, numberOf, programOf, type Line, type Program, type Unit } from './program';
 import { range, testWords, upper, value, word } from './words';
 
 /**
@@ -199,7 +199,8 @@ export function limitsReadTwoWays(source: string, options: { engineVersion: stri
       const lit = literalOf(p, t.right[0], s.index);
       const n = numberOf(lit);
       if (n === null || Math.abs(n) <= 1) continue;
-      const key = `${name}|${n}`;
+      // Two routines may use one name for two things.
+      const key = `${name}|${declarationOf(p, name, s.index)?.statement ?? ''}|${n}`;
       const low = t.op === '<=' || t.op === '>';
       const first = seen.get(key);
       if (!first) { seen.set(key, { line: s, test: t, low }); continue; }

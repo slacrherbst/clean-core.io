@@ -1,8 +1,8 @@
 import type { Block } from '../../../engine4/blocks';
 import type { TalkingPoint } from '../types';
 import { conditionOf, conjuncts, subjectOf, tests, type Condition } from './conditions';
-import { around, body, covers, declarationOf, inside, isLoop, literalOf, messageType, numberOf, programOf, reads, touches, unitAround, writesOf, type Line, type Program } from './program';
-import { article, recordOf, unitIs, value, word } from './words';
+import { around, body, covers, declarationOf, inside, isLoop, leaves, literalOf, messageType, numberOf, programOf, reads, touches, unitAround, writesOf, type Line, type Program } from './program';
+import { lower, recordOf, unitIs, value, without, word } from './words';
 
 /** The field a condition asks to be filled: `x > 0`, `x <> 0`, `NOT x IS INITIAL`. */
 function filled(p: Program, c: Condition, at: number): string | null {
@@ -48,6 +48,8 @@ export function missingBasis(source: string, options: { engineVersion: string | 
     const condition = conditionOf(s.units.slice(1));
     const names = conjuncts(condition).map((c) => filled(p, c, s.index)).filter((x): x is string => x !== null);
     if (!names.length || condition.k === 'or') continue;
+    // `CHECK` in a loop leaves the whole record out: that is no check skipped and no value of zero.
+    if (s.kind === 'Check' && around(p, s.index).some(isLoop)) continue;
     const block = s.kind === 'If' ? around(p, s.index)[0] : null;
     const unit = unitAround(p, s.index);
     const loop = around(p, s.index).find(isLoop);
@@ -59,21 +61,20 @@ export function missingBasis(source: string, options: { engineVersion: string | 
     if (line.units.some((x) => x.up === 'MOD')) continue;
     const from = giver(p, s, name);
     const said = word(p, name);
-    if (!said) continue;
     const target = writesOf(line)[0]?.name;
     const wanted = target ? word(p, target) : null;
     if (block && hasOther(p, block)) {
       const other = block.branches.find((b) => b.head !== null && p.lines[b.head].kind === 'Else');
       const set = other && target ? body(p, other).find((x) => x.kind === 'Assignment' && x.units.length === 3 && x.units[0].up === target) : undefined;
       const lit = set ? literalOf(p, set.units[2], set.index) : null;
-      if (!set || numberOf(lit) === null) continue;
+      if (!set || numberOf(lit) === null || /^9{3,}(?:\.9+)?$/.test((lit as string).trim())) continue;
       told.add(name);
       const zero = Number(lit) === 0;
       out.push({
         kind: 'missing-value-replaced',
-        title: `Without ${article(said)}, ${wanted ? `the ${wanted}` : 'the result'} counts as ${value(lit as string)}`,
+        title: `${missing(said)}, ${wanted ? `the ${wanted}` : 'the result'} counts as ${value(lit as string)}`,
         detail: `There is nothing to calculate with, so the program puts in ${value(lit as string)}. ${zero ? 'Nobody sees that something was missing.' : 'The record then looks like a perfectly good one.'}`,
-        question: `Is ${value(lit as string)} the right answer when the ${said} is missing, or should somebody look at it?`,
+        question: `Is ${value(lit as string)} the right answer when the ${said ?? 'basis'} is missing, or should somebody look at it?`,
         lineStart: set.row, lineEnd: set.endRow, proof: [s.row, set.row], weight: zero ? 1 : 2,
       });
       continue;
@@ -81,20 +82,32 @@ export function missingBasis(source: string, options: { engineVersion: string | 
     const later = guarded.filter((x) => x.index > line.index && ['If', 'ElseIf'].includes(x.kind) && target && reads(x, target));
     const check = later.find((x) => { const b = around(p, x.index)[0]; return b && body(p, b.branches[0]).some((y) => finding(p, y)); })
 ;
+    // A total of nothing says there are no records, not that something is missing.
+    const total = from !== null && (from.kind === 'Add' || (from.kind === 'Assignment' && reads(from, name)));
+    if (check && total) continue;
     if (check) {
       told.add(name);
       out.push({
         kind: 'check-skipped-when-missing',
-        title: `Without ${article(said)}, the check is skipped`,
-        detail: `The program compares with the ${said}. Where there is none, it makes no comparison and the record passes without a note.`,
-        question: `Should a record without ${article(said)} pass, or be shown to somebody?`,
+        title: `${missing(said)}, the check is skipped`,
+        detail: `The program compares with ${said ? `the ${said}` : 'another value'}. Where there is none, it makes no comparison and the record passes without a note.`,
+        question: `Should a record ${lower(missing(said))} pass, or be shown to somebody?`,
         lineStart: s.row, lineEnd: s.endRow, proof: [...new Set([s.row, line.row, check.row])].sort((a, b) => a - b), weight: 2,
       });
-    } else if (target && lookedUp(from) && startsAtZero(p, target, s) && !guarded.some((x) => messageType(x)) && usedLater(p, target, line)) {
+    } else if (block && target && unconverted(p, target, line, s)) {
+      told.add(name);
+      out.push({
+        kind: 'unit-not-converted',
+        title: `Without a conversion factor, the ${wanted && !wanted.includes('conversion') ? wanted : 'quantity'} is taken as it was entered`,
+        detail: 'When the units differ and no factor is maintained, the number goes on unchanged in the other unit, without a note.',
+        question: 'Should such an entry be refused, or shown to somebody?',
+        lineStart: s.row, lineEnd: s.endRow, proof: [s.row, line.row], weight: 3,
+      });
+    } else if (said && target && lookedUp(from) && startsAtZero(p, target, s) && !guarded.some((x) => messageType(x)) && usedLater(p, target, line)) {
       told.add(name);
       out.push({
         kind: 'missing-value-is-zero',
-        title: `Without ${article(said)}, ${wanted ? `the ${wanted}` : 'the calculated value'} stays at zero`,
+        title: `${without(said)}, ${wanted ? `the ${wanted}` : 'the calculated value'} stays at zero`,
         detail: 'The calculation is left out when that information is missing, and nobody is told. Totals and limits then work with zero.',
         question: 'Should such a record go on with zero, or be shown to somebody?',
         lineStart: s.row, lineEnd: s.endRow, proof: [s.row, line.row], weight: 2,
@@ -105,13 +118,22 @@ export function missingBasis(source: string, options: { engineVersion: string | 
 }
 
 /**
+ * A quantity that keeps its number when no factor is found: the routine first takes the entered number over and replaces
+ * it by number times numerator over denominator only when both were read.
+ */
+function unconverted(p: Program, target: string, line: Line, s: Line): boolean {
+  const before = giver(p, s, target);
+  if (before?.kind !== 'Assignment' || before.units.length !== 3 || before.units[2].kind !== 'name') return false;
+  const factor = line.units.some((x) => /UMREZ|UMREN|NUMERATOR|DENOMINATOR/.test(x.up));
+  return factor && line.units.slice(2).some((x) => x.up === before.units[2].up || x.up === target);
+}
+
+/**
  * Is the result empty when the calculation is left out? Proven where the routine cleared it (or its record) before, or
- * where it is the result a method hands back. A `CHECK` in a loop leaves the whole record out, so nothing goes on, and a
- * program that asks for zero afterwards has an answer of its own.
+ * where it is the result a method hands back. A program that asks for zero afterwards has an answer of its own.
  */
 function startsAtZero(p: Program, target: string, s: Line): boolean {
   const unit = unitAround(p, s.index);
-  if (s.kind === 'Check' && around(p, s.index).some(isLoop)) return false;
   const zero = (x: Line) => ['If', 'ElseIf', 'Check'].includes(x.kind)
     && tests(conditionOf(x.units.slice(1))).some((t) => subjectOf(t) === target && (t.op === '=' || t.op === '<>') && t.right.length === 1 && [null, 0].includes(numberOf(literalOf(p, t.right[0], x.index) || '0')));
   if (p.lines.some((x) => !x.dead && x.index > s.index && x.index <= unit.last && zero(x))) return false;
@@ -123,6 +145,9 @@ function startsAtZero(p: Program, target: string, s: Line): boolean {
   }
   return declarationOf(p, target, s.index)?.kind === 'methodParameter';
 }
+
+/** "Without a price"; without a word for it "Without a value to compare with". */
+const missing = (said: string | null): string => (said ? without(said) : 'Without a value to compare with');
 
 /** Is the result compared or added up anywhere? A value that is only shown says by itself that it is empty. */
 function usedLater(p: Program, name: string, line: Line): boolean {
@@ -288,6 +313,9 @@ function period(p: Program, s: Line): { name: string; said: string; row: number 
   return null;
 }
 
+/** A branch that leaves the pass keeps the records of that currency out. */
+const leaving = (p: Program, s: Line): boolean => around(p, s.index)[0]?.branches.some((b) => b.head === s.index && body(p, b).some(leaves)) ?? false;
+
 const unitNames = (unit: Block, scope: string): boolean => !!unit.name && scope.toUpperCase().includes(` ${unit.name.toUpperCase().split('=>').pop()}#`);
 
 /**
@@ -303,7 +331,7 @@ export function mixedCurrencyTotal(source: string, options: { engineVersion: str
   for (const b of p.tree.blocks) {
     if (!isLoop(b)) continue;
     const lines = inside(p, b);
-    const test = lines.find((s) => ['If', 'ElseIf', 'Case'].includes(s.kind) && s.units.some((x) => x.kind === 'name' && /(?:WAERS|WAERK|CURRENCY|CURR)$/.test(x.up)) && s.units.some((x) => x.kind === 'text' && /^[A-Z]{3}$/.test(x.value ?? '')));
+    const test = lines.find((s) => ['If', 'ElseIf', 'Case'].includes(s.kind) && !leaving(p, s) && s.units.some((x) => x.kind === 'name' && /(?:WAERS|WAERK|CURRENCY|CURR)$/.test(x.up)) && s.units.some((x) => x.kind === 'text' && /^[A-Z]{3}$/.test(x.value ?? '')));
     if (!test || lines.some((s) => s.kind === 'AtGroup' || (s.kind === 'Assignment' && s.units.some((x) => x.up === '/' || x.up === '*') && test.index < s.index && around(p, s.index)[0]?.id === around(p, test.index)[0]?.id))) continue;
     for (const s of lines) {
       const sum = s.kind === 'Add' ? s.units[3]?.up : s.kind === 'Assignment' && s.units[2]?.up === s.units[0].up && s.units[3]?.up === '+' ? s.units[0].up : undefined;

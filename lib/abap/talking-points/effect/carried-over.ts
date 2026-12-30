@@ -55,7 +55,7 @@ function resetBefore(p: Program, place: ReturnType<typeof nodesOf>, name: string
     for (let i = 0; i < here.at; i++) {
       const n = here.list[i];
       const f = fateOver(p, [n], name);
-      if (f.k === 'replaced') return true;
+      if (f.k === 'replaced' || (n.type === 'block' && everyArmSets(p, n.block, name))) return true;
       // What reads the field first may be the reset's own test; a routine that resets it counts as one.
       if (n.type === 'statement' && p.lines[n.index].kind === 'Perform' && resetInside(p, p.lines[n.index], name)) return true;
       if (n.type === 'statement' && writesOf(p.lines[n.index]).some((w) => w.sure && covers(w.name, name))) return true;
@@ -68,6 +68,15 @@ function resetBefore(p: Program, place: ReturnType<typeof nodesOf>, name: string
     }
   }
   return true;
+}
+
+/** A decision with a last branch for all others, where each branch sets the field or leaves the pass. */
+function everyArmSets(p: Program, b: Block, name: string): boolean {
+  if (b.kind !== 'if' && b.kind !== 'case') return false;
+  const arms = b.branches.filter((x) => x.head !== null && p.lines[x.head].kind !== 'Case');
+  const complete = arms.some((x) => p.lines[x.head as number].kind === 'Else' || p.lines[x.head as number].units[1]?.up === 'OTHERS');
+  return complete && arms.every((x) => x.children.some((n) => (n.type === 'statement'
+    ? leaves(p.lines[n.index]) || writesOf(p.lines[n.index]).some((w) => w.sure && covers(w.name, name)) : everyArmSets(p, n.block, name))));
 }
 
 function resetInside(p: Program, call: Line, name: string): boolean {
@@ -100,6 +109,8 @@ export function recordsReadAgain(source: string, options: { engineVersion: strin
     if (!keys.some((x) => x.kind === 'name' && (x.up.includes('-') && !x.up.startsWith('SY-') || p.lines.slice(again.loop.first, again.loop.last + 1).some((l) => writesOf(l).some((q) => touches(q.name, x.up)))))) continue;
     const use = firstUse(p, s, target, new Set(keys.map((x) => x.up.split(/[-~]/).pop() ?? '')));
     if (!use) continue;
+    // A component of the work area the loop fills comes new with every pass.
+    if (carriedByLoop(p, again.loop, target)) continue;
     const place = nodesOf(p, s.index);
     if (!place || resetBefore(p, place, target)) continue;
     told.add(target);
@@ -224,6 +235,9 @@ function numberLike(p: Program, name: string, set: Line): boolean {
     const lit = literalOf(p, right[0], set.index);
     if (lit !== null) return /^-?\d+(?:\.\d+)?$/.test(lit.trim());
   }
+  // `IF x > 0. y = x.`: the test counts.
+  const head = around(p, set.index)[0]?.opener ?? null;
+  if (right.length === 1 && head !== null && p.lines[head].kind === 'If' && tests(conditionOf(p.lines[head].units.slice(1))).some((t) => subjectOf(t) === right[0].up && t.op === '>' && t.right.length === 1 && t.right[0].kind === 'number')) return true;
   const type = declarationOf(p, name, set.index)?.type.name ?? '';
   return right.some((x) => x.kind === 'other' && /^[*/]$/.test(x.up)) || (!name.includes('-') && /^(?:P|I|F|DECFLOAT34|DECFLOAT16)$/.test(type));
 }
@@ -285,7 +299,7 @@ export function everythingWhenEmpty(source: string, options: { engineVersion: st
   for (const s of p.lines) {
     if (s.dead || (s.kind !== 'Select' && s.kind !== 'SelectLoop')) continue;
     const i = s.units.findIndex((x, k) => x.up === 'ENTRIES' && s.units[k + 1]?.up === 'IN');
-    const driver = i > 0 ? s.units[i + 2]?.up : undefined;
+    const driver = i > 0 ? s.units.slice(i + 2).find((x) => x.up !== '@')?.up : undefined;
     if (!driver || told.has(driver) || asked(p, driver, s)) continue;
     told.add(driver);
     const table = s.units[s.units.findIndex((x) => x.up === 'FROM') + 1]?.up ?? '';
@@ -303,13 +317,17 @@ export function everythingWhenEmpty(source: string, options: { engineVersion: st
   return out;
 }
 
-function asked(p: Program, table: string, use: Line): boolean {
+function asked(p: Program, table: string, use: Line, depth = 0): boolean {
   for (const s of p.lines) {
     if (s.dead || s.index === use.index) continue;
+    // A record put in on the way to the selection: the table cannot be empty.
+    if (s.kind === 'Append' && s.index < use.index && s.units[s.units.length - 1].up === table && around(p, s.index).every((b) => around(p, use.index).some((x) => x.id === b.id))) return true;
+    // A copy of another table is as empty as that one.
+    if (depth < 3 && s.kind === 'Assignment' && s.units.length === 3 && s.units[0].up === table && s.units[2].kind === 'name' && asked(p, s.units[2].up, use, depth + 1)) return true;
     const named = s.units.some((x) => x.kind === 'name' && (x.up === table || (x.call && /^LINES$/.test(x.up) && s.units.some((y) => y.up === table))));
     if (named && ['If', 'ElseIf', 'Check', 'Assert', 'Describe', 'While'].includes(s.kind)) return true;
     // Read or loaded with a check of the result right behind it.
-    if (writesOf(s).some((w) => w.name === table)) {
+    if (s.kind !== 'ReadTable' && s.kind !== 'Loop' && writesOf(s).some((w) => w.name === table)) {
       const next = p.lines.slice(s.index + 1, s.index + 4);
       if (next.some((x) => ['If', 'Check'].includes(x.kind) && x.units.some((y) => /^SY-(?:SUBRC|DBCNT)$/.test(y.up)))) return true;
     }
