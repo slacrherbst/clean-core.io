@@ -147,7 +147,7 @@ function main(): void {
     let seed = Number(opt('--seed') ?? 1);
     const next = () => { seed = (seed * 1103515245 + 12345) % 2147483648; return seed / 2147483648; };
     const pool = all.filter((l) => l.surface !== 'arm');
-    show(Array.from({ length: samples }, () => pool[Math.floor(next() * pool.length)]));
+    if (pool.length) show(Array.from({ length: samples }, () => pool[Math.floor(next() * pool.length)]));
   }
   const json = opt('--json');
   if (json) fs.writeFileSync(json, JSON.stringify(all, null, 1));

@@ -1,7 +1,10 @@
 import { test, expect } from './helpers/test';
+import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import { build, type Plugin } from 'esbuild';
+import ts from 'typescript';
 import type { Page } from '@playwright/test';
 import { readAccountInvitations, type AccountInvitationStore } from '../lib/account-invitations';
 import { projectAuthorship } from '../lib/audit-pack-build';
@@ -13,6 +16,9 @@ import { deriveEngineCasesOf } from '../lib/engine-case-provenance';
 import { engineVersionOfProject } from '../lib/run-engine-version';
 import type { HandoverProject } from '../lib/handover';
 import { workflowSteps } from '../lib/workflow-steps';
+import { abaplintCoverageOf, abaplintWords } from '../lib/delivery-truth';
+import { programSummaryFactsOf } from '../lib/program-summary-facts';
+import { businessInShort, programSummary, type ProgramSummaryFacts } from '../lib/program-summary-text';
 import { returnRateLimitSlot } from '../lib/rate-limit';
 import { claimLinkFetch } from '../lib/survey/link-fetch';
 import { recordAnswer, writeWhileAccountExists } from '../lib/survey/store';
@@ -374,4 +380,208 @@ w.__handover = (runId: string) => root.render(<><Header runId={runId} /><Handove
     await expect.poll(() => page.evaluate(() => (window as any).__pending)).not.toContain('where the decision stands');
     expect(read('hooks/useAnalysisHandover.ts')).not.toMatch(/ownDecisionRead\(decisionRead, projectId, uid \?\? null\)/);
   });
+});
+
+/* ---------------------------------------------------------------- second set: routes, texts, delivery package */
+
+/** A route's syntax tree, with the helpers the guards below read it by. */
+function tree(rel: string) {
+  const file = ts.createSourceFile(rel, read(rel), ts.ScriptTarget.Latest, true, ts.ScriptKind.TS);
+  const all = <T extends ts.Node>(node: ts.Node, is: (n: ts.Node) => n is T): T[] => {
+    const out: T[] = [];
+    const walk = (n: ts.Node) => { if (is(n)) out.push(n); n.forEachChild(walk); };
+    walk(node);
+    return out;
+  };
+  const callsOf = (node: ts.Node, name: string) => all(node, ts.isCallExpression).filter((c) => c.expression.getText() === name || c.expression.getText().endsWith(`.${name}`));
+  const within = (node: ts.Node, parent: ts.Node) => node.getStart() >= parent.getStart() && node.getEnd() <= parent.getEnd();
+  const handler = (name: string) => all(file, ts.isFunctionDeclaration).find((f) => f.name?.text === name)!;
+  return { file, all, callsOf, within, handler };
+}
+
+test('e2e0ee463f03, 1e9656f2296e: a check that did not run, or is not on record, is not said as done', () => {
+  const paths = Array.from({ length: 100 }, (_, i) => `src/zcl_${String(i).padStart(3, '0')}.clas.abap`);
+  const record = { abaplint: '2.120.54', paths, files: 130, parserErrors: 0, syntaxErrors: 0, activatable: true } as unknown as Parameters<typeof abaplintCoverageOf>[0] & object;
+  const entries = [...paths, 'src/zcl_a.clas.abap', 'src/zcl_b.clas.abap', 'src/zpay.asbdef'].map((p) => ({ path: p, content: 'x' })) as unknown as Parameters<typeof abaplintCoverageOf>[1];
+  const cut = abaplintCoverageOf(record, entries)!;
+  expect(cut).toMatchObject({ read: 100, total: 103, unread: ['src/zpay.asbdef'], unnamed: ['src/zcl_a.clas.abap', 'src/zcl_b.clas.abap'] });
+  expect(abaplintWords(record, cut)).toContain('read 100 of 103 source files');
+  expect(abaplintWords(record, cut)).toContain('for 2 more the record does not say, because it names 100 files at most');
+  // A record that names every file it read: what it does not name was added later.
+  const whole = abaplintCoverageOf({ ...record, files: 100 }, entries)!;
+  expect(whole).toMatchObject({ read: 100, unnamed: [] });
+  expect(abaplintWords(record, whole)).toContain('2 files added after the check');
+  expect(read('lib/delivery-package.ts')).toContain('a.files <= a.paths.length && !a.paths.includes(e.path)');
+  expect(read('lib/board-deck.ts')).not.toMatch(/passed \(not run/);
+});
+
+test('d6392e26c17f: the dashboard names the uploaded files in the documentation as the delivery package does', () => {
+  expect(read('app/(app)/dashboard/LegacyDashboard.tsx')).toContain('formatDocumentationToMarkdown(project.documentation, { code: project.legacyCode })');
+});
+
+test('88d16cea4a5b: every caught failure of a test run or a repair draft is logged or thrown on', () => {
+  for (const rel of ['app/api/run-tests/route.ts', 'app/api/projects/[projectId]/repair-drafts/route.ts']) {
+    const { file, all } = tree(rel);
+    const catches = all(file, ts.isCatchClause);
+    expect(catches.length, rel).toBeGreaterThan(1);
+    for (const c of catches) {
+      const name = c.variableDeclaration?.name.getText() ?? '';
+      const body = c.block.getText();
+      // A body the caller sent wrong is the caller's, and is answered with a 4xx.
+      const callers = body.includes(`${name} instanceof ResponseLimitError`);
+      const kept = body.includes(`errMessage(${name})`) || body.includes(`gateCheckFailed(${name},`) || body.includes(`mfaRefusal(${name})`) || body.includes(`throw ${name};`);
+      expect(callers || kept, `${rel}: ${c.getText().slice(0, 200)}`).toBe(true);
+      if (body.includes('errMessage(')) expect(body, rel).toContain('logger.error(');
+    }
+  }
+  expect(read('app/api/run-tests/route.ts')).toMatch(/function gateCheckFailed\([\s\S]{0,900}?logger\.error\(/);
+});
+
+test('1834c1dd9514: a limiter that could not be asked is a failure of the store, not a limit', () => {
+  for (const [rel, key] of [['app/api/projects/[projectId]/contract/route.ts', 'package-check:'], ['app/api/projects/[projectId]/repair-drafts/route.ts', 'repair-draft:']]) {
+    const { handler, callsOf } = tree(rel);
+    const asked = callsOf(handler('POST'), 'rateLimitRefusal').filter((c) => c.arguments[0].getText().includes(key));
+    expect(asked, rel).toHaveLength(1);
+    expect(callsOf(handler('POST'), 'assertRateLimit'), rel).toHaveLength(0);
+  }
+});
+
+test('ec26cadf4d37: each gate is asked and obeyed before the handler reads a body or a document', () => {
+  const work = /^(?:readBounded\w*|getAdminDb|surveyAccountExists|recordAnswer|storeS4Credentials|deleteProjectTree|closeLease|readLeaseWindow|gradeSapObject\w*)$/;
+  for (const [rel, name, gate] of [
+    ['app/api/projects/[projectId]/route.ts', 'GET', 'rateLimitRefusal'],
+    ['app/api/projects/[projectId]/route.ts', 'DELETE', 'rateLimitRefusal'],
+    ['app/api/s4-credentials/route.ts', 'POST', 'rateLimitRefusal'],
+    ['app/api/survey/vote/route.ts', 'POST', 'rateLimitRefusal'],
+    ['app/api/abcd-classify/route.ts', 'POST', 'refuseInactiveAccount'],
+    ['app/api/transformation/lease/route.ts', 'signedInOwner', 'rateLimitRefusal'],
+    ['app/api/transformation/lease/route.ts', 'DELETE', 'signedInOwner'],
+    ['app/api/transformation/lease/route.ts', 'GET', 'signedInOwner'],
+  ] as const) {
+    const { handler, callsOf, all } = tree(rel);
+    const at = `${rel} ${name}`;
+    const fn = handler(name);
+    const asked = callsOf(fn, gate)[0];
+    expect(asked, at).toBeTruthy();
+    // `const x = await gate(…);` and, as the next statement, a return of x when it refuses.
+    const statement = asked.parent.parent.parent.parent;
+    expect(ts.isAwaitExpression(asked.parent) && ts.isVariableStatement(statement), at).toBe(true);
+    const held = (asked.parent.parent as ts.VariableDeclaration).name.getText();
+    const siblings = (statement.parent as ts.Block).statements;
+    const next = siblings[siblings.indexOf(statement as ts.Statement) + 1].getText();
+    expect([`if (${held}) return ${held};`, `if (${held} instanceof NextResponse) return ${held};`], at).toContain(next);
+    for (const c of all(fn, ts.isCallExpression)) {
+      if (work.test(c.expression.getText())) expect(c.getStart(), `${at}: ${c.expression.getText()}`).toBeGreaterThan(statement.getEnd());
+    }
+  }
+});
+
+test('b7c75fe553fe: both package checks run inside the slot\'s own callback, after the budget', () => {
+  const { handler, callsOf, within } = tree('app/api/projects/[projectId]/contract/route.ts');
+  const post = handler('POST');
+  const [slot, ...others] = callsOf(post, 'inCheckSlot');
+  expect(others).toHaveLength(0);
+  const work = slot.arguments[1];
+  expect(ts.isArrowFunction(work)).toBe(true);
+  for (const name of ['abaplintPackageCheck', 'typeCheckCandidate']) {
+    const calls = callsOf(post, name);
+    expect(calls, name).toHaveLength(1);
+    expect(within(calls[0], work), name).toBe(true);
+  }
+  expect(callsOf(post, 'rateLimitRefusal')[0].getEnd()).toBeLessThan(slot.getStart());
+});
+
+test('ebb2046a8066: every shape of the request sent to Gemini holds the rule as its system instruction', () => {
+  const { file, callsOf } = tree('app/api/gemini/route.ts');
+  const calls = callsOf(file, 'generateContent');
+  expect(calls).toHaveLength(2);
+  /** The object literals an expression can become. */
+  const shapes = (e: ts.Expression): ts.ObjectLiteralExpression[] => {
+    if (ts.isParenthesizedExpression(e)) return shapes(e.expression);
+    if (ts.isConditionalExpression(e)) return [...shapes(e.whenTrue), ...shapes(e.whenFalse)];
+    expect(ts.isObjectLiteralExpression(e), e.getText().slice(0, 80)).toBe(true);
+    return [e as ts.ObjectLiteralExpression];
+  };
+  for (const call of calls) {
+    const sent = call.arguments[0] as ts.ObjectLiteralExpression;
+    const config = sent.properties.filter((p): p is ts.PropertyAssignment => ts.isPropertyAssignment(p) && p.name.getText() === 'config');
+    expect(config).toHaveLength(1);
+    // Nothing is spread over the request after or beside it.
+    expect(sent.properties.some(ts.isSpreadAssignment)).toBe(false);
+    for (const shape of shapes(config[0].initializer)) {
+      const at = shape.properties.findIndex((p) => ts.isPropertyAssignment(p) && p.name.getText() === 'systemInstruction' && p.initializer.getText() === 'MATERIAL_RULE');
+      expect(at, shape.getText()).toBeGreaterThan(-1);
+      expect(shape.properties.slice(at + 1).some(ts.isSpreadAssignment), shape.getText()).toBe(false);
+    }
+  }
+});
+
+test('00945a0d666c: the page stamps and reads nothing for an account marked as deleted, also when its first check failed', async () => {
+  const db = store({ 'users/u': { status: 'deleted' }, 'survey_responses/c__u': { answers: { q: 'a' } } });
+  const result = await claimLinkFetch(db, { path: 'survey_responses/c__u' }, { campaign: 'c', uid: 'u', stamp: 1 }, db.collection('users').doc('u'));
+  expect(result).toEqual({ claimed: false, previous: undefined });
+  expect(db.log.filter((l) => l.includes('survey_responses'))).toEqual([]);
+});
+
+test('f2e63014b5ab: only a spent number leaves the welcome mail out, not a counter that could not be asked', () => {
+  const { file, all } = tree('app/api/account/register/route.ts');
+  const due = all(file, ts.isFunctionDeclaration).find((f) => f.name?.text === 'welcomeMailDue')!.getText();
+  expect(due).toMatch(/if \(!\(err instanceof QuotaError\)\) \{[\s\S]*?console\.error\([\s\S]*?return true;\n    \}\n[\s\S]*?return false;/);
+});
+
+test.describe('the short program summary of 3.9.0', () => {
+  const facts = (over: Record<string, unknown>) => ({
+    ...programSummaryFactsOf('REPORT zspec.\nWRITE / \'x\'.\n', { engineVersion: '3.9.0' }), ...over,
+  }) as unknown as ProgramSummaryFacts;
+  const changing = (unworded: unknown[]) => facts({ changes: { state: 'changes', actions: [], commits: 0, displayTransactions: [], dynamic: 0, unworded } });
+  const said = (f: ProgramSummaryFacts) => programSummary(f).lines.filter((l) => l.key === 'changes' || l.key === 'purpose').map((l) => l.text).join(' ');
+
+  test('23631c4f63f3: a change without a word is said beside the named ones', () => {
+    const named = { kind: 'posting-call', object: 'BAPI_X', line: 2, word: 'Create supplier invoice' };
+    const mixed = said(changing([named, { kind: 'posting-call', object: 'Z_POST', line: 3, word: null }]));
+    expect(mixed).toContain('creates supplier invoices and posts further data through another function');
+    expect(said(changing([named]))).not.toContain('further data');
+    // The calls around a named transaction are part of it.
+    const session = said(changing([{ kind: 'batch-input', object: 'FB01', line: 2, word: 'Post document' }, { kind: 'batch-input', object: 'BDC_INSERT', line: 3, word: null }]));
+    expect(session).toContain('by prepared entries');
+    expect(session).not.toContain('further data');
+    // An engine without words keeps its sentence.
+    expect(said(changing([{ kind: 'posting-call', object: 'Z_POST', line: 3 }]))).toContain('Z_POST');
+  });
+
+  test('fbfc12655a83: it holds five sentences at most, and an earlier engine\'s stays as it was', () => {
+    const full = (worded: boolean) => {
+      const base = facts({
+        purposeAlways: true,
+        domain: { text: 'Checks freight charges.', lines: [1] },
+        fixedLists: [{ item: 'carrier', columns: ['key', 'name'], rows: [['A', 'North'], ['B', 'South']], lineStart: 1, lineEnd: 2 }],
+      }) as unknown as Record<string, unknown>;
+      if (!worded) delete base.worded;
+      else base.area = { name: 'Transport', lines: [1] };
+      return programSummary(base as unknown as ProgramSummaryFacts);
+    };
+    const now = full(true);
+    expect(now.lines.filter((l) => l.list)).toHaveLength(1);
+    const short = businessInShort(now);
+    expect(short.length).toBeLessThanOrEqual(5);
+    expect(short.map((l) => l.key)).toEqual(expect.arrayContaining(['purpose', 'result', 'trigger']));
+    const before = full(false);
+    expect(before.lines.some((l) => l.list)).toBe(false);
+    expect(businessInShort(before)).toHaveLength(6);
+  });
+});
+
+test('b05727851a25, b5287d56ee8a: no drawing of the showcase holds an element twice', () => {
+  const { planes } = JSON.parse(read('lib/demo-showcase-planes.json')) as { planes: Array<{ id: string; svg: string }> };
+  for (const plane of planes) {
+    const ids = [...plane.svg.matchAll(/data-element-id="([^"]+)"/g)].map((m) => m[1]);
+    expect(ids.filter((id, i) => ids.indexOf(id) !== i), plane.id).toEqual([]);
+  }
+});
+
+test('b9112f608227: the language report ends normally when there is no line to sample', () => {
+  const empty = fs.mkdtempSync(path.join(os.tmpdir(), 'no-programs-'));
+  const run = spawnSync(process.execPath, ['node_modules/tsx/dist/cli.mjs', 'scripts/engine5/language-quality.ts', '3.9.0', empty, '--samples', '3'], { cwd: root, encoding: 'utf8' });
+  expect(run.stderr).toBe('');
+  expect(run.status).toBe(0);
 });

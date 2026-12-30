@@ -370,8 +370,8 @@ test.describe('the Business view on screen', () => {
     await expect(questions).toHaveAttribute('data-answered', '0');
     const question = questions.locator('[data-question]');
     await expect(question).toHaveCount(2);
-    for (const answer of ['yes', 'change', 'drop', 'unsure']) {
-      await expect(question.first().locator(`[data-question-pick="${answer}"]`)).toBeVisible();
+    for (const one of await question.all()) {
+      for (const answer of ['yes', 'change', 'drop', 'unsure']) await expect(one.locator(`[data-question-pick="${answer}"]`)).toBeVisible();
     }
   });
 

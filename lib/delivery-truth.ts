@@ -153,6 +153,8 @@ export interface AbaplintCoverage {
   /** Extensions abaplint has no parser for, of the files in the package: `.asbdef`, `.srvdsrv`. */
   noParser: string[];
   unread: string[];
+  /** Sources the record does not name because its list of files ends before them: read or not, it does not say. */
+  unnamed: string[];
 }
 
 const OBJECT_SOURCE = /^src\/.+\.(?:abap|asddls|asddlxs|asdcls|asbdef|srvdsrv|assrvd|assrvb|tabl\.xml|srvb\.xml)$/i;
@@ -163,11 +165,14 @@ const PARSED = /\.(?:abap|asddls|asddlxs|tabl\.xml)$/i;
 export function abaplintCoverageOf(a: AbapActivation | null | undefined, entries: readonly BundleEntry[]): AbaplintCoverage | null {
   if (!a || a.paths.length === 0) return null;
   const sources = entries.map((e) => e.path).filter((p) => OBJECT_SOURCE.test(p));
-  // The record names 100 files at most: beyond that, only a source without a parser is known to be unread.
+  // The record names 100 files at most: beyond that, only a source without a parser is known to be unread,
+  // and one it could have read is neither counted as read nor as added later.
   const whole = a.files <= a.paths.length;
-  const unread = sources.filter((p) => !a.paths.includes(p) && (whole || !PARSED.test(p)));
+  const absent = sources.filter((p) => !a.paths.includes(p));
+  const unread = absent.filter((p) => whole || !PARSED.test(p));
+  const unnamed = absent.filter((p) => !unread.includes(p));
   const extension = (p: string) => /\.(?:tabl\.xml|srvb\.xml|\w+)$/i.exec(p)?.[0].toLowerCase() ?? p;
-  return { read: sources.length - unread.length, total: sources.length, noParser: [...new Set(unread.filter((p) => !PARSED.test(p)).map(extension))].sort(), unread };
+  return { read: sources.length - absent.length, total: sources.length, noParser: [...new Set(unread.filter((p) => !PARSED.test(p)).map(extension))].sort(), unread, unnamed };
 }
 
 /** The check in one phrase: "abaplint read 13 of 18 source files and found no parser or syntax error in them; …". */
@@ -177,5 +182,6 @@ export function abaplintWords(a: AbapActivation, c: AbaplintCoverage): string {
   const later = c.unread.filter((p) => PARSED.test(p)).length;
   const why = [c.noParser.length ? `no parser for ${c.noParser.join(', ')}` : null, later ? `${plural(later, 'file')} added after the check` : null].filter(Boolean).join('; ');
   const unread = c.unread.length ? `; ${c.unread.length} not read${why ? ` (${why})` : ''}` : '';
-  return `abaplint ${a.abaplint} read ${c.read} of ${c.total} source files and ${found}${unread}`;
+  const unnamed = c.unnamed.length ? `; for ${c.unnamed.length} more the record does not say, because it names ${a.paths.length} files at most` : '';
+  return `abaplint ${a.abaplint} read ${c.read} of ${c.total} source files and ${found}${unread}${unnamed}`;
 }

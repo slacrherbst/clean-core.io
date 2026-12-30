@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { verifyRequestAuth, getAdminDb, activateAccount, mergeWhileProfileExists } from '@/lib/firebase-admin';
+import { verifyRequestAuth, getAdminDb, activateAccount, mergeWhileProfileExists, QuotaError } from '@/lib/firebase-admin';
 import { recordConsent } from '@/lib/consent';
 import { sendContractConfirmationMail } from '@/lib/contract-confirmation-mail';
 import { escapeHtml } from '@/lib/utils';
@@ -251,7 +251,12 @@ async function welcomeMailDue(ip: string): Promise<boolean> {
   try {
     await assertRateLimit(`welcome-mail:${ip}`, WELCOME_MAILS_PER_NETWORK_AND_DAY, 24 * 60 * 60 * 1000);
     return true;
-  } catch {
+  } catch (err) {
+    // The mail is sent once, at the activation: a counter that could not be asked does not cost it.
+    if (!(err instanceof QuotaError)) {
+      console.error('[account/register] the welcome mail counter could not be asked; the mail is sent:', err);
+      return true;
+    }
     console.warn('[account/register] welcome mail left out: daily number for this network reached');
     return false;
   }

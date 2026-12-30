@@ -93,7 +93,7 @@ export async function surveyAccountExists(
   return isLiveAccount(await db.collection('users').doc(uid).get());
 }
 
-const isLiveAccount = (profile: { exists: boolean; data(): Record<string, unknown> | undefined }): boolean =>
+export const isLiveAccount = (profile: { exists: boolean; data(): Record<string, unknown> | undefined }): boolean =>
   profile.exists && profile.data()?.status !== 'deleted';
 
 /**

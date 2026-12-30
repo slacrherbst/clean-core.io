@@ -7,7 +7,7 @@ import {
   assertMfaSatisfied,
   QuotaError,
 } from '@/lib/firebase-admin';
-import { assertRateLimit } from '@/lib/rate-limit';
+import { rateLimitRefusal } from '@/lib/rate-limit-refusal';
 import { adoptRepairDraft, proposeRepairDraft } from '@/lib/repair-draft-store';
 import { isFirestoreId } from '@/lib/firestore-id';
 import { logger, errMessage } from '@/lib/logger';
@@ -64,15 +64,8 @@ export async function POST(
       );
     }
 
-    try {
-      await assertRateLimit(`repair-draft:${decodedToken.uid}`, 30, 60_000);
-    } catch (rateErr: unknown) {
-      const q = rateErr as { message?: string; status?: number };
-      return NextResponse.json(
-        { error: q?.message || 'Too many requests. Please wait and try again.' },
-        { status: q?.status || 429 },
-      );
-    }
+    const limited = await rateLimitRefusal(`repair-draft:${decodedToken.uid}`, 30, 60_000);
+    if (limited) return limited;
 
     try {
       await assertAccountActive(decodedToken.uid, {
@@ -84,8 +77,8 @@ export async function POST(
       if (gateErr instanceof QuotaError) {
         return NextResponse.json({ error: gateErr.message }, { status: gateErr.status });
       }
-      const q = gateErr as { message?: string; status?: number };
-      return NextResponse.json({ error: q?.message || 'Account not permitted.' }, { status: q?.status || 403 });
+      // A gate that could not be asked is a failure, not a refusal: logged and answered below.
+      throw gateErr;
     }
 
     const { projectId } = await params;

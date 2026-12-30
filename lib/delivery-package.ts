@@ -2416,7 +2416,7 @@ export interface FinishedPackage {
 
 /** `checks/abaplint.md`, with the ABAP sources added after the check (an ABAP Unit class from Testing) named as not checked. */
 function activationMarkdownFor(a: AbapActivation, entries: readonly BundleEntry[]): string {
-  const later = entries.filter((e) => /^src\/.+\.(?:abap|asddls)$/i.test(e.path) && a.paths.length > 0 && !a.paths.includes(e.path)).map((e) => e.path);
+  const later = entries.filter((e) => /^src\/.+\.(?:abap|asddls)$/i.test(e.path) && a.paths.length > 0 && a.files <= a.paths.length && !a.paths.includes(e.path)).map((e) => e.path);
   const coverage = abaplintCoverageOf(a, entries);
   const md = coverage ? activationMarkdown(a).replace(activationStatusPhrase(a), activationWords(a, coverage)) : activationMarkdown(a);
   if (!later.length) return md;
