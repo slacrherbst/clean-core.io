@@ -1,4 +1,6 @@
 import type { ProcessSummary } from '../process-summary';
+import type { BusinessReading } from '../analyze-business-view';
+import type { CustomerTexts } from '../abap/customer-texts';
 import type { PhoneView, ReadingJob, ReadingRequest, ReadingResponse, ReadingResult } from './reading-exports-job';
 import { readingExportsKey, type ReadingOptions } from './reading-key';
 import { engineStampOf, engineVersionOfProject, type ProjectEngineStamp } from '../run-engine-version';
@@ -47,6 +49,7 @@ export interface ReadingRunner {
   reading(source: string, options: ReadingOptions): Promise<ReadingResult>;
   summary(source: string, fileName: string, processName?: string, project?: ProjectEngineStamp | null): Promise<ProcessSummary | null>;
   phone(source: string, options: ReadingOptions, view: PhoneView): Promise<string | null>;
+  business(source: string, engineVersion: string | null, customerTexts: CustomerTexts | null, narrative: string | null): Promise<BusinessReading>;
   /** Stop the worker and forget every reading (tests; a tab that is closing). */
   dispose(): void;
 }
@@ -59,7 +62,7 @@ interface Pending {
   reject: (error: unknown) => void;
 }
 
-const PRIORITY: Record<ReadingJob['kind'], number> = { reading: 0, phone: 1, summary: 2 };
+const PRIORITY: Record<ReadingJob['kind'], number> = { reading: 0, phone: 1, business: 1, summary: 2 };
 
 /**
  * A performance mark per job handed to the worker (`cc-reading-worker:reading`,
@@ -235,6 +238,8 @@ export function createReadingRunner(deps: ReadingRunnerDeps): ReadingRunner {
         `phone:${JSON.stringify([view.technical, Math.floor(view.fitWidth), readingExportsKey(source, options), view.readingXml])}`,
         { kind: 'phone', source, options, view },
       ) as Promise<string | null>,
+    business: (source, engineVersion, customerTexts, narrative) =>
+      request(`business:${JSON.stringify([engineVersion, narrative, customerTexts, source])}`, { kind: 'business', source, engineVersion, customerTexts, narrative }) as Promise<BusinessReading>,
     dispose: () => {
       if (idleTimer) clearTimeout(idleTimer);
       idleTimer = null;
@@ -280,4 +285,9 @@ export function processSummaryOffThread(source: string, fileName = 'source.abap'
 /** `buildPhoneReadingXml`, off the main thread where the browser allows it (owner, 12.10.2026: on a phone the CO map's narrower layout held the page for 15 s). */
 export function phoneReadingXmlOffThread(source: string, options: ReadingOptions, view: PhoneView): Promise<string | null> {
   return runner().phone(source, options, view);
+}
+
+/** `readBusinessView`, off the main thread where the browser allows it: what the Business view of Analyze says around the map. */
+export function businessViewOffThread(source: string, engineVersion: string | null, customerTexts: CustomerTexts | null, narrative: string | null): Promise<BusinessReading> {
+  return runner().business(source, engineVersion, customerTexts, narrative);
 }

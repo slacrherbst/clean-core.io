@@ -49,10 +49,14 @@ function statementAt(source: string | undefined, line: number | undefined): stri
 }
 
 export default function ItTouches({
+  id = 'analyze-touch',
+  title = 'What it touches in SAP',
   objects,
   source,
   onOpenLine,
 }: {
+  id?: string;
+  title?: string;
   /** `undefined` while the findings route is read; `null` when it could not be. */
   objects: ItObjects | null | undefined;
   source?: string;
@@ -110,9 +114,9 @@ export default function ItTouches({
 
   return (
     <ObjectSection
-      id="analyze-touch"
+      id={id}
       data-analyze-touch={objects ? deps.length : objects === null ? 'unread' : 'loading'}
-      title="What it touches in SAP"
+      title={title}
       right={<FamilyChip kind="engine" />}
       lead="Every object with the statement that touches it. The levels are SAP's published classification, read for the project's target; they are not signed."
     >

@@ -2,6 +2,7 @@ import { readableDate, reportWords, routineWordsOf, tableWords, valueWords, vari
 import { ruleConditionText } from '../../plain-language';
 import type { Test } from './conditions';
 import { subjectOf } from './conditions';
+import { nounOf } from '../nouns';
 import { lookup } from './program';
 import { literalOf, numberOf, type Line, type Program, type Unit } from './program';
 
@@ -10,6 +11,19 @@ const EMPTY_WORDS = /^(?:value|values|field|flag|indicator|number|text|index|cou
 
 /** A field's business word in the middle of a sentence, or null where neither the code nor the library explains it. */
 export function word(p: Program, name: string, strict = false): string | null {
+  const said = wordOf(p, name, strict);
+  if (!p.nouns || said === null) return said;
+  const noun = nounOf(said);
+  if (noun === null) return strict ? null : NEUTRAL;
+  p.nouns.add(noun);
+  return noun;
+}
+
+/** Said from 3.9.2 on where the name of a field gives no noun: "frozen", "valid". */
+export const NEUTRAL = 'value';
+
+/** The word as the name gives it, a describing word included: "released", "valid from". */
+export function wordOf(p: Program, name: string, strict = false): string | null {
   if (!p.words.words || /^(?:SY|SYST)-/.test(name)) return null;
   const said = variableWords(name, p.words.words);
   if (!said || /unexplained|\d$|^.{0,2}$/i.test(said) || (strict && EMPTY_WORDS.test(said))) return null;
@@ -71,6 +85,7 @@ export function range(p: Program, t: Test, at: number, number?: (u: readonly Uni
     const lit = literalOf(p, u[0], at);
     if (lit !== null) return lit.trim() ? value(lit) : null;
     const named = u[0].kind === 'name' && !u[0].part && !u[0].call ? word(p, u[0].up) : null;
+    if (p.nouns && named === NEUTRAL) return t.op === '=' ? 'the given value' : 'the given limit';
     return named ? `the ${named}` : counted(u);
   };
   const a = say(t.right);
@@ -117,12 +132,18 @@ export function conditionText(p: Program, s: Line): string {
 /** One record of a table, in business words: "purchase order", "exchange rate"; null for one nothing explains. */
 export function recordOf(p: Program, table: string): string | null {
   const said = p.words.words ? tableWords(table, p.words.words) : null;
-  return said && !/unexplained/i.test(said.singular) ? lower(said.singular) : null;
+  if (!said || /unexplained/i.test(said.singular)) return null;
+  const one = lower(said.singular);
+  if (!p.nouns) return one;
+  const noun = nounOf(one) ?? 'entry';
+  p.nouns.add(noun);
+  return noun;
 }
 
 /** The same for all of them: "billing documents". */
 export function recordsOf(p: Program, table: string): string | null {
   const said = p.words.words ? tableWords(table, p.words.words) : null;
+  if (said) p.nouns?.add(lower(said.plural));
   return said && !/unexplained/i.test(said.plural) ? lower(said.plural) : null;
 }
 

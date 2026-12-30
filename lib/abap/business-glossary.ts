@@ -306,28 +306,44 @@ export function stemOf(identifier: string): string {
 }
 
 /**
+ * From 3.9.2: stems of the list that say something their name does not carry. `lv_id` is the number of anything, not a
+ * case; `gv_title` the title of a letter as well as of a list; `gt_tab`, `pv_form`, `lv_where` name how a program is
+ * built. Such a name is worded by the language library from its declaration, or stays the name it is.
+ */
+const GENERIC_STEMS: ReadonlySet<string> = new Set(['id', 'case', 'case_id', 'title', 'tab', 'review', 'func', 'function', 'form', 'where', 'prog']);
+
+/** An entry of a list by its own key: from 3.9.2 never an inherited one (`constructor`). */
+function entryOf(terms: Readonly<Record<string, BusinessTerm>>, key: string, reads392: boolean): BusinessTerm | undefined {
+  return !reads392 || Object.hasOwn(terms, key) ? terms[key] : undefined;
+}
+
+function fieldEntry(identifier: string, reads392: boolean): BusinessTerm | undefined {
+  const stem = stemOf(identifier);
+  return reads392 && GENERIC_STEMS.has(stem) ? undefined : entryOf(FIELD_TERMS, stem, reads392);
+}
+
+/**
  * The business word for an identifier — or the identifier itself.
  *
  * **Never guessed.** If the stem is not in the dictionary, the sentence carries
  * the name the source writes. That is less pretty and provable; an invented
  * business name would be prettier and wrong.
  */
-export function termFor(identifier: string): BusinessTerm {
-  const stem = stemOf(identifier);
-  const hit = FIELD_TERMS[stem];
+export function termFor(identifier: string, reads392 = false): BusinessTerm {
+  const hit = fieldEntry(identifier, reads392);
   if (hit) return hit;
   const raw = identifier.trim().replace(/<([A-Za-z0-9_]+)>/g, '$1').replace(/^[@<]+/, '').replace(/[>]+$/, '');
   return same(raw);
 }
 
 /** The business set behind a table or entity name. */
-export function tableTerm(name: string): BusinessTerm | null {
-  return TABLE_TERMS[name.trim().toLowerCase()] ?? null;
+export function tableTerm(name: string, reads392 = false): BusinessTerm | null {
+  return entryOf(TABLE_TERMS, name.trim().toLowerCase(), reads392) ?? null;
 }
 
 /** Whether the dictionary knows an identifier — then it carries a business word. */
-export function isKnownField(identifier: string): boolean {
-  return FIELD_TERMS[stemOf(identifier)] !== undefined;
+export function isKnownField(identifier: string, reads392 = false): boolean {
+  return fieldEntry(identifier, reads392) !== undefined;
 }
 
 /**
@@ -336,8 +352,8 @@ export function isKnownField(identifier: string): boolean {
  * A business word gets "the" ("the amount", "the customer number"); anything
  * else is "the field lv_x" — true for every identifier and guessing nothing.
  */
-export function nounPhrase(identifier: string): string {
-  if (isKnownField(identifier)) return `the ${termFor(identifier).singular}`;
+export function nounPhrase(identifier: string, reads392 = false): string {
+  if (isKnownField(identifier, reads392)) return `the ${termFor(identifier, reads392).singular}`;
   const raw = identifier.trim().replace(/<([A-Za-z0-9_]+)>/g, '$1').replace(/^[@<]+/, '').replace(/[>]+$/, '');
   return `the field ${raw}`;
 }

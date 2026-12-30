@@ -1,5 +1,6 @@
 'use client';
 
+import { showLines } from '@/components/ui393/lines';
 import React, { useEffect, useMemo, useState } from 'react';
 import clsx from 'clsx';
 import { ChevronRight } from 'lucide-react';
@@ -265,8 +266,11 @@ export default function EvidenceFindingsTable({
    * `columns` (the demo): the findings beside their own side column. `main` (Analyze, IT, ADR-140 A10): the main
    * column's sections only — the page draws the side column from the first section, beside the score's table, and its
    * cards open the source here through `openSourceLine`.
+   *
+   * `list` (Analyze, IT, since 3.9.3): the program map and the grouped list only, inside a fold; the page shows what to
+   * solve first itself, and a line opens the page's own source dialog (`SourceDialog` of the kit).
    */
-  layout?: 'columns' | 'main';
+  layout?: 'columns' | 'main' | 'list';
 }) {
   const [query, setQuery] = useState('');
   const [severity, setSeverity] = useState<SeverityFilter>('All');
@@ -324,6 +328,10 @@ export default function EvidenceFindingsTable({
       closeSource();
       return;
     }
+    if (layout === 'list') {
+      showLines(line);
+      return;
+    }
     setOpener(document.activeElement instanceof HTMLElement ? document.activeElement : null);
     setSourceAt(line);
     requestAnimationFrame(() => document.querySelector('[data-analyze-source-panel]')?.scrollIntoView({ block: 'nearest' }));
@@ -368,6 +376,7 @@ export default function EvidenceFindingsTable({
 
   const main = (
         <div className="flex min-w-0 flex-col gap-6">
+          {layout === 'list' ? null : (
           <ObjectSection
             id="analyze-focus"
             title={
@@ -391,6 +400,7 @@ export default function EvidenceFindingsTable({
               onOpenLine={canShowSource ? openSource : undefined}
             />
           </ObjectSection>
+          )}
 
           {map.length > 0 && sourceLines > 0 ? (
             <ObjectSection
@@ -653,9 +663,9 @@ export default function EvidenceFindingsTable({
           </ObjectSection>
         </div>
   );
-  if (layout === 'main') {
+  if (layout !== 'columns') {
     return (
-      <div data-analysis-findings="" data-analysis-findings-layout="main" className="min-w-0">
+      <div data-analysis-findings="" data-analysis-findings-layout={layout} className="min-w-0">
         {main}
       </div>
     );

@@ -25,6 +25,7 @@ import { engineReads359Apply } from './engine-reads-359-gate';
 import { engineReads380Apply } from './engine-reads-380-gate';
 import { engineReads390Apply } from './engine-reads-390-gate';
 import { engineReads391Apply } from './engine-reads-391-gate';
+import { engineReads392Apply } from './engine-reads-392-gate';
 import { closedNames, OPEN } from './closed-names';
 import { readReachability } from './reachability';
 import { reachedFindings } from './reached-findings';
@@ -684,8 +685,8 @@ function expressionEnd(text: string, from: number): number {
 const COUNTS_A_CREDENTIAL = /_(?:COUNT|CNT|COUNTER|LEN|LENGTH|SIZE|NUM|NUMBER|NR|IDX|INDEX|POS|LINES|ROWS|MAX|MIN|LIMIT|TTL|AGE)$/i;
 
 /** `the purchase order schedule line (EKET)`, or `EKET` where the glossary has no word for it. */
-function tablePhrase(table: string): string {
-  const term = tableTerm(table);
+function tablePhrase(table: string, reads392: boolean): string {
+  const term = tableTerm(table, reads392);
   return term ? `the ${term.singular} (${table})` : table;
 }
 
@@ -695,9 +696,9 @@ function tablePhrase(table: string): string {
  * (EKET)". A component or table the glossary does not know stands as the
  * source writes it.
  */
-export function batchInputEffect(write: BatchInputWrite): string {
+export function batchInputEffect(write: BatchInputWrite, reads392 = false): string {
   const fields = write.components.map((component) => {
-    const term = termFor(component);
+    const term = termFor(component, reads392);
     return term.singular.toUpperCase() !== component.toUpperCase()
       ? `the ${term.singular} (${write.table}-${component})`
       : `${write.table}-${component}`;
@@ -706,12 +707,12 @@ export function batchInputEffect(write: BatchInputWrite): string {
   // the rest, the detail lists every one of them.
   const shown = fields.length > 3 ? [...fields.slice(0, 3), `${fields.length - 3} more field${fields.length - 3 > 1 ? 's' : ''}`] : fields;
   const list = shown.length <= 1 ? shown.join('') : `${shown.slice(0, -1).join(', ')} and ${shown[shown.length - 1]}`;
-  const term = tableTerm(write.table);
+  const term = tableTerm(write.table, reads392);
   return term ? `${list} of the ${term.singular} (${write.table})` : `${list} in ${write.table}`;
 }
 
 /** The screens and fields of a batch-input call, appended to the BDC finding's detail. */
-function batchInputDetail(call: BatchInputCall | undefined, writes: BatchInputWrite[], tcode: string): string {
+function batchInputDetail(call: BatchInputCall | undefined, writes: BatchInputWrite[], tcode: string, reads392: boolean): string {
   if (!call || (!call.screens.length && !call.fields.length)) return '';
   const programs = [...new Set(call.screens.map((s) => s.program))].join(', ');
   const screens = call.screens.length
@@ -719,7 +720,7 @@ function batchInputDetail(call: BatchInputCall | undefined, writes: BatchInputWr
     : ' It';
   const fields = call.fields.length ? ` and fills ${call.fields.map((f) => f.raw).join(', ')}` : '';
   const changes = writes.length
-    ? ` Through ${tcode} it changes ${writes.map(batchInputEffect).join('; ')}.`
+    ? ` Through ${tcode} it changes ${writes.map((write) => batchInputEffect(write, reads392)).join('; ')}.`
     : ' None of the filled fields names a database table SAP lists, so what it changes is not determined from the code.';
   return `${screens}${fields}.${changes}`;
 }
@@ -835,6 +836,7 @@ function buildAbapEvidenceRead(
   const engine = engineVersion === undefined ? APP_VERSION : engineVersion;
   const reads390 = engineReads390Apply(engine);
   const reads391 = engineReads391Apply(engine);
+  const reads392 = engineReads392Apply(engine);
   // From 3.5.8 (`ENGINE_READS_358_FROM`, owner decisions of 13.12.2026): SAP's clean core skills on deprecated,
   // internal and partner objects, and Note 3578329's wording. The level rule of the run's own engine is passed to
   // every catalog lookup below, so a run of an older engine keeps the findings it signed whatever rule the release
@@ -1055,8 +1057,8 @@ function buildAbapEvidenceRead(
     addFinding({
       kind: 'batch-input',
       title: queued
-        ? `Batch input session queues a change to ${batchInputEffect(write)} via ${tcode}`
-        : `Batch input changes ${batchInputEffect(write)} via ${tcode}`,
+        ? `Batch input session queues a change to ${batchInputEffect(write, reads392)} via ${tcode}`
+        : `Batch input changes ${batchInputEffect(write, reads392)} via ${tcode}`,
       severity: 'High',
       confidence: 'High',
       objectName: write.table,
@@ -1070,8 +1072,8 @@ function buildAbapEvidenceRead(
         ? `The change to ${write.table} rests on the SAP GUI screens of ${tcode}. They carry no stability contract and do not run in ABAP Cloud. ${BATCH_INPUT_LEVEL_358}`
         : `The change to ${write.table} rests on the SAP GUI screens of ${tcode}. They carry no stability contract and do not run in ABAP Cloud.`,
       recommendation: entry
-        ? `Make the change through the released API for ${tablePhrase(write.table)}: SAP names ${entry.view} as the successor of ${write.table}.`
-        : `Make the change through a released SAP API for ${tablePhrase(write.table)}; the catalogue names no successor for ${write.table}.`,
+        ? `Make the change through the released API for ${tablePhrase(write.table, reads392)}: SAP names ${entry.view} as the successor of ${write.table}.`
+        : `Make the change through a released SAP API for ${tablePhrase(write.table, reads392)}; the catalogue names no successor for ${write.table}.`,
       targetOptions: ['Developer Extensibility / RAP', 'Side-by-Side CAP', 'Integration Suite'],
       sapReplacement: entry ? {
         objectName: entry.view,
@@ -1389,7 +1391,7 @@ function buildAbapEvidenceRead(
         objectType: 'Transaction Code',
         lineStart: stmt.line,
         snippet: text,
-        technicalDetail: `CALL TRANSACTION statement to drive SAP screens programmatically.${batchInputDetail(call, writes, tcode)}`,
+        technicalDetail: `CALL TRANSACTION statement to drive SAP screens programmatically.${batchInputDetail(call, writes, tcode, reads392)}`,
         cleanCoreImpact: reads358
           ? `BDC relies on traditional SAP GUI screen flows. These are highly unstable, prone to breaking during upgrades, and do not work in SAP Fiori or Cloud environments. ${BATCH_INPUT_LEVEL_358}`
           : 'BDC relies on traditional SAP GUI screen flows. These are highly unstable, prone to breaking during upgrades, and do not work in SAP Fiori or Cloud environments.',
@@ -1398,7 +1400,7 @@ function buildAbapEvidenceRead(
         // Where the filled fields name the table, the successor SAP lists for
         // it is the domain-specific one, and the sentence names it (3.0.7).
         recommendation: successor
-          ? `Replace this screen automation with the released SAP API for ${tablePhrase(successor)}: SAP names ${successorOf(successor)!.view} as the successor of ${successor}. Change the data through that API or the RAP business object behind it, not through the screens.`
+          ? `Replace this screen automation with the released SAP API for ${tablePhrase(successor, reads392)}: SAP names ${successorOf(successor)!.view} as the successor of ${successor}. Change the data through that API or the RAP business object behind it, not through the screens.`
           : `Replace this screen automation with the released SAP API for the same business object, or wrap it in an OData service via RAP.`,
         targetOptions: ['Developer Extensibility / RAP', 'Side-by-Side CAP', 'Integration Suite'],
         sapReplacement: successor ? {

@@ -25,6 +25,8 @@ import type { CallGraphReport } from '@/lib/abap/call-graph';
 import type { ItFindingRow, ItFindingsSource, ItTypeGroup, ItUseRow } from './it-findings';
 import { readSapTypeReferences } from '@/lib/abap/sap-class-references';
 import { engineReads340Apply } from '@/lib/abap/engine-reads-340-gate';
+import { engineReads392Apply } from '@/lib/abap/engine-reads-392-gate';
+import { standardAnswerOf } from '@/lib/standard-library';
 import { cleanSource } from '@/lib/abap/input-hygiene';
 import { APP_VERSION } from '@/lib/version';
 import { countSourceLines } from '@/lib/source-lines';
@@ -198,6 +200,8 @@ export function findingsOf(
     ...(engineReads340Apply(engineVersion === undefined ? APP_VERSION : engineVersion)
       ? { ddicTypes: ddicTypeGroups(cleanSource(source), catalogSnapshot) }
       : {}),
+    // From 3.9.2: the standard functions known for this task, display only.
+    ...(engineReads392Apply(engine) ? { standard: standardAnswerOf(source, engine) } : {}),
     sourceSha256: sha256Hex(source),
     rulesDerived: rules.rules.length,
     catalog: getCatalogSnapshotRef(catalogSnapshot),
