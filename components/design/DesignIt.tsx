@@ -354,7 +354,7 @@ export default function DesignIt({ ctx, board, decisions }: { ctx: DesignViewCon
           side={
             <div id="architect-sign-off">
               <UiButton href={hrefs.decide} variant="secondary" icon={<Route aria-hidden={true} />}>
-                {decision.confirmed ? 'Open the decision' : 'Take the decision'}
+                {screen.readerNote ? 'Read the decision' : decision.confirmed ? 'Open the decision' : 'Take the decision'}
               </UiButton>
             </div>
           }

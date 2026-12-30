@@ -254,7 +254,7 @@ export default function BusinessView(p: BusinessViewProps) {
       )}
       {worded ? <AsReadFromCode said={said} /> : null}
 
-      <MapCard title={`How ${p.title} runs`} note="Reconstructed from the code, every step with its line. Not evidence of how the process runs in production.">
+      <MapCard title={howItRuns(p.title)} note="Reconstructed from the code, every step with its line. Not evidence of how the process runs in production.">
         {p.map}
       </MapCard>
 
@@ -440,4 +440,9 @@ export default function BusinessView(p: BusinessViewProps) {
       <FootNotes items={['Read from the program code. No case data was used.', 'What could not be read with certainty is listed in the IT view.']} />
     </div>
   );
+}
+
+/** The heading of the map. A purpose that starts with a verb ("Simulates …") or a long one does not fit into "How … runs". */
+function howItRuns(title: string): string {
+  return title.length > 48 || /^[A-Z][a-z]+[^s\W]s\s/.test(title) ? 'How it runs, step by step' : `How ${title} runs`;
 }
