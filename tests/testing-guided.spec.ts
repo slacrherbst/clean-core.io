@@ -4,7 +4,6 @@ import { adminGetDoc, adminMergeDoc, adminSetDoc } from './helpers/admin-seed';
 import fs from 'fs';
 import path from 'path';
 import { countVerdicts, countsLine, deliveryTestingTitle, lastRun, scenarios } from '../components/testing/testing-summary';
-import { ABAP_UNIT_NOT_RUNNABLE } from '../lib/test-runnability';
 import { receiptFor } from './helpers/test-receipt';
 
 /**
