@@ -27,7 +27,7 @@ import { changeRisks, mainSequence } from '@/lib/analyze-it';
 import { PUBLIC_EDITION } from '@/lib/sap-naming';
 import { scoreBand, type ScoreBreakdown } from '@/lib/clean-core-score';
 import { scoreRuleFor } from '@/lib/score-rule';
-import { otherEditionFigure, scoreHeroModel, type Edition, type HeroFinding, type HeroGap } from '@/lib/score-hero';
+import { editionName, otherEditionFigure, scoreHeroModel, type Edition, type HeroFinding, type HeroGap } from '@/lib/score-hero';
 import { coverageNote, coverageReading, riskNote, riskReading, riskUnit, statementsRead } from '@/lib/run-readings';
 import { findingRows, type ProcessStepBand } from '@/lib/findings-view';
 import { itObjects } from '@/lib/it-objects';
@@ -296,6 +296,20 @@ export default function AnalyzeIt({
     p.target ?? null,
   ].filter((x): x is string => Boolean(x));
 
+  // The levels of what the findings name, the worst first: SAP's lists, looked up now, never part of the signature.
+  const { dist, status } = hero.levels;
+  const worst = (['D', 'C', 'B', 'A'] as const).find((g) => dist[g] > 0) ?? null;
+  const others = (['C', 'B', 'A'] as const).filter((g) => g !== worst && dist[g] > 0).map((g) => `${dist[g]} ${g}`).join(' · ');
+  const levelsNote =
+    status === 'loading'
+      ? null
+      : status === 'error'
+        ? { title: 'Clean core levels: not read', text: 'SAP’s lists could not be reached just now.' }
+        : {
+            title: worst ? `Clean core levels: ${dist[worst]} at level ${worst}` : 'Clean core levels: none found',
+            text: `${others || `${dist.A + dist.B + dist.C + dist.D} graded`}${dist.Unknown ? ` · ${dist.Unknown} unknown` : ''} · from SAP's catalog${hero.edition ? `, for ${editionName(hero.edition)}` : ''}`,
+          };
+
   const scoreDetail = (
     <div className="flex flex-col gap-4" data-analyze-it-provenance="" data-analysis-meta="">
       {inShort ? <div data-analyze-it-in-short="">{inShort}</div> : null}
@@ -315,11 +329,14 @@ export default function AnalyzeIt({
         questionsHref={hero.questionsHref}
         rerunHref={hero.rerunHref}
       />
-      {risk || coverage ? (
+      {risk || coverage || levelsNote ? (
         <Statements
           items={[
-            ...(risk ? [{ key: 'risk', title: `Risk: ${risk.serious} ${riskUnit(risk)}`, text: riskNote(risk) }] : []),
-            ...(coverage ? [{ key: 'coverage', title: `Coverage: ${coverage.places} ${coverage.places === 1 ? 'place' : 'places'} not assessed`, text: coverageNote(coverage) }] : []),
+            ...(risk
+              ? [{ key: 'risk', title: `Risk: ${risk.serious} ${riskUnit(risk)}`, text: `${risk.classes.length ? `${risk.classes.map((c) => `${c.count} ${c.label}`).join(', ')}. ` : ''}${riskNote(risk)}`, 'data-score-reading': 'risk' }]
+              : []),
+            ...(coverage ? [{ key: 'coverage', title: `Coverage: ${coverage.places} ${coverage.places === 1 ? 'place' : 'places'} not assessed`, text: `${coverageNote(coverage)}${coverage.statements ? ` ${coverage.statements.toLocaleString('en-US')} statements were read.` : ''}`, 'data-score-reading': 'coverage' }] : []),
+            ...(levelsNote ? [{ key: 'levels', title: levelsNote.title, text: levelsNote.text, 'data-score-reading': 'levels' }] : []),
           ]}
         />
       ) : null}

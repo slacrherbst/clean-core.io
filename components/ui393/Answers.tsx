@@ -108,7 +108,7 @@ export function AnswerField({ label, placeholder, save, onSave, onCancel, requir
   return (
     <form
       {...data}
-      className="u3-field"
+      className="u3-answerfield"
       onSubmit={(e) => {
         e.preventDefault();
         if (!missing && !busy) onSave(text.trim());
@@ -153,7 +153,7 @@ export function AnswerRow({ title, text, lines, suggestion, options, picked, dis
       </div>
       <p>{suggestion}</p>
       {options.length > 0 ? (
-        <div role="group" aria-label={label} className="u3-seg">
+        <div role="group" aria-label={label} className="u3-answerseg">
           {options.map((o) => (
             <button key={o.key} {...o.data} type="button" disabled={disabled} aria-pressed={picked === o.key} aria-label={`${o.text}: ${label}`} onClick={o.onPick}>
               {o.label}

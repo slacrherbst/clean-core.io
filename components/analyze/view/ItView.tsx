@@ -134,7 +134,7 @@ export default function ItView(p: ItViewProps) {
           factsTitle="At a glance"
           facts={p.glance.map((g) => {
             const Icon = GLANCE_ICONS[g.key];
-            return { icon: <Icon size={20} aria-hidden={true} />, title: g.title, text: g.text };
+            return { icon: <Icon size={20} aria-hidden={true} />, title: g.title, text: g.text, data: { 'data-facet': g.key } };
           })}
           factsNote={p.keyUser ? 'Level A by construction as key-user extensibility, once the limits of each step are checked in the target system.' : undefined}
         />

@@ -219,7 +219,7 @@ export function DriverBars({ rows, note }: { rows: ReadonlyArray<{ key: string; 
           <p>{r.text}</p>
         </div>
       ))}
-      {note ? <p className="u3-strip">{note}</p> : null}
+      {note ? <p className="u3-resultstrip">{note}</p> : null}
     </div>
   );
 }
@@ -242,22 +242,6 @@ export function ControlNote({ own, children, ...data }: { own?: boolean; childre
     <small {...data} className="u3-ctlnote" data-own={own ? '' : undefined}>
       {children}
     </small>
-  );
-}
-
-export function SelectField({ label, value, options, onChange, disabled, ...data }: { label: string; value: string; options: ReadonlyArray<{ value: string; label: string }>; onChange: (value: string) => void; disabled?: boolean } & Data) {
-  const id = useId();
-  return (
-    <div className="u3-field">
-      <label htmlFor={id}>{label}</label>
-      <select {...data} id={id} value={value} disabled={disabled} onChange={(e) => onChange(e.target.value)}>
-        {options.map((o) => (
-          <option key={o.value} value={o.value}>
-            {o.label}
-          </option>
-        ))}
-      </select>
-    </div>
   );
 }
 

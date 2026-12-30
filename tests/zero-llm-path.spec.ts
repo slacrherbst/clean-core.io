@@ -1,3 +1,4 @@
+import { openFold } from './helpers/folds';
 import { test, expect, type APIRequestContext, type Page } from './helpers/test';
 import { initializeApp, getApps } from 'firebase/app';
 import { getAuth, createUserWithEmailAndPassword } from 'firebase/auth';
@@ -177,8 +178,8 @@ test('the Analyze stage says "not generated" and shows the evidence instead of a
 
   // Where the summary would stand: the folded "Model summary" (02.10.2026), which says it is not there.
   const summary = report.locator('#analyze-summary');
-  await expect(summary.locator('[data-cc-disclosure-trigger]').first()).toHaveAttribute('aria-expanded', 'false');
-  await summary.locator('[data-cc-disclosure-trigger]').first().click();
+  await expect(summary).not.toHaveAttribute('open', /.*/);
+  await summary.locator(':scope > summary').click();
   const notGenerated = summary.locator('[data-not-generated="Analysis narrative"]');
   await expect(notGenerated).toBeVisible();
   await expect(notGenerated).toContainText(NOT_GENERATED);
@@ -197,13 +198,14 @@ test('the Analyze stage says "not generated" and shows the evidence instead of a
   // `innerText` is what the reader sees, so it carries `text-transform` — the
   // labels are rendered uppercase. Matched case-insensitively rather than
   // written out in capitals, which would break on the next styling change.
+  for (const held of ['[data-score-breakdown]', '[data-route-why]']) await openFold(page, held);
   const text = await report.innerText();
   expect(text.length, 'the evidence-only report is a caption over nothing').toBeGreaterThan(400);
   expect(text).toMatch(/Clean Core Score/i);
   expect(text).toMatch(/Extensibility route/i);
   // The signed figures are on the screen as figures, not as a placeholder —
   // and as a grade out of 100, not a compliance percentage (DESIGN.md §6.1).
-  expect(text, 'the score is a grade, not a dash').toMatch(/Clean Core Score[^\n]*\n\s*\d+\s*\n?\s*of 100/i);
+  expect(text, 'the score is a grade, not a dash').toMatch(/Effort: \d+ of 100/i);
   // A dash or a zero where a score belongs is exactly what V25-A12 forbids.
   expect(text).not.toMatch(/Clean Core Score[^\n]*\n\s*[—–-]\s*\n/i);
 

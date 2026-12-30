@@ -307,7 +307,7 @@ export default function BusinessView(p: BusinessViewProps) {
                 <Fold title={wt('around.questionsTitle')} note={String(questions.length + (text?.questionsMore ?? 0))} open={!talk.length} data-around-questions={String(questions.length)}>
                   <Statements items={questions.map((q) => ({ key: q.id, text: q.text, lines: q.anchor, 'data-around-question': q.from }))} />
                   {text?.basket ? (
-                    <p className="u3-sub" data-rule-basket-line="" data-rules-total={text.basket.total}>
+                    <p className="u3-sub" data-rule-basket-line="" data-questions={text.basket.questions} data-rules-total={text.basket.total}>
                       {basketLineText(text.basket.questions, text.basket.rulesAsked, text.basket.technical)}
                     </p>
                   ) : null}

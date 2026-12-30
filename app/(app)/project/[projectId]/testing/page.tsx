@@ -22,7 +22,7 @@ import CcMessageStrip from '@/components/cc/MessageStrip';
 import { provenance } from '@/lib/provenance';
 // The runner executes against mocks only, so a pass is "Demonstrated · mock", never "Proven".
 const RUNNER_PASS = provenance('demonstrated-mock').label;
-import { ActionNote, Actions, Fold, InlineLink, Opening, SourceDialog, UiButton, jumpTo } from '@/components/ui393';
+import { ActionNote, Actions, Fold, WordLink, Opening, SourceDialog, UiButton, jumpTo } from '@/components/ui393';
 import TestingView from '@/components/testing/TestingView';
 import { buildTestingScreen } from '@/lib/testing-screen';
 import StageFooter from '@/components/StageFooter';
@@ -1029,7 +1029,7 @@ export default function TestingSandboxPage() {
                   key: 'suite',
                   title: 'What the small checks do not show',
                   note: 'even when all of them pass',
-                  rows: suiteOpen.map((i) => ({ key: i.key, 'data-not-proven-item': i.key, cells: [i.title, i.detail, <InlineLink key="l" href={`#${i.action.target}`} onClick={() => jumpTo(i.action.target)}>{i.action.label}</InlineLink>] })),
+                  rows: suiteOpen.map((i) => ({ key: i.key, 'data-not-proven-item': i.key, cells: [i.title, i.detail, <WordLink key="l" href={`#${i.action.target}`} onClick={() => jumpTo(i.action.target)}>{i.action.label}</WordLink>] })),
                 },
               ]
             : undefined
@@ -1284,7 +1284,7 @@ export default function TestingSandboxPage() {
 
               <p data-tenant-summary="" data-live-test-lock="" className="mt-4">
                 {/* The lock is said once on this page (roadmap 1.7); the connection check lives in Settings (ADR-131 (5)). */}
-                Your own tenant from here: {LIVE_TEST_EXECUTION.locked ? 'locked. ' : ''}The connection check is in <InlineLink href="/settings#sap-test-system">Settings, Your SAP test system</InlineLink>.
+                Your own tenant from here: {LIVE_TEST_EXECUTION.locked ? 'locked. ' : ''}The connection check is in <WordLink href="/settings#sap-test-system">Settings, Your SAP test system</WordLink>.
               </p>
             </Fold>
             <Fold id="testing-tested" title="What the small checks found, rule by rule" note={ruleRows.length > 0 ? `${ruleRows.length} rules` : undefined} data-testing-tested="">

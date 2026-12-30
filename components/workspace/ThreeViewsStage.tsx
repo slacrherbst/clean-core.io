@@ -2,7 +2,7 @@
 
 import React, { useCallback, useEffect, useId, useRef, useState } from 'react';
 import CcButton from '@/components/cc/Button';
-import CcCard from '@/components/cc/Card';
+import { CardTitle } from '@/components/ui393';
 import CcProvenanceChip from '@/components/cc/ProvenanceChip';
 import CcSegmentedControl from '@/components/cc/SegmentedControl';
 import { VIEW_LABELS, WORKSPACE_VIEWS, type WorkspaceView } from '@/lib/workspace-model';
@@ -158,7 +158,8 @@ export default function ThreeViewsStage({
   const columns = still === true;
 
   return (
-    <CcCard title={wt('threeViews.title')} level={2}>
+    <div>
+      <CardTitle>{wt('threeViews.title')}</CardTitle>
       <div
         data-three-views-stage={columns ? 'columns' : 'stage'}
         data-three-views-auto={moving ? 'running' : 'stopped'}
@@ -246,7 +247,7 @@ export default function ThreeViewsStage({
           {threeViewsFactNote(fact.label)}
         </p>
       </div>
-    </CcCard>
+    </div>
   );
 }
 

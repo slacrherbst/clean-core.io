@@ -175,7 +175,7 @@ test.describe('a project reopened far along its way', () => {
       await expect(page.locator('[data-around-the-map="ready"], [data-around-the-map="failed"]')).toBeVisible({ timeout: 120_000 });
       // The way on settles on an action: since 3.2.0 (AB-4) the invitation "Walk me through it" — "Next step" left
       // Analyze, Business — with its button, never an empty frame.
-      const invitation = page.locator('[data-analyze-invitation]');
+      const invitation = page.locator('[data-analyze-summary]');
       await expect(invitation).toBeVisible({ timeout: 60_000 });
       await expect(invitation.locator('[data-analyze-walk=""]')).toHaveText(/\S/);
       await expect(page.locator('[data-next-step]')).toHaveCount(0);

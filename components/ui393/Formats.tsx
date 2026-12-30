@@ -36,7 +36,7 @@ export function FormatPicker({ label, items, ...data }: { label: string; items: 
         ))}
       </div>
       <div className="u3-preview">
-        <div className="u3-page" aria-hidden={true}>
+        <div className="u3-sheet" aria-hidden={true}>
           {item.sample ? (
             <code>{item.sample}</code>
           ) : (

@@ -4,7 +4,7 @@ import React, { useCallback, useEffect, useState } from 'react';
 import { CircleCheck, Code, Flag, FileText, FlaskConical, ListChecks, PencilLine, Presentation, Route, ShieldCheck, SpellCheck, UserRound } from 'lucide-react';
 import {
   ActionNote,
-  CheckBox,
+  Tick,
   Closing,
   Command,
   Definitions,
@@ -14,13 +14,13 @@ import {
   FolderDetail,
   FolderList,
   FootNotes,
-  InlineLink,
+  WordLink,
   LineList,
   Opening,
   Pill,
   Section,
   SectionRows,
-  Segments,
+  Segmented,
   StepList,
   UiButton,
   WithLines,
@@ -159,9 +159,9 @@ export default function DeliveryView(p: DeliveryViewProps) {
       <WithLines key="w" text={r.where} lines={r.lines?.map((l) => ({ lineStart: l, lineEnd: l }))} />,
       r.who,
       r.look ? (
-        <InlineLink key="l" href={r.look.href} onClick={r.look.href.startsWith('#') ? () => open(r.look!.href.slice(1)) : undefined}>
+        <WordLink key="l" href={r.look.href} onClick={r.look.href.startsWith('#') ? () => open(r.look!.href.slice(1)) : undefined}>
           {r.look.label}
-        </InlineLink>
+        </WordLink>
       ) : (
         ''
       ),
@@ -203,7 +203,7 @@ export default function DeliveryView(p: DeliveryViewProps) {
           top={
             <>
               <b>I hand it to</b>
-              <Segments label="I hand it to" value={reader} options={DELIVERY_READERS.map((r) => ({ value: r, label: DELIVERY_READER_NAMES[r] }))} onChange={pickReader} />
+              <Segmented dataName="segment" label="I hand it to" value={reader} options={DELIVERY_READERS.map((r) => ({ value: r, label: DELIVERY_READER_NAMES[r] }))} onChange={pickReader} />
               <p aria-live="polite">{reader === 'everyone' ? 'All 8 folders.' : `${n} of 8 folders matter here.`}</p>
             </>
           }
@@ -218,7 +218,7 @@ export default function DeliveryView(p: DeliveryViewProps) {
           foot={
             <>
               {p.foot}
-              <CheckBox label="Show file names" checked={names} onChange={setNames} />
+              <Tick label="Show file names" checked={names} onChange={setNames} />
             </>
           }
         >

@@ -1,4 +1,4 @@
-import React, { useId } from 'react';
+import React from 'react';
 import { Check, CircleHelp, Minus, Plus } from 'lucide-react';
 import { WithLines } from './LineChip';
 import { Walk, type Lines } from './Parts';
@@ -188,21 +188,9 @@ export function DefList({ items, note }: { items: ReadonlyArray<{ term: string; 
 /** What a card comes to, in one bold line across its foot. `live` announces it when it changes. */
 export function ResultStrip({ children, live = false, ...data }: { children: React.ReactNode; live?: boolean } & Data) {
   return (
-    <p {...data} className="u3-strip" aria-live={live ? 'polite' : undefined}>
+    <p {...data} className="u3-resultstrip" aria-live={live ? 'polite' : undefined}>
       {children}
     </p>
-  );
-}
-
-/** A question asked once, answered in a few words: a text the person may have to give with a choice. */
-export function TextArea({ label, help, value, onChange, maxLength, rows = 2, required = false, disabled, ...data }: { label: string; help?: React.ReactNode; value: string; onChange: (value: string) => void; maxLength?: number; rows?: number; required?: boolean; disabled?: boolean } & Data) {
-  const id = useId();
-  return (
-    <div className="u3-field">
-      <label htmlFor={id}>{label}</label>
-      <textarea {...data} id={id} rows={rows} value={value} maxLength={maxLength} aria-required={required || undefined} aria-describedby={help ? `${id}-help` : undefined} disabled={disabled} onChange={(e) => onChange(e.target.value)} />
-      {help ? <small id={`${id}-help`}>{help}</small> : null}
-    </div>
   );
 }
 

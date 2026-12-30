@@ -4,6 +4,7 @@ import path from 'path';
 import { initializeApp, getApps } from 'firebase/app';
 import { getAuth, connectAuthEmulator, createUserWithEmailAndPassword } from 'firebase/auth';
 import firebaseConfig from '../firebase-config.json';
+import { WORKSPACE_MESSAGES } from '../lib/workspace-messages';
 import { TERMS_VERSION } from '../lib/constants';
 import { sha256Hex } from '../lib/artefact-digest';
 import { computeProjectSummary } from '../lib/project-summary-server';
@@ -136,7 +137,7 @@ async function instrument(page: Page) {
       /* not supported */
     }
     const seen = () => {
-      if (w.__tiles === null && document.querySelector('[data-program-tile], [data-workspace-projects] tbody tr, [data-home-product], [data-home-start]')) {
+      if (w.__tiles === null && document.querySelector('[data-program-tile], [data-workspace-card], [data-home-start]')) {
         w.__tiles = performance.now();
       }
       if (document.querySelector('.djs-container')) w.__bpmn = true;
@@ -179,14 +180,14 @@ async function shot(page: Page, name: string) {
 
 test.describe.configure({ mode: 'serial' });
 
-test.describe('a new account: two equal products', () => {
+test.describe('a new account: its own program or an example', () => {
   test.beforeAll(async () => {
     test.setTimeout(120_000);
     await makeAccount(NEW_EMAIL);
   });
 
   for (const [w, h] of [[1440, 900], [390, 844]] as const) {
-    test(`at ${w}: both products, both starts in the first screen, nothing overlaps, no map library`, async ({ page }) => {
+    test(`at ${w}: both ways to start, their buttons in the first screen, nothing overlaps, no map library`, async ({ page }) => {
       test.setTimeout(300_000);
       await page.setViewportSize({ width: w, height: h });
       await signInViaLanding(page, NEW_EMAIL, PASSWORD);
@@ -194,27 +195,27 @@ test.describe('a new account: two equal products', () => {
       await page.goto('/dashboard', { waitUntil: 'domcontentloaded' });
       const view = page.locator('[data-home-first-view]');
       await expect(view).toBeVisible({ timeout: 120_000 });
-      await expect(view.locator('[data-home-product]')).toHaveCount(2);
-      // Each product has its start, visible and enabled (QA review 33418c4b3b46): Analyse starts the example or takes
-      // the own code; Re-design starts the example end to end (walked by the W4 test below).
-      const analyse = view.locator('[data-home-product="analyse"]');
-      await expect(analyse.locator('[data-home-start-example]')).toBeVisible();
-      await expect(analyse.locator('[data-home-start-example]')).toBeEnabled();
-      await expect(analyse.locator('[data-home-choose-file]')).toBeVisible();
-      await expect(analyse.locator('[data-home-choose-file]')).toBeEnabled();
-      const redesign = view.locator('[data-home-product="redesign"] [data-home-redesign-example]');
-      await expect(redesign).toBeVisible();
-      await expect(redesign).toBeEnabled();
+      await expect(view.locator('[data-home-way]')).toHaveCount(2);
+      // Each way has its start, visible and enabled (QA review 33418c4b3b46); Re-design an example end to end is walked
+      // by the W4 test below.
+      for (const start of ['[data-home-way="own"] [data-home-choose-file]', '[data-home-way="own"] [data-home-paste]', '[data-home-way="example"] [data-home-start-example]', '[data-home-redesign-example]']) {
+        await expect(view.locator(start)).toBeVisible();
+        await expect(view.locator(start)).toBeEnabled();
+      }
       // The page keeps a side gutter of at least 16 px on both sides (QA review afa4774ce08d).
-      const gutters = await view.locator('[data-home-product]').first().evaluate((el) => {
-        const r = el.getBoundingClientRect();
-        return { left: r.left, right: document.documentElement.clientWidth - r.right };
+      const gutters = await view.locator('[data-home-way]').first().evaluate((el) => {
+        const card = el.closest('.u3-card') ?? el;
+        const r = card.getBoundingClientRect();
+        const all = [...document.querySelectorAll('[data-home-first-view] .u3-card')].map((c) => c.getBoundingClientRect().right);
+        return { left: r.left, right: document.documentElement.clientWidth - Math.max(...all) };
       });
       expect(gutters.left).toBeGreaterThanOrEqual(16);
       expect(gutters.right).toBeGreaterThanOrEqual(16);
-      const tops = await page.evaluate(() => [...document.querySelectorAll('[data-home-way] h3')].map((e) => e.getBoundingClientRect().top + window.scrollY));
-      expect(tops).toHaveLength(2);
-      for (const top of tops) expect(top, 'a start below the first screen').toBeLessThan(h);
+      // Both ways on stand in the first screen: the opening card's two buttons.
+      for (const name of [WORKSPACE_MESSAGES['home.go'], WORKSPACE_MESSAGES['home.goExample']]) {
+        const box = await view.getByRole(name === WORKSPACE_MESSAGES['home.go'] ? 'link' : 'button', { name }).or(view.getByRole('link', { name })).first().boundingBox();
+        expect(box!.y + box!.height, `"${name}" below the first screen`).toBeLessThanOrEqual(h);
+      }
       const report = await page.evaluate(layoutCheck, PRODUCT_LAYOUT);
       expect({ overlaps: report.overlaps, clipped: report.clipped, overflowX: report.overflowX }).toEqual({ overlaps: [], clipped: [], overflowX: 0 });
       const m = await measure(page, `new-${w}`);
@@ -285,7 +286,7 @@ test.describe('a returning account: next step, counts, tiles', () => {
       await expect(page.locator('[data-program-tile] [data-map-thumb="drawn"]')).toHaveCount(4);
       await expect(page.locator('[data-program-tile] [data-map-thumb="none"]')).toHaveCount(1);
       // W5: the retired one builds nothing.
-      await expect(page.locator(`[data-program-tile="${programs[2].id}"]`)).toContainText('Not needed — decided: Retire');
+      await expect(page.locator(`[data-program-tile="${programs[2].id}"]`)).toContainText('Not needed, decided: Retire');
       // Owner decision 14.11.2026: the business process name is the title, the project's name small below it —
       // and said once where the two are the same.
       const freight = page.locator(`[data-program-tile="${programs[1].id}"]`);
@@ -294,8 +295,10 @@ test.describe('a returning account: next step, counts, tiles', () => {
       const po = page.locator(`[data-program-tile="${programs[0].id}"]`);
       await expect(po.locator('[data-tile-title="project"]')).toHaveText('Emergency purchase approval');
       await expect(po.locator('[data-tile-project-name]')).toHaveCount(0);
-      // One filled action on the page.
-      await expect(page.locator('[data-cc-button="primary"]:visible, a[data-cc-button="primary"]:visible')).toHaveCount(1);
+      // One filled action per card, and none on a program's card: the opening card says what to do next.
+      const filled = await page.locator('[data-workspace-tiles] .u3-card').evaluateAll((cards) => cards.map((c) => c.querySelectorAll('.u3-btn[data-variant="primary"]').length));
+      expect(Math.max(...filled)).toBe(1);
+      await expect(page.locator('[data-program-tile] .u3-btn[data-variant="primary"]')).toHaveCount(0);
       const text = await page.locator('[data-workspace-tiles]').innerText();
       expect(text).not.toMatch(/launchpad|optional/i);
 
@@ -323,15 +326,15 @@ test.describe('a returning account: next step, counts, tiles', () => {
     await page.locator('[data-kpi="attention"]').click();
     await expect(page.locator('[data-program-tile]')).toHaveCount(programs.length);
 
-    // One view for everyone (owner decision 27.11.2026): no "Read as" switch, every tile shows its three facts alike,
+    // One view for everyone (owner decision 27.11.2026): no "Read as" switch, every tile shows its facts alike,
     // none highlighted, and the analysis opens as always.
     await expect(page.locator('[data-lens]')).toHaveCount(0);
     await expect(page.locator('[data-lens-on]')).toHaveCount(0);
     await expect(page.locator('[data-workspace-projects]')).not.toContainText('Read as');
-    for (const fact of ['steps', 'score', 'decision']) {
+    for (const fact of ['score', 'decision']) {
       await expect(page.locator(`[data-program-tile] [data-tile-fact="${fact}"]`)).toHaveCount(programs.length);
     }
-    await expect(page.locator('[data-tile-action="open-analysis"]').first()).toHaveAttribute('href', /\/analyze$/);
+    await expect(page.locator('[data-program-tile] [data-workspace-open]').first()).toHaveAttribute('href', /^\/project\//);
     await shot(page, 'returning-1440-one-view');
 
     // A lens a browser kept from before 3.5.4 is removed once at the signed-in visit, and nothing writes it again.
@@ -351,44 +354,38 @@ test.describe('a returning account: next step, counts, tiles', () => {
     await page.keyboard.press('ArrowRight');
     await expect(modeList).toHaveAttribute('aria-checked', 'true');
     await expect(modeList).toBeFocused();
-    await expect(page.locator('[data-workspace-list] table')).toBeVisible({ timeout: 30_000 });
+    await expect(page.locator('[data-ws-list]')).toBeVisible({ timeout: 30_000 });
     await page.keyboard.press('ArrowLeft');
     await expect(modeTiles).toHaveAttribute('aria-checked', 'true');
     await expect(modeTiles).toBeFocused();
 
     await modeList.click();
-    await expect(page.locator('[data-workspace-list] table')).toBeVisible({ timeout: 30_000 });
-    // Owner decisions 22.11.2026: "Needs your attention" counts what the count tile counts (the changed and the
-    // staged program), and each row's next step is its tile's.
-    const box = page.locator('[data-home-attention]');
-    await expect(box.locator('[data-home-attention-row]')).toHaveCount(2);
-    await expect(box.locator(`[data-home-attention-row="${programs[3].id}"]`)).toContainText('The code changed since the analysis');
-    await expect(box.locator(`[data-home-attention-row="${programs[4].id}"]`)).toContainText('Not analyzed yet');
-    const retired = page.locator(`#home-panel-mine [data-cc-table-row="${programs[2].id}"]`);
-    await expect(retired.locator('[data-home-next]')).toContainText('Open the decision');
-    await expect(retired.locator('[data-home-next]')).toContainText('Not needed — decided: Retire');
-    await expect(page.locator(`#home-panel-mine [data-cc-table-row="${programs[0].id}"] [data-home-next]`)).toContainText('Re-design this program');
+    await expect(page.locator('[data-ws-list]')).toBeVisible({ timeout: 30_000 });
+    // Owner decisions 22.11.2026: each row says what its card says, and its next step is the card's.
+    const rowFor = (i: number) => page.locator(`[data-ws-list] [data-workspace-card="${programs[i].id}"]`);
+    await expect(rowFor(3)).toContainText('Code changed since the analysis');
+    await expect(rowFor(4)).toContainText('Not analyzed yet');
+    await expect(rowFor(2).locator('[data-tile-action]')).toHaveText('Open the decision');
+    await expect(rowFor(2)).toContainText('Not needed, decided: Retire');
+    await expect(rowFor(0).locator('[data-tile-action]')).toHaveText('Re-design this program');
     await shot(page, 'returning-1440-list');
     await page.locator('[data-mode="tiles"]').click();
 
-    await page.locator('[data-ws-analyse-another]').click();
-    await expect(page.locator('[data-ws-start-panel] [data-home-way]')).toHaveCount(2);
-    await shot(page, 'returning-1440-start-open');
+    // "Analyze another Z program" leads to the page that adds one, on both sides of the switch.
+    await expect(page.locator('[data-ws-analyse-another]')).toHaveAttribute('href', '/admin/new-project');
 
     // "Re-design a program" with several analysed programs opens a choice, never a silent filter (owner 27.11.2026):
-    // the start panel closes, each program leads to its own Re-design, and a second press closes the choice.
+    // each program leads to its own Re-design, and closing the choice leaves the page as it was.
     const redesignButton = page.locator('[data-ws-redesign-program]');
     await redesignButton.click();
     const choice = page.locator('[data-ws-redesign-panel]');
     await expect(choice).toBeVisible();
-    await expect(redesignButton).toHaveAttribute('aria-expanded', 'true');
-    await expect(page.locator('[data-ws-start-panel]')).toHaveCount(0);
     const offered = choice.locator('[data-ws-redesign-open]');
     expect(await offered.count()).toBeGreaterThanOrEqual(2);
     await expect(choice.locator(`[data-ws-redesign-open="${programs[0].id}"]`)).toHaveAttribute('href', `/project/${programs[0].id}/redesign`);
     await expect(choice.locator(`[data-ws-redesign-open="${programs[4].id}"]`)).toHaveCount(0); // not analysed: nothing to re-design yet
     await shot(page, 'returning-1440-redesign-choice');
-    await redesignButton.click();
+    await page.keyboard.press('Escape');
     await expect(choice).toHaveCount(0);
     await redesignButton.click();
     await choice.locator(`[data-ws-redesign-open="${programs[0].id}"]`).click();
@@ -401,9 +398,9 @@ test.describe('a returning account: next step, counts, tiles', () => {
     await signInViaLanding(page, RET_EMAIL, PASSWORD);
     await page.evaluate(() => window.localStorage.removeItem('cc.workspace.mode'));
     await page.goto('/dashboard', { waitUntil: 'domcontentloaded' });
-    await expect(page.locator('[data-workspace-list]')).toBeVisible({ timeout: 120_000 });
+    await expect(page.locator('[data-ws-list]')).toBeVisible({ timeout: 120_000 });
     await expect(page.locator('[data-workspace-card]').first()).toBeVisible();
-    const heights = await page.locator('[data-workspace-card] [data-workspace-open], [data-workspace-card] [data-home-next-link], [data-workspace-card] [data-home-run]').evaluateAll((els) =>
+    const heights = await page.locator('[data-workspace-card] [data-workspace-open], [data-workspace-card] [data-tile-action]').evaluateAll((els) =>
       els.map((el) => Math.round(el.getBoundingClientRect().height)),
     );
     expect(heights.length).toBeGreaterThan(0);
@@ -416,6 +413,6 @@ test.describe('a returning account: next step, counts, tiles', () => {
     await page.reload({ waitUntil: 'domcontentloaded' });
     await expect(page.locator('[data-program-tile]').first()).toBeVisible({ timeout: 120_000 });
     await page.locator('[data-mode="list"]').click();
-    await expect(page.locator('[data-workspace-list]')).toBeVisible({ timeout: 30_000 });
+    await expect(page.locator('[data-ws-list]')).toBeVisible({ timeout: 30_000 });
   });
 });

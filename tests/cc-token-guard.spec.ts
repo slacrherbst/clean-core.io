@@ -574,7 +574,8 @@ test.describe('the tokens as the browser sees them', () => {
    *     exist is the source guard's business (R8); that none is *bare* is this
    *     test's.
    */
-  test('the ring reaches a page outside the new namespace (/settings)', async ({ page }) => {
+  // Profile settings stands in the namespace since 3.9.3 (screen kit); the how-to guide is still outside it.
+  for (const [route, title, outside] of [['/settings', 'Profile settings', false], ['/how-to', '', true]] as const) test(`the ring reaches ${route}, inside or outside the new namespace`, async ({ page }) => {
     test.setTimeout(180 * 1000);
     await page.setViewportSize({ width: 1440, height: 1200 });
     await page.goto('/');
@@ -585,10 +586,12 @@ test.describe('the tokens as the browser sees them', () => {
     await page.click('button[type="submit"]:has-text("Sign In")');
     await page.waitForTimeout(4000);
 
-    await page.goto('/settings', { waitUntil: 'domcontentloaded' });
-    const heading = page.locator('h1', { hasText: 'Profile Settings' });
+    await page.goto(route, { waitUntil: 'domcontentloaded' });
+    const heading = title ? page.locator('h1', { hasText: title }) : page.locator('main h1').first();
     await expect(heading).toBeVisible({ timeout: 60000 });
-    expect(await page.locator('main .cc, main.cc').count(), '/settings is meant to be outside .cc').toBe(0);
+    const inside = await page.locator('main .cc, main.cc').count();
+    if (outside) expect(inside, `${route} is meant to be outside .cc`).toBe(0);
+    else expect(inside, `${route} is meant to be in .cc`).toBeGreaterThan(0);
 
     const focusToken = await page.evaluate(() =>
       getComputedStyle(document.documentElement).getPropertyValue('--cc-focus').trim(),
@@ -607,7 +610,6 @@ test.describe('the tokens as the browser sees them', () => {
       const ring = await page.evaluate(() => {
         const el = document.activeElement as HTMLElement | null;
         if (!el || el === document.body || !el.closest('main')) return null;
-        if (el.closest('.cc')) return null;
         const s = getComputedStyle(el);
         return {
           width: s.outlineWidth,
@@ -642,10 +644,10 @@ test.describe('the tokens as the browser sees them', () => {
       }
     }
 
-    expect(seen, 'nothing in /settings took keyboard focus').toBeGreaterThan(3);
+    expect(seen, `nothing in ${route} took keyboard focus`).toBeGreaterThan(3);
     expect(
       exact,
-      'no element without its own outline class showed the §1.6 ring — the global default did not reach /settings',
+      'no element without its own outline class showed the §1.6 ring — the global default did not reach the page',
     ).toBeGreaterThan(0);
     expect(thin, `outlines thinner than 2px (DESIGN.md §1.6):\n${thin.join('\n')}`).toEqual([]);
     // Known and scheduled, not tolerated: the two switches under "Preferences"

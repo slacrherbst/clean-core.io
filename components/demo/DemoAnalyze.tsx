@@ -60,6 +60,10 @@ export default function DemoAnalyze({ data }: { data: DemoAnalyzeData }) {
   const ready = useBrowserReady();
   return (
     <StageFrame stage="analyze" className="cc" data-testid="demo-stage-analyze" data-demo-ready={ready ? 'true' : 'false'} data-demo-analyze={view} {...{ [`data-analyze-${view}`]: 'ready' }}>
+      {/* It reads the address, which a prerendered page does not have: alone in its boundary, so the page itself is static. */}
+      <Suspense fallback={null}>
+        <FollowHash />
+      </Suspense>
       <StageHeader opening stage="analyze" tools={{ steps: data.rail, base: DEMO_ROUTE }} projectName={data.title} />
       {view === 'it' ? <It data={data} /> : view === 'management' ? <Management data={data} /> : <Business data={data} />}
       <SourceDialog source={data.source} fileName={data.fileName} />

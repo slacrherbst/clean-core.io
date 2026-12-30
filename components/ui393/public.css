@@ -81,35 +81,35 @@
   .u3-fold > summary h3 {
     font-size: 15px;
   }
-  .u3-prose {
+  .u3-foldtext {
     color: var(--cc-ink-body);
   }
-  .u3-prose p {
+  .u3-foldtext p {
     margin: 0 0 8px;
   }
-  .u3-prose b {
+  .u3-foldtext b {
     color: var(--cc-ink);
     font-weight: 700;
   }
-  .u3-prose h4 {
+  .u3-foldtext h4 {
     margin: 22px 0 4px;
     color: var(--cc-ink);
     font-size: 15px;
     font-weight: 700;
   }
-  .u3-prose h4:first-child {
+  .u3-foldtext h4:first-child {
     margin-top: 0;
   }
-  .u3-prose ul:not([class]) {
+  .u3-foldtext ul:not([class]) {
     margin: 0;
     padding: 0;
     list-style: none;
   }
-  .u3-prose ul:not([class]) > li {
+  .u3-foldtext ul:not([class]) > li {
     position: relative;
     padding: 7px 0 7px 18px;
   }
-  .u3-prose ul:not([class]) > li::before {
+  .u3-foldtext ul:not([class]) > li::before {
     content: '';
     position: absolute;
     left: 3px;

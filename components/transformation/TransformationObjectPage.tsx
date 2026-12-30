@@ -15,7 +15,7 @@ import {
   FootNotes,
   GroupedPickList,
   Honest,
-  InlineLink,
+  WordLink,
   LineList,
   Opening,
   PartChain,
@@ -587,7 +587,7 @@ export default function TransformationObjectPage(p: TransformationObjectPageProp
                 who: {
                   icon: o.key === 'connections' ? <Plug size={20} aria-hidden={true} /> : o.key === 'rules' ? <KeyRound size={20} aria-hidden={true} /> : <CircleHelp size={20} aria-hidden={true} />,
                   title: o.who,
-                  text: o.item && hrefOf ? <InlineLink href={hrefOf(o.item.action)}>{o.item.actionLabel}</InlineLink> : o.where,
+                  text: o.item && hrefOf ? <WordLink href={hrefOf(o.item.action)}>{o.item.actionLabel}</WordLink> : o.where,
                 },
               }))}
             />

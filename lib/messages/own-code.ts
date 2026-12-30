@@ -1,89 +1,103 @@
 import type { OwnCodeIssue } from '../own-code-import';
 import { declarationOperandSentence } from '../abap-input-check';
+import { START_NARRATIVE_CEILING_MS } from '../model-stages';
 
 /**
- * Interface text of the own-code page — "New project" with your own ABAP
- * (mockup 2.8 s11, `components/workspace/OwnCodeImport.tsx`).
+ * Interface text of the page "Add a program" (3.9.3,
+ * `components/workspace/OwnCodeImport.tsx`).
  *
  * Plain strings only; a sentence with a number or a name in it is a function
  * below, so the component never writes a word of its own (D.29).
  */
 export const OWN_CODE_MESSAGES = {
-  'ownCode.lead':
-    'One project holds one piece of custom ABAP — a program with its includes — and everything found and decided about it.',
-  'ownCode.source': 'Source',
+  'add.eyebrow': 'Add a program',
+  'add.title': 'Which program do you want to understand?',
+  'add.lead': 'Choose a file, paste the code or take an example. You see what will be read before anything is uploaded.',
+  'add.go': 'Add the program',
+  'add.example': 'Take an example',
+  'add.factsTitle': 'What happens with the code',
+  'add.fact.checked': 'First it is checked in your browser',
+  'add.fact.checkedText': 'Nothing is uploaded or stored until you press Start.',
+  'add.fact.stored': 'Then it is stored in the EU',
+  'add.fact.storedText': 'Only you can open it, and people you invite.',
+  'add.fact.read': 'The engine reads it, without a model',
+  'add.fact.readText': 'Every result points to its program line.',
+  'add.fact.deleted': 'You can delete it at any time',
+  'add.fact.deletedText': 'Backup copies age out within 30 days.',
+  'add.program': '1. The program',
+  'add.programSub': 'One project holds one program with its includes.',
+  'add.from': 'Where does the program come from?',
+  'add.fromFile': 'File',
+  'add.fromPaste': 'Paste',
+  'add.fromExample': 'Example',
+  'add.examplesNote': 'Realistic, fictional programs. Free the first time for each example; a snippet or a repeat uses a run.',
+  'add.take': 'Take this one',
+  'add.taken': 'Taken',
+  'add.usesRun': 'each uses a run',
+  'add.exampleFailed': 'The example could not be loaded. Try again.',
+  'add.read': 'What will be read',
+  'add.readExample': 'An example of this product, counted by the same readers. Nothing has been stored yet.',
+  'add.readEmpty': 'Add the program to see it. Counted in your browser, without a model.',
+  'add.readChecked': 'Checked in your browser. Nothing has been uploaded or stored yet.',
+  'add.readNames': 'Names of the programs and tables',
+  'add.system': '2. The SAP system',
+  'add.systemSub': 'It decides what counts as clean. The same program can be fine in one and need a rebuild in the other.',
+  'add.does': '3. What the start does',
+  'add.doesSub': 'What it uses, and where a language model helps.',
+  'add.col.what': 'What',
+  'add.col.who': 'Who does it',
+  'add.col.counted': 'Counted',
+  'add.engine': 'Map, rules, findings, score',
+  'add.engineWho': 'The engine. No model.',
+  'add.summary': 'Summary in words',
+  'add.names': 'Step names in business language',
+  'add.namesOff': 'Steps keep their technical names from the code.',
+  'add.notCounted': 'Not counted',
+  'add.on': 'On',
+  'add.off': 'Off',
+  'add.ownKey': 'Use your own model key instead',
+  'add.newToCleanCore': 'New to clean core?',
+  'add.remove': 'Remove',
+  'add.cannotStart': 'This cannot start yet',
+  'add.toStart': 'Add the program to start',
+  'add.toName': 'Give the project a name',
+  'add.toRead': 'Read the named lines first',
+  'add.ready': 'Ready to analyze',
+  'add.foot': 'We do not sell, rent or commercially use your code.',
   'ownCode.name': 'Project name',
   'ownCode.nameHelp': 'Only you see it, and people you invite to read.',
   'ownCode.nameMissing': 'Give the project a name.',
-  'ownCode.abapSource': 'ABAP source',
   'ownCode.drop': 'Drop files here or choose files',
   'ownCode.choose': 'Choose files',
-  'ownCode.dropHelp':
-    'Upload the main program and every include it uses, as files or as one ZIP — an abapGit export too. Each include goes where its INCLUDE stands; a missing one stays Not determined.',
   'ownCode.reading': 'Reading the files…',
-  // The paste field (AB-14a: "Paste the code" on the home page opens it here).
-  'ownCode.pasteOpen': 'Paste the code',
-  'ownCode.pasteLabel': 'ABAP source, pasted',
+  // AB-14a: the home page's "Paste the code" lands here with the field open.
+  'ownCode.pasteLabel': 'ABAP source',
   'ownCode.pasteHelp': 'One program. It is checked like a file, in your browser; nothing is uploaded or stored yet.',
   'ownCode.pasteAdd': 'Add the code',
-  'ownCode.pasteCancel': 'Close',
-  'ownCode.checkedNote':
-    'Checked in your browser. Nothing has been uploaded or stored yet.',
-  'ownCode.whatItCounts': 'What it counts',
-  'ownCode.readBefore': 'Read before the run',
-  'ownCode.readBeforeHelp':
-    'Counted from your files by the same engine the analysis uses, before anything leaves this browser. No model is involved.',
-  'ownCode.nothingYet': 'Add the source to see what the analysis will read.',
   'ownCode.figLines': 'Lines',
   'ownCode.figObjects': 'Programs and includes',
   'ownCode.figRoutines': 'Routines',
   'ownCode.figTablesRead': 'Tables read',
   'ownCode.figTablesWritten': 'Tables written',
-  'ownCode.notDeterminedLead': 'Named in the code, not uploaded — the analysis lists them as not read:',
-  'ownCode.paidLegend': 'How this analysis is paid',
+  'ownCode.notDeterminedLead': 'Named in the code, not uploaded. The analysis lists them as not read; you can add them now or later:',
   'ownCode.payOwnKey': 'Runs on your own model key',
   'ownCode.payOwnKeyOn': 'No limit and not counted against the free analysis runs. Change the key in',
   'ownCode.payOwnKeyOffBefore': 'To run on your own model key (Google Gemini or Claude) instead, with no limit, add it in',
-  'ownCode.payOwnKeyOffLink': 'Settings',
-  'ownCode.sameSource':
-    'If this exact source was analyzed before, the button says “Free — this source was already analyzed” instead.',
-  'ownCode.whereModel': 'Where a model is called',
-  'ownCode.namesTitle': 'Business names',
-  'ownCode.namesBody': 'Names for steps and lanes, and the plain-language sentence. Shown as',
-  'ownCode.namesCost': 'Model call · not counted',
-  'ownCode.narrativeTitle': 'Analysis narrative',
-  'ownCode.narrativeBody':
-    'The prose around the evidence. The findings, the levels and the line anchors are computed without it.',
-  'ownCode.narrativeCost':
-    'Part of the start: while your workspace builds the map, the model writes the narrative, and both are signed as one run. One model call, not counted against your analysis runs; the map waits for it 90 s at most.',
-  'ownCode.narrativeOff': 'Switched off in Settings — the analysis runs without it.',
-  'ownCode.withoutTitle': 'Without a model call',
-  'ownCode.withoutBefore': 'Technical names (',
-  'ownCode.withoutExample': 'FORM check_limit',
-  'ownCode.withoutAfter':
-    '). The engine, process skeleton, findings and anchors are still complete.',
+  'ownCode.payOwnKeyOffLink': 'Profile settings',
+  'add.sameSource': 'The same code again is free.',
+  'ownCode.narrativeOff': 'Switched off in Profile settings. The analysis runs without it.',
+  'ownCode.narrativeNoKey': 'No model key is available to this account. The analysis runs without it.',
   'ownCode.namesSwitch': 'Name steps in business language',
-  'ownCode.namesSwitchHelp': 'Model call · can be turned off later in Settings',
   'ownCode.namesNoKey': 'No model key is available to this account, so steps keep their technical names.',
   'ownCode.namesSaveFailed': 'The setting could not be saved.',
   'ownCode.cancel': 'Cancel',
-  'ownCode.tryExample': 'Try an example instead',
   'ownCode.start': 'Start analysis',
-  'ownCode.addSource': 'Add the ABAP source to start.',
   'ownCode.createFailed': 'The project could not be created. Nothing was saved.',
   'ownCode.nothingCreated': 'Nothing was created.',
   'ownCode.personalDataPending': 'Read the lines above and tick the box to carry on.',
   'ownCode.blockedJoined':
     'The joined source fails the security check. Remove the file that carries the flagged content.',
-  'ownCode.whyTrust': 'Why you can trust this',
-  // NewProject (s14) — added with the own-code page
-  'newProject.skipIntro': 'Skip intro',
-  'newProject.showIntro': 'Show intro',
-  'newProject.whatIsNote': 'Core idea, clean core in three looks and the three views',
-  'newProject.demoBasis': 'basis of the demo project',
-  'newProject.bigProcess': 'shows how big processes stay readable',
-  'newProject.shows': 'Shows',
-  // CleanCoreDiagram
+  // The intro of "Add a program" and the clean core diagram.
   'coreDiagram.label':
     'The SAP core with a boundary of released interfaces; an in-app extension docks on the boundary, a side-by-side extension connects through an API, a modification breaks into the core',
   'coreDiagram.boundary': 'boundary: released interfaces',
@@ -110,9 +124,29 @@ export function sourceSizeLimit(limitBytes: number): string {
   return `up to ${KB(limitBytes)} of ABAP source`;
 }
 
-/** The drop zone's second line — the limit is the server's, printed from the constant. */
+/** What the drop zone takes; the limit is the server's, printed from the constant. */
 export function ownCodeDropLimit(limitBytes: number): string {
-  return `ABAP source files (.abap, .txt), their includes, or one ZIP with both · ${sourceSizeLimit(limitBytes)}`;
+  return `The main program and every include it uses, as .abap or .txt files or as one ZIP. An abapGit export works too. U${sourceSizeLimit(limitBytes).slice(1)}.`;
+}
+
+/** Who writes the summary in words, and how long the start waits for it. */
+export function addSummaryWho(company: string): string {
+  return `${company}, from the evidence. ${Math.round(START_NARRATIVE_CEILING_MS / 1000)} seconds at most.`;
+}
+
+export function addNamesWho(company: string): string {
+  return `${company}. Marked as AI-generated.`;
+}
+
+/** The fold with the trust claims; the number is the register's. */
+export function trustFoldTitle(n: number): string {
+  const words = ['no', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten', 'eleven', 'twelve'];
+  return `Why you can trust this, ${words[n] ?? n} points with their source`;
+}
+
+/** The fold with the short snippets under the examples. */
+export function addSnippets(n: number): string {
+  return `${n} short snippets`;
 }
 
 export function ownCodeFilesAdded(n: number): string {
@@ -199,13 +233,3 @@ export function ownCodeStartNext(callsModel: boolean, targetName: string): strin
     : `Next: your workspace reads the code and signs the reading — no model call, assessed against ${targetName}. Counted only once the run is signed.`;
 }
 
-/** The free-runs option's help; the own-key way on is the Settings sentence after it. */
-export function ownCodeFreeHelp(): string {
-  return `A new source counts once; the same source again is free. The stages after the analysis and the chat are not counted.`;
-}
-
-/** The phone summary of the Source card, under the form. */
-export function ownCodeSourceSummary(files: number, attention: number): string {
-  const added = ownCodeFilesAdded(files);
-  return attention > 0 ? `${added} · ${attention.toLocaleString('en')} ${attention === 1 ? 'needs' : 'need'} attention` : added;
-}

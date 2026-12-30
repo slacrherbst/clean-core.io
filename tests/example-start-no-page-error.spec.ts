@@ -149,10 +149,8 @@ test.describe('screens that load code on demand throw nothing (owner 02.10.2026)
       await page.goto('/dashboard', { waitUntil: 'domcontentloaded', timeout: 90000 });
       // Since AB-14b a run from a row starts only through a confirmation dialog
       // with its cost and model (CHANGELOG [Unreleased], Home page v2 part 2);
-      // the row's Run is `data-home-run`, and "Run analysis" in the dialog starts it.
-      // Since 3.3.0 a project not analysed yet is also listed under "Needs your
-      // attention" with the same Run; the table row's Run is the last one.
-      const run = page.locator(`[data-home-run="${stagedId}"]`).last();
+      // the program's Run is `data-home-next-run`, and "Run analysis" in the dialog starts it.
+      const run = page.locator(`[data-home-next-run="${stagedId}"]`);
       await expect(run).toBeVisible({ timeout: 90000 });
       await run.click();
       const dialog = page.locator('[data-cc-message-box]');
@@ -162,7 +160,7 @@ test.describe('screens that load code on demand throw nothing (owner 02.10.2026)
       // The run got as far as the server: the loaded module signed the request
       // with the account's token, which is the call that threw.
       await reached;
-      const strip = page.locator('[data-cc-message-strip="error"]');
+      const strip = page.locator(`[data-ws-stopped="${stagedId}"]`);
       await expect(strip).toBeVisible({ timeout: 60000 });
       await expect(strip).not.toContainText('is not a function');
       await expectNoErrorBoundary(page);

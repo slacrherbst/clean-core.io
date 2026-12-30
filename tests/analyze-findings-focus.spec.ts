@@ -1,3 +1,4 @@
+import { openFold } from './helpers/folds';
 import { test, expect } from './helpers/test';
 import fs from 'fs';
 import path from 'path';
@@ -26,6 +27,7 @@ test('focus first, groups by kind, progressive disclosure, calm titles', async (
   await page.goto(`/project/${acct.projectId}/analyze?view=it`, { waitUntil: 'domcontentloaded' });
 
   const list = page.locator('[data-analysis-findings]');
+  await openFold(page, '[data-analysis-findings]', 120_000);
   await expect(list).toBeVisible({ timeout: 120000 });
 
   // Focus first: at most three cards, above the groups.
@@ -38,11 +40,8 @@ test('focus first, groups by kind, progressive disclosure, calm titles', async (
   const kinds = await cards.evaluateAll((els) => els.map((e) => e.getAttribute('data-focus-kind')));
   expect(new Set(kinds).size, 'one card per kind').toBe(kinds.length);
 
-  // The pictures carry their figures as text. The severity mix is drawn once,
-  // as the findings facet's bar — the side column's donut said it again and
-  // went on 10.10.2026 (DESIGN.md §2.11). Since 3.5.0 the facet is the family answer card's (ADR-140); since 3.9.1 it is *Risk*:
-  // the Critical and High count in words, one slim bar by class with its figures as text.
-  await expect(page.locator('[data-analysis-answer] [data-facet="risk"]')).toContainText(/\d+ Critical/);
+  // The severity mix is said once, in the opening card's *Risk* line (DESIGN.md §2.11; in words since 3.9.3, ADR-153).
+  await expect(page.locator('[data-analysis-answer]')).toContainText(/Risk: \d+ critical/i);
   await expect(list.locator('[data-severity-bar]')).toHaveCount(0);
 
   // Groups: critical/high open, the others closed.

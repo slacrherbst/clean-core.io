@@ -125,7 +125,7 @@ test.describe('22beaf445df0: the account-wide invitation list is bounded, and sa
     expect(read('app/api/invitations/route.ts')).toContain('NextResponse.json(await readAccountInvitations(db, decodedToken.uid))');
     const list = read('components/workspace/OpenInvitations.tsx');
     expect(list).toContain('if (entries.length === 0 && !emptyText && complete) return null;');
-    expect(list).toMatch(/\{complete \? null : \([\s\S]{0,160}wt\('invites\.partial'\)/);
+    expect(list).toMatch(/\{complete \? null : [\s\S]{0,160}wt\('invites\.partial'\)/);
   });
 });
 

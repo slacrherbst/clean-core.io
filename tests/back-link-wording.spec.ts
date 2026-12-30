@@ -87,7 +87,8 @@ test('the stage header and footer both draw the family way back with the program
 });
 
 test('every way back to the list says "My workspace"', () => {
-  for (const rel of ['app/(app)/settings/page.tsx', 'app/(app)/admin/page.tsx']) {
+  // Profile settings has its way back in the shell's path since 3.9.3, like My workspace's other pages (below).
+  for (const rel of ['app/(app)/admin/page.tsx']) {
     expect(code(rel), rel).toMatch(
       /<CcLinkButton href="\/dashboard"[\s\S]{0,200}?>\s*\{nav\('nav\.backToMyWorkspace'\)\}\s*<\/CcLinkButton>/,
     );
@@ -95,6 +96,7 @@ test('every way back to the list says "My workspace"', () => {
   expect(code('components/BackLink.tsx')).toContain("nav('nav.backToMyWorkspace')");
   // The workspace page's own way back went with the page (3.5.0, AB-11): every tool's header says it (`StageHeader`).
   expect(code('app/(app)/layout.tsx')).toContain("nav('nav.myWorkspace')");
+  expect(code('app/(app)/layout.tsx')).toContain("if (pathname?.startsWith('/settings')) return 'Profile settings';");
 });
 
 test('the way back from a choice says "Back to" and the place, from the catalogue (package A)', () => {
