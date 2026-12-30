@@ -7,6 +7,45 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased] — v3.9.0
 
+Engine 5: every ABAP statement has an answer, the rule register holds the conditions that decide, and tests, transformation and delivery package follow it. New runs only — a signed run of an earlier engine keeps its findings, score, rules, route and contract.
+
+### Added — every statement has an answer (engine 5, ADR-151)
+
+- Each statement kind is allowed in ABAP Cloud, replaced, blocked, a risk at run time, or to be checked in ATC. Lists, macros, jobs, update tasks, customer exits and function modules are assessed instead of listed as not assessed.
+- Risks at run time are named with their lines and cost no points: a read in a loop, `FOR ALL ENTRIES` without a check, a commit while a cursor is open, a change without a lock.
+- One finding per subject, with every line in it.
+
+### Changed — the rule register names what decides (engine 5, ADR-151)
+
+- The register now lists the conditions that decide without a fixed number, not only those compared with a value. A constant is shown inside the rule that uses it. Button and function codes are no longer business rules.
+- Each rule states its condition and its consequence; the other branch names every condition it stands for.
+
+### Added — a test case or a reason for every rule
+
+- The engine's test cases read the same guards as the rules. A rule without a case says why it has none, on the Testing page and in the package.
+
+### Changed — the generated ABAP keeps what the program does
+
+- Every external effect of the source gets its own access method in the RAP scaffold; the record table and the saver are wired. A unit that could not be generated is named: the package's README and STATUS open with *incomplete generation - X of Y units failing* instead of passing it over.
+- Each unit carries a checklist of what it must keep. Jobs, customer exits and transformations are covered, a projection behavior definition is generated, and a job runs through the action.
+
+### Changed — the delivery package says who wrote what
+
+- A table names what the engine read, what a model wrote and what a person decided. The uploaded files stand with their line ranges, the object with its type, and the README opens with the facts of the project.
+
+### Fixed — a handover blocked by an older contract that was not older
+
+- Creating the first process revision made the architecture contract count as out of date, and the handover was refused. Only a change of what was decided does so now.
+
+### Fixed — across the app
+
+- The IT view reloads its findings for the run it shows. The canvas, the contract, the board deck, the exports and the mail warnings of the admin page were corrected in detail after reviews.
+- Attempts on the platform key that are repeated count against the daily budget.
+
+### Changed — SAP data
+
+- The cloudification repository of 28.12.2026: 266 objects added, `HR_MAINTAIN_MASTERDATA` removed; the identifiers of SAP objects refreshed.
+
 ### Fixed — a decision recorded right after its answers was lost
 
 - On the Decide page, the first answered question makes revision 1 of the process exist. The page took its own revision for somebody else's, showed "written somewhere else" and dropped the decision without a word. A revision written in this tab is now recognised as its own, whichever part of the page writes it; a real change from elsewhere still holds the write back, and the reason now stands beside the button.
