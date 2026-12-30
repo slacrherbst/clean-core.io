@@ -21,17 +21,20 @@ const names = (plan: ReturnType<typeof planOf>['plan']) => plan.units.map((u) =>
 
 test.describe('the PO demo, as measured for the design (§10)', () => {
   // The design was measured on the PO demo as it shipped until 3.0.17, with its twelve routines nothing performed.
-  test('22 reachable of 35 routines, 13 unreachable, 1 folded — 21 fill units and the orchestrator', () => {
+  test('22 reachable of 35 routines, 13 unreachable, none folded — 22 fill units and the orchestrator', () => {
     const { plan } = planOf(readExampleAsOf3017('Z_MM_PO_APPROVAL.abap'));
     expect(plan.stats.routines).toBe(35);
     expect(plan.stats.reachable).toBe(22);
     expect(plan.stats.unreachable).toBe(13);
     // 3.9.0 reads the filter of FIND_MANAGER as a rule, so the FORM is a unit of its own; 3 folded and 19 units before.
     // 3.9.1 does the same for FIND_DEPARTMENT_HEAD (no entry: PURCH_LEAD approves); 2 folded and 20 units before.
-    expect(plan.stats.folded).toBe(1);
+    // 3.9.2 does the same for CHECK_VENDOR (on the block list: rejected); 1 folded and 21 units before.
+    expect(plan.stats.folded).toBe(0);
     expect(plan.stats.fixtures).toBe(0);
-    expect(plan.stats.routineUnits).toBe(21);
-    expect(plan.stats.units).toBe(22);
+    expect(plan.stats.routineUnits).toBe(22);
+    expect(plan.stats.units).toBe(23);
+    const at391 = planUnits(readExampleAsOf3017('Z_MM_PO_APPROVAL.abap'), { engineVersion: '3.9.1' }).stats;
+    expect([at391.folded, at391.routineUnits, at391.units]).toEqual([1, 21, 22]);
     expect(plan.units[0]).toMatchObject({ id: 'U00', kind: 'orchestrator', fn: 'runSteps', file: 'srv/process.ts' });
     expect(plan.notCarried.filter((n) => n.reason === 'unreachable')).toHaveLength(13);
     expect(plan.stats.overSoftBudget).toEqual([]);
@@ -51,7 +54,7 @@ test.describe('the PO demo, as measured for the design (§10)', () => {
     expect(planOf(poDemo()).plan.digest).toBe(plan.digest);
   });
 
-  test('since 3.0.18: 25 routines, every one reached, 1 folded — 24 fill units and the orchestrator, every guard carried', () => {
+  test('since 3.0.18: 25 routines, every one reached, none folded — 25 fill units and the orchestrator, every guard carried', () => {
     // The ten routines nothing called are cut, and CHECK_REQUISITION calls the material-status and account-assignment
     // checks, so the two guards that stood in unreached code are carried by units now.
     const { plan } = planOf(poDemo());
@@ -60,9 +63,12 @@ test.describe('the PO demo, as measured for the design (§10)', () => {
     expect(plan.stats.unreachable).toBe(0);
     // 3.9.0: CHECK_COST_CENTER and FIND_MANAGER carry a rule each, so both are units; 4 folded and 21 units before.
     // 3.9.1: FIND_DEPARTMENT_HEAD too; 2 folded and 23 units before.
-    expect(plan.stats.folded).toBe(1);
-    expect(plan.stats.routineUnits).toBe(24);
-    expect(plan.stats.units).toBe(25);
+    // 3.9.2: CHECK_VENDOR too; 1 folded and 24 units before.
+    expect(plan.stats.folded).toBe(0);
+    expect(plan.stats.routineUnits).toBe(25);
+    expect(plan.stats.units).toBe(26);
+    const at391 = planUnits(poDemo(), { engineVersion: '3.9.1' }).stats;
+    expect([at391.folded, at391.routineUnits, at391.units]).toEqual([1, 24, 25]);
     expect(plan.notCarried).toEqual([]);
     expect(plan.stats.guards).toMatchObject({ total: 17, notCarried: 0 });
     expect(plan.stats.overSoftBudget).toEqual([]);

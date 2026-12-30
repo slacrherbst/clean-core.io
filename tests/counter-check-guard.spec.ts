@@ -373,7 +373,7 @@ test.describe('every decision gets both arms', () => {
     });
 
     // 3.9.1: four rules more in each program, every one of them with two scenarios that can run.
-    expect(deriveCounterCheckScenarios(example(PO)).counts).toEqual({
+    expect(deriveCounterCheckScenarios(example(PO), '3.9.1').counts).toEqual({
       rules: 30,
       scenarios: 60,
       runnable: 44,
@@ -381,6 +381,16 @@ test.describe('every decision gets both arms', () => {
       withoutScenario: 0,
       dataNeeds: 66,
       // A return code names no subject to file the scenario under.
+      withCapability: 54,
+    });
+    // 3.9.2: three rules more in the first example (block list, budget, notification): found and not found, both run.
+    expect(deriveCounterCheckScenarios(example(PO)).counts).toEqual({
+      rules: 33,
+      scenarios: 66,
+      runnable: 50,
+      blocked: { 'subject-not-named': 2, 'value-not-named': 0, 'condition-partly-read': 14 },
+      withoutScenario: 0,
+      dataNeeds: 72,
       withCapability: 54,
     });
     expect(deriveCounterCheckScenarios(example(LEGACY)).counts).toEqual({

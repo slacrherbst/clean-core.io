@@ -13,6 +13,7 @@ import { buildProcessTour, countSentence, OVERVIEW_PARTS, tourReadingOf, type Pr
 import { walkPlainSentences } from '../lib/plain-wording';
 import { readExample } from './helpers/starter-example-files';
 import { since390 } from './helpers/reads-390';
+import { since392 } from './helpers/reads-392';
 
 /**
  * Roadmap 3.0.21, the guided tour — owner decisions 22.10.2026 on the phone
@@ -55,6 +56,12 @@ const PO = readOf('Z_MM_PO_APPROVAL.abap');
  * not repeat its own title or a station of its part; the 3.0.21 reading is asserted beside it.
  */
 const PO_3020 = readOf('Z_MM_PO_APPROVAL.abap', '3.0.20');
+/** What the PO example checks around "Check requisition". */
+const PO_CHECKS = [
+  'Material given', since392('Release indicator set (requisition is blocked for release)', 'Release indicator set'),
+  'Material is blocked for purchasing in this plant', 'Account assignment category',
+  since392('Order number given (else: internal order missing)', 'Order number given'), 'Plant 1000',
+];
 const BIG = readOf('ZLEGACY_ORDER_FULFILLMENT_AUDIT_1000LOC.abap');
 const STOCK = readOf('Z_MATERIAL_STOCK_CALC.txt');
 
@@ -167,7 +174,8 @@ test.describe('the card says less; "More about it" says the rest', () => {
     expect(guards.happens.text).toBe('It applies 2 checks and shows a message.');
     const [own21] = guards.story;
     expect(own21.step).toBe('Check requisition');
-    expect(own21.checks).toEqual(['Material given', 'Release indicator set', 'Material is blocked for purchasing in this plant', 'Account assignment category', 'Order number given', 'Plant 1000']);
+    // 3.9.2: a check says the program's own message where its name leaves open what it is about (L84, L207).
+    expect(own21.checks).toEqual(PO_CHECKS);
     expect(own21.stops).toEqual(['no material', 'release indicator set']);
     // The message number is a code: not said.
     // 3.1.0 (E1): "Not authorized?" is asked as "Authorized?". Its stops say the messages' own WITH texts (E2): the
@@ -240,7 +248,7 @@ test.describe('on screen (server-free render)', () => {
     // The 3.0.20 engine's station "Material given?", and from 3.0.21 the task "2 checks" of the same guards (see PO_3020).
     for (const [read, title, checks, stops] of [
       [PO_3020, 'Material given?', 'Checks: Mmsta 01 or Z9 · Account assignment category · Order number given · Plant 1000', 'Can end here: no material'],
-      [PO, '2 checks', 'Checks: Material given · Release indicator set · Material is blocked for purchasing in this plant · Account assignment category · Order number given · Plant 1000', 'Can end here: no material · release indicator set'],
+      [PO, '2 checks', `Checks: ${PO_CHECKS.join(' · ')}`, 'Can end here: no material · release indicator set'],
     ] as const) {
       const at = read.tour.stations.findIndex((s) => s.title === title);
       expect(at, title).toBeGreaterThanOrEqual(0);

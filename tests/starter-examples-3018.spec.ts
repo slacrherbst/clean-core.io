@@ -124,17 +124,19 @@ test.describe('what the engine says about the shipped examples since 3.0.18 (pri
   // 3.9.1 moves the rules only (RULES_AT_390 keeps the count before): a missing entry in front of a fixed value (class C, status
   // NO_RATE, PURCH_LEAD), the limit not kept, a score that is not zero, and one rule per arm with a value of its own.
   // The freight check's test run mark is no rule any more: it only writes a line on the list.
+  // 3.9.2 moves the rules only (RULES_AT_391 keeps the count before): the block list and the notification setting of the PO demo,
+  // the valid entry of the rate card, and in the 1,000-line example the customer record a first large order is read from (L868).
   const EXPECTED: Record<string, { findings: number; rows: number; score: number; route: string; rules: number }> = {
     'Z_MATERIAL_STOCK_CALC.txt': { findings: 5, rows: 5, score: 90, route: 'In-App (ABAP Cloud)', rules: 4 },
     'Z_INVOICE_EXTRACTOR.txt': { findings: 10, rows: 8, score: 80, route: 'In-App (ABAP Cloud)', rules: 1 },
     'Z_SALES_ORDER_CREATOR.txt': { findings: 5, rows: 5, score: 94, route: 'In-App (ABAP Cloud)', rules: 0 },
     // 3.0.19, the key-user example; what the key-user engine reads of it is pinned in tests/key-user-3019.spec.ts.
     'Z_SD_DELIVERY_PRIORITY.abap': { findings: 5, rows: 5, score: 92, route: 'In-App (ABAP Cloud)', rules: 6 },
-    'Z_MM_PO_APPROVAL.abap': { findings: 39, rows: 31, score: 38, route: 'In-App (ABAP Cloud)', rules: 23 },
+    'Z_MM_PO_APPROVAL.abap': { findings: 39, rows: 31, score: 38, route: 'In-App (ABAP Cloud)', rules: 25 },
     // Side-by-side since 3.8.0 by the operating requirement its header states, no longer by its RFC.
-    'Z_SD_FREIGHT_RATE_CHECK.abap': { findings: 19, rows: 16, score: 78, route: 'Side-by-Side (SAP BTP)', rules: 21 },
+    'Z_SD_FREIGHT_RATE_CHECK.abap': { findings: 19, rows: 16, score: 78, route: 'Side-by-Side (SAP BTP)', rules: 22 },
     // On-stack since 3.8.0: its RFC and its batch input are work on either target and choose no route.
-    [LEGACY]: { findings: 54, rows: 38, score: 34, route: 'In-App (ABAP Cloud)', rules: 68 },
+    [LEGACY]: { findings: 54, rows: 38, score: 34, route: 'In-App (ABAP Cloud)', rules: 69 },
   };
 
   /** What a run signed by 3.8.0 keeps: findings, rows, score, rules. */
@@ -154,6 +156,12 @@ test.describe('what the engine says about the shipped examples since 3.0.18 (pri
     'Z_MM_PO_APPROVAL.abap': 21, 'Z_SD_FREIGHT_RATE_CHECK.abap': 19, [LEGACY]: 63,
   };
 
+  /** Rules of a run signed by 3.9.1. */
+  const RULES_AT_391: Record<string, number> = {
+    'Z_MATERIAL_STOCK_CALC.txt': 4, 'Z_INVOICE_EXTRACTOR.txt': 1, 'Z_SALES_ORDER_CREATOR.txt': 0, 'Z_SD_DELIVERY_PRIORITY.abap': 6,
+    'Z_MM_PO_APPROVAL.abap': 23, 'Z_SD_FREIGHT_RATE_CHECK.abap': 21, [LEGACY]: 68,
+  };
+
   test('one row per shipped example', () => {
     expect(Object.keys(EXPECTED).sort()).toEqual(STARTER_EXAMPLES.map((e) => e.file).sort());
     expect(Object.keys(AT_380).sort()).toEqual(Object.keys(EXPECTED).sort());
@@ -171,6 +179,7 @@ test.describe('what the engine says about the shipped examples since 3.0.18 (pri
         route: route.recommendedRoute,
         rules: readSource(source).ruleSet.rules.length,
       }).toEqual(want);
+      expect(readSource(source, '3.9.1').ruleSet.rules.length).toBe(RULES_AT_391[file]);
       expect(readSource(source, '3.9.0').ruleSet.rules.length).toBe(RULES_AT_390[file]);
       const before = buildAbapEvidence(source, file, 'private', undefined, '3.8.0');
       const route380 = routeExtensibility(before, 'private', '3.8.0');

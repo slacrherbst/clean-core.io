@@ -104,8 +104,12 @@ test.describe('three baskets, read off the code (owner decision 21.10.2026)', ()
     // 'WARN'), and a read that finds nothing, twice in the first example and once in the PO demo, beside its limit check:
     // the code names no business subject for them, so they are not determined rather than asked. One question fell in
     // two: the days a customer is known (below 30) and the days a delivery is late (above 30) only share a field name.
-    expect(now[0]).toEqual({ rows: 68, business: 40, technical: 17, undetermined: 11, questions: 25, shown: 5 });
-    expect(now[1]).toEqual({ rows: 23, business: 15, technical: 3, undetermined: 5, questions: 14, shown: 5 });
+    expect(countsOf(BIG, '3.9.1')).toEqual({ rows: 68, business: 40, technical: 17, undetermined: 11, questions: 25, shown: 5 });
+    expect(countsOf(PO, '3.9.1')).toEqual({ rows: 23, business: 15, technical: 3, undetermined: 5, questions: 14, shown: 5 });
+    // 3.9.2: + a customer on file (first example), a supplier on the block list and a notification set up (PO demo). They
+    // are answers of a read as well: not determined, and the business is asked no question more.
+    expect(now[0]).toEqual({ rows: 69, business: 40, technical: 17, undetermined: 12, questions: 25, shown: 5 });
+    expect(now[1]).toEqual({ rows: 25, business: 15, technical: 3, undetermined: 7, questions: 14, shown: 5 });
     expect(countsOf(BIG, '3.9.0')).toEqual({ rows: 63, business: 39, technical: 15, undetermined: 9, questions: 23, shown: 5 });
     expect(countsOf(PO, '3.9.0')).toEqual({ rows: 21, business: 15, technical: 3, undetermined: 3, questions: 14, shown: 5 });
     // The two new rows (no order number, test run) are technical: the business is asked the same six questions.
@@ -372,7 +376,9 @@ test.describe('three baskets, read off the code (owner decision 21.10.2026)', ()
     const register = ruleRegisterFromSource(BIG);
     expect(register.state).toBe('read');
     const md = ruleRegisterMarkdown(register).join('\n');
-    expect(md).toContain('Grouped by basket: 40 rules for the business · 17 technical rules (stay as coded) · 11 not determined.');
+    expect(md).toContain('Grouped by basket: 40 rules for the business · 17 technical rules (stay as coded) · 12 not determined.');
+    expect(ruleRegisterMarkdown(ruleRegisterFromSource(BIG, undefined, '3.9.1')).join('\n'))
+      .toContain('Grouped by basket: 40 rules for the business · 17 technical rules (stay as coded) · 11 not determined.');
     expect(md).toContain('### Technical rules — stay as coded');
     expect(md).toContain('### Not determined');
     expect(md).toMatch(/Why here: The program sets the action to SET_DELIVERY_BLOCK itself/);

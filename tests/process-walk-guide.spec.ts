@@ -15,6 +15,7 @@ import {
 import { readExample } from './helpers/starter-example-files';
 import { since390 } from './helpers/reads-390';
 import { since391 } from './helpers/reads-391';
+import { since392 } from './helpers/reads-392';
 
 /**
  * Roadmap "3.0.20 — with it", part (1) — owner report of 21.10.2026: the
@@ -93,7 +94,8 @@ test.describe('every step of the walk is said in plain words, anchored to its li
   });
 
   test('what decides a step names the branch it stands in (3.0.18 enclosing branches)', () => {
-    const order = step(PO_GUIDE, 'Order number given?');
+    // 3.9.2: a question says what the program answers with where the case fails (L207).
+    const order = step(PO_GUIDE, since392('Order number given (else: internal order missing)?', 'Order number given?'));
     expect(order.decides.map((d) => d.text)).toContain('Only when account assignment category is F.');
     const outer = order.decides.find((d) => d.text.startsWith('Only when'))!;
     expect(outer.anchor).toEqual({ lineStart: 205, lineEnd: 205 });

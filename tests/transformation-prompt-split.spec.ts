@@ -202,8 +202,9 @@ test('the starter examples, shipped and retired, keep their units, split nothing
     // 3.9.0: a FORM that carries a rule now (a condition without a fixed value, a filter of a read) is a unit of its own
     // instead of folded: 3, 22 (CHECK_COST_CENTER, FIND_MANAGER) and 12 (READ_DELIVERIES) before.
     'Z_MATERIAL_STOCK_CALC.txt': 4,
-    // 25 since 3.9.1: FIND_DEPARTMENT_HEAD carries a rule (no entry: PURCH_LEAD approves); 24 before.
-    'Z_MM_PO_APPROVAL.abap': 25,
+    // 25 with 3.9.1: FIND_DEPARTMENT_HEAD carries a rule (no entry: PURCH_LEAD approves); 24 before. 26 since 3.9.2:
+    // CHECK_VENDOR does too (on the block list: rejected).
+    'Z_MM_PO_APPROVAL.abap': 26,
     // 8 since scaffold 17: six methods of three local classes (three were lost by name) and the FORM the process begins at.
     'Z_ORDER_INTEGRITY_CHECK.txt': 8,
     'Z_SALES_ORDER_CREATOR.txt': 3,

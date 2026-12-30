@@ -238,9 +238,13 @@ test.describe('a catalogue link is worth at most E1', () => {
 
     // 3.9.1: the emergency mark and the limit check are two more subjects in the first example. A read that finds
     // nothing is a rule, but a return code is no subject: two different reads never become one capability.
-    const po391 = deriveStandardCoverage(example(PO), { catalog: REAL_CATALOG });
+    const po391 = deriveStandardCoverage(example(PO), { catalog: REAL_CATALOG }, '3.9.1');
     expect(po391.counts.byLevel).toEqual({ E0: 17, E1: 7, E2: 0, E3: 0, E4: 0 });
     expect(po391.unassigned.map((u) => u.ruleId)).toEqual(['BR-020', 'BR-028', 'BR-030']);
+    // 3.9.2: the three records asked of own tables are rules on a return code too, so the subjects stay the same.
+    const po392 = deriveStandardCoverage(example(PO), { catalog: REAL_CATALOG });
+    expect(po392.counts.byLevel).toEqual(po391.counts.byLevel);
+    expect(po392.unassigned.map((u) => u.ruleId)).toEqual(['BR-020', 'BR-028', 'BR-030', 'BR-031', 'BR-032', 'BR-033']);
     const legacy391 = deriveStandardCoverage(example(LEGACY), { catalog: REAL_CATALOG });
     expect(legacy391.counts.byLevel).toEqual({ E0: 26, E1: 3, E2: 0, E3: 0, E4: 0 });
     expect(legacy391.capabilities.filter((c) => c.level === 'E1').map((c) => c.key)).toEqual(['ERDAT', 'BUKRS', '<FS_ITEM>-LABST']);
