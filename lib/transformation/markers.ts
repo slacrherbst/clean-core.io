@@ -625,9 +625,29 @@ function rapBodyGuards(body: string, ctx: BodyGuardContext): BodyRefusal[] {
       ),
     );
   }
+  if (ctx.abap) out.push(...contextInfoRefusals(statements));
   if (ctx.abap?.sapTypes) out.push(...sapTypeRefusals(statements, ctx.abap));
   if (ctx.abap) out.push(...unknownAbapNames(body, statements, ctx.abap));
   return out;
+}
+
+/** The methods of CL_ABAP_CONTEXT_INFO a body may call. A list kept by hand: abaplint does not hold the class. */
+const CONTEXT_INFO_METHODS = new Set([
+  'get_system_date', 'get_system_time', 'get_system_url', 'get_user_alias', 'get_user_business_partner_id', 'get_user_description',
+  'get_user_formatted_name', 'get_user_language_abap_format', 'get_user_language_iso_format', 'get_user_technical_name', 'get_user_time_zone',
+]);
+
+/**
+ * A method of CL_ABAP_CONTEXT_INFO that is not one of them (owner example of stage 4, 30.12.2026: `get_user_mandt( )`).
+ * The syntax check cannot see it, and the class would not activate.
+ */
+function contextInfoRefusals(statements: ReturnType<typeof readStatements>): BodyRefusal[] {
+  const unknown = new Set<string>();
+  for (const s of statements) {
+    for (const m of s.text.matchAll(/\bcl_abap_context_info\s*=>\s*(\w+)/gi)) if (!CONTEXT_INFO_METHODS.has(m[1].toLowerCase())) unknown.add(m[1].toLowerCase());
+  }
+  if (unknown.size === 0) return [];
+  return [refusal('unknown-name', `cl_abap_context_info has no method ${[...unknown].slice(0, 4).join(', ')} — for the date, the time and the user it has get_system_date( ), get_system_time( ) and get_user_technical_name( ). The client is not read: every read takes the rows of the client it runs in, so a condition on MANDT is left out`)];
 }
 
 /**

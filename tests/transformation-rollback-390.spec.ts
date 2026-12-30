@@ -95,3 +95,10 @@ test('LEAVE TO TRANSACTION ends the program, and the decision says so', () => {
   const p = prepared(REPORT("    IF p_mode = 'Q'.\n      LEAVE TO TRANSACTION 'FB03'.\n    ENDIF."));
   expect(ending(p, '_access.clas.abap')).toContain('decide whether the run ends here');
 });
+
+test('a method CL_ABAP_CONTEXT_INFO does not have is refused, and the ones it has are not', () => {
+  const p = prepared(UNDO);
+  const guard = (body: string) => guardBodyOf(p)(unitAt(p, UNDO, 'SELECT bukrs'), body, []) ?? '';
+  expect(guard('gv_msg = cl_abap_context_info=>get_user_mandt( ).')).toMatch(/has no method get_user_mandt/);
+  expect(guard('gv_msg = cl_abap_context_info=>get_user_technical_name( ).')).not.toMatch(/has no method/);
+});
