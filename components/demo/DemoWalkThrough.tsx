@@ -1,5 +1,6 @@
 'use client';
 
+import { showAmountsIn } from '@/lib/format';
 import React, { useCallback, useEffect, useState } from 'react';
 import ProcessTour, { type TourMove } from '@/components/workspace/ProcessTour';
 import { walkOrder } from '@/lib/process-walk';
@@ -54,7 +55,7 @@ export default function DemoWalkThrough({
       .then(([g, t]) => {
         if (cancelled) return;
         const guide = g.buildWalkGuide(source, model, walkOrder(model, null));
-        setTour(t.buildProcessTour(guide, model, t.tourReadingOf(source, APP_VERSION)));
+        setTour(showAmountsIn(t.buildProcessTour(guide, model, t.tourReadingOf(source, APP_VERSION))));
       })
       .catch(() => {
         if (!cancelled) setFailed(true);

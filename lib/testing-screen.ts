@@ -17,6 +17,7 @@ import { conditionToPhrase, humaniseField, plainContext, type PlainContext } fro
 import type { CoverageReport } from './abap/coverage';
 import { gapsOfRun } from './abap/gaps-of-run';
 import { csvCell } from './csv-formula';
+import { showAmounts, showAmountsIn } from './format';
 import { APP_VERSION } from './version';
 
 export interface LineSpan {
@@ -211,12 +212,13 @@ export function buildTestingScreen(source: string | null | undefined, engineVers
     { key: 'places', title: 'Places nobody could read', note: 'missing here does not mean harmless', rows: places },
     { key: 'hard', title: 'Hard to provoke in a test', note: 'the code does not say what to enter', rows: hard },
   ];
+  // Amounts as every page shows them; ids and keys stay as they are, marks are kept by them.
   return {
-    cases,
+    cases: cases.map((c) => ({ ...showAmountsIn(c), id: c.id })),
     rules: n,
     rulesWithCase: coverage.size,
-    coverage: [...coverage].map(([ruleId, nums]) => ({ ruleId, title: titleOf(ruleId), cases: nums })),
-    notProven: groups.filter((g) => g.rows.length > 0),
+    coverage: [...coverage].map(([ruleId, nums]) => ({ ruleId, title: showAmounts(titleOf(ruleId)), cases: nums })),
+    notProven: groups.filter((g) => g.rows.length > 0).map((g) => ({ ...g, rows: g.rows.map((r) => ({ ...showAmountsIn(r), key: r.key })) })),
     places: places.length,
   };
 }
