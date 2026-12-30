@@ -87,7 +87,7 @@ export function nativeSchemas(code: string): NativeSchemas {
     if (/^\s*EXEC\s+SQL\b/i.test(line)) { head = i + 1; sql = []; return; }
     if (!head) return;
     if (/^\s*ENDEXEC\b/i.test(line)) { read(head, sql.join('\n')); head = 0; return; }
-    sql.push(line.startsWith('*') ? '' : line.split("'").map((part, k) => (k % 2 ? '' : part)).join("''"));
+    sql.push(line.startsWith('*') ? '' : line.split("'").map((part, k) => (k % 2 ? '' : part)).join("''").replace(/--.*$/, ''));
   });
   return {
     at: (line) => blocks.get(line),

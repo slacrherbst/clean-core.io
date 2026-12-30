@@ -67,6 +67,7 @@ test('the access layer takes the writes back, and a COMMIT before it keeps its o
  */
 function saveBuffer(pool: string) {
   const session = { gt_confirmed: [] as string[] };
+  const methodOf = new Map<string, string>();
   const own = { mt_writes: [] as string[], mt_records: [] as string[], mv_kept_writes: 0, mv_kept_records: 0 } as Record<string, string[] | number>;
   const lists = (name: string) => (name === 'gt_confirmed' ? session.gt_confirmed : (own[name] as string[]));
   const set = (name: string, value: string[]) => { if (name === 'gt_confirmed') session.gt_confirmed = value; else own[name] = value; };
@@ -90,12 +91,17 @@ function saveBuffer(pool: string) {
     const lines = body(method);
     if (!lines.includes('APPEND ls_write TO mt_writes.') || lines.some((l) => l.startsWith('mo_access->'))) throw new Error(`${method} does not wait for the save`);
     set('mt_writes', [...lists('mt_writes'), what]);
+    methodOf.set(what, /VALUE ty_write\( method = '(\w+)' \)/.exec(lines.join('\n'))![1]);
   };
   /** The save phase: `save_modified` flushes, the framework cleans up. Returns what reached the access layer. */
   const save = () => {
     const flush = body('flush');
     expect(flush.slice(flush.findIndex((l) => l.startsWith('DATA(lt_writes)'))).slice(0, 3)).toEqual(['DATA(lt_writes) = gt_confirmed.', 'CLEAR gt_confirmed.', 'LOOP AT lt_writes INTO DATA(ls_write).']);
-    const out = session.gt_confirmed;
+    // Each branch of the loop: the method it stands for and the call it makes. One that calls nothing loses the write.
+    const loop = flush.slice(flush.findIndex((l) => l.startsWith('LOOP AT')) + 1);
+    expect([loop[0], ...loop.slice(-2)]).toEqual(['CASE ls_write-method.', 'ENDCASE.', 'ENDLOOP.']);
+    const calls = new Map(loop.join('\n').split(/^WHEN /m).slice(1).map((w) => [/^'(\w+)'/.exec(w)![1], /^io_access->(\w+)\(/m.exec(w)?.[1]]));
+    const out = session.gt_confirmed.filter((what) => calls.get(methodOf.get(what)!) === methodOf.get(what));
     session.gt_confirmed = [];
     return out;
   };

@@ -837,7 +837,9 @@ function statementBlockers(executable: readonly AbapStatement[], where: 'hook' |
       for (const m of code.matchAll(/\b([\w/]+)\s*=>\s*\w+|\bNEW\s+([\w/]+)\s*\(|\bCALL\s+METHOD\s+([\w/]+)\s*=>/gi)) {
         // The method a class is called with; none for `NEW c( )` and for a constant (`c=>text_id`).
         const after = m[2] ? null : /=>\s*(\w+)(\s*\()?/.exec(code.slice(m.index));
-        classCall(upper(m[1] ?? m[2] ?? m[3]), at, after && (m[3] || after[2]) ? upper(after[1]) : undefined);
+        // An exception object created outside a RAISE or THROW is an object like any other: its constructor is logic.
+        const made = m[2] && !/\b(?:RAISE|THROW)\b/i.test(code) ? 'CONSTRUCTOR' : undefined;
+        classCall(upper(m[1] ?? m[2] ?? m[3]), at, after && (m[3] || after[2]) ? upper(after[1]) : made);
       }
       for (const m of classOf ? code.matchAll(/(?<![\w>-])([\w/]+)->([\w/~]+)(\s*\()?/gi) : []) {
         // `WRITE lo->value.` reads an attribute; without a parenthesis only CALL METHOD calls.

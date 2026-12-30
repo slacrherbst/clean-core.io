@@ -101,6 +101,8 @@ test.describe('schemas of native SQL', () => {
     const hits = findings(report(...sql('UPDATE DWH.ZORDERS SET A = 1')));
     const write = hits.find((f) => f.objectName === 'ZORDERS')!;
     expect(write.title).toBe('Direct Write to Table ZORDERS of Database Schema DWH');
+    // A SQL comment names no schema.
+    expect(findings(report(...sql('UPDATE ZORDERS SET A = 1 -- FROM DWH.ZORDERS'))).map((f) => f.title).join()).not.toContain('Schema DWH');
     expect(write.technicalDetail).toContain('no custom table of the ABAP dictionary');
     // In a schema of SAP's own it is the customer's table.
     expect(accesses(report(...sql('UPDATE SAPHANADB.ZORDERS SET A = 1')))).toEqual(['Direct Write to Custom Table ZORDERS @4']);
@@ -247,7 +249,7 @@ test('key user: an attribute is no call, and a method of an exception class is o
   };
   const logic = (line: string) => JSON.stringify(blockers(line)).includes('logic-not-in-source');
   for (const line of ['WRITE lo->value.', 'gs-vbeln = lx->get_text( ).', 'RAISE EXCEPTION NEW zcx_err( ).', 'WRITE zcx_err=>text_id.']) expect(logic(line), line).toBe(false);
-  for (const line of ['lo->run( ).', 'CALL METHOD lo->run.', 'CALL METHOD lo->run EXPORTING iv = gs.', 'zcx_err=>run( ).', 'CALL METHOD zcx_err=>run.', 'lx->write_log( ).']) expect(logic(line), line).toBe(true);
+  for (const line of ['lo->run( ).', 'CALL METHOD lo->run.', 'CALL METHOD lo->run EXPORTING iv = gs.', 'zcx_err=>run( ).', 'CREATE_ERR = NEW zcx_err( ).', 'CALL METHOD zcx_err=>run.', 'lx->write_log( ).']) expect(logic(line), line).toBe(true);
 });
 
 test('sy-subrc IS INITIAL is read as sy-subrc = 0', () => {

@@ -103,8 +103,8 @@ const SAVES_THROUGH_API =
 /** A change of data promised through a released API — a write, never a read, and the API named as one. */
 const POSTS_THROUGH_RELEASED_API =
   /\b(?:sav(?:es?|ed|ing)|post(?:s|ed|ing)?|updat(?:es?|ed|ing)|chang(?:es?|ed|ing)|creat(?:es?|ed|ing)|writ(?:es?|ten|ing))\b(?:(?!\b(?:read|not?|without)\b)[^.;]){0,80}\b(?:released\s+(?:[\w-]+\s+){0,3}(?:APIs?|interfaces?|business objects?)|BAPI\w*|I_\w+TP(?:_\d+)?)\b/i;
-/** A statement that posts through one: EML on an SAP business object, or a function module of SAP's own. */
-const POSTS_TO_SAP = /\bMODIFY\s+ENTIT(?:Y|IES)\s+(?:OF\s+)?I_\w+|\bCALL\s+FUNCTION\s+'(?![YZ])/i;
+/** A statement that posts through one: EML on an SAP business object, or a function module of SAP's own that is not named as a read. */
+const POSTS_TO_SAP = /\bMODIFY\s+ENTIT(?:Y|IES)\s+(?:OF\s+)?I_\w+|\bCALL\s+FUNCTION\s+'(?![YZ])(?!\w*_(?:GET|READ|EXIST|DISPLAY|CHECK|SELECT|SEARCH|COMMIT|ROLLBACK)\w*')/i;
 
 /** The record table's field names, or null when the package has no table. */
 function tableOf(files: readonly PackageFile[]): { name: string; fields: string[] } | null {
