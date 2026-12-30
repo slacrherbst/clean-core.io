@@ -300,7 +300,10 @@ test.describe('logical database: read without a SELECT (R33, CC-047)', () => {
     expect(kna1!.lineNumbers).toEqual([2, 6]);
     expect(kna1!.recommendation).toContain('logical database');
     expect(tables(LDB), 'GET RUN TIME names no table').not.toContain('RUN');
-    expect(findings(LDB).map((f) => `${f.kind}/${f.objectName}@${f.lineStart}`)).toEqual(['standard-table-read/KNA1@6']);
+    // 3.9.0: NODES, GET and WRITE are statements ABAP Cloud does not have, each named at its line.
+    expect(findings(LDB).map((f) => `${f.kind}/${f.objectName}@${f.lineStart}`)).toEqual([
+      'classic-statement/undefined@2', 'standard-table-read/KNA1@6', 'classic-statement/undefined@6', 'classic-statement/undefined@7',
+    ]);
   });
 });
 

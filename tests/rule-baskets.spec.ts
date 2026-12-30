@@ -271,6 +271,8 @@ test.describe('three baskets, read off the code (owner decision 21.10.2026)', ()
       'START-OF-SELECTION.',
       '  DATA lv_status TYPE c LENGTH 1.',
       `  NEW lcl_flow( )->load( ${sameParameter ? 'CHANGING cv_status = lv_status ' : ''}).`,
+      // 3.9.0 asks about code a run reaches: a method of a local class nothing calls is not asked about.
+      `  NEW lcl_flow( )->decide( ${sameParameter ? 'CHANGING cv_status = lv_status ' : ''}).`,
       '',
     ].join('\n');
     const reasonOf = (sameParameter: boolean) => {

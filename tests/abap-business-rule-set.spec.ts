@@ -7,7 +7,9 @@ import {
   type BusinessRuleSet,
   type NoProcessElementReason,
 } from '../lib/abap/business-rule-set';
-import { readBusinessRules } from '../lib/abap/business-rules';
+import { readBusinessRules, readBusinessRulesFrom } from '../lib/abap/business-rules';
+import { buildProcessFacts } from '../lib/abap/process-facts';
+import { parsedSourceOf } from '../lib/abap/statement-reader';
 import { buildProcessSkeleton } from '../lib/abap/process-skeleton';
 import { corpusFiles, pinnedExamplePath } from './helpers/starter-example-files';
 
@@ -91,7 +93,7 @@ const PINNED: Pinned[] = [
   ['Z_MATERIAL_STOCK_CALC.txt', 4, 4, { rule: 4, control: 0 }, 4, {}],
   // The three constants nobody tests in an IF stand in a WHERE: they are read, not only declared.
   [PO, 34, 26, { rule: 20, control: 6 }, 14, { unreached: 11, 'not-in-skeleton': 1 }],
-  ['Z_ORDER_INTEGRITY_CHECK.txt', 1, 1, { rule: 1, control: 0 }, 0, { 'not-in-skeleton': 1 }],
+  ['Z_ORDER_INTEGRITY_CHECK.txt', 1, 1, { rule: 1, control: 0 }, 0, { unreached: 1 }],
   ['Z_SALES_ORDER_CREATOR.txt', 0, 0, { rule: 0, control: 0 }, 0, {}],
   ['Z_SD_DELIVERY_PRIORITY.abap', 7, 5, { rule: 4, control: 1 }, 1, { 'not-in-skeleton': 4 }],
   // The four constants of the rate card reach a condition through a field (`lv_charge < ls_rate-min_charge`) and
@@ -123,6 +125,12 @@ const PINNED_380: Pinned[] = [
   ['Z_SD_FREIGHT_RATE_CHECK.abap', 30, 14, { rule: 13, control: 1 }, 10, { 'declaration-only': 4 }],
 ];
 
+/** What the reader finds from 3.9.0: the candidates of 2.8 and the conditions without a fixed number. */
+function candidates390(source: string) {
+  const facts = buildProcessFacts(source);
+  return readBusinessRulesFrom(facts.statements, facts.structure, facts.control, '3.9.0', parsedSourceOf(source)).candidates;
+}
+
 test.describe('the programs this product ships', () => {
   test('the pinned table covers every shipped program', () => {
     expect(PINNED.map(([file]) => file).sort()).toEqual(FILES);
@@ -133,7 +141,7 @@ test.describe('the programs this product ships', () => {
     for (const [file, candidates, rules, byType, withElement, without, folded] of table) {
       test(`${file} — ${candidates} candidates become ${rules} rules${engine ? ` (engine ${engine})` : ''}`, () => {
         const set = deriveBusinessRules(read(file), engine);
-        const read28 = readBusinessRules(read(file)).candidates;
+        const read28 = engine ? readBusinessRules(read(file)).candidates : candidates390(read(file));
         expect(read28, '2.8 moved underneath').toHaveLength(candidates);
         expect(set.counts.candidates).toBe(candidates);
         expect(set.counts.rules).toBe(rules);
@@ -162,14 +170,14 @@ test.describe('the programs this product ships', () => {
   // The eight programs until 3.0.15 gave 140 candidates, 34 rules, one control and 21 rules with an element;
   // the freight charge check adds 30, 14, one and 10; the key-user example of 3.0.19 adds 3, 1, none and none.
   // 3.9.0 adds the conditions without a fixed number: 60 candidates and 41 rules, 14 controls in all.
-  test('all ten together: 233 candidates, 90 rules, 14 controls', () => {
+  test('all ten together: 233 candidates, 91 rules, 14 controls', () => {
     const sumOf = (engine: string | undefined, pick: (s: BusinessRuleSet) => number) =>
       FILES.map((file) => deriveBusinessRules(read(file), engine)).reduce((n, s) => n + pick(s), 0);
     const totals = (engine?: string) => [
       sumOf(engine, (s) => s.counts.candidates), sumOf(engine, (s) => s.counts.rules),
       sumOf(engine, (s) => s.counts.byType.control), sumOf(engine, (s) => s.counts.withProcessElement),
     ];
-    expect(totals()).toEqual([233, 90, 14, 65]);
+    expect(totals()).toEqual([233, 91, 14, 65]);
     expect(totals('3.8.0')).toEqual([173, 49, 2, 31]);
   });
 
@@ -494,8 +502,10 @@ test.describe('a rule tied to no process element says why', () => {
   });
 
   test('Z_ORDER_INTEGRITY_CHECK.txt:48 — a method, which the skeleton does not draw', () => {
+    // 3.9.0 says why: nothing in the report creates an object of the local class, so no run comes to the method.
+    expect(deriveBusinessRules(read('Z_ORDER_INTEGRITY_CHECK.txt'), '3.8.0').rules[0].withoutProcessElement?.reason).toBe('not-in-skeleton');
     const [rule] = deriveBusinessRules(read('Z_ORDER_INTEGRITY_CHECK.txt')).rules;
-    expect(rule.withoutProcessElement?.reason).toBe('not-in-skeleton');
+    expect(rule.withoutProcessElement?.reason).toBe('unreached');
     expect(rule.sources).toEqual([{
       program: 'Z_ORDER_INTEGRITY_CHECK',
       include: null,
