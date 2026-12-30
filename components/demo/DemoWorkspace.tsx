@@ -15,6 +15,7 @@ import TransformationObjectPage from '@/components/transformation/Transformation
 import { trackOfRoute } from '@/lib/transformation-view';
 import DemoDocumentation from './DemoDocumentation';
 import type { DocumentationReading } from '@/lib/documentation-reading';
+import type { AroundTheMapText } from '@/lib/around-the-map';
 import DemoDesign from './DemoDesign';
 import DemoRequirements from './DemoRequirements';
 import { reachedFindings } from '@/lib/abap/reached-findings';
@@ -54,6 +55,7 @@ export default function DemoWorkspace({
   design = null,
   source = null,
   documentation = null,
+  around = null,
   sub = null,
 }: {
   demo: DemoProject;
@@ -64,6 +66,8 @@ export default function DemoWorkspace({
   source?: string | null;
   /** The Documentation stage's rules, questions and gaps (`lib/documentation-reading.ts`); built for that stage only. */
   documentation?: DocumentationReading | null;
+  /** The phases, the roles and the open questions of the Documentation stage: Analyze's own text around the map. */
+  around?: AroundTheMapText | null;
   /** A page under the stage — the Design tool's requirements workspace (ADR-078). */
   sub?: 'requirements' | null;
 }) {
@@ -113,7 +117,7 @@ export default function DemoWorkspace({
         {stage === 'design' && sub === 'requirements' && <DemoRequirements demo={demo} data={design} />}
         {stage === 'design' && sub !== 'requirements' && <DemoDesign demo={demo} data={design} economics={typical} />}
         {stage === 'transformation' && <Transformation demo={demo} />}
-        {stage === 'documentation' && <DemoDocumentation demo={demo} source={source} reading={documentation} />}
+        {stage === 'documentation' && <DemoDocumentation demo={demo} source={source} reading={documentation} around={around} />}
         {stage === 'testing' && <DemoTesting demo={demo} />}
         {stage === 'delivery' && <DemoDelivery demo={demo} />}
       </div>

@@ -18,7 +18,7 @@
 import { sha256Hex } from './artefact-digest';
 import { optionCost, type CostAssumptions, type CostOption } from './cost-assumptions';
 import { DECISION_OPTIONS, DECISION_OPTION_LABELS, optionOfArchitecture, optionOfCostKind, type DecisionOption } from './decision-options';
-import { formatDays, formatMoney, formatMoneyRangeOutward, formatNumber } from './format';
+import { formatDayRange, formatMoney, formatMoneyRangeOutward, formatNumber } from './format';
 import type { ProjectDecision } from './project-decision';
 import { typicalPatch, usesTypical, TYPICAL_SHARED, type TypicalProposals } from './typical-assumptions';
 import type { TargetArchitectureCode } from './project-commands';
@@ -152,8 +152,7 @@ function rebuildDaysOf(a: CostAssumptions): string | null {
   const low = once.low.devDays + once.low.testDays;
   const high = once.high.devDays + once.high.testDays;
   if (!Number.isFinite(low) || !Number.isFinite(high) || high <= 0) return null;
-  // Half days, rounded outward, as Economics says it.
-  return low === high ? `${formatDays(high)} days` : `${formatDays(Math.floor(low * 2) / 2)} to ${formatDays(Math.ceil(high * 2) / 2)} days`;
+  return formatDayRange(low, high);
 }
 
 function chipsOf(a: CostAssumptions): DecideCostLine['chips'] {

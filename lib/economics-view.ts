@@ -18,7 +18,7 @@ import {
   type EffortDays,
   type OptionKind,
 } from './cost-assumptions';
-import { formatDays, formatMoney, formatMoneyRangeOutward, formatNumber, roundSignificant } from './format';
+import { formatDayRange, formatDays, formatMoney, formatMoneyRangeOutward, formatNumber, roundSignificant } from './format';
 import { SHARED_FIGURES, TYPICAL_SHARED, typicalPatch, usesTypical, type TypicalProposals } from './typical-assumptions';
 
 export type Range = readonly [number, number];
@@ -275,13 +275,12 @@ function firmRows(a: CostAssumptions, ways: readonly WayCost[], y: number, x: Ra
   const saved = (k.upgradesPerYear + k.carePerYear - r.upgradesPerYear - r.carePerYear) * y + k.once[0];
   const perDay = highDays > 0 ? r.once[1] / highDays : 0;
   const limitDays = perDay > 0 ? saved / perDay : 0;
-  const half = (v: number, up: boolean) => formatDays((up ? Math.ceil(v * 2) : Math.floor(v * 2)) / 2);
   const roughDays = (v: number) => formatDays(v < 1 ? Math.round(v * 10) / 10 : v < 10 ? Math.round(v * 2) / 2 : Math.round(v));
   const rows: FirmRow[] = [
     {
       key: 'effort',
       title: 'Effort to rebuild',
-      now: lowDays === highDays ? `${formatDays(highDays)} days` : `${half(lowDays, false)} to ${half(highDays, true)} days`,
+      now: formatDayRange(lowDays, highDays),
       strong: saved > 0 && perDay > 0 ? `Up to about ${roughDays(limitDays)} days,` : 'Keeping is cheaper',
       rest: saved > 0 && perDay > 0 ? 'rebuilding stays cheaper than keeping.' : 'whatever the rebuild takes.',
       value: highDays,
