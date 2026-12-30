@@ -44,8 +44,6 @@ export interface DecideFacts {
   missing: { count: number; lines: readonly number[] };
   /** Calls whose target is only known when the program runs. */
   dynamic: { count: number; lines: readonly number[] };
-  /** How many tasks of the program SAP standard is known to have a function for, once an engine reads that. */
-  standardTasks?: { known: number; total: number } | null;
   chosen: DecisionOption | null;
 }
 
@@ -215,7 +213,7 @@ export function reasonsOf(way: DecisionOption, f: DecideFacts, a: Answers, r: De
     if (a.standard === 'n') out.against.push({ title: 'SAP standard does not do the work', text: 'Your answer. This way needs it.' });
     if (a.used === 'n') out.against.push({ title: 'Nobody needs the work any more', text: 'Then switching it off is enough.' });
     out.against.push({ title: 'People have to change how they work', text: 'The standard has its own steps and messages.' });
-    if (a.standard === '?') out.open.push({ title: 'Whether it does the work well enough', text: `${familiar(f) ?? 'The code cannot say.'} Nothing was checked in your system.` });
+    if (a.standard === '?') out.open.push({ title: 'Whether it does the work well enough', text: `${familiar(f) ?? 'The code cannot say.'} Nothing was checked in your system.`, lines: linesOfKnown(f) });
     if (rules) out.open.push({ title: rules === 1 ? 'Whether its one rule has a counterpart' : `Which of its ${rules} rules have a counterpart`, text: 'Your process owners and your SAP consultant can compare them.' });
     out.open.push({ title: 'Whether your licence includes these functions', text: 'The code does not say. Your SAP contact can.' });
   }
@@ -236,9 +234,34 @@ export function reasonsOf(way: DecisionOption, f: DecideFacts, a: Answers, r: De
 
 const filesMissing = (n: number) => (n === 1 ? 'One file was not uploaded.' : `${Count(n)} files were not uploaded.`);
 
+export interface KnownFunction {
+  name: string;
+  does: string;
+  where: string | null;
+  check: string | null;
+  lines: DecideLines;
+}
+
+/** The functions of SAP standard our library finds in what the program does (`lib/abap/standard-answer.ts`). */
+export function knownFunctions(f: Pick<DecideFacts, 'findings'>): KnownFunction[] {
+  return (f.findings?.standard?.matches ?? []).map((m) => ({
+    name: m.name,
+    does: m.does,
+    where: m.where || null,
+    check: m.check[0] ?? null,
+    lines: single([...new Set(m.signs.flatMap((s) => s.lines.slice(0, 1)))].sort((x, y) => x - y)).slice(0, 4),
+  }));
+}
+
+const linesOfKnown = (f: DecideFacts): DecideLines | undefined => {
+  const all = knownFunctions(f).flatMap((k) => k.lines);
+  return all.length > 0 ? single([...new Set(all.map((l) => l[0]))].sort((x, y) => x - y)) : undefined;
+};
+
 /** What is known about SAP standard doing the work, or `null`: a hint, never "covered". */
 function familiar(f: DecideFacts): string | null {
-  if (f.standardTasks && f.standardTasks.known > 0) return `${Count(f.standardTasks.known)} of ${count(f.standardTasks.total)} tasks look familiar.`;
+  const known = knownFunctions(f).length;
+  if (known > 0) return `${Count(known)} ${known === 1 ? 'function' : 'functions'} of SAP standard ${known === 1 ? 'looks' : 'look'} like it.`;
   if (f.touch?.gate.outcome === 'offered' && f.touch.gate.signals.some((s) => s.cls !== 'D')) return 'Signs in the code point there.';
   return null;
 }
@@ -379,8 +402,8 @@ export function saysDecide(f: DecideFacts, given: Answers, r: DecideReading = re
       a.standard === '?'
         ? {
             key: 'standard',
-            title: f.standardTasks && f.standardTasks.known > 0 ? `SAP standard may do ${count(f.standardTasks.known)} of ${count(f.standardTasks.total)} tasks` : hint ? 'SAP standard may do the work' : 'Whether SAP standard does it is not known',
-            text: hint && !f.standardTasks ? `${hint} Not checked in your system.` : hint ? 'Not checked in your system.' : 'The code cannot say.',
+            title: hint ? 'SAP standard may do the work' : 'Whether SAP standard does it is not known',
+            text: hint ? `${hint} Not checked in your system.` : 'The code cannot say.',
           }
         : { key: 'standard', title: a.standard === 'y' ? 'SAP standard does the work' : 'SAP standard does not do the work', text: 'Your answer.' },
       a.used === '?'

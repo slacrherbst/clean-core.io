@@ -22,6 +22,7 @@ import {
   UiButton,
   WayDetail,
   WayPicker,
+  WithLines,
 } from '@/components/ui393';
 import CcMessageStrip from '@/components/cc/MessageStrip';
 import { ROUTE_WORDS } from '@/lib/decide';
@@ -31,6 +32,7 @@ import {
   compareRows,
   compareSub,
   howItPoints,
+  knownFunctions,
   measuredUse,
   notRead,
   readingOf,
@@ -132,6 +134,7 @@ export default function DecideView(p: DecideViewProps) {
   const say = saysDecide(facts, given, reading);
   const reasons = reasonsOf(at, facts, say.answers, reading);
   const measured = measuredUse(facts.cards);
+  const known = knownFunctions(facts);
   const chosen = facts.chosen;
   const name = DECISION_OPTION_LABELS[at];
   const rows = compareRows(facts, reading);
@@ -219,6 +222,26 @@ export default function DecideView(p: DecideViewProps) {
             ) : null}
             {at === 'standard' ? (
               <Fold title="How to find out whether the standard fits" data-decide-standard="">
+                {known.length > 0 ? (
+                  <>
+                    <p className="u3-prose">In our library, {known.length === 1 ? 'this function of SAP standard looks' : 'these functions of SAP standard look'} like what the program does:</p>
+                    <ul className="u3-num" data-marks="none" data-decide-known={String(known.length)}>
+                      {known.map((k) => (
+                        <li key={k.name}>
+                          <b>{k.name}.</b> <WithLines text={k.does} lines={k.lines} />
+                          {k.check ? <span className="block">To check: {k.check}</span> : null}
+                        </li>
+                      ))}
+                    </ul>
+                  </>
+                ) : (
+                  <p className="u3-prose" data-decide-known="0">
+                    {!facts.findings ? 'The findings could not be read.' : facts.findings.standard?.sentence ?? 'This analysis was made before we compared programs with SAP functions. Run the analysis again to see the answer here.'}
+                  </p>
+                )}
+                <p className="u3-prose mt-3">
+                  <b>How to check it</b>
+                </p>
                 <ol className="u3-num">
                   <li>Sit down with the people who own the process.</li>
                   <li>Compare what the program does with the scope items SAP describes for it.</li>

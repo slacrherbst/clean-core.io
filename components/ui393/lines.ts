@@ -22,3 +22,9 @@ export const lineLabel = (r: { from: number; to: number }) => (r.to > r.from ? `
 export const SHOW_LINES_EVENT = 'ui393:show-lines';
 /** The event an action that needs an account sends on a page without one; `SignInToDo` listens. */
 export const SIGN_IN_EVENT = 'ui393:sign-in';
+
+/** Opens the page's `SourceDialog` at these lines, from anywhere on the page. */
+export function showLines(lines: LineRange | null | undefined): void {
+  const r = lineRangeOf(lines);
+  if (r && typeof window !== 'undefined') window.dispatchEvent(new CustomEvent(SHOW_LINES_EVENT, { detail: r }));
+}

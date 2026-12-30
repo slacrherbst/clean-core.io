@@ -178,20 +178,39 @@ function chipsOf(a: CostAssumptions): DecideCostLine['chips'] {
  * written.
  */
 export function decideCostLine(args: { stored: CostAssumptions | null; seed: CostAssumptions; proposals: TypicalProposals }): DecideCostLine {
-  const own = args.stored;
-  if (own) {
-    const cost = costsOf(own);
-    if (DECISION_OPTIONS.every((o) => cost[o] !== null)) {
-      return { basis: 'stored', cost, period: yearsOf(own), chips: chipsOf(own), typical: usesTypical(own), range: rangesOf(own), rebuildDays: rebuildDaysOf(own) };
-    }
+  const { basis, assumptions } = costBasisOf(args);
+  if (!assumptions) return { basis: 'none', cost: NO_COST, period: null, chips: [], typical: false, range: NO_RANGE, rebuildDays: null };
+  return { basis, cost: costsOf(assumptions), period: yearsOf(assumptions), chips: chipsOf(assumptions), typical: basis === 'typical' || usesTypical(assumptions), range: rangesOf(assumptions), rebuildDays: rebuildDaysOf(assumptions) };
+}
+
+/** The assumptions the four options are priced on: the stored ones where they price all four, else typical ones. */
+export function costBasisOf(args: { stored: CostAssumptions | null; seed: CostAssumptions; proposals: TypicalProposals }): { basis: DecideCostLine['basis']; assumptions: CostAssumptions | null } {
+  if (args.stored) {
+    const cost = costsOf(args.stored);
+    if (DECISION_OPTIONS.every((o) => cost[o] !== null)) return { basis: 'stored', assumptions: args.stored };
   }
-  const start = args.seed;
-  const filled: CostAssumptions = { ...start, ...typicalPatch(start, args.proposals) };
+  const filled: CostAssumptions = { ...args.seed, ...typicalPatch(args.seed, args.proposals) };
   const cost = costsOf(filled);
-  if (!DECISION_OPTIONS.some((o) => cost[o] !== null)) {
-    return { basis: 'none', cost: NO_COST, period: null, chips: [], typical: false, range: NO_RANGE, rebuildDays: null };
-  }
-  return { basis: 'typical', cost, period: yearsOf(filled), chips: chipsOf(filled), typical: true, range: rangesOf(filled), rebuildDays: rebuildDaysOf(filled) };
+  return DECISION_OPTIONS.some((o) => cost[o] !== null) ? { basis: 'typical', assumptions: filled } : { basis: 'none', assumptions: null };
+}
+
+export interface WayAmount {
+  option: DecisionOption;
+  low: number;
+  high: number;
+  /** "about EUR 19,000", "EUR 11,000–15,000". */
+  amount: string;
+}
+
+/** The four options priced with a reader's own years and day price (Analyze, Management). Nothing is stored. */
+export function waysCost(a: CostAssumptions, own: { years: number; devDayRate: number }): WayAmount[] {
+  const now: CostAssumptions = { ...a, horizonYears: own.years, devDayRate: own.devDayRate };
+  return DECISION_OPTIONS.flatMap((option) => {
+    const pick = costOptionOf(now, option);
+    const total = pick ? optionCost(now, pick).total : null;
+    const amount = total ? formatMoneyRangeOutward(total, now.currency) : null;
+    return total && amount ? [{ option, low: total.low, high: total.high, amount }] : [];
+  });
 }
 
 function yearsOf(a: CostAssumptions): string | null {

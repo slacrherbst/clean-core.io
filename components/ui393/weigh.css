@@ -650,6 +650,10 @@
     list-style: decimal;
     color: var(--cc-ink-body);
   }
+  .u3-num[data-marks='none'] {
+    padding-left: 0;
+    list-style: none;
+  }
   .u3-num > li {
     padding: 3px 0;
   }
