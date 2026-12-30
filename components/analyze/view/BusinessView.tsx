@@ -83,6 +83,8 @@ export interface BusinessViewProps {
   /** The step lit on the map, and the way to light one. */
   lit?: string | null;
   onLight?: (light: MapSpotlight | null) => void;
+  /** False while the run is still being signed: nothing to share or to go on with yet, so no closing card. */
+  closing?: boolean;
   /** Where the page leads. */
   redesign: { href: string | null; note?: string | null };
   shareHref: string | null;
@@ -406,7 +408,7 @@ export default function BusinessView(p: BusinessViewProps) {
 
       {p.more}
 
-      {p.touring ? null : (
+      {p.touring || p.closing === false ? null : (
         <Closing
           data-analyze-endings="full"
           title="That is the whole program."

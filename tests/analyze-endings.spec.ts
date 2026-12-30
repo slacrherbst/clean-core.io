@@ -276,7 +276,7 @@ test.describe('"What you can do next" (server-free render)', () => {
     const close = view.slice(view.indexOf('data-analyze-endings="full"'));
     for (const way of ['another', 'handover', 'redesign']) expect(close, way).toContain(`data-analyze-ending-open="${way}"`);
     // Not while the walk-through runs: it has its own compact endings.
-    expect(view).toMatch(/\{p\.touring \? null : \(\s*<Closing/);
+    expect(view).toMatch(/\{p\.touring \|\| p\.closing === false \? null : \(\s*<Closing/);
   });
 });
 

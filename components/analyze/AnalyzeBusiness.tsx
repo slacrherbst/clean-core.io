@@ -499,6 +499,7 @@ export default function AnalyzeBusiness({
         lit={lit}
         onLight={light}
         redesign={owner ? { href: redesignHref } : { href: null, note: wt('abiz.redesignReader') }}
+        closing={signed !== null}
         shareHref={signed !== null ? handoverHref : null}
         designQuestionsHref={designHref}
         otherHref={myWorkspaceHref()}
