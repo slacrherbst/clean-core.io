@@ -206,7 +206,7 @@ export function coverageNote(c: CoverageReading): string {
     c.places === 0
       ? 'Every construct read was within the engine’s checks.'
       : c.points === null
-        ? `${plural(c.kinds, 'kind')}, which ${c.kinds === 1 ? 'takes' : 'take'} points off the score.`
+        ? `${plural(c.kinds, 'kind')}. The effect on the signed score is not known.`
         : `${plural(c.kinds, 'kind')}, ${plural(c.points, 'point')} off the score.`;
   return `${cost}${c.missing.length ? ` Not in the upload: ${named(c.missing)}.` : ''}`;
 }

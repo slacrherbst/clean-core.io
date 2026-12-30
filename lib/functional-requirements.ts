@@ -22,6 +22,7 @@ import { sha256Hex } from '@/lib/artefact-digest';
 import { constantUsesOf, runFactsOf, type RunFacts } from '@/lib/abap/business-rule-set-explain';
 import { engineReads3021Apply } from '@/lib/abap/engine-reads-3021-gate';
 import { engineReads390Apply } from '@/lib/abap/engine-reads-390-gate';
+import { engineReads391Apply } from '@/lib/abap/engine-reads-391-gate';
 import { callsOfRun, tablesOfRun } from '@/lib/abap/run-reading';
 import { APP_VERSION } from '@/lib/version';
 
@@ -303,6 +304,8 @@ interface Ctx {
   consumed: Set<string>;
   /** From engine 3.0.21: a constant no condition tests is read for where it filters or sets (`constantUsesOf`). */
   reads3021: boolean;
+  /** 3.9.1: a tested return code is worded by the step that set it. */
+  reads391: boolean;
   /**
    * From engine 3.9.0: what a run reaches and changes; null before. With it only a comparison for equality is read as
    * the filter "only this value"; a CHECK ends the step where it does not hold; "otherwise" names no step behind a
@@ -338,7 +341,7 @@ function thirdPerson(phrase: string): string {
 }
 
 function nodeLabel(ctx: Ctx, node: SkeletonNode): string {
-  return ctx.labels.nodes.get(node.id) || humaniseRoutine(node.label) || node.label;
+  return ctx.labels.shared?.(node.id) || ctx.labels.nodes.get(node.id) || humaniseRoutine(node.label) || node.label;
 }
 
 /** The step a node belongs to, through loop regions up to their FORM or event. */
@@ -555,6 +558,9 @@ function ruleCondition(ctx: Ctx, rule: BusinessRule): string {
     const subject = first.subject ? humaniseField(first.subject, ctx.plain) : 'the value';
     return `${lcFirst(subject)} is ${values.map((v) => `'${v}'`).join(' or ')}`;
   }
+  // 3.9.1: a test of `sy-subrc` is a rule too; it reads by the statement before it ("no freight rate found").
+  const byStep = ctx.reads391 && /\bsy-subrc\b/i.test(first.conditionText) ? conditionPhrase(ctx, first.conditionText, first.lineStart) : null;
+  if (byStep) return lcFirst(byStep);
   const phrase = ruleToSentence({ condition: first.conditionText }, ctx.plain).trim();
   // 3.9.0: a `WHERE` the plain wording cannot read whole (`lifnr = gs_eban-flief AND ekorg = c_purch_org`): the values
   // it asks for say which records are processed; the key fields only find them. A comparison without a value stays code.
@@ -1217,7 +1223,7 @@ export function buildRequirementSet(input: RequirementInput): RequirementSet {
     const step: RequirementStep = {
       id: `S${String(steps.length + 1).padStart(2, '0')}`,
       number: steps.length + 1,
-      label: (callSite ? labels.nodes.get(callSite.id) : null) || humaniseRoutine(routine) || routine,
+      label: (callSite ? labels.shared?.(callSite.id) || labels.nodes.get(callSite.id) : null) || humaniseRoutine(routine) || routine,
       routine,
       anchor: range,
       nodeId: callSite?.id ?? entryNodeId ?? null,
@@ -1318,7 +1324,7 @@ export function buildRequirementSet(input: RequirementInput): RequirementSet {
   }
   for (const s of steps) s.objects = objectsByStep.get(s.id) ?? [];
 
-  const ctx: Ctx = { source, facts, lines, plain, labels, skeleton, byId, outs, ins, stepOfRegion, steps, stepOfLine, objectsByStep, consumed: new Set(), reads3021: engineReads3021Apply(engineVersion), run: runFactsOf(source, engineVersion) };
+  const ctx: Ctx = { source, facts, lines, plain, labels, skeleton, byId, outs, ins, stepOfRegion, steps, stepOfLine, objectsByStep, consumed: new Set(), reads3021: engineReads3021Apply(engineVersion), reads391: engineReads391Apply(engineVersion), run: runFactsOf(source, engineVersion) };
 
   const drafts: Draft[] = [];
   const coveredGateways = new Set<string>();

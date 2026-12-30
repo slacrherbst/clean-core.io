@@ -5,7 +5,9 @@ import { programUnits, RISKS, riskSeverity, runtimeRisks } from '../engine4/runt
 import { matchRow, unitsOf } from '../engine4/statement-kinds';
 import { SUBJECTS, verdictOf, type SubjectText } from '../engine4/statement-verdicts';
 import type { Statement } from '../engine4/statements';
+import { isCustomerLockModule } from './abcd-classification';
 import { closedNames, OPEN, type ClosedNames } from './closed-names';
+import { engineReads392Apply } from './engine-reads-392-gate';
 import type { EvidenceFinding, EvidenceNote } from './evidence-model';
 import { parsedSourceOf } from './statement-reader';
 
@@ -115,7 +117,8 @@ function macroBodies(list: readonly Statement[], blocks: readonly Block[]) {
  * Reads the constructs of a source. `stateOf` tells two places of one routine apart that a run reaches differently
  * (code behind a constant gate), so a group is reached or not as a whole.
  */
-export function readConstructs(code: string, stateOf: (line: number) => string = () => ''): ConstructReading {
+export function readConstructs(code: string, stateOf: (line: number) => string = () => '', engineVersion: string | null = null): ConstructReading {
+  const reads392 = engineReads392Apply(engineVersion);
   const { statements: list, tree } = parsedSourceOf(code);
   const limit = { candidates: CANDIDATES_READ, cut: new Set<number>() };
   const refs = references(list, tree, limit);
@@ -140,7 +143,9 @@ export function readConstructs(code: string, stateOf: (line: number) => string =
     for (const x of s.kind === 'MacroCall' ? expand(s) : [s]) {
       const u = unitsOf(x.tokens);
       const { subject, word: named } = verdictOf(x.kind, u);
-      if (!subject) continue;
+      const chosen = reads392 ? subjectOf392(x, u, (name) => (names ??= closedNames(code)).textsOf(name, lineOf(s))) : null;
+      if (chosen) hits.push({ subject: chosen, text: CHOSEN[chosen], severity: CHOSEN[chosen].severity, word: wordsOf(x, u), statement: s.index, line: lineOf(s) });
+      if (!subject || chosen === 'spool-print') continue;
       const target = subject === 'external-perform' ? programOf(u, ownPrograms, (name) => (names ??= closedNames(code)).textsOf(name, lineOf(s))) : null;
       if (target === 'this') continue;
       if (target === 'open') {
@@ -181,6 +186,45 @@ export function readConstructs(code: string, stateOf: (line: number) => string =
     moduleCalls: groupCalls(calls, placeOf),
     openMacros: new Set([...bodies].filter(([, body]) => body.some(callsPlaceholder)).map(([name]) => name)),
   };
+}
+
+/** From 3.9.2: what the source names only while it runs, and a list that goes to the printer. */
+type ChosenSubject = 'chosen-routine' | 'chosen-field' | 'chosen-table' | 'spool-print';
+
+const CHOSEN: Readonly<Record<ChosenSubject, SubjectText>> = {
+  'chosen-routine': {
+    verdict: 'replaced', say: 'statement', severity: 'Medium', title: 'Subroutine chosen at run time (PERFORM (name))',
+    why: 'The name of the routine comes from a value, so neither this analysis nor a where-used list can say for certain which routine runs. ABAP for Cloud Development has no subroutines.',
+    by: 'Give every variant its own class behind one interface, or choose between the known routines with CASE.',
+  },
+  'spool-print': {
+    verdict: 'replaced', say: 'statement', severity: 'Medium', title: 'List printed to the spool (NEW-PAGE PRINT ON)',
+    why: 'The lines the program writes from here on become a print job. The paper layout stands in the WRITE statements, and ABAP for Cloud Development has no list to print.',
+    by: 'Print through a form: an Adobe form filled by the program, started by output management.',
+  },
+  'chosen-field': {
+    verdict: 'risk', say: 'risk', severity: 'Low', title: 'Field chosen at run time (ASSIGN (name))',
+    why: 'The name of the field is put together while the program runs. The syntax check cannot see it, and when the name is wrong no field is assigned, so the lines after it work with an old value or end in a runtime error.',
+    by: 'Address the field directly, or keep the values in a table with a key. Where the name has to stay open, check SY-SUBRC right after the statement.',
+  },
+  'chosen-table': {
+    verdict: 'risk', say: 'risk', severity: 'High', title: 'Database table to change is chosen at run time',
+    why: 'The table comes from a value, so this source does not say which table is changed, and whoever controls the value controls what is written.',
+    by: 'Name the table in the statement. Where several tables are possible, check the name against a fixed list first.',
+  },
+};
+
+/** `PERFORM (f)`, `ASSIGN (f) TO`, `MODIFY (t) FROM`: null where the statement names its target or the source closes the table. `NEW-PAGE PRINT ON` prints. */
+function subjectOf392(s: Statement, u: readonly string[], textsOf: (name: string) => readonly string[]): ChosenSubject | null {
+  if (s.kind === 'NewPage') return u.includes('PRINT') && u.includes('ON') ? 'spool-print' : null;
+  if (s.kind === 'Perform') return u[1] === '(' ? 'chosen-routine' : null;
+  if (s.kind === 'Assign') return u[1] === '(' && u[3] === ')' && /^[A-Z_<]/.test(u[2] ?? '') && u[4] === 'TO' ? 'chosen-field' : null;
+  if (!/^(?:Insert|Update|Modify|Delete)$/.test(s.kind)) return null;
+  const at = u[1] === '(' ? 1 : /^(?:INTO|FROM)$/.test(u[1] ?? '') && u[2] === '(' ? 2 : 0;
+  const name = u[at + 1] ?? '';
+  if (!at || u[at + 2] !== ')' || !/^[A-Z_<]/.test(name)) return null;
+  const texts = textsOf(name);
+  return texts.length === 0 || texts.some((t) => t.includes(OPEN)) ? 'chosen-table' : null;
 }
 
 const OPEN_PROGRAM: SubjectText = {
@@ -259,6 +303,8 @@ export interface ConstructContext {
   unlistedModule: (name: string) => boolean;
   /** Does a finding made before name this object on this line? */
   named: (line: number, name: string) => boolean;
+  /** From 3.9.2: a lock request on a lock object of the customer's own is a finding. */
+  customerLocks?: boolean;
 }
 
 const RISK_IMPACT = 'Not a clean core level question: a risk at run time, in any edition. It changes neither the score nor the route.';
@@ -313,11 +359,35 @@ export function constructFindings(reading: ConstructReading, context: ConstructC
     });
   }
   for (const c of reading.moduleCalls) {
+    if (context.customerLocks && /^ENQUEUE_/.test(c.name) && isCustomerLockModule(c.name) && !reading.ownModules.has(c.name)) {
+      out.push(customerLockFinding(c.name, c.lines, context));
+      continue;
+    }
     if (reading.ownModules.has(c.name) || !context.unlistedModule(c.name)) continue;
     const lines = c.lines.filter((l) => !context.named(l, c.name) && !out.some((f) => f.objectName === c.name && f.lineStart === l));
     if (lines.length) out.push(unlistedModuleFinding(c.name, lines, context));
   }
   return out.sort((a, b) => a.lineStart - b.lineStart);
+}
+
+/** The lock module of a lock object of the customer's own (`ENQUEUE_EZ…`), from 3.9.2: the lock stays, the call changes. */
+function customerLockFinding(name: string, lines: number[], context: ConstructContext): RawFinding {
+  const factory = context.released('CL_ABAP_LOCK_OBJECT_FACTORY') ? ' through the released class CL_ABAP_LOCK_OBJECT_FACTORY' : '';
+  return {
+    kind: 'classic-statement',
+    title: `Lock request through function module ${name}`,
+    severity: 'Low',
+    confidence: 'High',
+    objectName: name,
+    objectType: 'Function Module',
+    lineStart: lines[0],
+    ...(lines.length > 1 ? { lines } : {}),
+    snippet: context.snippetAt(lines[0]),
+    technicalDetail: `The function module is generated from the lock object ${name.replace(/^ENQUEUE_/, '')}, an object of your own. The source calls it on ${linesText(lines)}.`,
+    cleanCoreImpact: 'Classic ABAP may keep the call. ABAP Cloud code does not call the generated lock modules.',
+    recommendation: `Keep the lock: it protects the data. In ABAP Cloud the same lock object is used${factory}, and a RAP business object locks through its behavior definition.`,
+    targetOptions: ['Developer Extensibility / RAP'],
+  };
 }
 
 /** An SAP module neither file lists: the reading the class gap of 3.4.0 gives a class of the same standing. */

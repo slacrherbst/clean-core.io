@@ -212,7 +212,7 @@ export default function ItView(p: ItViewProps) {
         )}
         {p.findingsDetail ? (
           <FoldList>
-            <Fold title="All findings, with their lines" note={String(p.findingsCount)} data-analyze-findings="">
+            <Fold id={ANALYZE_IT_IDS.kinds} title="All findings, with their lines" note={String(p.findingsCount)} data-analyze-findings="">
               {p.findingsDetail}
             </Fold>
           </FoldList>

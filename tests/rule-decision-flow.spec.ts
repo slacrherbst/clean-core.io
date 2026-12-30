@@ -63,8 +63,12 @@ test.describe('the rules explained (3.0.20)', () => {
     expect(raw.technical?.text).toContain('1,000,000,000');
     expect(raw.headline).toMatch(/technical setting/);
     expect(raw.proposal.kind).toBe('keep');
-    const dec = ruleOf(ex, /c_dec\b/i, reading);
-    expect(dec.topic).toBe('technical');
+    // The decimals of a rounding ("Dec 2" in the owner's report) are a technical setting up to 3.9.1. From 3.9.2 a constant
+    // that is only handed on, here to `round( dec = c_dec )`, is no rule: no case is treated differently because of it.
+    const before = explain(FI, '3.9.1');
+    expect(ruleOf(before.ex, /c_dec\b/i, before.reading).topic).toBe('technical');
+    expect(reading.ruleSet.rules.filter((r) => /c_dec\b/i.test(r.label))).toEqual([]);
+    expect(reading.ruleSet.rules.map((r) => r.id)).toEqual(before.reading.ruleSet.rules.map((r) => r.id).filter((id) => id !== 'BR-002'));
     // "Kind REV" and "Currency EUR" read "REV REV" and "EUR EUR" as titles; the headline names them.
     // `kind` is a component the program declares itself (`kind TYPE c LENGTH 3` in `ty_invoice`), not a dictionary
     // field code: engine 3.1.0 says it as before, never "Field KIND REV".
@@ -301,7 +305,9 @@ test.describe('the decision in one click, on the record that exists (3.0.20)', (
     expect(empty.decided).toBe(0);
     expect(empty.total).toBe(ex.rules.length);
     expect(empty.next).toBe(ex.topics[0].ruleIds[0]);
-    expect(empty.openTechnical.length).toBe(2);
+    // 3.9.2: the raw cap alone; up to 3.9.1 the decimals of the rounding too.
+    expect(empty.openTechnical.length).toBe(1);
+    expect(ruleFlow(explain(FI, '3.9.1').ex, {}).openTechnical.length).toBe(2);
     const first = empty.next!;
     const [entry] = applyStateChoices([], [choiceOf(first, 'keep', '')], { account: ACCOUNT, confirmedAt: '2026-10-21T10:00:00.000Z', revision: 2 });
     const after = ruleFlow(ex, { [first]: entry });
@@ -453,7 +459,7 @@ test.describe('the rules card, rendered (3.0.20)', () => {
     expect(html).toContain('data-rule-flow=""');
     // By basket (owner decision 21.10.2026): the business topics, the technical rules, the undetermined.
     for (const t of basketTopics(ex)) expect(html).toContain(`data-rule-topic="${t.topic}"`);
-    expect(html).toContain('0 of 8 decided');
+    expect(html).toContain('0 of 7 decided');
     // The topic of the next open rule is open; its rules are explained.
     expect(html).toContain('data-rule-said="protects"');
     expect(html).toContain('data-rule-said="example"');
@@ -504,7 +510,7 @@ test.describe('the rules card, rendered (3.0.20)', () => {
     const id = ex.order[0];
     const entries = applyStateChoices([], [choiceOf(id, 'standard', '')], { account: ACCOUNT, confirmedAt: '2026-10-21T10:00:00.000Z', revision: 2 });
     const html = await renderFlow(FI, true, entries);
-    expect(html).toContain('1 of 8 decided');
+    expect(html).toContain('1 of 7 decided');
     expect(html).toContain('data-rule-record="standard"');
     expect(html).toContain('Controller A');
   });

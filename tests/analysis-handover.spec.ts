@@ -437,7 +437,12 @@ test.describe('no model call, nothing written (source guards)', () => {
   });
 
   test('the third ending and the Export entry lead to the same sub-page', () => {
-    expect(read('components/analyze/AnalyzeBusiness.tsx')).toContain("handoverHref={analysisHandoverHref(projectId, 'business')}");
+    // One address for both endings of Business: the walk-through's compact card and the page's closing card (3.9.3).
+    const business = read('components/analyze/AnalyzeBusiness.tsx');
+    expect(business).toContain("const handoverHref = analysisHandoverHref(projectId, 'business');");
+    expect(business).toContain('handoverHref={handoverHref}');
+    expect(business).toContain('shareHref={signed !== null ? handoverHref : null}');
+    expect(read('components/analyze/view/BusinessView.tsx')).toMatch(/href=\{p\.shareHref\}[^\n]*data-analyze-ending-open="handover"/);
     const analyze = read('app/(app)/project/[projectId]/analyze/page.tsx');
     expect(analyze).toContain("'data-analyze-export-handover': ''");
     expect(analyze).toContain("router.push(analysisHandoverHref(projectId as string, 'it'))");

@@ -7,6 +7,8 @@ import { isDemoSubject, readDemoSwitches, type DemoSwitches } from './demo-switc
 import { APP_VERSION } from '../version';
 import { engineReads390Apply } from './engine-reads-390-gate';
 import { engineReads391Apply } from './engine-reads-391-gate';
+import { engineReads392Apply } from './engine-reads-392-gate';
+import { onlyPassedOn, runFactsOf, type RunFacts } from './constant-uses';
 import { sourceForEngine } from './input-hygiene';
 import { readReachability, type Unreached } from './reachability';
 import { readHeaderRules, type HeaderRuleCandidate } from './header-rules';
@@ -19,6 +21,7 @@ import {
 } from './process-skeleton';
 import {
   readBusinessRulesFrom,
+  statementsByKind,
   type DeclaredConstant,
   type RuleCandidate,
   type RuleClass,
@@ -373,7 +376,8 @@ export function deriveBusinessRulesFrom(
   engineVersion: string | null = APP_VERSION,
 ): BusinessRuleSet {
   const demo = readDemoSwitches(source, engineVersion);
-  const before = engineReads391Apply(engineVersion) ? new RuleSetBuilder(source, facts, skeleton, demo, '3.9.0').numbers() : null;
+  let before = engineReads391Apply(engineVersion) ? new RuleSetBuilder(source, facts, skeleton, demo, '3.9.0').numbers() : null;
+  if (engineReads392Apply(engineVersion)) before = new RuleSetBuilder(source, facts, skeleton, demo, '3.9.1', before).numbers();
   return new RuleSetBuilder(source, facts, skeleton, demo, engineVersion, before).build();
 }
 
@@ -482,8 +486,8 @@ function guardKey(keyword: string, lineStart: number, condition: string): string
  */
 function guardStatements(statements: AbapStatement[]): Map<string, AbapStatement> {
   const out = new Map<string, AbapStatement>();
-  for (const statement of statements) {
-    if (statement.keyword !== 'CHECK' && statement.keyword !== 'WHILE') continue;
+  for (const i of statementsByKind(statements).guards) {
+    const statement = statements[i];
     const key = guardKey(statement.keyword, statement.lineStart, afterKeyword(statement));
     if (!out.has(key)) out.set(key, statement);
   }
@@ -633,6 +637,9 @@ class RuleSetBuilder {
   private helpers: Set<string>;
   /** From engine 3.9.1: a condition that tests other fixed values is a rule of its own. */
   private valuesApart: boolean;
+  /** From engine 3.9.2 (`engine-reads-392-gate.ts`). */
+  private reads392: boolean;
+  private runFacts: RunFacts | null = null;
   private cloneOf = new Map<string, number>();
   private index: RuleSetIndex;
 
@@ -642,8 +649,8 @@ class RuleSetBuilder {
     private skeleton: ProcessSkeleton,
     /** The demo switches of `source`, read for the engine of the derivation. */
     private demo: DemoSwitches | null,
-    engineVersion: string | null,
-    /** From engine 3.9.1: the numbers of 3.9.0, which its rules keep. */
+    private engineVersion: string | null,
+    /** From engine 3.9.1: the numbers of the engine before (3.9.0, then 3.9.1), which its rules keep. */
     private earlier: EarlierNumbers | null = null,
   ) {
     this.lines = source.split(/\r?\n/);
@@ -659,15 +666,20 @@ class RuleSetBuilder {
     this.unreached = new Set(skeleton.notDrawn.unreached.map((u) => u.name));
     this.unreachedAt = engineReads390Apply(engineVersion) ? readReachability(sourceForEngine(source, engineVersion)).at : null;
     this.valuesApart = engineReads391Apply(engineVersion);
+    this.reads392 = engineReads392Apply(engineVersion);
     this.helpers = new Set(skeleton.notDrawn.technicalHelpers.map((h) => h.name));
     skeleton.notDrawn.clones.forEach((group, i) => {
       for (const name of group.names) this.cloneOf.set(name, i);
     });
   }
 
-  /** The numbers this engine gives, for a later one to keep. */
+  /**
+   * The numbers this engine gives, for a later one to keep — the ones left unused as well (`withReachedConstants`), so
+   * the constant they belong to keeps them and draws no number of its own that would stay unused again.
+   */
   numbers(): EarlierNumbers {
-    const groups = this.numberedGroups(this.readOccurrences());
+    const occurrences = this.readOccurrences();
+    const groups = this.joinedGroups(occurrences);
     const at = new Map<string, number>();
     for (const { number, group } of groups) {
       for (const o of group) {
@@ -675,7 +687,15 @@ class RuleSetBuilder {
         if (!at.has(place)) at.set(place, number);
       }
     }
-    return { last: Math.max(0, ...groups.map((g) => g.number)), at };
+    let last = Math.max(0, ...groups.map((g) => g.number));
+    // The rules 3.9.1 set apart have numbers of their own, given after those above.
+    if (this.valuesApart) {
+      for (const { number, group } of this.apart(occurrences, groups)) {
+        last = Math.max(last, number);
+        for (const o of group) if (o.origin !== 'constant') at.set(placeOf(o, this.candidates[o.members[0]]), number);
+      }
+    }
+    return { last, at };
   }
 
   build(): BusinessRuleSet {
@@ -697,7 +717,7 @@ class RuleSetBuilder {
       this.tables.flatMap(({ table }) => table.rows.flatMap((r) => (r.constant ? [r.constant.toUpperCase()] : []))),
     );
     const numberedRules = groups.flatMap(({ number, group, reached }) =>
-      this.onlyTableValues(group, tableValues) || this.onlyScreen(group) ? [] : [this.rule(`BR-${String(number).padStart(3, '0')}`, group, reached)],
+      this.onlyTableValues(group, tableValues) || this.onlyScreen(group) || this.onlyPassedOn(group) ? [] : [this.rule(`BR-${String(number).padStart(3, '0')}`, group, reached)],
     );
     // Roadmap 3.0.13 (SD review CR-A3): the arms of a demo-case switch and the
     // checks on the demo parameters are test data, not rules a business keeps
@@ -788,7 +808,8 @@ class RuleSetBuilder {
   private readOccurrences(): Occurrence[] {
     const byPlace = new Map<string, Occurrence>();
     const guards = guardStatements(this.facts.statements);
-    const filters = new Map(this.facts.statements.filter((st) => /\bWHERE\b/i.test(st.text)).map((st) => [st.lineStart, st]));
+    const withWhere = statementsByKind(this.facts.statements).filters.map((i) => this.facts.statements[i]);
+    const filters = new Map(withWhere.map((st) => [st.lineStart, st]));
 
     this.candidates.forEach((candidate, index) => {
       const key = [
@@ -830,7 +851,7 @@ class RuleSetBuilder {
         // 3.9.0: two statements with a WHERE on one line — the one that has this condition.
         const bare = (t: string) => t.replace(/\s+/g, '').toUpperCase();
         occurrence.statement = (this.unreachedAt
-          ? this.facts.statements.find((st) => st.lineStart === candidate.lineStart && /\bWHERE\b/i.test(st.text) && bare(st.text).includes(bare(candidate.conditionText)))
+          ? withWhere.find((st) => st.lineStart === candidate.lineStart && bare(st.text).includes(bare(candidate.conditionText)))
           : undefined) ?? filters.get(candidate.lineStart);
       }
 
@@ -892,16 +913,29 @@ class RuleSetBuilder {
 
   /**
    * From engine 3.9.1: the groups with every other set of tested values standing apart. The number of a rule 3.9.0 joined
-   * stays with the condition it was named after; the others are numbered after all of them, in source order.
+   * stays with the condition it was named after; the others are numbered after all of them, in source order. From 3.9.2 a
+   * rule 3.9.1 set apart keeps the number it got there, so no answer stands beside another rule.
    */
   private apart(occurrences: Occurrence[], joined: NumberedGroup[]): NumberedGroup[] {
     const leads = new Map(joined.map(({ number, group }) => [group.find((o) => o.origin !== 'constant') ?? group[0], number]));
-    let next = Math.max(0, ...joined.map((g) => g.number));
+    const earlier = this.reads392 ? this.earlier : null;
+    let next = earlier ? earlier.last : Math.max(0, ...joined.map((g) => g.number));
     const named = (o: Occurrence) => (this.candidates[o.members[0]].subject ?? '').toUpperCase();
     const read = new Set(occurrences.flatMap((o) => this.constantsReadBy(o)));
     const groups = this.join(occurrences, true, true).filter((group) => group.some((o) => o.origin !== 'constant' || !read.has(named(o))));
+    const kept = new Map<Occurrence[], number>();
+    if (earlier) {
+      const given = new Set<number>();
+      for (const group of groups) {
+        const tested = group.filter((o) => o.origin !== 'constant');
+        const own = (tested.length ? tested : group).flatMap((o) => earlier.at.get(placeOf(o, this.candidates[o.members[0]])) ?? []).filter((n) => !given.has(n));
+        if (!own.length) continue;
+        kept.set(group, Math.min(...own));
+        given.add(Math.min(...own));
+      }
+    }
     return groups.map((group): NumberedGroup => {
-      const known = group.flatMap((o) => leads.get(o) ?? []);
+      const known = earlier ? [kept.get(group) ?? []].flat() : group.flatMap((o) => leads.get(o) ?? []);
       // Every rule says where the constants it reads are declared.
       const own = new Set(group.flatMap((o) => this.constantsReadBy(o)));
       const declared = occurrences.filter((o) => o.origin === 'constant' && own.has(named(o)));
@@ -956,8 +990,12 @@ class RuleSetBuilder {
     return groups.filter((entry) => {
       if (entry.group.some((o) => o.origin !== 'constant')) return true;
       const flows = this.flows.filter((f) => entry.group.some((o) => this.declares(o, f)));
-      const row = [...flows.flatMap((f) => f.readers), ...flows.flatMap((f) => f.under)].find((r) => at.has(r));
-      if (row !== undefined) at.get(row)!.reached.push(...entry.group);
+      const rowOf = (of: ValueFlow[]) => [...of.flatMap((f) => f.readers), ...of.flatMap((f) => f.under)].find((r) => at.has(r));
+      const row = rowOf(flows);
+      // From 3.9.1 constants of one name in several routines each go to the rule their own value reaches.
+      if (row !== undefined && this.valuesApart) {
+        for (const o of entry.group) at.get(rowOf(flows.filter((f) => this.declares(o, f))) ?? row)!.reached.push(o);
+      } else if (row !== undefined) at.get(row)!.reached.push(...entry.group);
       // Named by a call or an output alone: neither a rule nor "declared, not used".
       return row === undefined && (!flows.length || flows.some((f) => f.target !== null));
     });
@@ -1106,7 +1144,7 @@ class RuleSetBuilder {
     const declared = new Map(this.constants.map((c) => [c.written.toUpperCase(), c.written]));
     const branches = [...this.facts.control.branches].sort((a, b) => a.openIndex - b.openIndex);
     for (const branch of branches) {
-      const reading = readDecisionTable(branch, this.facts.statements);
+      const reading = readDecisionTable(branch, this.facts.statements, this.reads392);
       if (!reading) continue;
       const opener = this.facts.statements[branch.openIndex];
       const closer = this.facts.statements[Math.min(branch.closeIndex, this.facts.statements.length - 1)];
@@ -1142,6 +1180,16 @@ class RuleSetBuilder {
     return group.every((o) => {
       const name = this.candidates[o.members[0]]?.subject?.toUpperCase();
       return !!name && tableValues.has(name);
+    });
+  }
+
+  /** From engine 3.9.2: constants alone, none of them used for a decision, a filter, a change or a calculation. */
+  private onlyPassedOn(group: Occurrence[]): boolean {
+    if (!this.reads392 || group.some((o) => o.origin !== 'constant')) return false;
+    const run = (this.runFacts ??= runFactsOf(this.source, this.engineVersion));
+    return !!run && group.every((o) => {
+      const constant = this.candidates[o.members[0]];
+      return !!constant?.subject && onlyPassedOn(this.facts.statements, constant.subject, constant.lineStart, run);
     });
   }
 

@@ -49,7 +49,10 @@ const SELECT_FROM = new RegExp(String.raw`\bFROM${NOT_PROSE}\s+[@\w/(]`, 'i');
 /** A SELECT is a query when its statement names a source; `Select your delivery slot.` names none. */
 function hasSelectStatement(text: string): boolean {
   for (const match of text.matchAll(/^[^\S\r\n]*SELECT\b/gim)) {
-    const rest = text.slice(match.index, match.index + SELECT_REACH);
+    // Neither a comment nor a literal ends the statement or names its source.
+    const rest = text.slice(match.index, match.index + SELECT_REACH)
+      .replace(/^\*.*$/gm, '')
+      .replace(/'[^'\n]*'|`[^`\n]*`|"[^\n]*/g, (part) => (part[0] === '"' ? '' : "''"));
     const end = rest.search(/\.(?:\s|$)/);
     if (SELECT_FROM.test(end < 0 ? rest : rest.slice(0, end))) return true;
   }

@@ -7,7 +7,7 @@
 import type { EvidenceFinding } from '@/lib/abap/evidence-model';
 import type { CloudReadinessGrade } from '@/lib/abap/abcd-classification';
 import { businessTableTerm, humaniseRoutine, wordingEngine } from '@/lib/abap/plain-language';
-import { scoreBand, type ScoreBreakdown } from '@/lib/clean-core-score';
+import { SCORE_BANDS, scoreBand, type ScoreBreakdown } from '@/lib/clean-core-score';
 import { scoreRuleFor } from '@/lib/score-rule';
 import { scoreHeroModel, type Edition, type HeroFinding, type HeroGap, type ScoreHeroModel } from '@/lib/score-hero';
 import { calmRecommendation, calmTitle, findingRows, lookHereFirst } from '@/lib/findings-view';
@@ -225,11 +225,13 @@ function pointsOf(model: ScoreHeroModel): ItPoint[] {
 
 const plural = (n: number, one: string, many = `${one}s`) => `${n.toLocaleString('en-US')} ${n === 1 ? one : many}`;
 
+const inBestBand = (score: number) => scoreBand(score).from === Math.max(...SCORE_BANDS.map((b) => b.from));
+
 function verdictOf(score: number | null, model: ScoreHeroModel | null): string {
   if (score === null) return 'This run has no score. The findings are below.';
   const top = model?.deductions.find((d) => d.points > 0);
-  if (!top) return model?.notAssessed?.points ? 'What could not be read weighs most.' : score >= 91 ? 'Little stands in the way of a clean core.' : `${scoreBand(score).label}.`;
-  if (score >= 91) return 'Close to clean core. Little is left to change.';
+  if (!top) return model?.notAssessed?.points ? 'What could not be read weighs most.' : inBestBand(score) ? 'Little stands in the way of a clean core.' : `${scoreBand(score).label}.`;
+  if (inBestBand(score)) return `${scoreBand(score).label}. Little is left to change.`;
   if (top.kind === 'standard-table-write') return `${top.count === 1 ? 'One line changes' : `${top.count} lines change`} SAP’s own data. That weighs most.`;
   if (top.kind === 'modification') return 'It changes SAP’s own code. That weighs most.';
   const said = words(top.kind)?.title;

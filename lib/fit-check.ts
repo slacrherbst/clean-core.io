@@ -201,7 +201,7 @@ export function standardAnswerBlocks(answer: StandardAnswer): DocBlock[] {
     head: ['SAP standard function', 'What it does', 'Where', 'Lines that show the task', 'To check', 'Known from'],
     rows: answer.matches.map((m) => [
       m.name, m.does, m.where, linesOfMatch(m).map((l) => `L${l}`).join(', '), m.check.join(' '),
-      m.sources.map((s) => (s.url ? `${s.label}, ${s.url}` : s.label)).join(' | '),
+      [...new Set(m.sources.map((s) => (s.url ? `${s.label}, ${s.url}` : s.label)))].join(' | '),
     ]),
   });
   blocks.push({ k: 'note', text: STANDARD_ANSWER_LIMIT });

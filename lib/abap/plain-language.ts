@@ -2689,18 +2689,26 @@ function detailWords(ctx: PlainContext): DetailWords {
     const counted = new RegExp(String.raw`^(?:ADD\s+\S+\s+TO\s+${name}$|${name}\s*=\s*${name}\s*\+)`, 'i');
     return /^\w+$/.test(name) && ctx.statements.some((s) => counted.test(s.text));
   };
+  // A part that is left out leaves nothing in the label: a name met on the way is no name the step leaves unexplained.
+  const quietly = (say: () => string | null): string | null => {
+    const unknown = new Set(words.trace.unknown);
+    const said = say();
+    if (!said) for (const name of words.trace.unknown) if (!unknown.has(name)) words.trace.unknown.delete(name);
+    return said;
+  };
   return {
-    field: (identifier) => {
+    field: (identifier) => quietly(() => {
       if (/^(?:abap_|sy-|syst-)/i.test(identifier)) return null;
       const said = known(variableWords(identifier, words));
       if (ctx.reads392 && said && /^(?:zero|one|first|last|all)$/i.test(said)) return null;
       return said && !/^(?:number|value|text|result|line|counter|indicator|total|count|record|field|data|type|valid)$|(?:^| )(?:to|from|by|for|of|in)$/i.test(said) ? said : null;
-    },
-    item: (identifier) => knownItemOf(identifier, ctx),
-    items: (identifier) => {
+    }),
+    item: (identifier) => quietly(() => knownItemOf(identifier, ctx)),
+    items: (identifier) => quietly(() => {
       const said = itemsOf(identifier, ctx);
-      return /^(?:entries|lines|records|results|outputs|lists|tables|texts|data|messages from SAP)$/i.test(said) ? null : said;
-    },
+      // What a file is made of is no business object: "Read bins", "Save CSVs" (`lt_bin`, `gt_csv`).
+      return /^(?:entries|lines|rows|records|results|outputs|lists|tables|texts|strings|files|contents|bins|binaries|csvs?|xmls?|jsons?|data|messages from SAP)$/i.test(said) ? null : said;
+    }),
     text: (literal) => phraseOfText(literal, words.wide),
     value: (operand) => (/^['`]/.test(operand) ? unquote(operand) : ctx.constants.get(cleanIdentifier(operand)) ?? null),
     numeric,
@@ -3041,7 +3049,8 @@ export function stepName(node: SkeletonNode, ctx?: PlainContext): string {
       case 'output': {
         const target = detailString(node, 'target');
         const label = node.label.toUpperCase();
-        if (target === 'list') return listDetail(node, c) ?? (printsList(node, c) ? 'Print the list' : 'Show the result list');
+        // What goes to the printer is printed, whatever the list says: "Print totals: …".
+        if (target === 'list') return printsList(node, c) ? listDetail(node, c)?.replace(/^(?:Show|List)\b/, 'Print') ?? 'Print the list' : listDetail(node, c) ?? 'Show the result list';
         if (target === 'file') {
           // `… DATASET`: a file on the application server, not on the user's PC.
           if (label === 'OPEN') {
@@ -3422,6 +3431,11 @@ export function outcomeName(
 
 export interface PlainLabels {
   nodes: Map<string, string>;
+  /**
+   * 3.9.1: the name of a step without what tells it apart from another of the same name ("Request approval" for "Request
+   * approval (manager)"), for a sentence that says itself where the step stands. The label itself for every other step.
+   */
+  shared?(nodeId: string): string;
   /** Label of a flow; '' when none. Works for edges that are not in `skeleton.edges`. */
   flow(edge: SkeletonEdge): string;
   /** The exact technical text the label was made from (for tooltips/documentation). */
@@ -3990,6 +4004,7 @@ export function plainLabels(skeleton: ProcessSkeleton, source?: string, options:
   }
 
   // 3.9.1: steps that share a name are told apart by what differs between them (`tell-apart.ts`).
+  const sharedNames = new Map<string, string>();
   if (ctx.reads391 && ctx.words) {
     try {
       const named = skeletonNodes.filter((n) => !/^(?:start|end|gateway|parallel-gateway)$/.test(n.kind));
@@ -4005,12 +4020,16 @@ export function plainLabels(skeleton: ProcessSkeleton, source?: string, options:
         part: () => partOf(n),
         attached: () => bareName((ins.get(n.id) ?? []).filter((e) => e.kind === 'boundary').map((e) => byId.get(e.from))[0]),
       }) })), ORIGINAL_NOTE_ROOM - 3);
-      for (const [id, name] of told) nodes.set(id, name);
+      for (const [id, name] of told) {
+        sharedNames.set(id, nodes.get(id) ?? '');
+        nodes.set(id, name);
+      }
     } catch { /* the names stay as they are */ }
   }
 
   return {
     nodes,
+    shared: (nodeId) => sharedNames.get(nodeId) ?? nodes.get(nodeId) ?? '',
     flow(edge: SkeletonEdge): string {
       try {
         if (!edge || edge.kind === 'boundary') return '';

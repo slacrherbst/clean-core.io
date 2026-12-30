@@ -31,7 +31,8 @@ const LEASE: GenerationLease = { projectId: 'project-1', leaseId: 'lease-1', bud
 test.describe('Cancel ends a pending lease request; a lease granted after it is closed (2894d8c8c601, 1e23c846e6a6, 9830e29be8de, ad9aaaace80d)', () => {
   const realFetch = globalThis.fetch;
   test.beforeAll(() => {
-    if (!getApps().length) initializeApp(firebaseConfig);
+    // Another spec of the same worker may have opened a named app; this test needs the default one.
+    if (!getApps().some((app) => app.name === '[DEFAULT]')) initializeApp(firebaseConfig);
   });
   test.afterEach(() => {
     globalThis.fetch = realFetch;

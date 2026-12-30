@@ -97,6 +97,8 @@ export function settingSwitchesOff(source: string, options: { engineVersion: str
 /** Amounts SAP keeps in the currency of the document, and what a program names when it looks at that currency. */
 const DOCUMENT_AMOUNT = /^(?:NETWR|WRBTR|RMWWR|NETPR|BRTWR|MWSBK|WAVWR|FAKSF)$/;
 const CURRENCY = /WAER|CURR|KURS|KURRF|UKURS|EUR|DMBTR/;
+/** A share of an amount has no currency. */
+const SHARE = /PERC|PROZ|PRZ|PCT|RATIO|QUOTE|ANTEIL/;
 
 /**
  * A limit in one currency held against amounts of any currency.
@@ -124,7 +126,7 @@ export function limitWithoutCurrency(source: string, options: { engineVersion: s
       const name = subjectOf(c.test);
       const lit = literalOf(p, c.test.right[0], s.index);
       const n = numberOf(lit);
-      if (!name || n === null || n < 10 || !(amounts.has(name) || (name.includes('-') && DOCUMENT_AMOUNT.test(last(name))))) continue;
+      if (!name || SHARE.test(name) || n === null || n < 10 || !(amounts.has(name) || (name.includes('-') && DOCUMENT_AMOUNT.test(last(name))))) continue;
       found.push({ line: s, n, lit: lit as string });
     }
   }

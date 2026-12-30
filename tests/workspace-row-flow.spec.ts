@@ -185,6 +185,6 @@ test.describe('a run from a row, cancelled while the project is read', () => {
     const start = list.slice(list.indexOf('const start = useCallback'), list.indexOf('const cancel = useCallback'));
     expect(start).toMatch(/const ran = await runRowSteps\(\{\s*read: \(\) => readOwnProject\(row\.id\),\s*owns,\s*signal: controller\.signal,/);
     expect(start).toContain("if (ran === 'cancelled') return;");
-    expect(start).toContain('signal: controller.signal,\n              onStages,');
+    expect(start).toMatch(/signal: controller\.signal,\s*onStages,/);
   });
 });
