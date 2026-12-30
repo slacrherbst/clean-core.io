@@ -3,6 +3,7 @@ import { readStatements, type AbapStatement } from './abap/statement-reader';
 import { readBlocks } from './abap/block-structure';
 import { readCallGraphFrom } from './abap/call-graph';
 import { engineReads390Apply } from './abap/engine-reads-390-gate';
+import { engineReads392Apply } from './abap/engine-reads-392-gate';
 import { callsOfRun } from './abap/run-reading';
 import { reachableWrites, type ProgramWriteKind } from './abap/reachable-writes';
 import { extractDataCoupling } from './abap/code-assessment';
@@ -279,8 +280,8 @@ export function elementsAtLines(model: MapModel, lines: readonly number[], calls
 }
 
 /** A table's business word with its name, or the name alone (`tableTerm` never guesses). */
-function tableLabel(table: string): { label: string; known: boolean } {
-  const term = tableTerm(table);
+function tableLabel(table: string, reads392: boolean): { label: string; known: boolean } {
+  const term = tableTerm(table, reads392);
   return term ? { label: upperFirst(term.singular), known: true } : { label: table, known: false };
 }
 
@@ -290,6 +291,7 @@ export function dataUseOf(source: string, model: MapModel, engineVersion: string
   const graph = engineReads390Apply(engineVersion) ? callsOfRun(source, engineVersion) : readCallGraphFrom(statements, readBlocks(statements));
   const writes = reachableWrites({ source, statements, graph, engineVersion });
   const calls = routineCallsOf(statements);
+  const reads392 = engineReads392Apply(engineVersion);
 
   const changeGroups = new Map<string, { kind: ProgramWriteKind; object: string; lines: number[] }>();
   for (const w of writes) {
@@ -299,7 +301,7 @@ export function dataUseOf(source: string, model: MapModel, engineVersion: string
     else changeGroups.set(key, { kind: w.kind, object: w.object, lines: [w.lineStart] });
   }
   const changes: FactChartRow[] = [...changeGroups.values()].sort((a, b) => Math.min(...a.lines) - Math.min(...b.lines)).map((g) => {
-    const table = g.kind === 'table-write' ? tableLabel(g.object) : null;
+    const table = g.kind === 'table-write' ? tableLabel(g.object, reads392) : null;
     const lines = sortedLines(g.lines);
     return {
       key: `change:${g.kind}:${g.object}`,
@@ -318,7 +320,7 @@ export function dataUseOf(source: string, model: MapModel, engineVersion: string
     .filter((c) => !changedTables.has(c.tableName.toUpperCase()))
     .sort((a, b) => Math.min(...(a.lineNumbers ?? [Infinity])) - Math.min(...(b.lineNumbers ?? [Infinity])) || a.tableName.localeCompare(b.tableName))
     .map((c) => {
-      const table = tableLabel(c.tableName);
+      const table = tableLabel(c.tableName, reads392);
       const lines = sortedLines(c.lineNumbers ?? []);
       return {
         key: `read:${c.tableName}`,

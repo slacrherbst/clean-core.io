@@ -29,6 +29,8 @@
  * "Delivery date", `FELDKATALOG` → "Field catalog").
  */
 
+import { WORDS_392_ROWS } from './german-words-392';
+
 type Pos = 'verb' | 'noun' | 'action' | 'adj' | 'prep' | 'drop' | 'aux';
 
 interface Entry {
@@ -697,6 +699,8 @@ export interface WordSources {
    * Read for engine 3.9.1: the business glossary (`lib/business-language/glossary.ts`) names a German business noun as
    * a whole ("Rahmenvertrag" → "outline agreement") before a compound is taken apart, and `WORDS_391` is read too.
    */
+  /** Read for engine 3.9.2: the words of `german-words-392.ts` too, behind everything else. */
+  reads392?: boolean;
   glossary?: (word: string) => { singular: string; plural: string; german: string; many: boolean } | null;
 }
 
@@ -705,7 +709,21 @@ function own<T>(table: Readonly<Record<string, T>> | undefined, key: string): T 
   return table && Object.prototype.hasOwnProperty.call(table, key) ? table[key] : undefined;
 }
 
-function lookup(word: string, wide = false, wider = false): Entry | null {
+/** From 3.9.2: the rows of `german-words-392.ts`, read once. */
+let words392: Readonly<Record<string, Entry>> | null = null;
+function read392(): Readonly<Record<string, Entry>> {
+  if (words392) return words392;
+  const out: Record<string, Entry> = {};
+  for (const [pos, rows] of Object.entries(WORDS_392_ROWS) as [Entry['pos'], string][]) {
+    for (const row of rows.split(/[;\n]/)) {
+      const [de, en] = row.split('=').map((x) => x.trim());
+      if (de && en && !out[asciiGerman(de)]) out[asciiGerman(de)] = { pos, en, de };
+    }
+  }
+  return (words392 = Object.freeze(out));
+}
+
+function lookup(word: string, wide = false, wider = false, last = false): Entry | null {
   const hit = own(WORDS, word) ?? (wide ? own(WORDS_310, word) : undefined) ?? (wider ? own(WORDS_391, word) : undefined);
   if (hit) return hit;
   // An inflected adjective: offene, offenen, offener, letzte, erledigten …
@@ -713,6 +731,15 @@ function lookup(word: string, wide = false, wider = false): Entry | null {
     if (word.length > ending.length + 2 && word.endsWith(ending)) {
       const stem = own(WORDS, word.slice(0, -ending.length)) ?? (wide ? own(WORDS_310, word.slice(0, -ending.length)) : undefined)
         ?? (wider ? own(WORDS_391, word.slice(0, -ending.length)) : undefined);
+      if (stem?.pos === 'adj') return { ...stem, de: stem.de + ending, inflected: true };
+    }
+  }
+  if (last) {
+    const words = read392();
+    const own392 = own(words, word);
+    if (own392) return own392;
+    for (const ending of ['en', 'er', 'es', 'em', 'e']) {
+      const stem = word.length > ending.length + 2 && word.endsWith(ending) ? own(words, word.slice(0, -ending.length)) : undefined;
       if (stem?.pos === 'adj') return { ...stem, de: stem.de + ending, inflected: true };
     }
   }
@@ -729,20 +756,20 @@ function glossaryNoun(word: string, glossary: NonNullable<WordSources['glossary'
 }
 
 /** `lieferdatum` → Liefer|datum; `buchungskreis` → listed; `feldkatalog` → Feld|katalog. */
-function compound(word: string, depth = 0, wide = false, glossary?: WordSources['glossary']): Entry | null {
+function compound(word: string, depth = 0, wide = false, glossary?: WordSources['glossary'], last = false): Entry | null {
   if (depth > 2 || word.length < 6) return null;
   const words = (key: string): Entry | undefined => own(WORDS, key) ?? (wide ? own(WORDS_310, key) : undefined)
-    ?? (glossary ? own(WORDS_391, key) ?? glossaryNoun(key, glossary) ?? undefined : undefined);
+    ?? (glossary ? own(WORDS_391, key) ?? glossaryNoun(key, glossary) ?? undefined : undefined) ?? (last ? own(read392(), key) : undefined);
   for (let cut = word.length - 3; cut >= 3; cut--) {
     const head = word.slice(cut);
-    const headEntry = depth === 0 ? (words(head) ?? compound(head, depth + 1, wide, glossary)) : words(head) ?? null;
+    const headEntry = depth === 0 ? (words(head) ?? compound(head, depth + 1, wide, glossary, last)) : words(head) ?? null;
     if (!headEntry || (headEntry.pos !== 'noun' && headEntry.pos !== 'action')) continue;
     for (const first of [word.slice(0, cut), word.slice(0, cut).replace(/s$/, '')]) {
       const linkS = first.length < cut;
       const listed = words(first);
       const mod = own(MODIFIERS, first) ?? (wide ? own(MODIFIERS_310, first) : undefined) ?? (listed?.pos === 'noun' ? listed : null);
       if (!mod || first.length < 3) continue;
-      const modEn = mod === listed ? singularEnglish(mod.en) : mod.en;
+      const modEn = mod === listed ? singularEnglish(mod.en, last) : mod.en;
       const headNoun = headEntry.pos === 'action' ? headEntry.noun ?? headEntry.en : headEntry.en;
       return {
         pos: 'noun',
@@ -755,7 +782,10 @@ function compound(word: string, depth = 0, wide = false, glossary?: WordSources[
   return null;
 }
 
-function singularEnglish(word: string): string {
+function singularEnglish(word: string, reads392 = false): string {
+  // From 3.9.2: "batches" is a batch, and customs and goods have no singular.
+  if (reads392 && /(?:ch|sh|x|ss)es$/.test(word)) return word.slice(0, -2);
+  if (reads392 && /^(?:customs|goods|series)$/.test(word)) return word;
   if (/ies$/.test(word)) return word.slice(0, -3) + 'y';
   if (/[^s]s$/.test(word) && !/data$/.test(word)) return word.slice(0, -1);
   return word;
@@ -783,7 +813,10 @@ function classify(raw: string, sources: WordSources): Token | null {
   if (known) return { kind: 'abbr', entry: noun(known, word.toUpperCase()), upper: true };
   const business = sources.glossary ? glossaryNoun(word, sources.glossary) : null;
   if (business) return { kind: 'de', entry: business };
-  const parts = compound(word, 0, sources.reads310 === true, sources.glossary);
+  // From 3.9.2 a listed word is read before a compound is taken apart: "Vorsteuer" is no tax before something.
+  const late = sources.reads392 ? lookup(word, true, true, true) : null;
+  if (late) return { kind: 'de', entry: late };
+  const parts = compound(word, 0, sources.reads310 === true, sources.glossary, sources.reads392 === true);
   if (parts) return { kind: 'de', entry: parts };
   // A short token is an abbreviation (`FI`, `IC`, `VE`), written as it stands —
   // two letters, or a token with a digit. An unknown three-letter word may be
@@ -963,23 +996,133 @@ export function hasGermanWord(text: string, sources: WordSources = {}): boolean 
  * text this cannot read is shown as the source writes it.
  */
 export function translateGermanText(text: string, sources: WordSources = {}): GermanTranslation | null {
+  return sources.reads392 ? translateClauses(text, sources) : translateSentence(text, sources);
+}
+
+/** From 3.9.2: a text clause by clause, its colons and commas kept — "Umsatzsteuer: nur Inland, kein Export". */
+function translateClauses(text: string, sources: WordSources): GermanTranslation | null {
+  const raw = String(text ?? '').replace(/\s+/g, ' ').trim();
+  if (!raw || raw.length > 120) return null;
+  const parts = raw.replace(/^(?:\d+|[a-z])[.)]\s+(?=\D)/i, '').replace(/[.!?:;,]+$/, '').split(/([:;,]|\s[-–]|(?<!\d)[.!?])\s+/);
+  const out: string[] = [];
+  let german = false;
+  for (let i = 0; i < parts.length; i += 2) {
+    const clause = parts[i].trim();
+    if (!clause) return null;
+    const said = translateSentence(clause, sources);
+    // A clause without a German word is the same in both languages ("Material", "SEPA") or cannot be read.
+    const same = said ? null : clause.split(' ').every((w) => /^(?:\d[\d.,%]*|[A-Z]{2,4})$/.test(w) || own(SHARED, asciiGerman(w))) ? clause : null;
+    if (!said && !same) return null;
+    german ||= !!said;
+    const words = said?.english ?? (same as string);
+    out.push(i && !/^[.!?]$/.test(parts[i - 1]) && !/^[A-Z0-9]{2}/.test(words) ? (CAPITALISED.test(words) ? words : words.charAt(0).toLowerCase() + words.slice(1)) : words);
+    if (parts[i + 1]) out[out.length - 1] += /[-–]/.test(parts[i + 1]) ? ' -' : parts[i + 1];
+  }
+  return german ? { english: out.join(' '), original: raw } : null;
+}
+
+/** Days and months keep their capital in the middle of a sentence. */
+const CAPITALISED = /^(?:January|February|March|April|May|June|July|August|September|October|November|December|(?:Mon|Tues|Wednes|Thurs|Fri|Satur|Sun)day)\b/;
+
+/** An adverb an uninflected German adjective stands for, before a participle or at the end. */
+const ADVERBS: Readonly<Record<string, string>> = Object.freeze({
+  full: 'fully', manual: 'manually', technical: 'technically', automatic: 'automatically', complete: 'completely', permanent: 'permanently', partial: 'partially', separate: 'separately',
+  additional: 'additionally', previous: 'previously', monthly: 'monthly', wrong: 'incorrectly', unlimited: 'indefinitely', final: 'finally',
+});
+
+/** From 3.9.2: the words of a clause in English order — null for an order this cannot turn. */
+function clauseOf(tokens: Token[], raw: readonly string[]): string | null {
+  const en = (t: Token) => (t.entry.pos === 'action' ? t.entry.noun ?? t.entry.en : t.entry.en);
+  const isNoun = (t: Token | undefined) => t?.entry.pos === 'noun' || t?.entry.pos === 'action';
+  const de = (t: Token | undefined) => asciiGerman(t?.entry.de ?? '');
+  const rate = /prozent|steuer|satz\s+(?:nur|von)|erm(?:ä|ae)(?:ß|ss)igt|zins/i.test(raw.join(' '));
+  let list: Token[] = [];
+  tokens.forEach((t, i) => {
+    const word = asciiGerman(raw[i]);
+    // "Umsatz des Kunden": the genitive.
+    if ((word === 'der' || word === 'des') && isNoun(tokens[i - 1]) && tokens[i + 1]) list.push({ kind: 'de', entry: prep('of', word) });
+    else if (t.entry.pos === 'drop') return;
+    else if (/^Nullen$/.test(raw[i])) list.push({ kind: 'de', entry: noun('zeros', 'Nullen') });
+    else if (word === 'satz' && rate) list.push({ kind: 'de', entry: noun('rate', 'Satz') });
+    else if (/^(?:haben|soll)$/.test(word) && /^im$/i.test(raw[i - 1] ?? '')) list.push({ kind: 'de', entry: noun(word === 'soll' ? 'debit' : 'credit', t.entry.de) });
+    else if (word === 'plan' && /^im$/i.test(raw[i - 1] ?? '')) list.push({ kind: 'de', entry: noun('plan', 'Plan') });
+    else if (/^(?:bei|beim)$/.test(word) && tokens[i + 1]?.entry.pos === 'noun') list.push({ kind: 'de', entry: prep('at', word) });
+    else if (/^(?:zur|zum)$/.test(word) && /berechtigung|^grund|^hinweis/i.test(raw[i - 1] ?? '')) list.push({ kind: 'de', entry: prep('for', word) });
+    else if (word === 'am') list.push({ kind: 'de', entry: prep('on', 'am') });
+    else if (word === 'da') list.push({ kind: 'de', entry: prep('there', 'da') });
+    else if (word === 'von' && /^innerhalb$/i.test(raw[i - 1] ?? '')) return;
+    else if (word === 'nach' && !/sort|grupp|aufteil|verteil|getrennt/i.test(raw.join(' '))) list.push({ kind: 'de', entry: prep('after', 'nach') });
+    else if (word === 'fehler' && /^(?:viele|mehrere|alle|zwei|drei)$/i.test(raw[i - 1] ?? '')) list.push({ kind: 'de', entry: noun('errors', 'Fehler') });
+    else if (word === 'als') list.push({ kind: 'de', entry: prep(/er$|^(?:more|less|other)$/.test(list.length ? en(list[list.length - 1]).split(' ')[0] : '') ? 'than' : 'as', 'als') });
+    else list.push(t);
+  });
+  // "Reicht das Lager nicht": a question or a condition without its word.
+  if (list.length > 1 && list[0].entry.pos === 'aux' && list[0].entry.en !== 'please') return null;
+  list = list.filter((t, i) => i === 0 || t.entry.en !== 'please');
+  for (let i = 1; i < list.length; i++) {
+    if (list[i].entry.de === 'werden' && list[i - 1].entry.pos === 'adj') {
+      const [participle] = list.splice(i - 1, 1);
+      list.splice(i - 1, 1, { kind: 'de', entry: aux('be', 'werden') }, participle);
+    }
+  }
+  const last = list[list.length - 1];
+  const modal = list.findIndex((t) => /^(?:must|can|may|should|could)(?: not)?$/.test(t.entry.en));
+  const isNot = (t: Token | undefined) => /^(?:nicht|nie|niemals)$/.test(de(t));
+  if (list.length > 1 && (last.entry.pos === 'verb' || (modal >= 0 && last.entry.en === 'be'))) {
+    list.pop();
+    if (modal >= 0) {
+      // "Ablehnung darf jeder Prüfer buchen": the object stands first; its order is not turned here.
+      if (modal === 0 || (list[modal + 1] && !isNot(list[modal + 1]) && (isNoun(list[modal + 1]) || /^jed/.test(de(list[modal + 1]))) && last.entry.en !== 'be')) return null;
+      list.splice(modal + (isNot(list[modal + 1]) ? 2 : 1), 0, last);
+    } else {
+      const not = list.findIndex(isNot);
+      if (not >= 0) list.splice(not, 1);
+      const at = list[0]?.entry.en === 'please' ? 1 : 0;
+      list.splice(at, 0, ...(not >= 0 ? [{ kind: 'de' as const, entry: aux('do not', 'nicht') }] : []), last);
+    }
+  } else if (modal >= 0 && !isNot(last) && last.entry.pos !== 'adj' && last.entry.pos !== 'noun') return null;
+  // "Sperre reicht nicht": a verb with its "not" behind it.
+  if (isNot(list[list.length - 1]) && list.length > 1 && !/^(?:is|are|was|were|must|can|may|should|could)$/.test(en(list[list.length - 2]))) return null;
+  const out = list.map((t, i) => {
+    const next = list[i + 1];
+    if (t.entry.pos === 'verb' && list[i - 1]?.entry.en === 'when') return gerund(t.entry.en);
+    if (t.entry.de === 'zu' && next?.entry.pos === 'adj') return 'too';
+    const adverb = t.entry.pos === 'adj' && !t.entry.inflected && (!next || !isNoun(next)) ? own(ADVERBS, t.entry.en) : undefined;
+    if (de(t) === 'anzahl' && isNoun(next)) return 'number of';
+    return adverb && (next?.entry.pos === 'adj' || (!next && i > 1 && !/^(?:be|is|are|not|was)$/.test(en(list[i - 1])))) ? adverb : en(t);
+  });
+  return sentenceCase(out.filter(Boolean).join(' ').replace(/\b(to|of|in|by|for) \1\b/g, '$1').replace(/\bin (future|past)\b/g, 'in the $1').replace(/\bcan not\b/g, 'cannot')
+    // "läuft" of a run or a deadline: "Abrechnung läuft" is no "settlement runs".
+    .replace(/\bruns still\b/g, 'is still running').replace(/\bruns(?=$| for$)/, 'is running')
+    // "noch nicht", "nicht mehr" and "sofort" at the end of a clause.
+    .replace(/\bstill not\b/g, 'not yet').replace(/\bnot more\b(?! than\b)/g, 'no longer').replace(/\b(not .+) more$/, '$1 any more').replace(/ immediate$/, ' immediately')) || null;
+}
+
+function translateSentence(text: string, sources: WordSources): GermanTranslation | null {
   try {
     const raw = String(text ?? '').replace(/\s+/g, ' ').trim();
     if (!raw || raw.length > 120) return null;
     const words = raw.replace(/[.!?:;,]+$/, '').split(' ');
     const tokens: Token[] = [];
+    const read: string[] = [];
     for (const w of words) {
       const bare = w.replace(/^[("']+|[)"',.;:!?]+$/g, '');
       if (!bare) continue;
       if (/^&\d?$/.test(bare)) {
         tokens.push({ kind: 'abbr', entry: noun(bare, bare), upper: true });
+        read.push(bare);
         continue;
       }
       const token = classify(bare, sources);
       if (!token || token.kind === 'en') return null;
       tokens.push(token);
+      read.push(bare);
     }
     if (!tokens.some((t) => t.kind === 'de')) return null;
+    if (sources.reads392) {
+      const said = clauseOf(tokens, read);
+      return said ? { english: said, original: raw } : null;
+    }
     const list = tokens.filter((t) => t.entry.pos !== 'drop');
     // The infinitive at the end goes to the front, after "please".
     const last = list[list.length - 1];

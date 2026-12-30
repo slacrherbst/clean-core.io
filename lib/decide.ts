@@ -18,6 +18,7 @@
  * free of Node built-ins, Firebase and server-only packages (`sha256Hex` is the isomorphic digest) —
  * `tests/decide-client-boundary.spec.ts` walks the import graph and fails on the first that is not.
  */
+import { linesOfMatch, type StandardAnswer } from './abap/standard-answer';
 import { sha256Hex } from './artefact-digest';
 import { optionCost, type CostAssumptions, type CostOption } from './cost-assumptions';
 import { DECISION_OPTIONS, DECISION_OPTION_LABELS, optionOfArchitecture, optionOfCostKind, type DecisionOption } from './decision-options';
@@ -119,11 +120,15 @@ export interface DecideCostLine {
 
 const NO_COST: Record<DecisionOption, string | null> = { keep: null, rebuild: null, standard: null, retire: null };
 
+function costOptionOf(a: CostAssumptions, option: DecisionOption): CostOption | undefined {
+  const matching = a.options.filter((o) => optionOfCostKind(o.kind) === option && o.kind !== 'keyuser');
+  return matching.find((o) => o.kind === 'do-nothing') ?? matching[0];
+}
+
 function costsOf(a: CostAssumptions): Record<DecisionOption, string | null> {
   const out: Record<DecisionOption, string | null> = { ...NO_COST };
   for (const option of DECISION_OPTIONS) {
-    const matching = a.options.filter((o) => optionOfCostKind(o.kind) === option && o.kind !== 'keyuser');
-    const pick: CostOption | undefined = matching.find((o) => o.kind === 'do-nothing') ?? matching[0];
+    const pick = costOptionOf(a, option);
     if (!pick) continue;
     const c = optionCost(a, pick);
     out[option] = c.total ? formatMoneyRangeOutward(c.total, a.currency) : null;
@@ -153,20 +158,39 @@ function chipsOf(a: CostAssumptions): DecideCostLine['chips'] {
  * written.
  */
 export function decideCostLine(args: { stored: CostAssumptions | null; seed: CostAssumptions; proposals: TypicalProposals }): DecideCostLine {
-  const own = args.stored;
-  if (own) {
-    const cost = costsOf(own);
-    if (DECISION_OPTIONS.every((o) => cost[o] !== null)) {
-      return { basis: 'stored', cost, period: yearsOf(own), chips: chipsOf(own), typical: usesTypical(own) };
-    }
+  const { basis, assumptions } = costBasisOf(args);
+  if (!assumptions) return { basis: 'none', cost: NO_COST, period: null, chips: [], typical: false };
+  return { basis, cost: costsOf(assumptions), period: yearsOf(assumptions), chips: chipsOf(assumptions), typical: basis === 'typical' || usesTypical(assumptions) };
+}
+
+/** The assumptions the four options are priced on: the stored ones where they price all four, else typical ones. */
+export function costBasisOf(args: { stored: CostAssumptions | null; seed: CostAssumptions; proposals: TypicalProposals }): { basis: DecideCostLine['basis']; assumptions: CostAssumptions | null } {
+  if (args.stored) {
+    const cost = costsOf(args.stored);
+    if (DECISION_OPTIONS.every((o) => cost[o] !== null)) return { basis: 'stored', assumptions: args.stored };
   }
-  const start = args.seed;
-  const filled: CostAssumptions = { ...start, ...typicalPatch(start, args.proposals) };
+  const filled: CostAssumptions = { ...args.seed, ...typicalPatch(args.seed, args.proposals) };
   const cost = costsOf(filled);
-  if (!DECISION_OPTIONS.some((o) => cost[o] !== null)) {
-    return { basis: 'none', cost: NO_COST, period: null, chips: [], typical: false };
-  }
-  return { basis: 'typical', cost, period: yearsOf(filled), chips: chipsOf(filled), typical: true };
+  return DECISION_OPTIONS.some((o) => cost[o] !== null) ? { basis: 'typical', assumptions: filled } : { basis: 'none', assumptions: null };
+}
+
+export interface WayAmount {
+  option: DecisionOption;
+  low: number;
+  high: number;
+  /** "about EUR 19,000", "EUR 11,000–15,000". */
+  amount: string;
+}
+
+/** The four options priced with a reader's own years and day price (Analyze, Management). Nothing is stored. */
+export function waysCost(a: CostAssumptions, own: { years: number; devDayRate: number }): WayAmount[] {
+  const now: CostAssumptions = { ...a, horizonYears: own.years, devDayRate: own.devDayRate };
+  return DECISION_OPTIONS.flatMap((option) => {
+    const pick = costOptionOf(now, option);
+    const total = pick ? optionCost(now, pick).total : null;
+    const amount = total ? formatMoneyRangeOutward(total, now.currency) : null;
+    return total && amount ? [{ option, low: total.low, high: total.high, amount }] : [];
+  });
 }
 
 function yearsOf(a: CostAssumptions): string | null {
@@ -187,6 +211,11 @@ export interface StandardNote {
   signs: { text: string; lines: string[] }[];
   /** The area the program works in mainly, with its SAP objects, or `null`. */
   area: string | null;
+  /**
+   * The standard functions known for the task (`ItFindingsSource.standard`, 3.9.2), each with its lines and what to
+   * check. `null` for a run read before that; `known` is empty where none is known, and `sentence` says so.
+   */
+  functions: { sentence: string; known: { name: string; does: string; lines: string[]; check: string[] }[] } | null;
 }
 
 const SIGN_WORDS: Readonly<Record<'A' | 'B' | 'C', string>> = Object.freeze({
@@ -200,7 +229,7 @@ const SIGN_WORDS: Readonly<Record<'A' | 'B' | 'C', string>> = Object.freeze({
  * class A, B or C (D alone never), and only while the choice is open, Keep or Rebuild: not once Move to SAP standard or
  * Retire is chosen, and not while nothing is chosen and the analysis indicates Retire. `null`: no box.
  */
-export function standardNote(touch: StandardTouch | null, chosen: DecisionOption | null, indicated: DecisionOption | null): StandardNote | null {
+export function standardNote(touch: StandardTouch | null, chosen: DecisionOption | null, indicated: DecisionOption | null, standard: StandardAnswer | null = null): StandardNote | null {
   if (!touch || touch.gate.outcome !== 'offered') return null;
   if (chosen === 'standard' || chosen === 'retire') return null;
   if (chosen === null && indicated === 'retire') return null;
@@ -219,6 +248,12 @@ export function standardNote(touch: StandardTouch | null, chosen: DecisionOption
       ...touch.departures.filter((d) => d.kind !== 'hardcoded-customizing').map((d) => ({ text: `${d.label}.`, lines: lines(d.anchors) })),
     ],
     area: area ? `It works mainly in the SAP area ${area.component}: ${area.objects.slice(0, 4).join(', ')}.` : null,
+    functions: standard
+      ? {
+          sentence: standard.sentence,
+          known: standard.matches.map((m) => ({ name: m.name, does: m.does, lines: linesOfMatch(m).slice(0, 4).map((l) => `L${l}`), check: m.check })),
+        }
+      : null,
   };
 }
 

@@ -184,8 +184,8 @@ const valueWord = (value: string): string => {
 export const ABAP_TOKEN = /\b(?:sy-\w+|abap_(?:true|false)|[gls][vstcrf]_\w+|[gl]t_\w+|p_\w+|s_\w+|c_\w+)\b|<fs_|\bIS INITIAL\b|\bsy-subrc\b/i;
 
 /** A table's business name, with the table beside it: "purchase requisitions (EBAN)". */
-function tableWords(name: string, plural = true): string {
-  const term = tableTerm(name);
+function tableWords(name: string, ctx: PlainContext, plural = true): string {
+  const term = tableTerm(name, ctx.reads392);
   const table = name.toUpperCase();
   if (!term) return plural ? `entries of ${table}` : `an entry in ${table}`;
   return `${lowerFirst(plural ? term.plural : term.singular)} (${table})`;
@@ -689,8 +689,8 @@ function activityStep(r: Reading, element: ProcessMapElement, model: ProcessMapM
   const at = anchor ? statementAt(r, anchor.lineStart) : -1;
   const head = at >= 0 ? r.statements[at] : null;
   const inner = element.opensPlane ? model.elements.filter((e) => e.plane === element.opensPlane && !e.event) : [];
-  const writes = facts.writes.map((w) => `${w.verb === 'created' ? 'creates' : w.verb === 'deleted' ? 'deletes' : w.verb === 'saved' ? 'saves' : 'changes'} ${/^BAPI_/.test(w.table) ? functionWords(w.table).replace(/^the /, 'data through the ') : tableWords(w.table, false)}`);
-  const reads = facts.reads.map((t) => tableWords(t));
+  const writes = facts.writes.map((w) => `${w.verb === 'created' ? 'creates' : w.verb === 'deleted' ? 'deletes' : w.verb === 'saved' ? 'saves' : 'changes'} ${/^BAPI_/.test(w.table) ? functionWords(w.table).replace(/^the /, 'data through the ') : tableWords(w.table, r.ctx, false)}`);
+  const reads = facts.reads.map((t) => tableWords(t, r.ctx));
   let happens: string | null = null;
   let plain = true;
 

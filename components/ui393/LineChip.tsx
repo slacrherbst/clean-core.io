@@ -1,7 +1,7 @@
 'use client';
 
 import React from 'react';
-import { lineLabel, lineRangeOf, SHOW_LINES_EVENT, type LineRange } from './lines';
+import { lineLabel, lineRangeOf, showLines, type LineRange } from './lines';
 
 /** The program lines a statement rests on. Opens the page's `SourceDialog`. Nothing when the lines are unknown. */
 export default function LineChip({ lines }: { lines: LineRange | null | undefined }) {
@@ -13,7 +13,7 @@ export default function LineChip({ lines }: { lines: LineRange | null | undefine
       data-u3-line={`${r.from}-${r.to}`}
       className="u3-line"
       aria-label={r.to > r.from ? `Show source lines ${r.from} to ${r.to}` : `Show source line ${r.from}`}
-      onClick={() => window.dispatchEvent(new CustomEvent(SHOW_LINES_EVENT, { detail: r }))}
+      onClick={() => showLines([r.from, r.to])}
     >
       {lineLabel(r)}
     </button>

@@ -25,6 +25,7 @@ import {
   workshopFileName,
   type FitCheckAnswer,
 } from '@/lib/fit-check';
+import type { StandardAnswer } from '@/lib/abap/standard-answer';
 import type { ItFindingRow } from '@/lib/it-findings';
 import type { Project } from '@/lib/types';
 import { engineVersionOfProject } from '@/lib/run-engine-version';
@@ -46,12 +47,15 @@ export default function FitCheckPanel({
   project,
   touch,
   rows,
+  standard,
   demo,
 }: {
   projectId: string;
   project: Project | null;
   touch: StandardTouch;
   rows: readonly ItFindingRow[];
+  /** The standard functions known for the task (3.9.2), for the workshop package; `null` for an older run. */
+  standard: StandardAnswer | null;
   /** The demo has no project the route could read: nothing is fetched or stored. */
   demo: boolean;
 }) {
@@ -91,6 +95,7 @@ export default function FitCheckPanel({
       date: new Date().toISOString().slice(0, 10),
       touch,
       check,
+      standard,
     });
   const download = async (kind: 'md' | 'docx' | 'bpmn') => {
     setNote(null);

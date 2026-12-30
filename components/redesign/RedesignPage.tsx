@@ -435,7 +435,8 @@ export default function RedesignPage({ projectId }: { projectId: string }) {
   const rebuildBlocked = choice === 'rebuild' && read?.rebuildContract?.blocked === true && read.rebuildContract.route === effectiveRoute;
   const answered = answers.state === 'ready' ? { total: answers.total, open: answers.open } : null;
   const limits = read ? read.draft.conditions.filter((c) => c.source === 'contract-limit').length : null;
-  const note = standardNote(touch, choice, indicated);
+  const standard = program.findings.state === 'ready' ? program.findings.value.standard ?? null : null;
+  const note = standardNote(touch, choice, indicated, standard);
   const earlierOption = program.state.stage === 'chosen' ? program.state.option : null;
 
   const pick = (o: DecisionOption) => {

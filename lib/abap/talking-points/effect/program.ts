@@ -4,6 +4,7 @@ import { symbols, type SymbolEntry, type SymbolTable, lookup } from '../../../en
 import type { Token } from '../../../engine4/tokens';
 import { sourceForEngine } from '../../input-hygiene';
 import { plainContext, type PlainContext } from '../../plain-language';
+import { engineReads392Apply } from '../../engine-reads-392-gate';
 import { readReachability, type Reachability } from '../../reachability';
 import { parsedSourceOf, withParsedSource } from '../../statement-reader';
 
@@ -59,6 +60,8 @@ export interface Program {
   forms: Map<string, Block>;
   /** FORM name → the live statements that perform it. */
   calls: Map<string, Line[]>;
+  /** From 3.9.2: the nouns the points of this program have used. Its presence asks `word` for a noun that a sentence can carry. */
+  nouns?: Set<string>;
 }
 
 const LITERAL = new Set(['textLiteral', 'stringLiteral', 'template']);
@@ -221,7 +224,7 @@ export function read(source: string, engineVersion: string | null): Program {
     }
     return {
       source: clean, lines, tokens: parsed.tokens, statements: parsed.statements, tree, table: symbols(parsed.statements, tree),
-      words: plainContext(clean, { engineVersion }), reach, forms, calls,
+      words: plainContext(clean, { engineVersion }), reach, forms, calls, ...(engineReads392Apply(engineVersion) ? { nouns: new Set<string>() } : {}),
     };
   });
 }

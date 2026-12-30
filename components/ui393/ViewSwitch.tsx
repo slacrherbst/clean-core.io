@@ -1,7 +1,7 @@
 'use client';
 
 import React from 'react';
-import { ArrowRight, Briefcase, CodeXml, Landmark, UserRound } from 'lucide-react';
+import { ArrowRight, Check, Briefcase, CodeXml, Landmark, UserRound } from 'lucide-react';
 import UiButton, { jumpTo, TextButton } from './Button';
 
 export type UiView = 'business' | 'it' | 'management';
@@ -47,7 +47,11 @@ export function ViewGuide({
   text,
   points,
   next,
+  onPoint,
+  headingRef,
+  nextKey,
   onNext,
+  onBack,
   onEnd,
 }: {
   view: UiView;
@@ -57,24 +61,32 @@ export function ViewGuide({
   /** `target` is the id of the section the point leads to. */
   points: ReadonlyArray<{ title: string; text: string; target: string }>;
   next: string;
+  /** Replaces the jump to an element id: the target is then whatever the page's own jump reads. */
+  onPoint?: (target: string) => void;
+  /** Takes the focus when a stop is reached by its button. */
+  headingRef?: React.Ref<HTMLHeadingElement>;
+  nextKey?: string;
   onNext: () => void;
+  onBack?: () => void;
   onEnd: () => void;
 }) {
+  const at = UI_VIEWS.indexOf(view);
   return (
     <section aria-label="First look: three views" data-u3-guide={view} className="u3-guide">
       <header>
         <b>First look: three views</b>
         <ol>
           {UI_VIEWS.map((v, i) => (
-            <li key={v} aria-current={v === view ? 'step' : undefined}>
+            <li key={v} aria-current={v === view ? 'step' : undefined} data-analyze-guide-step={i === at ? 'on' : i < at ? 'done' : 'next'}>
               <span className="u3-n" data-on={v === view ? '' : undefined}>
-                {i + 1}
+                {i < at ? <Check size={12} aria-hidden={true} /> : i + 1}
               </span>
               {UI_VIEW_NAMES[v]}
+              {i < at ? <span className="sr-only">, seen</span> : null}
             </li>
           ))}
         </ol>
-        <TextButton onClick={onEnd} data-u3-guide-end="">
+        <TextButton onClick={onEnd} data-analyze-guide-end="">
           End the guide
         </TextButton>
       </header>
@@ -84,13 +96,15 @@ export function ViewGuide({
             <UserRound size={15} aria-hidden={true} />
             {who}
           </p>
-          <h2 className="u3-h2">{title}</h2>
+          <h2 ref={headingRef} tabIndex={-1} data-analyze-guide-title="" className="u3-h2">
+            {title}
+          </h2>
           <p className="u3-sub">{text}</p>
         </div>
-        <ol>
+        <ol data-analyze-guide-points="">
           {points.map((p, i) => (
             <li key={p.title}>
-              <button type="button" onClick={() => jumpTo(p.target)}>
+              <button type="button" data-analyze-guide-point={i + 1} onClick={() => (onPoint ?? jumpTo)(p.target)}>
                 <span className="u3-n" data-on="">
                   {i + 1}
                 </span>
@@ -101,9 +115,16 @@ export function ViewGuide({
             </li>
           ))}
         </ol>
-        <UiButton onClick={onNext} iconEnd={<ArrowRight size={20} aria-hidden={true} />} data-u3-guide-next="">
-          {next}
-        </UiButton>
+        <div className="u3-guide-on">
+          <UiButton onClick={onNext} iconEnd={<ArrowRight size={20} aria-hidden={true} />} data-analyze-guide-next={nextKey ?? ''}>
+            {next}
+          </UiButton>
+          {onBack ? (
+            <TextButton onClick={onBack} data-analyze-guide-back="">
+              Back
+            </TextButton>
+          ) : null}
+        </div>
       </div>
     </section>
   );

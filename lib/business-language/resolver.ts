@@ -2,7 +2,7 @@ import { hasGermanWord, isUntranslatable, translateGermanText, translateGermanWo
 import { ACRONYMS, FIELD_TERMS_EN, TABLE_TERMS_EN, type PlainTerm } from '../abap/plain-glossary';
 import { SAP_FIELDS, SAP_TABLES } from '../abap/sap-dictionary';
 import { BUSINESS_FIELDS, businessFieldOf, businessFieldOf391 } from './fields';
-import { glossaryGerman, glossaryWords, type GermanTerm } from './glossary';
+import { glossaryGerman, glossaryWords, type GermanReader } from './glossary';
 import { BUSINESS_OBJECTS, businessObjectOf, businessObjectOf391 } from './objects';
 import {
   ENGLISH_NAME_WORDS, ENGLISH_NAME_WORDS_391, ENGLISH_VERBS, MODULE_PREFIXES, NAME_STEMS, NAME_STEMS_391, ROUTINE_STEMS, ROUTINE_STEMS_391, TECHNICAL_PREFIXES,
@@ -29,7 +29,10 @@ export type WordOrigin = 'text' | 'library' | 'value' | 'name' | 'comment' | 'un
  * Whether the vocabulary of engine 3.9.1 is read — the added stems, fields and tables and the business glossary. A
  * function instead of `true` is the glossary read for one program's process area (`glossaryGermanIn`).
  */
-export type Wide = boolean | ((word: string) => GermanTerm | null);
+export type Wide = boolean | GermanReader;
+
+/** Whether the vocabulary of engine 3.9.2 is read too (`glossaryGermanIn(…, true)`). */
+const reads392Of = (wide: Wide): boolean => typeof wide === 'function' && wide.reads392 === true;
 
 const own = <T,>(table: Readonly<Record<string, T>>, key: string): T | undefined =>
   (Object.prototype.hasOwnProperty.call(table, key) ? table[key] : undefined);
@@ -80,13 +83,13 @@ export function businessWords(wide: Wide = false): ReadonlySet<string> {
 }
 
 /** How a German word is read: with the vocabulary of 3.1.0, from 3.9.1 with the glossary behind it. */
-export const germanSources = (wide: Wide): Pick<WordSources, 'reads310' | 'glossary'> =>
-  (wide ? { reads310: true, glossary: typeof wide === 'function' ? wide : glossaryGerman } : { reads310: true });
+export const germanSources = (wide: Wide): Pick<WordSources, 'reads310' | 'glossary' | 'reads392'> =>
+  (wide ? { reads310: true, glossary: typeof wide === 'function' ? wide : glossaryGerman, ...(reads392Of(wide) ? { reads392: true } : {}) } : { reads310: true });
 
 /** The same for a comment or a text: an abbreviation of up to three letters with a second meaning is read in names only. */
-const textSources = (wide: Wide): Pick<WordSources, 'reads310' | 'glossary'> => {
-  const { reads310, glossary } = germanSources(wide);
-  return glossary ? { reads310, glossary: (word) => (word.length > 3 ? glossary(word) : glossaryGerman(word)) } : { reads310 };
+const textSources = (wide: Wide): Pick<WordSources, 'reads310' | 'glossary' | 'reads392'> => {
+  const { reads310, glossary, reads392 } = germanSources(wide);
+  return glossary ? { reads310, glossary: (word) => (word.length > 3 ? glossary(word) : glossaryGerman(word)), ...(reads392 ? { reads392 } : {}) } : { reads310 };
 };
 
 const abbreviations = new Map<string, Readonly<Record<string, string>>>();
@@ -382,7 +385,8 @@ function readText(text: string, wide: Wide): string | null {
     const said = translateGermanText(bare, sources)?.english ?? null;
     if (said || !wide) return said;
     // "Palette ist leer: kein Etikett": the first sentence may be read where the whole is not.
-    const first = bare.split(/[:;.!(]\s/)[0].trim();
+    // From 3.9.2 the point of an abbreviation ("USt-IdNr. erfassen") ends no sentence.
+    const first = bare.split(reads392Of(wide) ? /(?:[:;!(]|(?<!\b(?:[\w-]*nr|ca|bzw|ggf|inkl|max|min|evtl|abs|art))\.)\s/i : /[:;.!(]\s/)[0].trim();
     return first !== bare && first.includes(' ') ? translateGermanText(first, sources)?.english ?? null : null;
   }
   const list = bare.split(' ');

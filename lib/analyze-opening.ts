@@ -538,7 +538,6 @@ export interface GuideStop {
   body: string;
   points: [GuidePoint, GuidePoint, GuidePoint];
   next: string;
-  nextSub: string;
 }
 
 /** This program's own figures for the stops; a figure that is not known leaves its clause out. */
@@ -561,51 +560,44 @@ export function guideStop(view: GuideView, facts: GuideFacts = {}): GuideStop {
     return {
       view,
       who: 'For developers and architects',
-      title: 'IT: how is it built, and what is in its way?',
-      body: 'The engine’s Clean Core Score with every deduction, and the findings beside their code. Fixed rules, no model, the same on every run.',
+      title: 'How is it built, and what is in the way?',
+      body: 'The score, the code and the findings in one place. Every finding names its line.',
       points: [
-        { target: '[data-analyze-it-scorebox]', title: 'The score', text: n(facts.score) ? `${facts.score} of 100, and why` : 'the clean core score, and why' },
-        { target: '[data-analyze-moves]', title: 'What moves the score', text: 'every deduction, the largest first, with its line' },
-        {
-          target: '#analyze-focus',
-          title: 'Look here first',
-          text: n(facts.findings) ? `the weightiest of ${facts.findings.toLocaleString('en-US')} findings, each next to its code` : 'the weightiest findings, each next to its code',
-        },
+        { target: '[data-analyze-moves]', title: 'What would bring it closer', text: n(facts.score) ? `${facts.score} of 100 today; tick a point and see the score move` : 'tick a point and see the score move' },
+        { target: '#read-the-code', title: 'Read the code', text: n(facts.findings) ? `routine by routine, with its ${facts.findings.toLocaleString('en-US')} findings beside it` : 'routine by routine, findings beside it' },
+        { target: '#not-determined', title: 'What could not be read', text: 'so you know what nobody looked at' },
       ],
-      next: 'Next: the Management view',
-      nextSub: 'Business questions are in Business; IT has its own here.',
+      next: 'Next: Management',
     };
   }
   if (view === 'management') {
     return {
       view,
-      who: 'For managers and decision makers',
-      title: 'Management: what is it for, and what needs deciding?',
-      body: 'One page: the purpose, the risk if nothing changes, an indication — not a decision — and the four options. You decide on Decide, with the cost from Economics.',
+      who: 'For those who decide',
+      title: 'What should we decide?',
+      body: 'Four ways, what they cost and which answers are missing. No code.',
       points: [
-        { target: '#management-answer', title: 'What it is for', text: 'and what needs a decision, in two sentences' },
-        { target: '[data-analyze-indication]', title: 'The indication', text: 'what the analysis points to, with its reasons' },
-        { target: '#mgmt-options', title: 'The four options', text: 'keep, rebuild, move to SAP standard, retire' },
+        { target: '#mgmt-standard', title: 'Could SAP standard do this?', text: 'the first question' },
+        { target: '#mgmt-options', title: 'What the four ways cost', text: 'with your own figures' },
+        { target: '#mgmt-needs', title: 'What we need from you', text: 'the answers only people have' },
       ],
-      next: 'Finish: start with the process',
-      nextSub: 'Back to Business, where the walk-through starts.',
+      next: 'Finish, back to Business',
     };
   }
   return {
     view: 'business',
-    who: 'For process owners and business readers',
-    title: 'Business: what does this program do?',
-    body: 'Clean-Core.io rebuilt the process this code runs as a BPMN map. Every step and sentence carries its line in the code — click one to see it.',
+    who: 'For the department',
+    title: 'What does this program do for us?',
+    body: 'No SAP words needed. Read the first lines, then follow one request through the map.',
     points: [
-      { target: '[data-analyze-summary]', title: 'The answer', text: 'what it does, in two sentences, checked against the code' },
+      { target: '[data-analyze-summary]', title: 'What it does, and who is involved', text: 'in a few sentences' },
       {
         target: '[data-analyze-map]',
-        title: 'The process map',
-        text: n(facts.elements) ? `${facts.elements.toLocaleString('en-US')} elements from the code; click a step to open its lines` : 'every element from the code; click a step to open its lines',
+        title: 'The process',
+        text: n(facts.elements) ? `${facts.elements.toLocaleString('en-US')} elements, and every step opens the lines it comes from` : 'every step opens the lines it comes from',
       },
-      { target: '[data-analyze-walk]', title: 'Walk me through it', text: 'stop by stop along the map — the best start' },
+      { target: '#worth-talking-about', title: 'Things worth talking about', text: 'what the code does that nobody may have asked for' },
     ],
-    next: 'Next: the IT view',
-    nextSub: 'Same program, same signed run — another question.',
+    next: 'Next: IT',
   };
 }
