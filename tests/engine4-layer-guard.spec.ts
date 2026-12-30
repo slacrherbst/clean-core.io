@@ -154,9 +154,19 @@ const CONSTRUCTS_EXCEPTION = {
   ]),
 };
 
-test('nothing in the product imports lib/engine4, except the parse-once reader (ADR-133), the class gap (ADR-141), the switch of engine 3.6.0 and the statement inventory of 3.9.0', () => {
+/**
+ * ADR-151 (3.9.0): the rule register reads the deciding conditions from the statements, blocks and symbols of the
+ * strand. Exactly this file, exactly these modules.
+ */
+const RULES_EXCEPTION = {
+  file: path.join('lib', 'abap', 'deciding-conditions.ts'),
+  specs: new Set(['../engine4/blocks', '../engine4/parsed-source', '../engine4/statements', '../engine4/symbols', '../engine4/tokens']),
+};
+
+test('nothing in the product imports lib/engine4, except the parse-once reader (ADR-133), the class gap (ADR-141), the switch of engine 3.6.0, and the statement inventory and the deciding conditions of 3.9.0 (ADR-151)', () => {
   const bad: string[] = [];
   let constructsSeen = false;
+  let rulesSeen = false;
   let exceptionSeen = false;
   let referencesSeen = false;
   let switchSeen = false;
@@ -169,6 +179,7 @@ test('nothing in the product imports lib/engine4, except the parse-once reader (
         else if (rel === REFERENCES_EXCEPTION.file && spec === REFERENCES_EXCEPTION.spec) referencesSeen = true;
         else if (rel === SWITCH_EXCEPTION.file && SWITCH_EXCEPTION.specs.has(spec)) switchSeen = true;
         else if (rel === CONSTRUCTS_EXCEPTION.file && CONSTRUCTS_EXCEPTION.specs.has(spec)) constructsSeen = true;
+        else if (rel === RULES_EXCEPTION.file && RULES_EXCEPTION.specs.has(spec)) rulesSeen = true;
         else bad.push(`${rel} → ${spec}`);
       }
     }
@@ -178,6 +189,7 @@ test('nothing in the product imports lib/engine4, except the parse-once reader (
   expect(referencesSeen).toBe(true);
   expect(switchSeen).toBe(true);
   expect(constructsSeen).toBe(true);
+  expect(rulesSeen).toBe(true);
 });
 
 test('a module the product reads does not call itself inert or unread in its header (QA 9e385135eeec)', () => {
@@ -185,7 +197,7 @@ test('a module the product reads does not call itself inert or unread in its hea
   // could take as a reason to skip them.
   // Every module they reach at run time is on the product path too (QA 88ca06da5ca3).
   const seen = new Set<string>();
-  const queue = [PARSE_ONCE_EXCEPTION.spec, REFERENCES_EXCEPTION.spec, ...SWITCH_EXCEPTION.specs, ...CONSTRUCTS_EXCEPTION.specs].map((s) => path.join(ENGINE4, `${path.basename(s)}.ts`));
+  const queue = [PARSE_ONCE_EXCEPTION.spec, REFERENCES_EXCEPTION.spec, ...SWITCH_EXCEPTION.specs, ...CONSTRUCTS_EXCEPTION.specs, ...RULES_EXCEPTION.specs].map((s) => path.join(ENGINE4, `${path.basename(s)}.ts`));
   while (queue.length) {
     const file = queue.shift()!;
     if (seen.has(file)) continue;

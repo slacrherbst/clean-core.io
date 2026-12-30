@@ -1,11 +1,13 @@
-import { afterKeyword, type AbapStatement, type SourceRange } from './statement-reader';
+import { afterKeyword, parsedSourceOf, type AbapStatement, type SourceRange } from './statement-reader';
 import { containerAt, type BlockKind, type Container } from './block-structure';
 import type { Branch } from './control-flow';
-import { buildProcessFactsFor, type ProcessFacts } from './process-facts';
+import { buildProcessFactsFor, sourceOfFacts, type ProcessFacts } from './process-facts';
 import { readDecisionTable } from './decision-table';
 import { isDemoSubject, readDemoSwitches, type DemoSwitches } from './demo-switches';
 import { APP_VERSION } from '../version';
+import { engineReads390Apply } from './engine-reads-390-gate';
 import { readHeaderRules, type HeaderRuleCandidate } from './header-rules';
+import type { ValueFlow } from './deciding-conditions';
 import {
   buildProcessSkeletonFrom,
   type ProcessSkeleton,
@@ -49,6 +51,10 @@ import {
  *      fourteen rules. A value that differs is never normalised away — two
  *      copies with different thresholds are two rules.
  *
+ * From engine 3.9.0 the arms of one `COND` or `SWITCH` are joined as well, and a
+ * constant no condition names is folded into the rule its value reaches through
+ * a field (`withReachedConstants`); it gives no rule of its own then.
+ *
  * Two thresholds on one field stay two rules (`GE c_critical_score` and `GE
  * c_medium_score`): each is a number somebody may want to change on its own.
  *
@@ -74,7 +80,10 @@ import {
  * the same rules with the same numbers, so a view or step 3.5 derives them from
  * the source of the signed run (its `sourceSha256`) whenever it needs them. The
  * numbers are stable per source, not across revisions of it: a rule inserted
- * above another renumbers it.
+ * above another renumbers it. Across engine versions they are stable where the
+ * rule is: 3.9.0 finds more rules and numbers them after those of 3.8.0, and a
+ * number whose rule was folded into another stays unused, because answers are
+ * recorded against `BR-nnn`.
  *
  * **One name collision, on purpose not resolved here.** 2.1 numbers *branches*
  * `BR-001…` (`control-flow.ts`), and 2.8 and the skeleton carry that number as
@@ -97,6 +106,8 @@ export type BusinessRuleType = 'rule' | 'control';
  *   - `flow-continues`: nothing in the branch ends the flow.
  *   - `skips-iteration`: a `CHECK` inside a loop skips one pass and goes on.
  *   - `loop-condition`: a `WHILE` bounds a loop and goes on after it.
+ *   - `sets-value`: an arm of a `COND` or `SWITCH`, which gives a value (3.9.0).
+ *   - `selects-records`: a `WHERE` that says which records are processed (3.9.0).
  *   - `declaration-only`: a constant no condition reads.
  */
 export type TypeBasisKind =
@@ -106,6 +117,8 @@ export type TypeBasisKind =
   | 'flow-continues'
   | 'skips-iteration'
   | 'loop-condition'
+  | 'selects-records'
+  | 'sets-value'
   | 'declaration-only';
 
 export interface RuleAnchor extends SourceRange {
@@ -126,12 +139,18 @@ export type SentenceKey =
   | 'condition-check'
   | 'condition-check-loop'
   | 'condition-while'
+  /** 3.9.0: a `WHERE` that says which records are processed. */
+  | 'condition-where'
+  /** 3.9.0: an arm of a `COND` or `SWITCH` and the value it gives. */
+  | 'condition-expression'
   | 'repeated'
   | 'repeated-copies'
   | 'branch-body'
   | 'case-body'
   /** Roadmap 3.0.7 (e): a constant that is the value of a decision-table row. */
   | 'decision-value'
+  /** 3.9.0: a fixed value that reaches the condition through a field. */
+  | 'value-set'
   | 'loop-body'
   | 'ends-flow'
   | 'else-ends-flow'
@@ -183,6 +202,8 @@ export interface RuleParameter extends SourceRange {
   viaConstant?: string;
   /** 2.8's caveat, verbatim. */
   caveat?: string;
+  /** 3.9.0: what an arm of a `COND` or `SWITCH` gives, and to which field; a null value is the truth value of an `xsdbool`. */
+  gives?: { target: string; value: string | null };
 }
 
 export type ProcessRelation =
@@ -370,6 +391,11 @@ const LOOP_KINDS = new Set<BlockKind>(['loop', 'do', 'while', 'select', 'provide
 
 const PROGRAM_KEYWORDS = new Set(['REPORT', 'PROGRAM', 'FUNCTION-POOL', 'CLASS-POOL', 'INTERFACE-POOL']);
 
+/** What a statement does with the records its `WHERE` selects; everything not listed reads them. */
+const RECORDS_VERB: Readonly<Record<string, string>> = {
+  LOOP: 'the loop goes through', DELETE: 'the code deletes', UPDATE: 'the code changes', MODIFY: 'the code changes',
+};
+
 const CURRENCY_CAVEAT = 'the currency of the amount';
 const UNIT_CAVEAT = 'the unit of the quantity';
 
@@ -482,6 +508,9 @@ interface Occurrence extends SourceRange {
   sameTestKey?: string;
 }
 
+/** A rule before it is written: its number, its places, and the constants whose value reaches it through a field. */
+interface NumberedGroup { number: number; group: Occurrence[]; reached: Occurrence[] }
+
 interface TypeReading {
   basis: TypeBasisKind;
   control: boolean;
@@ -510,6 +539,8 @@ interface RuleSetIndex {
   gatewayOfCheck: Map<number, SkeletonNode>;
   /** The loop node of a `WHILE`, by the statement it stands on. */
   loopOfStatement: Map<number, SkeletonNode>;
+  /** The nodes anchored at a statement — the read or the loop a `WHERE` belongs to (3.9.0). */
+  nodesOfStatement: Map<number, SkeletonNode[]>;
   /**
    * Per region, its anchored nodes ordered by statement, each with the place it
    * holds in `skeleton.nodes` — `nodesBetween` gives its window back in that
@@ -526,6 +557,7 @@ function buildIndex(facts: ProcessFacts, skeleton: ProcessSkeleton): RuleSetInde
     gatewayOfBranch: new Map(),
     gatewayOfCheck: new Map(),
     loopOfStatement: new Map(),
+    nodesOfStatement: new Map(),
     nodesOfRegion: new Map(),
     classContainers: facts.structure.containers.filter((c) => c.kind === 'class'),
   };
@@ -534,6 +566,9 @@ function buildIndex(facts: ProcessFacts, skeleton: ProcessSkeleton): RuleSetInde
   }
   skeleton.nodes.forEach((node, pos) => {
     if (node.anchor) {
+      const same = index.nodesOfStatement.get(node.anchor.statementIndex);
+      if (same) same.push(node);
+      else index.nodesOfStatement.set(node.anchor.statementIndex, [node]);
       const region = index.nodesOfRegion.get(node.region);
       const entry = { at: node.anchor.statementIndex, pos, node };
       if (region) region.push(entry);
@@ -564,6 +599,9 @@ class RuleSetBuilder {
   private lines: string[];
   private candidates: RuleCandidate[];
   private constants: DeclaredConstant[];
+  /** The fixed values that reach a condition through a field (3.9.0; empty for an earlier engine). */
+  private flows: ValueFlow[];
+  private screenRows: ReadonlySet<number>;
   private program: string | null;
   private unreached: Set<string>;
   private helpers: Set<string>;
@@ -579,9 +617,12 @@ class RuleSetBuilder {
     engineVersion: string | null,
   ) {
     this.lines = source.split(/\r?\n/);
-    const report = readBusinessRulesFrom(facts.statements, facts.structure, facts.control, engineVersion);
+    const text = engineReads390Apply(engineVersion) ? sourceOfFacts(facts) : undefined;
+    const report = readBusinessRulesFrom(facts.statements, facts.structure, facts.control, engineVersion, text === undefined ? null : parsedSourceOf(text));
     this.candidates = report.candidates;
     this.constants = report.constants;
+    this.flows = report.flows ?? [];
+    this.screenRows = report.screenRows ?? new Set();
     this.program = this.readProgram();
     this.index = buildIndex(facts, skeleton);
     this.unreached = new Set(skeleton.notDrawn.unreached.map((u) => u.name));
@@ -592,8 +633,7 @@ class RuleSetBuilder {
   }
 
   build(): BusinessRuleSet {
-    const occurrences = this.readOccurrences();
-    const groups = this.numbered(this.join(occurrences, true), this.join(occurrences, false));
+    const groups = this.numberedGroups(this.readOccurrences());
 
     this.readDecisionTables();
     // A constant whose only use is the value of a decision-table row is not a
@@ -610,8 +650,8 @@ class RuleSetBuilder {
     const tableValues = new Set(
       this.tables.flatMap(({ table }) => table.rows.flatMap((r) => (r.constant ? [r.constant.toUpperCase()] : []))),
     );
-    const numberedRules = groups.flatMap((group, i) =>
-      this.onlyTableValues(group, tableValues) ? [] : [this.rule(`BR-${String(i + 1).padStart(3, '0')}`, group)],
+    const numberedRules = groups.flatMap(({ number, group, reached }) =>
+      this.onlyTableValues(group, tableValues) || this.onlyScreen(group) ? [] : [this.rule(`BR-${String(number).padStart(3, '0')}`, group, reached)],
     );
     // Roadmap 3.0.13 (SD review CR-A3): the arms of a demo-case switch and the
     // checks on the demo parameters are test data, not rules a business keeps
@@ -702,6 +742,7 @@ class RuleSetBuilder {
   private readOccurrences(): Occurrence[] {
     const byPlace = new Map<string, Occurrence>();
     const guards = guardStatements(this.facts.statements);
+    const filters = new Map(this.facts.statements.filter((st) => /\bWHERE\b/i.test(st.text)).map((st) => [st.lineStart, st]));
 
     this.candidates.forEach((candidate, index) => {
       const key = [
@@ -737,6 +778,8 @@ class RuleSetBuilder {
         occurrence.statement = guards.get(
           guardKey(keyword, candidate.lineStart, candidate.conditionText),
         );
+      } else if (candidate.origin === 'where') {
+        occurrence.statement = filters.get(candidate.lineStart);
       }
 
       if (candidate.origin !== 'constant') {
@@ -778,6 +821,54 @@ class RuleSetBuilder {
     return [...(kept as Occurrence[][]), ...groups.filter((group) => !keptSet.has(group))];
   }
 
+  /**
+   * Every rule with its number, in the order of the numbers. From engine 3.9.0 the conditions without a fixed number
+   * are rules too: the rules an earlier engine found keep the number an answer is stored against, a rule that now
+   * joins two of them keeps the lower one (a condition's before a constant's), and the new rules are numbered after all of them.
+   */
+  private numberedGroups(occurrences: Occurrence[]): NumberedGroup[] {
+    const isNew = (o: Occurrence) => o.members.every((m) => this.candidates[m].deciding);
+    const before = occurrences.filter((o) => !isNew(o));
+    const numbered = this.numbered(this.join(before, true), this.join(before, false));
+    if (before.length === occurrences.length && !this.flows.length) return numbered.map((group, i) => ({ number: i + 1, group, reached: [] }));
+    const numberOf = new Map(numbered.flatMap((group, i) => group.flatMap((o) => o.members.map((m) => [m, i + 1] as const))));
+    let next = numbered.length;
+    const groups = this.join(occurrences, true).map((group): NumberedGroup => {
+      const numbersOf = (of: Occurrence[]) => of.flatMap((o) => o.members.flatMap((m) => numberOf.get(m) ?? []));
+      const tested = numbersOf(group.filter((o) => o.origin !== 'constant'));
+      const known = tested.length ? tested : numbersOf(group);
+      return { number: known.length ? Math.min(...known) : (next += 1), group, reached: [] };
+    });
+    return this.withReachedConstants(groups).sort((a, b) => a.number - b.number);
+  }
+
+  /**
+   * From engine 3.9.0: a constant no condition names belongs to the rule its value reaches — the condition that reads
+   * the field it is put into (`lv_limit = gc_limit_ch`, `IF ls_item-netwr > lv_limit`), else the condition it is
+   * written under (`IF kunnr-land1 = 'CH'. lv_form = gc_form_ch.`), whose consequence it is. It gives no entry of its
+   * own then. Its number stays unused, so no other rule moves.
+   */
+  private withReachedConstants(groups: NumberedGroup[]): NumberedGroup[] {
+    const at = new Map<number, NumberedGroup>();
+    for (const entry of groups) {
+      for (const o of entry.group) if (o.origin !== 'constant' && !at.has(o.lineStart)) at.set(o.lineStart, entry);
+    }
+    return groups.filter((entry) => {
+      if (entry.group.some((o) => o.origin !== 'constant')) return true;
+      const flows = this.flows.filter((f) => entry.group.some((o) => this.declares(o, f)));
+      const row = [...flows.flatMap((f) => f.readers), ...flows.flatMap((f) => f.under)].find((r) => at.has(r));
+      if (row !== undefined) at.get(row)!.reached.push(...entry.group);
+      // Named by a call or an output alone: neither a rule nor "declared, not used".
+      return row === undefined && (!flows.length || flows.some((f) => f.target !== null));
+    });
+  }
+
+  /** Whether this declaration is the constant of the flow — by its line and its name, for one line can declare several. */
+  private declares(occurrence: Occurrence, flow: ValueFlow): boolean {
+    return occurrence.lineStart === flow.declaredAt
+      && occurrence.members.some((m) => flow.value.toUpperCase().split(/[-~>]/).pop() === (this.candidates[m].subject ?? '').toUpperCase());
+  }
+
   /** Union of the four joins in the header. Returns the groups in source order. */
   private join(occurrences: Occurrence[], splitArms: boolean): Occurrence[][] {
     const parent = occurrences.map((_, i) => i);
@@ -810,6 +901,8 @@ class RuleSetBuilder {
         if (candidate.valueSetId && !(splitArms && armsStandApart(occurrence))) link(`set:${candidate.valueSetId}`, o);
         // 3. one constant: the declaration and every reader.
         if (candidate.origin === 'constant' && candidate.subject) link(`const:${candidate.subject.toUpperCase()}`, o);
+        // 3.9.0: the arms of one COND or SWITCH.
+        if (candidate.arm) link(`expression:${candidate.arm.expression}`, o);
         if (candidate.viaConstant) link(`const:${candidate.viaConstant.name.toUpperCase()}`, o);
       }
       // 4. the same test written again.
@@ -830,9 +923,9 @@ class RuleSetBuilder {
 
   /* ---------------- one rule ---------------- */
 
-  private rule(id: string, group: Occurrence[]): BusinessRule {
+  private rule(id: string, group: Occurrence[], reached: Occurrence[] = []): BusinessRule {
     const members = group.flatMap((o) => o.members).sort((a, b) => a - b);
-    const parameters = members.map((m) => this.parameter(this.candidates[m]));
+    const parameters = [...members, ...reached.flatMap((o) => o.members)].map((m) => this.parameter(this.candidates[m]));
     const declarations = group.filter((o) => o.origin === 'constant');
     const conditions = group.filter((o) => o.origin !== 'constant');
 
@@ -863,6 +956,7 @@ class RuleSetBuilder {
     // is used — as the outcome, not as a test.
     const asValue = this.decisionValuesOf(declarations);
     this.writeDecisionValues(sentences, asValue);
+    this.writeReachingValues(sentences, conditions, reached);
     this.writeCaveats(sentences, members);
 
     const processElements = this.processElementsOf(conditions);
@@ -940,6 +1034,12 @@ class RuleSetBuilder {
     });
   }
 
+  /** From engine 3.9.0: every condition of the rule asks which button was pressed or sets up a screen field. */
+  private onlyScreen(group: Occurrence[]): boolean {
+    const conditions = group.filter((o) => o.origin !== 'constant');
+    return conditions.length > 0 && conditions.every((o) => this.screenRows.has(o.lineStart));
+  }
+
   /** The rows whose value is one of these declared constants. */
   private decisionValuesOf(declarations: Occurrence[]): Array<{ table: DecisionTable; row: DecisionTable['rows'][number]; name: string }> {
     if (!this.tables.length || !declarations.length) return [];
@@ -975,6 +1075,31 @@ class RuleSetBuilder {
     }
   }
 
+  /** The fixed values behind the fields a rule reads, each with the line that sets it and, for a constant, its declaration (3.9.0). */
+  private writeReachingValues(sentences: SentenceWriter, conditions: Occurrence[], reached: Occurrence[]): void {
+    if (!this.flows.length) return;
+    const rows = new Set(conditions.map((o) => o.lineStart));
+    // One sentence per field, each value once, with every line that sets it.
+    const said = new Map<string, { target: string | null; values: Map<string, SentencePart[]>; anchors: RuleAnchor[] }>();
+    for (const flow of this.flows) {
+      const own = reached.some((o) => this.declares(o, flow));
+      if (!own && !(flow.target && flow.readers.some((r) => rows.has(r)))) continue;
+      const constant = flow.declaredAt !== null ? this.constants.find((c) => c.lineStart === flow.declaredAt && flow.value.toUpperCase().endsWith(c.name)) : undefined;
+      const key = (flow.target ?? '').toUpperCase();
+      const entry = said.get(key) ?? said.set(key, { target: flow.target, values: new Map(), anchors: [] }).get(key)!;
+      entry.values.set(flow.value.toUpperCase(), [code(flow.value), ...(constant ? [text(' ('), code(constant.literal), text(')')] : [])]);
+      for (const at of [{ lineStart: flow.row, lineEnd: flow.endRow }, ...(constant ? [constant] : [])]) {
+        if (!entry.anchors.some((x) => x.lineStart === at.lineStart)) entry.anchors.push(this.anchor(at));
+      }
+    }
+    for (const { target, values, anchors } of said.values()) {
+      const list = [...values.values()].flatMap((v, i) => [...(i === 0 ? [] : [text(i === values.size - 1 ? ' or ' : ', ')]), ...v]);
+      sentences.add('value-set', target
+        ? [code(target), text(' takes its value from '), ...list, text('.')]
+        : [text('The code uses the fixed value '), ...list, text(' here.')], anchors);
+    }
+  }
+
   /** Ties each table to the rules standing in it, once every rule has its number. */
   private finishDecisionTables(rules: BusinessRule[]): DecisionTable[] {
     for (const { table, branch } of this.tables) {
@@ -1002,6 +1127,7 @@ class RuleSetBuilder {
       ruleClass: candidate.ruleClass,
       ...(candidate.viaConstant ? { viaConstant: candidate.viaConstant.name } : {}),
       ...(candidate.caveat ? { caveat: candidate.caveat } : {}),
+      ...(candidate.arm?.target ? { gives: { target: candidate.arm.target, value: candidate.arm.value } } : {}),
       lineStart: candidate.lineStart,
       lineEnd: candidate.lineEnd,
     };
@@ -1075,6 +1201,12 @@ class RuleSetBuilder {
       return this.inLoop(statement.index)
         ? { basis: 'skips-iteration', control: false, anchor: statement }
         : { basis: 'check-leaves', control: true, anchor: statement };
+    }
+    if (occurrence.origin === 'where') {
+      return { basis: 'selects-records', control: false, anchor: occurrence };
+    }
+    if (occurrence.origin === 'expression') {
+      return { basis: 'sets-value', control: false, anchor: occurrence };
     }
     if (occurrence.origin === 'while' && statement) {
       return { basis: 'loop-condition', control: false, anchor: statement };
@@ -1174,6 +1306,21 @@ class RuleSetBuilder {
         sentences.add('condition-while', [...where, text('a loop repeats while '), condition, text(' holds.')], at);
         this.writeLoopBody(sentences, occurrence);
         return;
+      case 'where':
+        sentences.add('condition-where', [
+          ...where, text(`${RECORDS_VERB[occurrence.statement?.keyword.toUpperCase() ?? ''] ?? 'the code reads'} only the records for which `),
+          condition, text(' holds.'),
+        ], at);
+        return;
+      case 'expression': {
+        const arm = this.candidates[occurrence.members[0]].arm;
+        sentences.add('condition-expression', [
+          ...where, arm?.target ? code(arm.target) : text('a value'),
+          ...(arm?.value ? [text(' is '), code(arm.value), text(' where ')] : [text(' says whether ')]),
+          condition, text(' holds.'),
+        ], at);
+        return;
+      }
       default:
         return;
     }
@@ -1313,7 +1460,8 @@ class RuleSetBuilder {
       } else if (candidate.caveat) {
         notes.push({ key: 'caveat', parts: [text('Not stated in the code: '), text(candidate.caveat), text('.')] });
       }
-      if (candidate.subject === null) {
+      // A comparison of two calculations names no value to say it about.
+      if (candidate.subject === null && candidate.values.length > 0) {
         notes.push({ key: 'subject-not-named', parts: [
           text('The code compares '), code(candidate.literal), text(' with an expression, not with a named field.'),
         ] });
@@ -1400,6 +1548,8 @@ class RuleSetBuilder {
       } else if (statement && occurrence.origin === 'check') {
         const gateway = this.index.gatewayOfCheck.get(statement.index);
         if (gateway) push(gateway, 'condition');
+      } else if (statement && occurrence.origin === 'where') {
+        for (const node of this.index.nodesOfStatement.get(statement.index) ?? []) push(node, 'condition');
       } else if (statement && occurrence.origin === 'while') {
         const loop = this.index.loopOfStatement.get(statement.index);
         if (!loop) continue;

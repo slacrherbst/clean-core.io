@@ -79,17 +79,18 @@ export function ruleImpact(rule: Pick<BusinessRule, 'typeBasis' | 'classes' | 'p
  *
  * Deterministic order:
  *   1. only rules with a place on the map (the sentence's anchors open a step);
- *   2. higher `ruleImpact` first;
+ *   2. a branch on a fixed value before a comparison of data or a filter (engine 3.9.0), then higher `ruleImpact` first;
  *   3. among equals, one of each kind of value before a second of the same
  *      kind (a tolerance, an organisational unit, a list) — three different
  *      facts read better than two thresholds;
  *   4. then the engine's own order (rule id).
  */
-export function pickHeroRules<R extends Pick<BusinessRule, 'id' | 'typeBasis' | 'classes' | 'processElements'>>(rules: R[], count = 3): R[] {
+export function pickHeroRules<R extends Pick<BusinessRule, 'id' | 'typeBasis' | 'classes' | 'processElements'> & Partial<Pick<BusinessRule, 'parameters'>>>(rules: R[], count = 3): R[] {
   const order = new Map(rules.map((r, i) => [r.id, i]));
+  const named = (r: R) => !r.parameters || r.parameters.some((p) => p.literal !== '' && p.origin !== 'where' && p.origin !== 'constant');
   const ranked = rules
     .filter((r) => r.processElements.length > 0)
-    .sort((a, b) => ruleImpact(b) - ruleImpact(a) || (order.get(a.id) ?? 0) - (order.get(b.id) ?? 0));
+    .sort((a, b) => Number(named(b)) - Number(named(a)) || ruleImpact(b) - ruleImpact(a) || (order.get(a.id) ?? 0) - (order.get(b.id) ?? 0));
   const kindOf = (r: R) => r.classes[0] ?? 'other';
   const picked: R[] = [];
   const kinds = new Set<string>();

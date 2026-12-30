@@ -1,8 +1,11 @@
+import { decidingReading, type DecidingCondition, type ValueFlow } from './deciding-conditions';
 import { engineReads380Apply } from './engine-reads-380-gate';
+import { engineReads390Apply } from './engine-reads-390-gate';
 import {
   readStatements,
   afterKeyword,
   createLiteralScanner,
+  type parsedSourceOf,
   type AbapStatement,
   type SourceRange,
 } from './statement-reader';
@@ -58,7 +61,15 @@ import { readControlFlowFrom, type Branch, type ControlFlowReport } from './cont
  * select data rather than decide, and anything inside a macro body, which is
  * expanded elsewhere — `control-flow.ts` reports those under `notHandled` for
  * the same reason. No model is called and nothing is inferred beyond the text.
+ *
+ * **From engine 3.9.0** a candidate needs no literal: `deciding-conditions.ts`
+ * adds the conditions that compare the case's own data, the arms of `COND`,
+ * `SWITCH`, `xsdbool` and `boolc`, and the `WHERE` that says which records are
+ * processed. They are numbered after the candidates above, so those keep theirs.
  */
+
+/** The engine 4 reading of a source, as the statement reader hands it out. */
+type ParsedSource = ReturnType<typeof parsedSourceOf>;
 
 export type RuleClass =
   | 'toleranz'
@@ -68,7 +79,11 @@ export type RuleClass =
   | 'ausnahmeliste'
   | 'sonstiges';
 
-export type RuleOrigin = 'if' | 'elseif' | 'when' | 'check' | 'while' | 'constant';
+export type RuleOrigin = 'if' | 'elseif' | 'when' | 'check' | 'while' | 'constant'
+  /** From engine 3.9.0: the `WHERE` of a `SELECT`, `LOOP`, `DELETE` or `UPDATE` that says which records are processed. */
+  | 'where'
+  /** From engine 3.9.0: an arm of a `COND`, `SWITCH`, `xsdbool` or `boolc`. */
+  | 'expression';
 
 export type SubjectKind = 'field' | 'variable' | 'case-selector' | 'not-derivable';
 
@@ -116,6 +131,10 @@ export interface RuleCandidate extends SourceRange {
    * grades something (roadmap 2.8: such a chain opens as a decision table).
    */
   valueSetId?: string;
+  /** From engine 3.9.0: read by `deciding-conditions.ts`. Its `values` may be empty — a comparison of two fields names none. */
+  deciding?: true;
+  /** For an `expression`: what the arm gives, and the expression it is an arm of. */
+  arm?: { target: string | null; value: string | null; expression: string };
 }
 
 export type RejectionReason =
@@ -153,6 +172,10 @@ export interface BusinessRuleReport {
   rejected: RejectedLiteral[];
   /** Every `CONSTANTS` declaration read, technical ones included. */
   constants: DeclaredConstant[];
+  /** From engine 3.9.0: the fixed values that reach a condition through a field (`deciding-conditions.ts`). */
+  flows?: ValueFlow[];
+  /** From engine 3.9.0: the lines of the conditions on a screen command or a screen field — no rule about a case. */
+  screenRows?: Set<number>;
 }
 
 /* ------------------------------------------------------------------ names */
@@ -441,6 +464,9 @@ interface Draft {
   lineEnd: number;
   /** Scope the value set is grouped in — one branch, or one statement. */
   scope: string;
+  /** Read by `deciding-conditions.ts` (3.9.0). */
+  deciding?: true;
+  arm?: RuleCandidate['arm'];
 }
 
 function subjectKindOf(token: Token | null): SubjectKind {
@@ -922,6 +948,8 @@ export function readBusinessRulesFrom(
   controlFlow: ControlFlowReport,
   /** The engine the source is read for; left out, no reading gated after 3.7 applies. */
   engineVersion: string | null = null,
+  /** The engine 4 reading of the same source, for the conditions without a fixed number (3.9.0). */
+  parsed: ParsedSource | null = null,
 ): BusinessRuleReport {
   const { declared, index } = readConstants(statements, structure);
   const reader: Reader = { rejected: [], drafts: [], constants: index, unread: [], reads380: engineReads380Apply(engineVersion) };
@@ -994,11 +1022,90 @@ export function readBusinessRulesFrom(
     });
   }
 
+  const candidates = finish(reader.drafts);
+  // The engine 4 statements and the ones here are two views of one text; without that a line proves nothing.
+  let more: Pick<BusinessRuleReport, 'flows' | 'screenRows'> = {};
+  if (parsed && parsed.compat.length === statements.length && engineReads390Apply(engineVersion)) {
+    const reading = decidingReading(parsed);
+    more = { flows: reading.flows, screenRows: reading.screenRows };
+    const known = new Set(reader.drafts.map((d) => placeKey(d.origin, d.lineStart, d.conditionText)));
+    candidates.push(...finish(readDeciding(reading.conditions, parsed, statements, structure, controlFlow, index, declared, known), candidates.length));
+  }
+
   return {
-    candidates: finish(reader.drafts),
+    candidates,
     rejected: reader.rejected.sort(byPlace),
     constants: declared,
+    ...more,
   };
+}
+
+const placeKey = (origin: RuleOrigin, line: number, condition: string): string => `${origin}|${line}|${condition}`;
+
+/**
+ * From engine 3.9.0: the deciding conditions none of the candidates above stands for (`deciding-conditions.ts`). They
+ * are numbered after those, so a candidate and a rule an earlier engine found keep their numbers.
+ */
+function readDeciding(
+  conditions: readonly DecidingCondition[],
+  parsed: ParsedSource,
+  statements: AbapStatement[],
+  structure: BlockStructure,
+  controlFlow: ControlFlowReport,
+  constants: ConstantIndex,
+  declared: readonly DeclaredConstant[],
+  known: ReadonlySet<string>,
+): Draft[] {
+  const indexOf = new Map<number, number>();
+  parsed.compatToStatement.forEach((s, i) => { if (s >= 0 && !indexOf.has(s)) indexOf.set(s, i); });
+  const arms = new Map(controlFlow.branches.flatMap((branch) => branch.arms.map((arm) => [arm.headerIndex, { branch, arm }] as const)));
+  const out: Draft[] = [];
+  for (const condition of conditions) {
+    const at = indexOf.get(condition.statement);
+    if (at === undefined) continue;
+    const statement = statements[at];
+    const place = arms.get(at);
+    const branched = condition.origin === 'if' || condition.origin === 'elseif';
+    if (branched && !place) continue;
+    const conditionText = place ? place.arm.condition : condition.origin === 'check' ? afterKeyword(statement) : condition.text;
+    if (known.has(placeKey(condition.origin, statement.lineStart, conditionText))) continue;
+    const arm = condition.arm;
+    for (const test of condition.tests) {
+      const base = {
+        origin: condition.origin,
+        branchId: branched ? place!.branch.id : undefined,
+        container: containerAt(structure.containers, statement.lineStart)?.name || undefined,
+        conditionText,
+        valueOffset: test.at,
+        operator: test.operator,
+        subject: test.subject,
+        subjectKind: (!test.subject ? 'not-derivable' : condition.origin === 'where' || /[->~]/.test(test.subject) ? 'field' : 'variable') as SubjectKind,
+        classifyName: test.subject,
+        lineStart: arm?.row ?? statement.lineStart,
+        lineEnd: arm?.endRow ?? statement.lineEnd,
+        scope: `D-${arm?.expression ?? at}`,
+        deciding: true as const,
+        ...(arm ? { arm: { target: arm.target, value: arm.value, expression: arm.expression } } : {}),
+      };
+      const values = test.values.map(({ text: written, declaredAt }) => {
+        // `gc_level-none` of a constant structure: the component declared on that line.
+        const component = declaredAt === null ? undefined : declared.find((c) => c.lineStart === declaredAt && written.toUpperCase().endsWith(`-${c.name}`));
+        const valued = valueOf(classifyToken(component?.written ?? written, 0, /^['`|]/.test(written)), constants)
+          ?? (component ? { literal: component.literal, values: [component.value] } : null);
+        const value = valued?.values[0] ?? written;
+        return {
+          literal: valued?.literal ?? written,
+          values: [test.operator === 'CP' || test.operator === 'NP' ? value.replace(/%/g, '*') : value],
+          viaConstant: valued?.technicalConstant ? undefined : valued?.viaConstant,
+        };
+      });
+      if (values.length === 0) out.push({ ...base, literal: '', values: [] });
+      else if (/BETWEEN$/.test(test.operator)) {
+        out.push({ ...base, literal: values.map((v) => v.literal).join(' AND '), values: values.flatMap((v) => v.values), viaConstant: values.find((v) => v.viaConstant)?.viaConstant });
+      } else for (const value of values) out.push({ ...base, ...value });
+    }
+  }
+  return out;
 }
 
 function byPlace(a: SourceRange, b: SourceRange): number {
@@ -1012,7 +1119,7 @@ function byPlace(a: SourceRange, b: SourceRange): number {
  * is looking for. Relational comparisons never form one: two thresholds on one
  * field are two thresholds.
  */
-function finish(drafts: Draft[]): RuleCandidate[] {
+function finish(drafts: Draft[], numberedBefore = 0): RuleCandidate[] {
   const ordered = [...drafts].sort(
     (a, b) => byPlace(a, b) || a.valueOffset - b.valueOffset,
   );
@@ -1031,7 +1138,7 @@ function finish(drafts: Draft[]): RuleCandidate[] {
   const candidates: RuleCandidate[] = [];
 
   ordered.forEach((draft, i) => {
-    const id = `RC-${String(i + 1).padStart(3, '0')}`;
+    const id = `RC-${String(numberedBefore + i + 1).padStart(3, '0')}`;
     const setKey = draft.subject
       ? `${draft.scope}#${draft.subject.toLowerCase().replace(/\s+/g, '')}`
       : '';
@@ -1039,7 +1146,9 @@ function finish(drafts: Draft[]): RuleCandidate[] {
     const inValueSet = (set?.values.size ?? 0) > 1;
     const caveat = caveatFor(draft.classifyName, draft.values[0] ?? '');
 
-    const ruleKey = `${(draft.subject ?? '?').toLowerCase()}|${draft.operator}|${draft.values.join(',')}`;
+    const ruleKey = draft.values.length
+      ? `${(draft.subject ?? '?').toLowerCase()}|${draft.operator}|${draft.values.join(',')}`
+      : draft.conditionText.toLowerCase();
     const first = seen.get(ruleKey);
     if (!first) seen.set(ruleKey, id);
 
@@ -1061,6 +1170,8 @@ function finish(drafts: Draft[]): RuleCandidate[] {
       repeatOf: first,
       caveat: caveat?.text,
       valueSetId: inValueSet ? setKey : undefined,
+      ...(draft.deciding ? { deciding: true as const } : {}),
+      ...(draft.arm ? { arm: draft.arm } : {}),
       lineStart: draft.lineStart,
       lineEnd: draft.lineEnd,
     });

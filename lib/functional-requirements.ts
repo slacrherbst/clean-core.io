@@ -572,7 +572,9 @@ function ruleDraft(ctx: Ctx, rule: BusinessRule): Draft | null {
   let whenPhrase: string | null = null;
   let otherwise: string | null = null;
   const opened: Array<RequirementStep | null> = [step];
-  const arms = gateway ? armsOf(ctx, gateway.nodeId) : null;
+  // 3.9.0: a `WHERE` says which records are processed; it opens no branch.
+  const selects = tested?.origin === 'where';
+  const arms = gateway && !selects ? armsOf(ctx, gateway.nodeId) : null;
   if (arms) {
     const target = normaliseCond(testedParameter(rule)?.conditionText ?? '');
     const holds = arms.find((a) => a.edge.condition && target && normaliseCond(a.edge.condition).includes(target))
@@ -586,7 +588,7 @@ function ruleDraft(ctx: Ctx, rule: BusinessRule): Draft | null {
       ctx.consumed.add(n.id);
       if (n.expandsTo) opened.push(ctx.stepOfRegion.get(n.expandsTo) ?? null);
     }
-  } else {
+  } else if (!selects) {
     const branch = rule.processElements.filter((e) => e.relation === 'branch');
     const names = [...new Set(branch.map((e) => {
       const n = ctx.byId.get(e.nodeId);
@@ -598,7 +600,9 @@ function ruleDraft(ctx: Ctx, rule: BusinessRule): Draft | null {
 
   const where = step ? q(step.label) : 'this step';
   let statement: string;
-  if (whenPhrase) {
+  if (selects) {
+    statement = `The system shall process only the records where ${cond} in ${where}.`;
+  } else if (whenPhrase) {
     statement = `The system shall ${whenPhrase} when ${cond}${otherwise ? `; otherwise it shall ${otherwise}` : ''}.`;
   } else if (isControl) {
     statement = `The system shall end ${where} when ${cond}.`;
@@ -608,13 +612,13 @@ function ruleDraft(ctx: Ctx, rule: BusinessRule): Draft | null {
 
   const when = `${where} runs`;
   const acceptance: AcceptanceCriterion[] = [
-    { given: capFirst(cond), when, then: `the system ${whenPhrase ? thirdPerson(whenPhrase) : isControl ? `ends ${where}` : 'takes the path the code writes for this case'}` },
+    { given: capFirst(cond), when, then: selects ? 'the record is processed' : `the system ${whenPhrase ? thirdPerson(whenPhrase) : isControl ? `ends ${where}` : 'takes the path the code writes for this case'}` },
     {
       given: `the condition does not hold`,
       when,
       then: otherwise
         ? `the system ${thirdPerson(otherwise)}`
-        : 'the system does not take this path',
+        : selects ? 'the record is left out' : 'the system does not take this path',
     },
   ];
   const boundary = boundaryCriterion(ctx, rule, when);

@@ -392,8 +392,10 @@ const COMPARISONS = /<>|><|>=|<=|=|>|<|\b(?:EQ|NE|GT|LT|GE|LE|CP|NP|CO|CN|CA|NA|
  * instruction that does not produce the case they were promised.
  */
 function combinationOf(rule: BusinessRule, arm: ScenarioArm, needs: number): NeedCombination {
-  if (needs <= 1) return 'single';
   const conditions = rule.parameters.filter((p) => p.origin !== 'constant');
+  // 3.9.0: a comparison of two fields names no value to list; the condition itself says what the record needs.
+  if (conditions.some((p) => p.values.length === 0)) return 'as-written';
+  if (needs <= 1) return 'single';
   // Alternatives: any one of them produces the case, and the counter-check has
   // to avoid every one of them.
   const alternatives = (): NeedCombination => (arm === 'applies' ? 'any' : 'all');
@@ -470,7 +472,9 @@ function needsOf(parameters: readonly RuleParameter[], arm: ScenarioArm): TestDa
       subjectKind: parameter.subjectKind,
       operator: parameter.operator,
       literal: parameter.literal,
-      requirement: `${requirementWords(parameter.operator, arm)} ${parameter.literal}`,
+      requirement: parameter.values.length
+        ? `${requirementWords(parameter.operator, arm)} ${parameter.literal}`
+        : `such that ${parameter.conditionText} ${arm === 'applies' ? 'holds' : 'does not hold'}`,
       anchors: [anchor],
       caveat: parameter.caveat ?? null,
     };
@@ -564,6 +568,8 @@ const OUTCOME: Readonly<Record<TypeBasisKind, readonly [string, string]>> = Obje
   'check-leaves': ['processing goes on', 'processing leaves this block at the anchored statement'],
   'skips-iteration': ['the loop pass goes on', 'the rest of this loop pass is skipped'],
   'loop-condition': ['the body of the loop runs again', 'the loop ends'],
+  'sets-value': ['the value of this arm is taken', 'the value of this arm is not taken'],
+  'selects-records': ['the statement takes the record', 'the statement leaves the record out'],
   // Unreachable from here: a rule whose only place is a declaration produces no
   // scenario at all and is listed under `withoutScenario`. Present so the table
   // stays total over `TypeBasisKind` — a missing key would be an `undefined`
