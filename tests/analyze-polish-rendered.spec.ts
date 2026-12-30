@@ -125,7 +125,7 @@ test('a run of the example, started on the Analyze page', async ({ page }) => {
   await page.locator('[data-program-map]').scrollIntoViewIfNeeded();
   await shot(page, 'map', '[data-program-map]');
   expect(EBAN_WRITE_LINE, 'the example moved again: re-derive the EBAN write line').toBe(240);
-  await page.locator(`[data-program-map-dot="${EBAN_WRITE_LINE}"]`).click();
+  await page.locator(`[data-program-map-dot="${EBAN_WRITE_LINE}"]`).first().click();
   await expect(page.locator('[data-analyze-source-panel]')).toBeVisible();
   await shot(page, 'source', '[data-analyze-source-panel]');
   const panelText = await page.locator('[data-analyze-source-panel]').innerText();
@@ -181,7 +181,8 @@ test('a run of the example, started on the Analyze page', async ({ page }) => {
   await expect(writeRow.locator('[data-program-map-count]')).toHaveText('1 finding');
   // And nowhere else in the row either (QA review of dd189e7328b2, 96793b3a2001).
   await expect(writeRow).not.toContainText('places in the code');
-  await expect(page.locator(`[data-program-map-dot="${EBAN_WRITE_LINE}"]`)).toHaveCount(1);
+  // Two findings stand on this line: the direct write, and that nothing checks the authorization before it.
+  await expect(page.locator(`[data-program-map-dot="${EBAN_WRITE_LINE}"]`)).toHaveCount(2);
 
   // 3. Column numbers read 1..n left to right.
   const heads = page.locator('[data-program-map-column]');

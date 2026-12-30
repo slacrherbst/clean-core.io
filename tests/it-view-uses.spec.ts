@@ -219,7 +219,8 @@ test.describe('the IT view after a signed run of Z_SALES_ORDER_CREATOR', () => {
 
     // (2) The open questions are one list (ADR-081), in IT's side column, and it keeps no more lines than the engine
     // stepped over.
-    const engine = notDetermined({ legacyCode: SALES_ORDER } as Project).count;
+    // The seeded run names no engine, so the page reads it as an earlier one.
+    const engine = notDetermined({ legacyCode: SALES_ORDER, activeRunId: RUN_ID } as Project).count;
     const list = page.locator('#not-determined [data-open-questions]');
     await expect(list).toBeVisible({ timeout: 30000 });
     expect(await page.locator('#not-determined [data-not-determined-item]').count()).toBeLessThanOrEqual(engine);

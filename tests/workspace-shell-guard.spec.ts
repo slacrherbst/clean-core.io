@@ -348,7 +348,10 @@ test.describe('not determined is shown as a thing', () => {
     const open = notDetermined({
       name: 'x',
       legacyCode: "REPORT z.\nOPEN DATASET lv_file FOR OUTPUT IN TEXT MODE ENCODING UTF-8.\n",
-    } as Project);
+      // From engine 3.9.0 the file is a finding; a run of 3.8.0 stepped over it and keeps saying so.
+      activeRunId: 'run-1',
+      analyzerVersion: 'v3.8.0',
+    } as unknown as Project);
     expect(open.noSource).toBe(false);
     expect(open.count).toBeGreaterThan(0);
     expect(open.items[0].anchor).toMatch(/^L\d+$/);

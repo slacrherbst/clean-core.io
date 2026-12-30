@@ -61,6 +61,7 @@ Engine 5: every ABAP statement has an answer, the rule register holds the condit
 
 ### Fixed — across the app
 
+- The executive summary of the analysis handover stays on one page: the three largest deductions by name, the smaller ones in one row with their sum.
 - The IT view reloads its findings for the run it shows. The canvas, the contract, the board deck, the exports and the mail warnings of the admin page were corrected in detail after reviews.
 - Attempts on the platform key that are repeated count against the daily budget.
 

@@ -109,8 +109,8 @@ function readingModel(source = exampleSource(), engine?: string | null): Process
   return buildProcessMapModel({ bpmn, technical, named, fileName: FILE_NAME });
 }
 
-function rulesByNode(source: string, model: ProcessMapModel): Map<string, string[]> {
-  const set = deriveBusinessRules(source);
+function rulesByNode(source: string, model: ProcessMapModel, engineVersion?: string | null): Map<string, string[]> {
+  const set = deriveBusinessRules(source, engineVersion);
   const out = new Map<string, string[]>();
   for (const element of model.elements) {
     if (!element.nodeId || out.has(element.nodeId)) continue;
@@ -776,7 +776,7 @@ test.describe('every step of the 1.000-line example, in at most three actions', 
     const source = exampleSource();
     const model = readingModel(source, PAGE_ENGINE);
     const nav = buildNavigation(model);
-    const rules = rulesByNode(source, model);
+    const rules = rulesByNode(source, model, PAGE_ENGINE);
 
     // §5.9 item 1: the map opens in the overview. The top level and nothing else.
     const rows = await page.locator('[data-tree-node]').evaluateAll((els) =>
@@ -947,7 +947,7 @@ test.describe('every step of the 1.000-line example, in at most three actions', 
     const source = exampleSource();
     const model = readingModel(source, PAGE_ENGINE);
     const nav = buildNavigation(model);
-    const overlays = buildOverlays(model, nav, rulesByNode(source, model));
+    const overlays = buildOverlays(model, nav, rulesByNode(source, model, PAGE_ENGINE));
     const hardCoded = overlays[0];
 
     await expect(page.locator('[data-overlay-count="hard-coded"]')).toHaveText(String(hardCoded.ids.length));

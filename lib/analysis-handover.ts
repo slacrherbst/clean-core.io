@@ -927,7 +927,7 @@ export function handoverDocument(input: HandoverInput, options: HandoverOptions 
     b.push({ k: 'lead', text: answerSentence(input) });
     b.push(
       input.inShort.length
-        ? { k: 'p', text: input.inShort.join(' ') }
+        ? { k: 'p', text: input.inShort.slice(0, 3).join(' ') }
         : { k: 'p', text: `What it does: not determined — the code does not say in a sentence what this program does.${has.has('process') ? ` ${capital(ref('process')!)} shows it step by step.` : ''}` },
     );
     const sev = (s: string) => rows.filter((r) => r.severity === s).length;
@@ -949,12 +949,16 @@ export function handoverDocument(input: HandoverInput, options: HandoverOptions 
     if (input.signedScore !== null) {
       b.push({ k: 'sub', text: `From 100 to ${input.signedScore} — what carries the distance`, mark: 'signed' });
       if (bd) {
+        // One sheet holds the summary: the largest deductions by name, the rest as one row (3.9.0, more kinds of finding).
+        const shown = bd.lines.length > 4 ? bd.lines.slice(0, 3) : bd.lines;
+        const folded = bd.lines.slice(shown.length);
         b.push({
           k: 'waterfall',
           start: 100,
           score: bd.score,
           rows: [
-            ...bd.lines.map((l) => ({ label: kindLabel(l.kind, l.count), sub: whereWords(ofKind(input, l.kind)), points: l.points })),
+            ...shown.map((l) => ({ label: kindLabel(l.kind, l.count), sub: whereWords(ofKind(input, l.kind)), points: l.points })),
+            ...(folded.length ? [{ label: `${folded.length} smaller deductions`, sub: plural(folded.reduce((n, l) => n + l.count, 0), 'finding'), points: folded.reduce((n, l) => n + l.points, 0) }] : []),
             ...(bd.unassessedPoints ? [{ label: 'Statements not assessed', sub: `${plural(bd.unassessedKinds, 'kind')} · never counted as clean`, points: bd.unassessedPoints, hatched: true }] : []),
           ],
           note: [

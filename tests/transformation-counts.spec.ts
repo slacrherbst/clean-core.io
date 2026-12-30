@@ -26,7 +26,8 @@ SELECT SINGLE * FROM vbak INTO ls_order WHERE kunnr = ls_order-kunnr.
 
 test('the seeded project counts findings as Analyze does and names the places in the code', async ({ page }) => {
   test.setTimeout(300_000);
-  const evidence = buildAbapEvidence(SOURCE, 'main.abap', 'private');
+  // The seeded run names no engine: the page reads it as an earlier one.
+  const evidence = buildAbapEvidence(SOURCE, 'main.abap', 'private', undefined, null);
   const findings = findingRows(evidence.findings).length;
   const places = evidence.findings.length;
   expect(places, 'the fixture repeats a pattern, so the units differ').toBeGreaterThan(findings);

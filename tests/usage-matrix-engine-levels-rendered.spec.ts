@@ -4,6 +4,8 @@ import { adminGetDoc, adminMergeDoc } from './helpers/admin-seed';
 import { signInThroughForm } from './helpers/seed-project';
 import { seedLayoutProject } from './helpers/analyze-layout';
 import { APP_VERSION } from '../lib/version';
+import { buildAbapEvidence } from '../lib/abap/evidence-model';
+import { routeExtensibility } from '../lib/abap/extensibility-router';
 
 /**
  * QA test gaps 57473f12a8c9, 0a3d34404aa7, a3037bb0dd72, 4bd83fc91d25 (review of 16c7eb0ad90b), the rendered half:
@@ -40,10 +42,20 @@ test.beforeAll(async () => {
   await adminMergeDoc('projects', seeded.po, { usageReport: USAGE_REPORT });
 });
 
-/** Stamps the project and its run with `version`, as a run of that engine carries it. */
+/** Stamps the project and its run with `version`, with the score and the route a run of that engine signed. */
 async function stampEngine(version: string) {
-  await adminMergeDoc('projects', seeded.po, { analyzerVersion: version });
-  await adminMergeDoc(`projects/${seeded.po}/runs`, runId, { analyzerVersion: version });
+  const project = await adminGetDoc('projects', seeded.po);
+  const deployment = project?.s4Deployment === 'public' ? 'public' : 'private';
+  const evidence = buildAbapEvidence(String(project?.legacyCode ?? ''), 'main.abap', deployment, undefined, version);
+  const route = routeExtensibility(evidence, deployment, version);
+  const stamp = {
+    analyzerVersion: version,
+    cleanCoreScore: route.cleanCoreScore,
+    extensibilityRoute: route.recommendedRoute,
+    originalRecommendation: route.recommendedRoute,
+  };
+  await adminMergeDoc('projects', seeded.po, stamp);
+  await adminMergeDoc(`projects/${seeded.po}/runs`, runId, stamp);
 }
 
 const isMatrixLookup = (req: Request) => {
