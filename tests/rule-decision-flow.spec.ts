@@ -218,13 +218,19 @@ START-OF-SELECTION.
   });
 
   test('the measure: every rule of the four programs has a plain explanation and an example with a value from its code', () => {
-    for (const source of [FI, QM, PO, BIG]) {
-      const { ex, reading } = explain(source);
+    for (const [source, engine] of [FI, QM, PO, BIG].flatMap((s) => [[s, '3.8.0'], [s, undefined]] as const)) {
+      const { ex, reading } = explain(source, engine);
       const c = explanationCoverage(ex);
       expect(c.explained).toBe(c.rules);
-      expect(c.withExample).toBe(c.rules);
+      // Engine 5 (3.9.0) reads conditions that compare data with data or ask for a blank (`gs_eban-matnr IS INITIAL`):
+      // no value stands in the code, so none is made up. Every rule with a value has its example but one: the
+      // selection of the 1,000-line example, which begins with a date known only at run time.
+      const fixed = new Set(reading.ruleSet.rules.filter((r) => r.parameters.some((p) => p.values.length > 0 || p.literal !== '')).map((r) => r.id));
+      const without = ex.rules.filter((e) => !e.example).map((e) => e.id);
+      if (engine) expect(c.withExample).toBe(c.rules);
+      else expect(without.filter((id) => fixed.has(id))).toEqual(source === BIG ? ['BR-035'] : []);
       // A real value: the example names a value the rule's own parameters hold, as the code writes it.
-      for (const e of ex.rules) {
+      for (const e of ex.rules.filter((r) => !without.includes(r.id))) {
         const rule = reading.ruleSet.rules.find((r) => r.id === e.id)!;
         const literals = rule.parameters.flatMap((p) => (p.values.length ? p.values : [p.literal])).map((v) => v.replace(/^'|'$/g, '').replace(/\*$/, ''));
         const text = (e.example?.text ?? '').replace(/(\d),(\d)/g, '$1$2');

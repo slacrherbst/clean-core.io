@@ -467,8 +467,10 @@ function valueFlows(parsed: ParsedSource, known: Known): ValueFlow[] {
     const units = unitsOf(s.tokens);
     const assignment = assignmentOf(s);
     const right = assignment?.right ?? units;
-    const constants = right.flatMap((u) => {
-      const entry = u.kind === 'name' ? constantOf(known, u.up, s.index) : null;
+    const constants = right.flatMap((u, i) => {
+      // `round( val = lv_x dec = c_dec )`: how a number is written, not a value the field takes.
+      const digits = right[i - 1]?.up === '=' && /^(?:DEC|PREC)$/.test(right[i - 2]?.up ?? '');
+      const entry = u.kind === 'name' && !digits ? constantOf(known, u.up, s.index) : null;
       return entry && entry.statement !== s.index ? [{ value: u.text, declaredAt: entry.row }] : [];
     });
     const literal = assignment && !constants.length ? only(right) : null;

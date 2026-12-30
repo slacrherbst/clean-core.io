@@ -692,6 +692,8 @@ interface RuleContext {
    * (`constantUsesOf`). Non-empty only for such a constant, which is then not `declarationOnly`.
    */
   uses: ConstantUse[];
+  /** From engine 3.9.0, for a rule that begins with a `WHERE` on a constant: where the program also writes that constant. */
+  writes: ConstantUse[];
   /** From engine 3.9.0: the conditions name no fixed value — data of the case is compared with data, or a mark is asked for. */
   valueFree: boolean;
   /** From engine 3.9.0, for a rule that begins with a `WHERE`: what the statement does with the records it selects. */
@@ -717,7 +719,14 @@ function contextOf(rule: BusinessRule, facts: ExplainFacts, ctx: PlainContext, r
   // 3.0.21 (owner decision 22.10.2026): a constant that filters what is read or sets what is written is a business
   // decision, not "declared, not used". Only a constant that reaches no condition, WHERE or write stays as it was.
   const decl = rule.parameters[0];
-  const uses = reads3021 && declarationOnly && decl?.subject && operatorOf(decl) === 'VALUE' ? constantUsesOf(facts.statements, decl.subject, decl.lineStart, run) : [];
+  // 3.9.0: a constant a `WHERE` names is part of that rule; what the program writes it into still belongs to it — and
+  // is all that is left of it where no run reaches the `WHERE`.
+  const writes = run && tests[0]?.origin === 'where'
+    ? rule.parameters.filter((p) => p.origin === 'constant' && p.subject).flatMap((p) => constantUsesOf(facts.statements, p.subject!, p.lineStart, run)).filter((u) => u.kind === 'sets')
+    : [];
+  const unreached = rule.withoutProcessElement?.reason === 'unreached';
+  const uses = unreached && writes.length > 0 ? writes
+    : reads3021 && declarationOnly && decl?.subject && operatorOf(decl) === 'VALUE' ? constantUsesOf(facts.statements, decl.subject, decl.lineStart, run) : [];
   return {
     rule,
     tests,
@@ -725,7 +734,7 @@ function contextOf(rule: BusinessRule, facts: ExplainFacts, ctx: PlainContext, r
     subject: subjectWords(first, ctx),
     stems,
     declarationOnly: declarationOnly && uses.length === 0,
-    unreached: rule.withoutProcessElement?.reason === 'unreached',
+    unreached: unreached && writes.length === 0,
     control: rule.type === 'control',
     place: tests[0] && !inside ? armAt(facts.control, tests[0].lineStart) : null,
     statementIndex,
@@ -733,6 +742,7 @@ function contextOf(rule: BusinessRule, facts: ExplainFacts, ctx: PlainContext, r
     reads3020,
     reads310: ctx.reads310 === true,
     uses,
+    writes,
     valueFree: reads390 && tests.length > 0 && tests.every((p) => valuesOf(p).length === 0),
     records: tests[0]?.origin === 'where' ? RECORDS[facts.statements[statementIndex]?.keyword.toUpperCase() ?? ''] ?? 'reads' : null,
   };
@@ -885,7 +895,18 @@ function protectsOf(rc: RuleContext, sidesHolds: string[], sidesOtherwise: strin
   // Which side ends the flow decides the sentence: an IF whose branch returns
   // keeps the cases where it holds out, a CHECK lets only those cases through.
   // A loop skip is said as a skip: the loop goes on with the next entry.
-  if (rc.records) return { text: `The program ${rc.records} only records where ${recordsWords(rc, ctx)}; any other record is left out.`, anchors };
+  if (rc.records) {
+    const first = rc.tests[0];
+    const alike = rc.tests.filter((p) => p.origin === 'where' && p.subject === first.subject && p.literal === first.literal && operatorOf(p) === operatorOf(first));
+    const places = [...new Map(alike.map((p) => [p.lineStart, { kind: 'filter' as const, lineStart: p.lineStart, lineEnd: p.lineEnd, routine: null }])).values()];
+    const at = places.length > 1 ? ` (${usesLines(places)})` : '';
+    const constant = rule.parameters.find((p) => p.origin === 'constant');
+    const written = rc.writes.length > 0 ? ` It also writes ${valuesOf(constant!).map(valueWords).join(', ')} into what it creates or changes (${usesLines(rc.writes)}).` : '';
+    return {
+      text: `The program ${rc.records} only records where ${recordsWords(rc, ctx)}${at}; any other record is left out.${written}`,
+      anchors: [...anchors, ...usesAnchors([...places.slice(1), ...rc.writes])],
+    };
+  }
   const holdsEnd = endingOf(sidesHolds) ?? (rc.control && sidesHolds.length + sidesOtherwise.length === 0 ? 'stop' : null);
   const otherwiseEnd = endingOf(sidesOtherwise);
   const what = (end: 'stop' | 'skip') => (end === 'stop' ? 'the program stops here' : 'the program skips the entry and takes the next');

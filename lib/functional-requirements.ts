@@ -495,6 +495,13 @@ function ruleCondition(ctx: Ctx, rule: BusinessRule): string {
     return `${lcFirst(subject)} is ${values.map((v) => `'${v}'`).join(' or ')}`;
   }
   const phrase = ruleToSentence({ condition: first.conditionText }, ctx.plain).trim();
+  // 3.9.0: a `WHERE` the plain wording cannot read whole (`lifnr = gs_eban-flief AND ekorg = c_purch_org`): the values
+  // it asks for say which records are processed; the key fields only find them. A comparison without a value stays code.
+  if (first.origin === 'where' && NEUTRAL_PHRASES.has(phrase.toLowerCase()) && !/\s(?:OR|NOT|BETWEEN)\s/i.test(first.conditionText)) {
+    const own = rule.parameters.filter((p) => p.lineStart === first.lineStart && p.conditionText === first.conditionText);
+    const said = own.map((p) => (p.subject && p.values.length === 1 ? conditionPhrase(ctx, `${p.subject} ${p.operator} ${p.literal}`) : null));
+    if (said.every((s) => s !== null)) return joinAnd(said.map((s) => lcFirst(s!)));
+  }
   if (NEUTRAL_PHRASES.has(phrase.toLowerCase()) || phrase.length < 3) return `the code condition ${first.conditionText} holds`;
   return lcFirst(phrase);
 }
