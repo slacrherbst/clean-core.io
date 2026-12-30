@@ -130,7 +130,7 @@ export default function TestingView(p: TestingViewProps) {
       ? { icon: <ListChecks size={20} aria-hidden={true} />, title: `${p.screen.rulesWithCase} of ${p.screen.rules} rules have a case`, text: without ? `The other ${without === 1 ? 'one is' : `${without} are`} listed below.` : 'Every rule read from the code.' }
       : { icon: <ListChecks size={20} aria-hidden={true} />, title: 'No rule was found', text: 'The code decides nothing that could be read.' },
     p.screen.places
-      ? { icon: <FileCode2 size={20} aria-hidden={true} />, title: `${p.screen.places} ${p.screen.places === 1 ? 'place' : 'places'} nobody could read`, text: 'No case can cover them yet.' }
+      ? { icon: <FileCode2 size={20} aria-hidden={true} />, title: `${p.screen.places} ${p.screen.places === 1 ? 'place' : 'places'} nobody could read`, text: p.screen.places === 1 ? 'No case can cover it yet.' : 'No case can cover them yet.' }
       : { icon: <FileCode2 size={20} aria-hidden={true} />, title: 'Every place could be read', text: 'Nothing in the code was left out.' },
   ];
   const open = [...p.screen.notProven.map((g) => ({ key: g.key, title: g.title, note: g.note, rows: g.rows.map((r) => ({ key: r.key, cells: [r.title, <WithLines key="w" text={r.why} lines={r.lines} />, r.who] })) })), ...(p.more ?? [])].map((g, i) => ({ ...g, open: i === 0 }));

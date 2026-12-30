@@ -130,6 +130,7 @@ const NEW_RUN = new Set([
   'components/demo/DemoDesign.tsx#DemoDesign',
   'components/demo/DemoTesting.tsx#DemoTesting', // 3.5.0 (ADR-131 S12): the demo's rules and acceptance checks, by this engine
   'lib/demo-analyze.ts#buildDemoAnalyze', // 3.9.3 (ADR-154): the demo's three views, by this engine
+  'components/delivery/DemoDelivery.tsx#DemoDelivery', // 3.9.3: how many cases the demo has, by this engine
   'scripts/diagnose-design-pipeline.ts#main', // a diagnostic over this engine
   // 3.0.18 (`extractDataCoupling`): each reads a source no run has signed yet.
   'app/(app)/project/[projectId]/analyze/page.tsx#handleAnalyze', // the analysis being made

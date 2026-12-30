@@ -77,6 +77,20 @@ out and keeps the title block.
 | `CostChart`, `YearCards`, `DriverBars` | `lines[{from,to,colour}]`, `span`, `year`, `onYear`, `mark` / `items` / `rows[{amount,part}]` | cost over the years as bands; the amounts of one year; an amount taken apart |
 | `LimitTrack`, `ControlNote`, `SelectField` | `value`, `limit` / `own` / `label`, `value`, `options`, `onChange` | how far a figure is from its limit; whose figure it is; a list with a label |
 | `FigureRows`, `FigureInput` | `rows[{title,groups,note}]` / `value`, `read`, `onCommit`, `own` | exact figures to type, in rows |
+| `StageStrip` | `label`, `items[{icon,title,text,done}]` | how far something is, right under `Opening` |
+| `PartChain` | `parts`, `beside`, `value`, `onPick`, `cells[{title,body}]` | parts that work one after the other; the picked one explained below |
+| `CodeCompare` | `list`, `title`, `mark`, `words`, `before`, `after` | old and new lines of one routine; one side at a time below 900 px |
+| `Workbench` | `top`, `list`, `children`, `foot` | a list at the left, the picked thing at the right |
+| `GroupedPickList` | `groups[{title,items}]`, `value`, `onPick`, `empty` | the list of a `Workbench` or `CodeCompare`, scrolls by itself |
+| `Segments` | `value`, `options`, `onChange` | one of two to five: a filter, a reader |
+| `Meter` | `done`, `bad`, `total`, `what` | how many of a list are done |
+| `CaseCard` | `eyebrow`, `title`, `steps`, `hint`, `note` | one test case with what to enter and what has to happen |
+| `FolderList`, `FolderDetail` | `items` / `files`, `facts` | the folders of a package and what is in one |
+| `SectionRows` | `head`, `columns`, `widths`, `groups[{title,note,rows}]` | `IconRows` with sub-headings inside one table |
+| `FoldTable` | `columns`, `widths`, `groups[{rows,more}]` | a table whose rows open |
+| `Definitions`, `LineList`, `StepList` | `items` | terms with a text, plain lines, numbered steps |
+| `InfoNote`, `ActionNote` | `icon`, `title` / children | a remark beside the content; the line under a button |
+| `CheckBox`, `InlineLink`, `Command` | | a tick, a link inside a sentence, a line to copy |
 | `Closing`, `FootNotes` | `title`, `text`, `actions` / `items` | end of every page |
 | `ViewSwitch`, `ViewGuide` | drawn by `StageHeader`; the guide by the page (`onPoint`, `onBack`, `headingRef` for a page with its own jumps) | the three views |
 | `TourBar`, `TourButton` | `step`, `of`, `title`, `text`, `onLeave`, `onCopy`, `onBack`, `onNext` / `at`, `of`, `onClick` | the demo's guide at the foot of the window; the way into it. One per page, from `DemoGuide` |

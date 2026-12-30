@@ -73,7 +73,7 @@ export default function DemoTesting({ demo }: { demo: DemoProject }) {
                 </UiButton>
               </Actions>
             </Fold>
-            <Fold title="Check by hand, place by place" note={`${screen.places} places`} data-testing-byhand="">
+            <Fold title="Check by hand, place by place" note={`${screen.places} ${screen.places === 1 ? 'place' : 'places'}`} data-testing-byhand="">
               <p>Every place in the code nobody could judge, with the line it starts on. A test cannot stand in for a person here.</p>
               <div id="testing-hand" data-testid="demo-manual-areas" className="scroll-mt-32">
                 <HandChecks

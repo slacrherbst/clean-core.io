@@ -465,10 +465,10 @@ export default function TransformationObjectPage(p: TransformationObjectPageProp
       </Section>
 
       <Section
-        id="tf-side"
+        id="tf-compare"
         title="Old and new, side by side"
         sub={state === 'stored' ? 'Pick a routine. Left the old lines, right the draft, above them what it does.' : 'Pick a routine. Left the old lines, above them what has to change. The draft follows on the right.'}
-        data-transformation-section="tf-side"
+        data-transformation-section="tf-compare"
       >
         {at ? (
           <CodeCompare

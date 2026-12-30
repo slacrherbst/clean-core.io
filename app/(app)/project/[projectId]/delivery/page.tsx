@@ -95,6 +95,7 @@ import { auditPackSealState, type AuditPackSealState } from '@/lib/audit-pack-se
 import { abaplintConfigJson } from '@/lib/transformation/abaplint-config';
 import { abapGitRepoSettingsXml, singleCallRapClassFiles } from '@/lib/transformation/abapgit-files';
 import { placeModelTestClasses } from '@/lib/testing-abap-unit';
+import StageFooter from '@/components/StageFooter';
 import { deliverableClassXml } from '@/lib/transformation/abapgit-check';
 import type { AbapEvidenceReport } from '@/lib/abap/evidence-model';
 import { isKeyUserDecision, keyUserGateOpen, keyUserModeOf, keyUserStepsOf, KEY_USER_STEPS_PATH } from '@/lib/key-user-route';
@@ -727,7 +728,10 @@ export default function DeliveryPage() {
   /** The state of the tools in their order (ADR-128), then the decision and the signed file. */
   const phaseStep = (key: PhaseKey): DeliveryStep => {
     const p = phases.find((x) => x.key === key)!;
-    return { key: key as StepKey, detail: p.state === 'stale' ? 'Out of date: made for a previous source.' : p.detail, done: p.done && p.state !== 'stale' };
+    // The tests are a result only when something checked them, and not against stand-ins: a row of "Passed" strings, or
+    // a run against mocks, leaves the question open (codex code-trust-04).
+    const done = key === 'testing' ? testingPhase.proven && !testingPhase.mock : p.done;
+    return { key: key as StepKey, detail: p.state === 'stale' ? 'Out of date: made for a previous source.' : p.detail, done: done && p.state !== 'stale' };
   };
   const steps: DeliveryStep[] = [
     ...(['analyze', 'tco', 'design', 'transformation', 'documentation', 'testing'] as const).map(phaseStep),
@@ -1248,7 +1252,7 @@ export default function DeliveryPage() {
         importLead={keyUser ? 'There is no code to import: a key user follows the step list in the system.' : 'For a developer, and only into a development system. The code is a draft. This page records none of these steps.'}
         importSteps={importSteps}
         happened={happened}
-        happenedNote={timeline.length > 0 ? `${timeline.length} events` : 'no dated event'}
+        happenedNote={timeline.length > 0 ? `${timeline.length} ${timeline.length === 1 ? 'event' : 'events'}` : 'no dated event'}
         closing={
           decided
             ? { title: 'Let others look at it', text: INVITE_WORDS, actions: <InviteButton projectId={projectId as string} project={project} primary /> }
@@ -1266,6 +1270,7 @@ export default function DeliveryPage() {
               }
         }
       />
+      <StageFooter />
       <SourceDialog source={project.legacyCode} fileName={fingerprint?.fileName} />
 
       <CcToast open={toast !== null} onDismiss={closeToast}>{toast}</CcToast>

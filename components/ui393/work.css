@@ -968,7 +968,7 @@
     }
     .u3-compare-list {
       grid-row: auto;
-      height: 210px;
+      max-height: 210px;
       border-right: 0;
       border-bottom: 1px solid var(--cc-line);
     }
