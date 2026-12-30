@@ -10,7 +10,7 @@ import { deed, routine, testWords, upper } from './words';
  * behind one that always leaves, a routine nothing reached calls. It answers nothing where another program may call the
  * routine or where a part of the source is missing.
  */
-const TELLING = new Set(['Perform', 'CallFunction', 'CallMethod', 'MethodCall', 'Update', 'Insert', 'Modify', 'Delete', 'Assignment', 'Compute', 'Move', 'CallTransaction', 'Submit', 'Transfer', 'AuthorityCheck', 'Clear', 'Select', 'SelectLoop']);
+const TELLING = new Set(['Perform', 'CallFunction', 'CallMethod', 'MethodCall', 'Update', 'Insert', 'Modify', 'Delete', 'Assignment', 'Compute', 'Move', 'CallTransaction', 'Submit', 'Transfer', 'AuthorityCheck', 'Clear', 'Select', 'SelectLoop', 'Write']);
 
 const HOW = {
   gate: 'The condition in front of it can never be true, so every run passes it by.',
@@ -28,7 +28,7 @@ export function stepsThatNeverRun(source: string, options: { engineVersion: stri
     if (told.has(what)) return;
     told.add(what);
     out.push({
-      kind: 'step-never-runs', title: `${what} never happens`, detail: how, question: ASK,
+      kind: 'step-never-runs', title: `${what} never ${what.startsWith('A part of the printed') ? 'appears' : 'happens'}`, detail: how, question: ASK,
       lineStart: at.from, lineEnd: at.to, proof: [...new Set(proof)].sort((a, b) => a - b), weight,
     });
   };
@@ -38,10 +38,13 @@ export function stepsThatNeverRun(source: string, options: { engineVersion: stri
     const lines = p.lines.filter((s) => s.row >= r.lineStart && s.endRow <= r.lineEnd && s.units.length > 0);
     if (!lines.some((s) => TELLING.has(s.kind))) continue;
     const what = deed(p, lines);
+    const printed = !what && r.why.kind === 'after' && lines.every((s) => ['Loop', 'EndLoop', 'Write', 'Skip', 'Uline'].includes(s.kind));
     const rule = what ? null : ruleIn(p, lines);
     const at = { from: r.lineStart, to: r.lineEnd };
     const how = r.why.kind === 'gate' ? HOW.gate : HOW.after;
-    if (what) add(`The step “${upper(what)}”`, how, at, [r.why.line, r.lineStart], 2);
+    const called = lines.filter((s) => s.kind === 'Perform').map((s) => p.forms.get(s.units[1]?.up ?? '')?.start.row).filter((x): x is number => x !== undefined);
+    if (printed) add('A part of the printed list', how, at, [r.why.line, r.lineStart], 1);
+    else if (what) add(`The step “${upper(what)}”`, how, at, [r.why.line, r.lineStart, ...called.slice(0, 1)], 2);
     else if (rule) add(`The special treatment of ${rule}`, how, at, [r.why.line, r.lineStart], 2);
     else if (lines.length > 2) {
       out.push({

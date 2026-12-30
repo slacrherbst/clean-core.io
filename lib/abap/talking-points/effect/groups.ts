@@ -37,14 +37,14 @@ export function groupsInPieces(source: string, options: { engineVersion: string 
     told.add(key);
     const said = word(p, `${table}-${field}`);
     const first = word(p, `${table}-${foreign[0] ?? by[0]}`);
-    if (!said) continue;
     const inBlock = p.tree.blocks.find((b) => b.opener === s.index);
+    if (!said && !(first && inBlock && u[1] === 'END')) continue;
     const sums = inBlock ? body(p, inBlock.branches[0]).some((x) => x.kind === 'Sum' || x.kind === 'Write') : false;
     out.push({
       kind: 'group-in-pieces',
-      title: `One ${said} can appear several times${sums && u[1] === 'END' ? ', each time with only a part of the total' : ' as a separate group'}`,
-      detail: `The list is put in order by ${first ? `the ${first}` : 'another field'} first, so the entries of one ${said} do not stand together. A new group starts every time the ${said} changes.`,
-      question: `Do you expect one ${sums ? 'total' : 'group'} per ${said}?`,
+      title: !said ? 'The subtotals of the list come in pieces' : `One ${said} can appear several times${sums && u[1] === 'END' ? ', each time with only a part of the total' : ' as a separate group'}`,
+      detail: `The list is put in order by ${first ? `the ${first}` : 'another field'} first, so the entries of one ${said ?? 'group'} do not stand together. ${sums ? 'A subtotal is printed' : 'A new group starts'} every time the ${said ?? 'group'} changes.`,
+      question: `Do you expect one ${sums ? 'total' : 'group'} per ${said ?? 'group'}?`,
       lineStart: s.row, lineEnd: s.endRow, proof: [sort.row, s.row].sort((a, b) => a - b), weight: 3,
     });
   }

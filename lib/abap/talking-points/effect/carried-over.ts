@@ -5,7 +5,7 @@ import {
   around, body, covers, declarationOf, isLoop, leaves, literalOf, programOf, reads, touches, writesOf, type Line, type Program,
 } from './program';
 import { fateOver } from './replaced';
-import { conditionWords, lower, recordOf, value, word } from './words';
+import { article, conditionWords, lower, recordOf, recordsOf, value, word } from './words';
 
 /**
  * A value of the record handled before that is used again for the next one.
@@ -36,7 +36,7 @@ const blockPlace = (block: Block): { list: BlockNode[]; at: number; branch: Bran
 const FORMS = new Set(['form', 'method', 'function', 'module', 'event', 'program']);
 
 /** The loop a statement runs in over and over: its own, or one around a call of its FORM. Null when it runs once. */
-function repeated(p: Program, index: number, depth = 0): { loop: Block; call: Line | null } | null {
+export function repeated(p: Program, index: number, depth = 0): { loop: Block; call: Line | null } | null {
   const blocks = around(p, index);
   const loop = blocks.find(isLoop);
   if (loop) return { loop, call: null };
@@ -92,6 +92,7 @@ export function recordsReadAgain(source: string, options: { engineVersion: strin
     const w = writesOf(s);
     if (w.length !== 1 || w[0].sure || w[0].name.startsWith('<')) continue;
     const target = w[0].name;
+    if (certain(p, s)) continue;
     const again = repeated(p, s.index);
     if (!again || told.has(target) || !survives(p, target, s.index, again.loop)) continue;
     const keys = s.units.slice(Math.max(s.units.findIndex((x) => x.up === 'WHERE' || x.up === 'KEY'), 0));
@@ -108,12 +109,37 @@ export function recordsReadAgain(source: string, options: { engineVersion: strin
       kind: 'previous-record-used-again',
       title: what ? `If no ${what} is found, the one of the record before is used again` : 'If an entry is missing, the values of the record before are used again',
       detail: 'The program looks it up for every record but does not check whether it found anything. Without a hit the old values stay and go into the result.',
-      question: `What should happen to a record without ${what ? `${/^[aeiou]/.test(what) ? 'an' : 'a'} ${what}` : 'such an entry'}?`,
+      question: `What should happen to a record without ${what ? article(what) : 'such an entry'}?`,
       lineStart: s.row, lineEnd: s.endRow, proof: [s.row, use.row].sort((a, b) => a - b), weight: 3,
     });
   }
   return out;
 }
+
+/** The numbers a document, an order or a routing is kept under: their header and items are written together. */
+const DOCUMENT_KEY = /^(?:MANDT|BUKRS|BELNR|GJAHR|BUZEI|VBELN|POSNR|POSNV|VGBEL|VGPOS|EBELN|EBELP|BANFN|BNFPO|MBLNR|MJAHR|ZEILE|AUFNR|AUFPL|APLZL|OBJTY|OBJID|KNUMV|TKNUM|TPNUM|QMNUM|RSNUM|RSPOS|WARPL|EQUNR|VGART)$/;
+
+/**
+ * A read that cannot miss, or whose miss says nothing: by position in a table; the header, item or master record a
+ * document names by its own numbers (the database keeps them with the document); a table the program filled for exactly
+ * these records.
+ */
+function certain(p: Program, s: Line): boolean {
+  if (s.kind === 'ReadTable') {
+    if (s.units.some((x) => x.up === 'INDEX') || !s.units.some((x) => x.up === 'KEY')) return true;
+    const table = s.units[2]?.up ?? '';
+    const fill = p.lines.find((x) => !x.dead && ['Select', 'SelectLoop'].includes(x.kind) && writesOf(x).some((w) => w.name === table));
+    const keys = s.units.filter((x, i) => x.kind === 'name' && s.units[i + 1]?.up === '=' && i > s.units.findIndex((y) => y.up === 'KEY')).map((x) => x.up);
+    return !fill || certain(p, fill) || (sapTable(fill) && keys.length > 0 && keys.every((k) => DOCUMENT_KEY.test(k)));
+  }
+  if (!sapTable(s)) return false;
+  const where = s.units.findIndex((x) => x.up === 'WHERE');
+  if (where < 0 || !s.units.slice(where).some((x) => x.up === 'AND')) return true;
+  const keys = s.units.filter((x, i) => i > where && x.kind === 'name' && /^(?:=|EQ)$/.test(s.units[i + 1]?.up ?? '')).map((x) => x.up.split('~').pop() ?? '');
+  return keys.length > 1 && keys.every((k) => DOCUMENT_KEY.test(k));
+}
+
+const sapTable = (s: Line): boolean => !/^[ZY]|^\//.test(s.units[s.units.findIndex((x) => x.up === 'FROM') + 1]?.up ?? 'Z');
 
 /** The first statement that uses the target although nobody asked whether anything was found; null when somebody did. */
 function firstUse(p: Program, s: Line, target: string, keys: ReadonlySet<string>): Line | null {
@@ -163,17 +189,22 @@ export function valuesCarriedOver(source: string, options: { engineVersion: stri
       const missing = arms.filter((a) => !body(p, a).some((s) => leaves(s)) && fateOver(p, a.children, name).k !== 'replaced');
       if (complete && !missing.length) continue;
       if (heads.some((h) => reads(h, name))) continue;
+      // `SELECT SINGLE … INTO x. IF sy-subrc <> 0. x = 150.`: the decision completes the read before it.
+      if (writesOf(p.lines[b.opener - 1]).some((w) => touches(w.name, name))) continue;
       if (!survives(p, name, b.opener, again.loop)) continue;
       // A component of the record itself comes new with every pass.
       if (carriedByLoop(p, again.loop, name)) continue;
-      const subjects = heads.flatMap((h) => h.units.filter((x) => x.kind === 'name' && !/^(?:SY-|IF|CASE|WHEN|ELSEIF|AND|OR|NOT|IS|INITIAL|BETWEEN|OTHERS|EQ|NE|LT|GT|LE|GE)/.test(x.up)).map((x) => x.up));
+      const subjects = heads.flatMap((h) => h.units.filter((x) => x.kind === 'name' && !/^(?:SY-|IF$|ELSE$|CASE$|(?:WHEN|ELSEIF|AND|OR|NOT|IS|INITIAL|BETWEEN|OTHERS|EQ|NE|LT|GT|LE|GE)$)/.test(x.up)).map((x) => x.up));
+      // What the caller hands over stays the same for every record of a loop inside the routine.
+      if (!again.call && subjects.length && subjects.every((x) => /parameter/i.test(declarationOf(p, x, set.index)?.kind ?? ''))) continue;
       const use = nextRead(p, place, name, subjects, set);
       if (!use) continue;
       if (resetBefore(p, place, name) || resetLater(p, again.loop, name, b)) continue;
-      told.add(name);
       const said = word(p, name);
-      const only = missing.length && b.kind === 'case' ? null : heads[0] ? conditionWords(p, heads[0]) : null;
+      const only = b.kind === 'case' || !heads[0] ? null : conditionWords(p, heads[0]);
       const which = emptyCase(p, b, missing);
+      if (!said && !which && !only) continue;
+      told.add(name);
       out.push({
         kind: 'value-carried-over',
         title: `The ${said ?? 'value'} of the record before can be used again`,
@@ -232,7 +263,7 @@ function resetLater(p: Program, loop: Block, name: string, decision: Block): boo
 }
 
 /** The case that is listed and left empty: "document type PE". */
-function emptyCase(p: Program, b: Block, missing: readonly Branch[]): string | null {
+export function emptyCase(p: Program, b: Block, missing: readonly Branch[]): string | null {
   if (b.kind !== 'case' || missing.length !== 1 || missing[0].head === null || b.opener === null) return null;
   const head = p.lines[missing[0].head];
   const values = head.units.slice(1).filter((x) => x.up !== 'OR').map((x) => literalOf(p, x, head.index));
@@ -258,13 +289,13 @@ export function everythingWhenEmpty(source: string, options: { engineVersion: st
     if (!driver || told.has(driver) || asked(p, driver, s)) continue;
     told.add(driver);
     const table = s.units[s.units.findIndex((x) => x.up === 'FROM') + 1]?.up ?? '';
-    const what = recordOf(p, table);
+    const what = recordsOf(p, table);
     const from = p.words.sources?.get(driver.toLowerCase());
     const of = from ? recordOf(p, from) : null;
     out.push({
       kind: 'everything-when-none',
-      title: `If nothing matches first, the program reads every ${what ?? 'record'} instead of none`,
-      detail: `It looks for the ${what ? `${what} records` : 'records'} that belong to ${of ? `each ${of} found before` : 'what it found before'}. When it found nothing, the database ignores all conditions and returns everything.`,
+      title: `If there is nothing to look for, the program reads all ${what ?? 'records'} instead of none`,
+      detail: `It looks for the ${what ?? 'records'} that belong to ${of ? `each ${of} found before` : 'what it found before'}. When it found nothing, the database ignores all conditions and returns everything.`,
       question: 'Can it happen that nothing matches, and what should the result be then?',
       lineStart: s.row, lineEnd: s.endRow, proof: [s.row], weight: 2,
     });

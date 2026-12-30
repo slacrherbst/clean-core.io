@@ -1,4 +1,4 @@
-import { readableDate, routineWordsOf, tableWords, valueWords, variableWords, functionWords } from '../../../business-language/context-words';
+import { readableDate, reportWords, routineWordsOf, tableWords, valueWords, variableWords, functionWords } from '../../../business-language/context-words';
 import { ruleConditionText } from '../../plain-language';
 import type { Test } from './conditions';
 import { subjectOf } from './conditions';
@@ -13,16 +13,33 @@ export function word(p: Program, name: string, strict = false): string | null {
   if (!p.words.words || /^(?:SY|SYST)-/.test(name)) return null;
   const said = variableWords(name, p.words.words);
   if (!said || /unexplained|\d$|^.{0,2}$/i.test(said) || (strict && EMPTY_WORDS.test(said))) return null;
+  if (/^(?:temporary\b|(?:all|old|new|current|previous|planned|actual|open|start|end)$)/i.test(said)) return null;
+  if (/\bprice unit$/i.test(said)) return 'price';
+  // The number names the person or the thing: one customer, not one customer number.
+  const thing = /^(customer|supplier|material|equipment|delivery|invoice|order|project|contract)(?:\/\w+)? number$/i.exec(said);
+  if (thing) return thing[1].toLowerCase();
+  if (/^personnel number$/i.test(said)) return 'employee';
   // A whole number called after a period counts periods: `p_monate TYPE i` is no posting period.
   const type = lookup(p.table, name.split('-')[0], p.lines.length - 1)?.type.name;
   if (/^(?:posting )?(?:period|month|year)$/i.test(said) && type === 'I') return `number of ${/year/i.test(said) ? 'years' : 'months'}`;
-  return lower(said);
+  return /^wait$/i.test(said) ? 'waiting time' : lower(said);
 }
 
 /** Lower case at the start, unless the first word is an abbreviation. */
 export function lower(text: string): string {
-  return /^[A-Z]{2}|^[A-Z]\d|^(?:SAP|IBAN|Incoterms)\b/.test(text) ? text : text.charAt(0).toLowerCase() + text.slice(1);
+  return /^[A-Z]{2}|^[A-Z]\d|^(?:SAP|IBAN|Incoterms|G\/L)(?![A-Za-z])/.test(text) ? text : text.charAt(0).toLowerCase() + text.slice(1);
 }
+
+/** "a price", "an exchange rate". */
+export const article = (noun: string): string => `${/^(?:[aeiou]|hour)/i.test(noun) && !/^(?:uni|use|eu)/i.test(noun) ? 'an' : 'a'} ${noun}`;
+
+const UNITS: Readonly<Record<string, string>> = {
+  G: 'grams', KG: 'kilograms', TO: 'tons', T: 'tons', LB: 'pounds', ST: 'pieces', KAR: 'cartons', PAL: 'pallets', M: 'meters', L: 'liters', DEM: 'German marks', EUR: 'euro', USD: 'US dollar',
+};
+/** The unit in words, with the verb that fits: "grams are", "“KWH” is". */
+export const unitIs = (code: string): string => `${unitWord(code)} ${/^(?:grams|kilograms|tons|pounds|pieces|cartons|pallets|meters|liters|German marks)$/.test(unitWord(code)) ? 'are' : 'is'}`;
+/** A unit or currency code in words where everybody shares them, else the code. */
+export const unitWord = (code: string): string => UNITS[code.trim().toUpperCase()] ?? `“${code.trim()}”`;
 
 export const upper = (text: string): string => text.charAt(0).toUpperCase() + text.slice(1);
 
@@ -97,7 +114,13 @@ export function conditionText(p: Program, s: Line): string {
 /** One record of a table, in business words: "purchase order", "exchange rate"; null for one nothing explains. */
 export function recordOf(p: Program, table: string): string | null {
   const said = p.words.words ? tableWords(table, p.words.words) : null;
-  return said ? lower(said.singular) : null;
+  return said && !/unexplained/i.test(said.singular) ? lower(said.singular) : null;
+}
+
+/** The same for all of them: "billing documents". */
+export function recordsOf(p: Program, table: string): string | null {
+  const said = p.words.words ? tableWords(table, p.words.words) : null;
+  return said && !/unexplained/i.test(said.plural) ? lower(said.plural) : null;
 }
 
 export function routine(p: Program, name: string): string | null {
@@ -110,6 +133,8 @@ export function deed(p: Program, lines: readonly Line[]): string | null {
   for (const s of lines) {
     if (s.kind === 'Perform' && s.units[1]?.kind === 'name') { const w = routine(p, s.units[1].up); if (w) return w; }
   }
+  const report = lines.find((s) => s.kind === 'Submit')?.units[1]?.up;
+  if (report && p.words.words) { const w = reportWords(report, p.words.words); if (w && !/unexplained|^run /i.test(w)) return w; }
   for (const s of lines) {
     const name = s.kind === 'CallFunction' ? s.units[2]?.value : undefined;
     if (name && p.words.words) { const w = functionWords(name, p.words.words); if (w && !/^run |unexplained|does not/i.test(w)) return w; }

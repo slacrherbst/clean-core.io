@@ -1,6 +1,11 @@
+import {
+  capAfterRounding, keyWithoutFunction, onlyWholeUnits, oneDirectionOnly, secondPersonByLastChange, settingOverruled,
+} from './effect/calculations';
+import { listedWithoutAnswer } from './effect/answers';
 import { everythingWhenEmpty, recordsReadAgain, valuesCarriedOver } from './effect/carried-over';
 import { groupsInPieces } from './effect/groups';
 import { branchesCaughtBefore, limitsReadTwoWays } from './effect/ladders';
+import { checkBehindSetting, failureCountsAsZero, missingBasis, mixedCurrencyTotal, onlyOneUnitConverted, validToday } from './effect/missing-values';
 import { emptySteps, errorsTurnedIntoNotes, stepsThatNeverRun } from './effect/never-runs';
 import { replacedInputs, replacedValues } from './effect/replaced';
 import type { TalkingPointDetector } from './types';
@@ -13,9 +18,22 @@ export const EFFECT_DETECTORS: readonly TalkingPointDetector[] = [
   limitsReadTwoWays,
   recordsReadAgain,
   valuesCarriedOver,
+  listedWithoutAnswer,
   everythingWhenEmpty,
   groupsInPieces,
   stepsThatNeverRun,
   emptySteps,
   errorsTurnedIntoNotes,
+  keyWithoutFunction,
+  missingBasis,
+  failureCountsAsZero,
+  onlyOneUnitConverted,
+  checkBehindSetting,
+  validToday,
+  mixedCurrencyTotal,
+  onlyWholeUnits,
+  oneDirectionOnly,
+  capAfterRounding,
+  settingOverruled,
+  secondPersonByLastChange,
 ];

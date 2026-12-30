@@ -1,4 +1,4 @@
-import { blocks, type Block, type BlockNode, type BlockTree, type Branch } from '../../../engine4/blocks';
+import { blocks, type Block, type BlockTree, type Branch } from '../../../engine4/blocks';
 import type { Statement } from '../../../engine4/statements';
 import { symbols, type SymbolEntry, type SymbolTable, lookup } from '../../../engine4/symbols';
 import type { Token } from '../../../engine4/tokens';
@@ -152,7 +152,7 @@ export function writesOf(s: Line): Write[] {
     case 'Write': { const i = after(u, 'TO'); if (i > 0) put(u[i + 1], true); break; }
     case 'Select': case 'SelectLoop': {
       const from = after(u, 'FROM');
-      const aggregate = u.slice(1, Math.max(from, 1)).some((x) => x.call && AGGREGATE.test(x.up)) && after(u, 'GROUP') < 0;
+      const aggregate = u.slice(1, Math.max(from, 1)).some((x) => (x.call || x.part) && AGGREGATE.test(x.up)) && after(u, 'GROUP') < 0;
       if (!into(aggregate) && from > 0) put(u[from + 1], false);
       break;
     }
@@ -197,9 +197,6 @@ export function reads(s: Line, name: string): boolean {
   return false;
 }
 
-export function children(b: Branch): BlockNode[] {
-  return b.children;
-}
 
 export function read(source: string, engineVersion: string | null): Program {
   const clean = sourceForEngine(source, engineVersion);

@@ -175,7 +175,7 @@ export function replacedInputs(source: string, options: { engineVersion: string 
       if (lits?.length === 1 && lits[0] === by) continue;
       out.push({
         kind: 'proposal-replaced',
-        title: `The proposed ${said ? `${said} of ` : 'value of '}${by} never appears on the start screen`,
+        title: `The proposed ${said && !/days$/.test(said) ? `${said} of ` : 'value of '}${by} never appears on the start screen`,
         detail: lits?.length === 1 ? `When the program starts it replaces the proposal with the maintained setting or with ${lits[0]}.` : 'When the program starts it replaces the proposal with a value of its own.',
         question: 'Which proposal should people see, and who maintains it?',
         lineStart: line.row, lineEnd: line.endRow, proof: sorted([line.row, ...first.by.map((s) => s.row)]), weight: 2,
@@ -191,7 +191,7 @@ export function replacedInputs(source: string, options: { engineVersion: string 
       out.push({
         kind: 'typed-value-raised',
         title: beyond
-          ? `The proposed ${said ? `${said} of ` : 'value of '}${value(proposal as string)} is never used`
+          ? `The proposed ${said && !/days$/.test(said) ? `${said} of ` : 'value of '}${value(proposal as string)} is never used`
           : `${upper(said ?? 'a value')} ${clamp.low ? 'below' : 'above'} ${limit} cannot be chosen`,
         detail: `${beyond ? 'The start screen offers it, but the' : 'The'} program changes every entry ${clamp.low ? 'below' : 'above'} ${limit} to ${limit}${quiet ? ' without telling the user' : ' and only shows a note'}.`,
         question: `Is ${limit} still the right ${clamp.low ? 'lowest' : 'highest'} value, and should the screen say so?`,
