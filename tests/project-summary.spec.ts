@@ -109,7 +109,8 @@ test.describe('the figures', () => {
 
   test('a stored business name is read back as one plain line, or not at all', () => {
     expect(processTitleOf('  Emergency   purchase approval ')).toBe('Emergency purchase approval');
-    for (const bad of ['', '   ', 'x'.repeat(PROCESS_TITLE_MAX + 1), 'Approval <script>', `Approval${String.fromCharCode(0)}`, 42, null]) {
+    expect(processTitleOf('Release of blocked orders.')).toBe('Release of blocked orders');
+    for (const bad of ['', '   ', 'x'.repeat(PROCESS_TITLE_MAX + 1), 'Approval <script>', `Approval${String.fromCharCode(0)}`, 42, null, 'Level 7: synthetic legacy test program.', 'ZMM Testprogramm', 'This report reads all open orders and mails them.']) {
       expect(processTitleOf(bad), String(bad).slice(0, 20)).toBeNull();
     }
     const base = { version: 1, runId: 'run-a', sourceSha256: 's', mapThumb: null, mapSteps: null, mapRevision: 1, rulesDerived: null, cleanCoreScore: null, recommendation: null, writtenAt: '' };

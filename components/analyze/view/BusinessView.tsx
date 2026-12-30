@@ -330,7 +330,7 @@ export default function BusinessView(p: BusinessViewProps) {
           {reading.limits.length > 1 ? (
             <Figures items={reading.limits.map((l) => ({ value: l.value, title: l.title, text: l.text, lines: l.lines }))} />
           ) : (
-            <Honest title={reading.limits.length ? `Only one: ${reading.limits[0].title}` : 'No limit or fixed value stands in the code'} text={reading.limits.length ? reading.limits[0].text : 'What the program decides by comes from the data or from settings, not from the code.'} lines={reading.limits[0]?.lines} />
+            <Honest title={reading.limits.length ? `Only one: ${reading.limits[0].title}` : 'The rules we read hold no limit'} text={reading.limits.length ? reading.limits[0].text : 'No rule compares with a fixed amount or value we could name. Fixed values that no rule uses are counted on the map as hard-coded.'} lines={reading.limits[0]?.lines} />
           )}
           <FoldList>
             {reading.rules.length ? (
