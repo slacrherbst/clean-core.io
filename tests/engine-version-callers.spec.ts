@@ -119,6 +119,7 @@ const FORWARDED_NAME = 'engineVersion';
 const NEW_RUN = new Set([
   'app/api/runs/create/route.ts#POST', // the run being signed
   'lib/analysis-run.ts#runAnalysis', // a new analysis
+  'lib/start-narrative.ts#writeStartNarrative', // the narrative of the run about to be made
   'lib/project-evidence-build.ts#buildRunEvidence', // the evidence of a run about to be made
   'lib/reference-analysis.ts#getReferenceAnalysis', // the public reference analysis, made by this engine
   'lib/demo-design.ts#buildDemoDesign', // the demo project, made by this engine

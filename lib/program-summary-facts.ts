@@ -773,3 +773,15 @@ export function programSummaryFactsOf(source: string, readers: ProgramSummaryRea
     authority: [...new Set(calls.authorityChecks.map((a) => a.object).filter((o): o is string => !!o).map((o) => o.toUpperCase()))],
   };
 }
+
+/**
+ * The engine's facts about what the program is for, or null when they cannot be read — the prompt then goes without
+ * them. `engineVersion`: the engine of the run being made.
+ */
+export function programFactsOrNull(code: string, engineVersion: string | null): ProgramSummaryFacts | null {
+  try {
+    return programSummaryFactsOf(code, { engineVersion });
+  } catch {
+    return null;
+  }
+}
