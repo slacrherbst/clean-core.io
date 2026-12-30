@@ -1,6 +1,6 @@
 import type { Block } from '../engine4/blocks';
 import { effectSummary } from '../engine4/effects';
-import { references } from '../engine4/references';
+import { CANDIDATES_READ, references } from '../engine4/references';
 import { programUnits, RISKS, riskSeverity, runtimeRisks } from '../engine4/runtime-risks';
 import { matchRow, unitsOf } from '../engine4/statement-kinds';
 import { SUBJECTS, verdictOf, type SubjectText } from '../engine4/statement-verdicts';
@@ -111,8 +111,9 @@ function macroBodies(list: readonly Statement[], blocks: readonly Block[]) {
  */
 export function readConstructs(code: string, stateOf: (line: number) => string = () => ''): ConstructReading {
   const { statements: list, tree } = parsedSourceOf(code);
-  const refs = references(list, tree);
-  const effects = effectSummary(list, tree, { references: refs });
+  const limit = { candidates: CANDIDATES_READ, cut: new Set<number>() };
+  const refs = references(list, tree, limit);
+  const effects = effectSummary(list, tree, { references: refs, limit });
   const { bodies, expand } = macroBodies(list, tree.blocks);
   const units = programUnits(list);
   const ownPrograms = new Set(list.filter((s) => s.kind === 'Report' || s.kind === 'Program').map((s) => unitsOf(s.tokens)[1] ?? ''));

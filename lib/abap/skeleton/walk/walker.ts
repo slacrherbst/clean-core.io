@@ -60,6 +60,8 @@ export interface WalkInput {
   entryReader: EntryReader;
   /** The event blocks of the report (one program run), for `registeredBefore`. */
   runEntries: readonly EntryPoint[];
+  /** Engine 3.9.0: the line from which macro calls are not expanded (`macro-budget.ts`), or null. */
+  macrosEndAt: number | null;
 }
 
 /** Where in a region the walk stands. */

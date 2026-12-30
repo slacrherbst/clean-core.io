@@ -33,7 +33,7 @@ import { kindInfo, unitsOf } from './statement-kinds';
 import type { Statement } from './statements';
 import { classScopeKey, lookup, type SymbolEntry, type SymbolTable } from './symbols';
 import type { Token } from './tokens';
-import { valueAt, valueContext, type ValueContext } from './values';
+import { CANDIDATES_READ, valueAt, valueContext, type ValueContext } from './values';
 
 /** Why no run comes to a statement of a routine that itself may run. */
 export interface DeadCause {
@@ -527,7 +527,7 @@ function methodFromOutside(list: readonly Statement[], m: ClassModel, d: CallGra
 export function reach(list: readonly Statement[], tree: BlockTree, options: ReachOptions = {}): Reach {
   const nothing: Reach = { dead: new Array(list.length).fill(null), unreached: [], openPerform: false };
   if (tree.diagnostics.some((d) => d.code === 'unclosed-block' || d.code === 'unexpected-closer' || d.code === 'unexpected-middle')) return nothing;
-  const graph = callGraph(list, tree, { chains: true });
+  const graph = callGraph(list, tree, { chains: true, limit: { candidates: CANDIDATES_READ, cut: new Set() } });
   const conditions = new Conditions(list, graph.symbols);
   const blockOf = new Map(graph.routines.map((r) => [r.key, r.block]));
   const performed = new Map<number, number>();

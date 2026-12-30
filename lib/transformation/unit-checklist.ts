@@ -19,8 +19,9 @@
 
 import type { AbapStatement } from '../abap/statement-reader';
 import type { AccessPoint } from './access-layer';
-import type { EffectNote, EffectView } from './external-effects';
+import { EMPTY_DRIVER, type EffectNote, type EffectView, type KeptValue } from './external-effects';
 import { simpleTypeName, structureComponents, tableLineOf, typeDefinition, type RapContract } from './rap-contract';
+import { queryAfter, queryCall } from './query-methods';
 import { RAP_DECISION_TAG, RAP_OMITTED_TAG } from './rap-decisions';
 import type { EngineFacts } from './unit-plan';
 import type { ChecklistItem, Unit, UnitPlan } from './types';
@@ -144,6 +145,7 @@ export function checklistOf(
   access: readonly AccessPoint[],
   view: Pick<EffectView, 'live' | 'notes'>,
   list: ListOutput,
+  kept: readonly KeptValue[] = [],
 ): UnitChecklist {
   // The lines of a rule the owner dropped are not carried over: their slice is masked.
   const dropped = plan.rules.filter((r) => r.decision === 'drop').flatMap((r) => r.ranges);
@@ -154,10 +156,20 @@ export function checklistOf(
     return c && folded.has(c.name) ? c.name : null;
   };
   const textAt = (line: number) => short((view.live.find((s) => s.lineStart === line)?.text ?? facts.lines[line - 1] ?? '').replace(/\s+/g, ' ').replace(/"/g, "'").trim(), 60);
+  // The condition of the statement, as the values its method takes (scaffold version 28).
+  const callAt = (p: AccessPoint, line: number): Pick<ChecklistItem, 'call' | 'driver'> => {
+    const site = p.query ? p.sites?.find((s) => s.line === line) : undefined;
+    if (!site) return {};
+    const q = site.query ?? p.query!;
+    const asked = q.driver && !view.notes.some((n) => n.line === line && n.what.startsWith(EMPTY_DRIVER));
+    return { call: `${queryCall(p, site)}${queryAfter(q)}`, ...(q.driver && !asked ? { driver: q.driver } : {}) };
+  };
   const items: ChecklistItem[] = [
-    ...access.flatMap((p) => p.lines.filter(here).map((line) => ({ line, what: textAt(line), routine: routineAt(line), by: 'method' as const, method: p.method, object: p.object }))),
+    ...access.flatMap((p) => p.lines.filter(here).map((line) => ({ line, what: textAt(line), routine: routineAt(line), by: 'method' as const, method: p.method, object: p.object, ...callAt(p, line) }))),
     ...view.live.filter((s) => /^CALL\s+TRANSFORMATION\s+id\b/i.test(s.text) && here(s.lineStart)).map((s) => ({ line: s.lineStart, what: textAt(s.lineStart), routine: routineAt(s.lineStart), by: 'transformation' as const, method: null, object: 'ID' })),
     ...list.local.filter((l) => here(l.line)).map((l) => ({ line: l.line, what: l.what, routine: routineAt(l.line), by: 'message' as const, method: null, object: 'WRITE' })),
+    // What the run leaves in the session and takes back itself (scaffold version 28): kept in an attribute, both ways.
+    ...kept.filter((k) => here(k.line)).map((k) => ({ line: k.line, what: short(k.what, 60), routine: routineAt(k.line), by: 'memory' as const, method: null, object: k.attribute, call: k.stored ? `${k.attribute} = ${k.operand}.` : `${k.operand} = ${k.attribute}. The value is there, so sy-subrc is 0` })),
   ].sort((a, b) => a.line - b.line);
   const frame = [...view.notes, ...list.notes]
     .filter((n) => here(n.line))
@@ -170,17 +182,22 @@ export function checklistOf(
 export function checklistLines(u: Unit, list: UnitChecklist): string[] {
   const out: string[] = [];
   if (list.items.length > 0) {
-    out.push('" CHECKLIST: every effect of the original in this unit. The body does each one at its place, or says there why not, on a comment line of its own: " @cc-omitted L120 <reason> or " @cc-decision L120 <question>. A listed effect with neither fails the unit. What ABAP Cloud does not let a body do itself has a method - never leave the unit unfilled for one of these:');
+    out.push('" CHECKLIST: every effect of the original in this unit. The body does each one at its place, or says there why not, on a comment line of its own: " @cc-omitted L120 <reason> or " @cc-decision L120 <question>. A listed effect with neither fails the unit. A read or a change takes the values of its condition: hand in those shown, under the names your body has them. What ABAP Cloud does not let a body do itself has a method - never leave the unit unfilled for one of these:');
+    const keyOf = (i: ChecklistItem) => `${i.by}:${i.method ?? i.line}:${i.call ?? ''}`;
     const groups = new Map<string, ChecklistItem[]>();
-    for (const i of list.items) groups.set(`${i.by}:${i.method ?? i.line}`, [...(groups.get(`${i.by}:${i.method ?? i.line}`) ?? []), i]);
+    for (const i of list.items) groups.set(keyOf(i), [...(groups.get(keyOf(i)) ?? []), i]);
     for (const g of groups.values()) {
-      const how = g[0].by === 'method' ? `mo_access->${g[0].method}( ... )${g[0].method!.startsWith('post_') ? '; hand it the values, build no batch input rows' : ''}` : g[0].by === 'transformation' ? 'CALL TRANSFORMATION id ..., as the original' : 'a line in mt_messages';
+      const how = g[0].call ?? (g[0].by === 'method' ? `mo_access->${g[0].method}( ... )${g[0].method!.startsWith('post_') ? '; hand it the values, build no batch input rows' : ''}` : g[0].by === 'transformation' ? 'CALL TRANSFORMATION id ..., as the original' : 'a line in mt_messages');
       const where = (i: ChecklistItem) => `L${i.line}${i.routine ? ` in ${i.routine}` : ''}`;
       out.push(`"   ${where(g[0])} ${g[0].what} -> ${how}${g.length > 1 ? ` (also ${g.slice(1).map(where).join(', ')})` : ''}`);
     }
   }
   if (u.folded.length > 0) out.push(`" Folded into this unit - write the lines of each in place, where it is performed: ${u.folded.join(', ')}.`);
-  if (list.frame.length > 0) out.push(`" The frame already says what becomes of these, write nothing for them: ${list.frame.map((l) => l.replace(/^" @cc-\w+ (.*? \(L\d+\)):[\s\S]*$/, '$1')).join('; ')}.`);
+  // A line the body has something to do at is not one it writes nothing for (scaffold version 28).
+  const todo = new Set(list.items.filter((i) => i.by === 'memory').map((i) => i.line));
+  const said = list.frame.filter((l) => !todo.has(Number(/ \(L(\d+)\):/.exec(l)?.[1])) && !l.includes(` ${EMPTY_DRIVER} `));
+  for (const l of list.frame) if (l.includes(` ${EMPTY_DRIVER} `)) out.push(`" ${l.replace(/^" @cc-\w+ /, '')} Do not add that check yourself.`);
+  if (said.length > 0) out.push(`" The frame already says what becomes of these, write nothing for them: ${said.map((l) => l.replace(/^" @cc-\w+ (.*? \(L\d+\)):[\s\S]*$/, '$1')).join('; ')}.`);
   return out;
 }
 
@@ -200,6 +217,7 @@ export function unaccounted(body: string, items: readonly ChecklistItem[], state
       return (rest.match(/[a-z]{2,}/g) ?? []).length >= 3;
     });
   const done = (i: ChecklistItem) =>
+    i.by === 'memory' ? new RegExp(i.call!.startsWith(`${i.object} =`) ? `(?:^|\\n)${i.object}\\s*=(?!=)` : `(?:=|\\bIN|\\bOF|\\()\\s*${i.object}(?![\\w])`, 'i').test(code) :
     i.by === 'method' ? new RegExp(`\\bmo_access->${i.method}\\s*\\(`, 'i').test(code) : i.by === 'transformation' ? /^CALL\s+TRANSFORMATION\s+id\b/im.test(code) : /\bTO\s+mt_messages\b|\bmt_messages\s*=/i.test(code);
   return items.filter((i) => !done(i) && !marked(i));
 }

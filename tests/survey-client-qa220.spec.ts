@@ -1,4 +1,5 @@
 import { test, expect, type Page } from './helpers/test';
+import { adminSetDoc } from './helpers/admin-seed';
 import { createSurveyToken } from '../lib/survey/token';
 import { SURVEY_CAMPAIGN, SURVEY_QUESTIONS } from '../lib/survey/definition';
 
@@ -41,6 +42,12 @@ async function installFetch(page: Page, plan: Plan) {
   }, plan);
 }
 
+/** A link opens for an account that exists, so each test mails its own. */
+async function linkFor(uid: string): Promise<string> {
+  await adminSetDoc('users', uid, { status: 'approved' });
+  return createSurveyToken(SURVEY_CAMPAIGN, uid, Date.now() + HOUR);
+}
+
 const done = (page: Page) =>
   page.evaluate(() => (window as unknown as { __voteDone: string[] }).__voteDone);
 
@@ -53,7 +60,7 @@ test.describe('the survey read-back follows the server under overlapping request
     const SECOND = QUESTION.options[1];
     await installFetch(page, { slowKey: FIRST.id, delayMs: 3000, failKey: SECOND.id });
 
-    const token = createSurveyToken(SURVEY_CAMPAIGN, `qa220-a-${Date.now()}`, Date.now() + HOUR);
+    const token = await linkFor(`qa220-a-${Date.now()}`);
     await page.goto(`/survey/${encodeURIComponent(token)}`);
     await expect(page.getByRole('heading', { name: QUESTION.prompt })).toBeVisible();
 
@@ -75,7 +82,7 @@ test.describe('the survey read-back follows the server under overlapping request
     const B = 'second note from the qa220 spec';
     await installFetch(page, { slowKey: A, delayMs: 3000, failKey: null });
 
-    const token = createSurveyToken(SURVEY_CAMPAIGN, `qa220-c-${Date.now()}`, Date.now() + HOUR);
+    const token = await linkFor(`qa220-c-${Date.now()}`);
     await page.goto(`/survey/${encodeURIComponent(token)}`);
 
     const box = page.locator('#survey-comment');

@@ -42,6 +42,7 @@
 import * as abaplint from '@abaplint/core';
 import { ABAPLINT_CONFIG } from './abaplint-config';
 import { SAP_STUB_FILES } from './abap-sap-stubs';
+import { PACKAGE_CHECK_MAX_BYTES, PACKAGE_CHECK_MAX_FILES, tooLargeToCheck } from '../package-check-slot';
 import type { AbapActivation, AbapFinding, AbapFindingKind } from './check-words';
 import releasedClassList from '../abap/generated/released-classes.latest.json';
 import releasedInterfaceList from '../abap/generated/released-interfaces.latest.json';
@@ -185,6 +186,9 @@ export function abapCheck(files: ReadonlyArray<{ path: string; content: string }
   const src = files.map((f) => ({ path: normPath(f.path), content: f.content })).filter((f) => f.path.startsWith('src/'));
   if (!src.some((f) => /\.(?:abap|asddls)$/i.test(f.path) || /\.tabl\.xml$/i.test(f.path))) {
     return { ran: false, reason: 'The package has no ABAP source under src/: there was nothing to check.' };
+  }
+  if (tooLargeToCheck(src)) {
+    return { ran: false, reason: `abaplint not run: the package is larger than the check takes (${PACKAGE_CHECK_MAX_FILES} files, ${PACKAGE_CHECK_MAX_BYTES / 1024 / 1024} MB).` };
   }
   const version = abaplintVersion();
   let raw: Array<{ path: string; line: number; rule: string; message: string }>;

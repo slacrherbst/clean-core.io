@@ -354,7 +354,7 @@ const delegate = (params: PersistMethod['params']): string => {
 export function saveBufferClass(n: BufferNames, methods: readonly PersistMethod[], fields: readonly PersistedField[], save: RapSave, view: EffectView): { defs: string[]; impls: string[] } {
   const saved = new Set(savedMethods(methods, save, view));
   const values = Math.max(0, ...[...saved].map((m) => m.params.length));
-  const rows = methods.some((m) => m.point.kind === 'write');
+  const rows = methods.some((m) => m.point.kind === 'write' && !m.point.query);
   const renamed = fields.filter((f) => f.source === 'row' && f.name !== f.of);
   const defs = [
     `"! The access layer as run_process sees it: a write to the original's own table becomes a record of ${n.table.toUpperCase()},`,
@@ -433,8 +433,18 @@ export function saveBufferClass(n: BufferNames, methods: readonly PersistMethod[
           ? `    " The original's own table: its rows are records of ${n.table.toUpperCase()} here, not rows of ${m.point.object}.`
           : `    " SAP's data: written in the save phase (save_modified), recorded here.`,
       );
+      if (m.point.query) {
+        // `UPDATE … SET … WHERE` hands over values, not rows (scaffold version 28): the values set, then those asked for.
+        const values = new Map<string, string>();
+        for (const p of [...m.point.query.pairs].sort((a, b) => Number(b.formal.startsWith('iv_set_')) - Number(a.formal.startsWith('iv_set_')))) {
+          const column = fields.find((f) => f.source === 'row' && f.of === p.column);
+          if (column && !values.has(column.name)) values.set(column.name, p.formal);
+        }
+        impls.push(`    APPEND VALUE #( run_effect = '${m.point.query.shape === 'delete' ? 'DELETE ' : ''}${m.point.object}'${[...values].map(([f, v]) => ` ${f} = ${v}`).join('')} ) TO mt_records.`);
+      } else {
       if (m.params.some((p) => p.name === 'is_row')) impls.push('    IF is_row IS SUPPLIED.', `      add_record( iv_effect = '${m.point.object}' is_row = is_row ).`, '    ENDIF.');
       impls.push('    LOOP AT it_rows ASSIGNING FIELD-SYMBOL(<ls_row>).', `      add_record( iv_effect = '${m.point.object}' is_row = <ls_row> ).`, '    ENDLOOP.');
+      }
     } else if (isWriting(m, save)) {
       const own = fields.filter((f) => f.source === 'parameter' && m.params.some((p) => p.name === f.of));
       const alias = fields.filter((f) => f.source === 'row').flatMap((f) => (m.point.kind === 'post' ? m.params.filter((p) => p.direction === 'importing' && p.name.replace(/^[a-z0-9]+_(?=[a-z])/, '') === f.name && !/TABLE/i.test(p.phrase)).slice(0, 1).map((p) => ({ name: f.name, of: p.name })) : []));

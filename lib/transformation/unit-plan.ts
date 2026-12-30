@@ -43,7 +43,7 @@ import { materialRules, type MaterialRule } from '../testing-rule-trace';
 import { sliceFor } from './abap-slice';
 import { FILL_CONTEXT_MAX_CHARS, FILL_REQUEST_MARK, LEASED_PROMPT_MAX_CHARS, fillInstructionHeader } from './fill-prompt';
 import { assignBaseValues } from './base-values';
-import { guardBasisReader } from './guard-basis';
+import { constantTest, guardBasisReader } from './guard-basis';
 import { camelName, kebab, pascalName, rapNameOf, titleOf } from './naming';
 
 export { camelName, pascalName };
@@ -70,7 +70,11 @@ import {
   type Unit,
   type UnitKind,
   type UnitPlan,
+  type UnreachedCode,
 } from './types';
+
+/** Statements that read, change or call something — what an unreached line would have done. */
+const EFFECT_KEYWORDS = new Set(['SELECT', 'INSERT', 'UPDATE', 'MODIFY', 'DELETE', 'CALL', 'PERFORM', 'SUBMIT', 'COMMIT', 'ROLLBACK', 'OPEN', 'TRANSFER', 'EXEC', 'EXPORT', 'WRITE', 'MESSAGE']);
 
 /* ------------------------------------------------------------ the facts */
 
@@ -807,7 +811,8 @@ export function planUnits(source: string, input: PlanInput = {}, given?: EngineF
   // ---- guards
   const inLoop = loopLines(statements);
   const inProcedure = procedureLines(statements);
-  const constants = statements.filter((st) => st.keyword === 'CONSTANTS').map((st) => /^CONSTANTSs*:?s*([w/]+)/i.exec(st.text)?.[1] ?? '').filter(Boolean);
+  // Before engine 3.9.0 no constant was ever found here; those plans stay as they were.
+  const isConstant = engineReads390Apply(facts.engineVersion ?? null) ? constantTest(statements, blocks.containers) : undefined;
   // A work area holds an input record when its rows are of a structure the contract maps to `record`
   // (defect E): a row of an internal table the program builds itself is a computed value.
   const recordInput = recordInputOf(facts, notCarried);
@@ -816,7 +821,7 @@ export function planUnits(source: string, input: PlanInput = {}, given?: EngineF
       const s = n ? recordInput.lineStructureOf(n) : null;
       return !!s && recordInput.structures.has(s);
     });
-  const basisReader = guardBasisReader(statements, blocks.containers, contract.inputs.map((i) => i.name), constants, isInputRecord);
+  const basisReader = guardBasisReader(statements, blocks.containers, contract.inputs.map((i) => i.name), isConstant, isInputRecord);
   const reach = engineReads390Apply(facts.engineVersion ?? null) ? readReachability(facts.source) : null;
   const unreachedAt = reach ? (line: number) => unreachedInRoutine(reach.at(line)) : null;
   const guards: PlanGuard[] = contract.guards.map((g) => {
@@ -902,6 +907,17 @@ export function planUnits(source: string, input: PlanInput = {}, given?: EngineF
   const fields = readContractFields(facts, notCarried);
   const missingBaseValues = withInitialBase(fields, recordInputOf(facts, notCarried).accumulated, assignBaseValues(fields, facts, notCarried, input.engineVersion));
 
+  // ---- code of a carried routine no run reaches: not built, never silently (TRACE.md, the slice)
+  const carriedLine = (line: number) => units.some((u) => u.abap.some((a) => line >= a.lineStart && line <= a.lineEnd));
+  const unreachedCode: UnreachedCode[] = (reach?.ranges ?? []).flatMap((r) => {
+    const why = unreachedInRoutine(r.why);
+    if (!why || !carriedLine(r.lineStart)) return [];
+    const effects = readStatements(facts.source)
+      .filter((s) => s.lineStart >= r.lineStart && s.lineEnd <= r.lineEnd && EFFECT_KEYWORDS.has(s.keyword))
+      .map((s) => `L${s.lineStart} ${s.text.replace(/\s+/g, ' ').slice(0, 80)}`);
+    return [{ lineStart: r.lineStart, lineEnd: r.lineEnd, why, effects: effects.length > 6 ? [...effects.slice(0, 6), `${effects.length - 6} more`] : effects }];
+  });
+
   // ---- split above the hard budget or the fill prompt's cap (§7.2, 3.0.17), then budgets from the slices
   const plan: UnitPlan = {
     version: PLAN_VERSION,
@@ -916,6 +932,7 @@ export function planUnits(source: string, input: PlanInput = {}, given?: EngineF
     missingBaseValues,
     csvDelimiter: csvDelimiterOf(statements),
     notCarried: notCarried.sort((a, b) => a.lineStart - b.lineStart),
+    ...(unreachedCode.length ? { unreachedCode } : {}),
     folded,
     ...(outsideCalled.size > 0 ? { calledFromOutside: calledFromOutsideEntries(outsideCalled, graph, unitOf) } : {}),
     abapDelivery: abapDeliveryOf(facts),

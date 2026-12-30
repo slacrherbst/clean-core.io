@@ -907,6 +907,7 @@ jobs:
             BYOK_ENCRYPTION_KEY=${{ secrets.BYOK_ENCRYPTION_KEY }}
             S4_HOST_ALLOWLIST=${{ steps.kv-escape.outputs.s4_host_allowlist }}
             AUDIT_SIGNING_KEY=${{ secrets.AUDIT_SIGNING_KEY }}
+            AUDIT_SIGNING_KEY_RETIRED=${{ secrets.AUDIT_SIGNING_KEY_RETIRED }}
             AUDIT_SIGNING_PRIVATE_KEY=${{ secrets.AUDIT_SIGNING_PRIVATE_KEY }}
             AUDIT_SIGNING_PUBLIC_KEYS_RETIRED=${{ steps.kv-escape.outputs.retired_keys }}
             RATE_LIMIT_PEPPER=${{ secrets.RATE_LIMIT_PEPPER }}

@@ -66,6 +66,7 @@ export const NONCE_ROUTE_SOURCES = [
   '/project/:projectId',
   '/project/:projectId/:stage(analyze|delivery|design|documentation|redesign|tco|testing|transformation)',
   '/project/:projectId/design/requirements',
+  '/project/:projectId/analyze/handover',
   '/invitation/:projectId/:invitationId',
   '/portfolio/invitation/:selectionId/:invitationId',
   '/portfolio/shared/:selectionId',
@@ -141,6 +142,12 @@ const nextConfig = {
             value: "default-src 'none'; frame-ancestors 'none'; base-uri 'none'",
           },
         ],
+      },
+      {
+        // Pages only: a window another site opened has no handle on them. The sign-in and Jira windows a page opens
+        // itself keep theirs (`allow-popups`); the Jira callback under /api talks to its opener and gets no header.
+        source: '/((?!api/).*)',
+        headers: [{ key: 'Cross-Origin-Opener-Policy', value: 'same-origin-allow-popups' }],
       },
       {
         source: '/:path*',
@@ -228,17 +235,8 @@ const nextConfig = {
   transpilePackages: ['firebase-admin', 'jwks-rsa', 'jose'],
   experimental: {
   },
-  // Allow access to remote image placeholder.
-  images: {
-    remotePatterns: [
-      {
-        protocol: 'https',
-        hostname: 'picsum.photos',
-        port: '',
-        pathname: '/**', // This allows any path under the hostname
-      },
-    ],
-  },
+  // Nothing uses next/image, so the optimiser route (/_next/image) is off and answers 404.
+  images: { unoptimized: true },
   webpack: (config, {dev}) => {
     // unzipper 0.12 (exceljs' unzipper, overridden for GHSA-2756-j7rr-9464) requires the AWS S3 client lazily inside
     // `Open.s3_v3`, which nothing here calls; webpack still tries to resolve it and fails the build. An empty module

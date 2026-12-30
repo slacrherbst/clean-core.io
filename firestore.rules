@@ -370,9 +370,9 @@ service cloud.firestore {
     // SEC-2026-758, SEC-2026-764: a per-account write ceiling on the documents
     // a browser creates for itself — projects and support tickets. The count
     // lives in `write_ceilings/{uid}` (rule at the end of this file); a create
-    // is allowed only when the same request takes one step of that count and
-    // names the new document's id there. One step names one id, and an id can
-    // be created once, so every created document stands on its own step.
+    // is allowed only when the same request takes one step of that count (the
+    // count or its window differs from before the request) and names the new
+    // document's id there, so every create stands on a step of its own.
     // The client side is lib/write-ceiling.ts.
     function ceilingPath() {
       return /databases/$(database)/documents/write_ceilings/$(request.auth.uid);
@@ -380,7 +380,10 @@ service cloud.firestore {
 
     function ceilingTaken(kind, docId) {
       return existsAfter(ceilingPath()) &&
-             getAfter(ceilingPath()).data.get(kind + 'Id', '') == docId;
+             getAfter(ceilingPath()).data.get(kind + 'Id', '') == docId &&
+             (!exists(ceilingPath()) ||
+                getAfter(ceilingPath()).data.get(kind + 'Count', 0) != get(ceilingPath()).data.get(kind + 'Count', 0) ||
+                getAfter(ceilingPath()).data.get(kind + 'Window', null) != get(ceilingPath()).data.get(kind + 'Window', null));
     }
 
     match /projects/{projectId} {

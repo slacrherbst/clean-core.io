@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { verifyAdminRequest, approveTenantWithToken, assertAdminStepUp } from '@/lib/firebase-admin';
 import { logger, errMessage, providerErrorShape } from '@/lib/logger';
 import { isFirestoreId } from '@/lib/firestore-id';
+import { readBoundedRequestJson, SMALL_REQUEST_BODY_LIMITS } from '@/lib/url-validation';
 
 export async function POST(req: NextRequest) {
   try {
@@ -20,7 +21,9 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    const body = await req.json();
+    const read = await readBoundedRequestJson(req, SMALL_REQUEST_BODY_LIMITS);
+    if (read.tooLarge) return NextResponse.json({ error: 'The request is too large.', code: 'too-large' }, { status: 413 });
+    const body = (read.body && typeof read.body === 'object' ? read.body : {}) as Record<string, any>;
     const { uid, token, action } = body;
 
     if (!uid || !token || !action) {
@@ -65,7 +68,7 @@ export async function POST(req: NextRequest) {
     // nobody chose.
     //
     // The log gets the error's class and code, not its text. The text is what
-    // can carry the token: a body that fails `req.json()` comes back as a
+    // can carry the token: a body that fails to parse can come back as a
     // SyntaxError quoting the start of that body, token included.
     // A refusal the token module made is named as one.
     const message = errMessage(error);

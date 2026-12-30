@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { verifyAdminRequest, assertAdminStepUp, getAdminDb, logAuditEvent } from '@/lib/firebase-admin';
 import { logger, errMessage } from '@/lib/logger';
+import { readBoundedRequestJson, SMALL_REQUEST_BODY_LIMITS } from '@/lib/url-validation';
 import { isFirestoreId } from '@/lib/firestore-id';
 import {
   ContentHoldRefusal,
@@ -67,7 +68,9 @@ export async function POST(req: NextRequest) {
     } catch (stepUpErr: any) {
       return NextResponse.json({ error: stepUpErr.message || 'Recent administrator step-up verification required.' }, { status: stepUpErr.status || 403 });
     }
-    const body = ((await req.json().catch(() => ({}))) ?? {}) as Record<string, unknown>;
+    const read = await readBoundedRequestJson(req, SMALL_REQUEST_BODY_LIMITS);
+    if (read.tooLarge) return NextResponse.json({ error: 'The request is too large.', code: 'too-large' }, { status: 413 });
+    const body = (read.body && typeof read.body === 'object' ? read.body : {}) as Record<string, unknown>;
     const action = body.action;
     const { db, FieldValue } = await getAdminDb();
     let hold: ContentHold;

@@ -95,8 +95,9 @@ export function isInternalWrite(localData: ReadonlySet<string>, write: SqlWrite)
  */
 export function readEffects(input: EffectsInput, readings: SkeletonReadings): RoutineEffects {
   const out: RoutineEffects = { effects: new Map(), performedFrom: new Map(), helpers: new Set() };
+  const expansion: MacroExpansion = { active: new Set(), read: new Map(), last: new Map(), skips: 0, rings: 0 };
   for (const [name, block] of input.routineBlocks) {
-    out.effects.set(name, directEffects(input, readings, block));
+    out.effects.set(name, directEffects(input, readings, block, expansion));
     out.performedFrom.set(name, []);
   }
   for (const [name, block] of input.routineBlocks) {
@@ -132,7 +133,39 @@ export function readEffects(input: EffectsInput, readings: SkeletonReadings): Ro
   return out;
 }
 
-function directEffects(input: EffectsInput, readings: SkeletonReadings, block: Block, expanding: Set<string> = new Set()): Set<FormEffect> {
+/**
+ * The macros one `readEffects` has expanded. A body whose reading met no macro already being expanded reads the same
+ * wherever it is called, so it is read once (`read`). Macros that name each other in a ring are read per chain, up to
+ * `RING_READS` of them; from engine 3.9.0 a further one takes the reading it had last (`last`).
+ */
+interface MacroExpansion {
+  active: Set<string>;
+  read: Map<string, ReadonlySet<FormEffect>>;
+  last: Map<string, ReadonlySet<FormEffect>>;
+  /** Calls passed over so far because their macro was being expanded. */
+  skips: number;
+  /** Bodies read so far whose reading passed one over. */
+  rings: number;
+}
+
+const RING_READS = 5_000;
+
+function macroEffects(input: EffectsInput, readings: SkeletonReadings, name: string, block: Block, expansion: MacroExpansion): ReadonlySet<FormEffect> {
+  const known = expansion.read.get(name) ?? (readings.reads390 && expansion.rings >= RING_READS ? expansion.last.get(name) : undefined);
+  if (known) return known;
+  const skips = expansion.skips;
+  expansion.active.add(name);
+  const effects = directEffects(input, readings, block, expansion);
+  expansion.active.delete(name);
+  if (expansion.skips === skips) expansion.read.set(name, effects);
+  else {
+    expansion.last.set(name, effects);
+    expansion.rings += 1;
+  }
+  return effects;
+}
+
+function directEffects(input: EffectsInput, readings: SkeletonReadings, block: Block, expansion: MacroExpansion): Set<FormEffect> {
   const out = new Set<FormEffect>();
   // ADR-066. An AMDP method (`METHOD m BY DATABASE PROCEDURE|FUNCTION …`)
   // runs its body on the database: it reads the database objects its USING
@@ -155,11 +188,8 @@ function directEffects(input: EffectsInput, readings: SkeletonReadings, block: B
       // the recursion ran until the stack gave out, which made one crafted
       // DEFINE the end of the whole analysis.
       // A macro already being expanded is read once.
-      if (!expanding.has(statement.keyword)) {
-        expanding.add(statement.keyword);
-        for (const effect of directEffects(input, readings, macro.block, expanding)) out.add(effect);
-        expanding.delete(statement.keyword);
-      }
+      if (expansion.active.has(statement.keyword)) expansion.skips += 1;
+      else for (const effect of macroEffects(input, readings, statement.keyword, macro.block, expansion)) out.add(effect);
       continue;
     }
     const text = statement.text;

@@ -28,13 +28,16 @@ import type { ModelAnswer } from './model-completion';
  *     level (`lib/model-thinking.ts`): LOW → `low`, MEDIUM → `medium`, HIGH →
  *     `high`. Otherwise `high` (`CLAUDE_DEFAULT_EFFORT`, set by the route), so
  *     a model whose default is lower does not think less unannounced.
- *   - A one-line system instruction to answer with JSON only, where the call
+ *   - A system instruction: the quoted project text is data (`model-material-rule.ts`)
+ *     — always; and to answer with JSON only, where the call
  *     asks for JSON and has no schema (Claude has no JSON mode).
  *   - No `thinking` parameter (the model's default, adaptive, is what we want,
  *     and some values are refused by current models), no `temperature`, no
  *     `top_p`: a current Claude model refuses sampling parameters it does not
  *     accept, and the Gemini calls do not set them either.
  */
+
+import { MATERIAL_RULE } from './model-material-rule';
 
 export const ANTHROPIC_API_BASE = 'https://api.anthropic.com';
 export const ANTHROPIC_VERSION = '2023-06-01';
@@ -106,7 +109,7 @@ export function claudeRequestBody(req: ClaudeRequest): Record<string, unknown> {
     model: req.model,
     max_tokens: CLAUDE_MAX_TOKENS,
     inference_geo: CLAUDE_INFERENCE_GEO,
-    ...(req.jsonResponse && !req.schema ? { system: JSON_ONLY_SYSTEM } : {}),
+    system: req.jsonResponse && !req.schema ? `${MATERIAL_RULE} ${JSON_ONLY_SYSTEM}` : MATERIAL_RULE,
     messages: [{ role: 'user', content: req.prompt }],
     ...(Object.keys(outputConfig).length ? { output_config: outputConfig } : {}),
   };

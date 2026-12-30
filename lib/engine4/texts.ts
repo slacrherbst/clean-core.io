@@ -30,10 +30,10 @@ const DEEPEST = 5;
 const LOOPS = new Set(['loop', 'do', 'while', 'select', 'provide']);
 const up = (t: Token | undefined): string => (t?.text ?? '').toUpperCase();
 
-interface Write { statement: number; texts: () => string[] }
+interface Write { statement: number; texts: (depth: number) => readonly string[] }
 
 /** Every combination of the parts, joined; one `OPEN` when there are too many. */
-function joined(parts: string[][], separator = ''): string[] {
+function joined(parts: ReadonlyArray<readonly string[]>, separator = ''): string[] {
   let out = [''];
   for (const [i, part] of parts.entries()) {
     out = out.flatMap((head) => part.map((p) => (i ? head + separator + p : p)));
@@ -56,13 +56,13 @@ function nameFrom(t: readonly Token[], i: number): { name: string; next: number 
 }
 
 /** The texts of one operand from token `i` on: a literal, a template or a plain name; null for anything else. */
-function operand(c: ValueContext, t: readonly Token[], i: number, at: number, depth: number): { texts: string[]; next: number } | null {
+function operand(c: ValueContext, t: readonly Token[], i: number, at: number, depth: number): { texts: readonly string[]; next: number } | null {
   const first = t[i];
   if (!first) return null;
   if (first.kind === 'textLiteral' || first.kind === 'stringLiteral') return { texts: [unquoted(first)], next: i + 1 };
   if (first.kind === 'template') return { texts: [first.text.slice(1, -1)], next: i + 1 };
   if (first.kind === 'templateBegin') {
-    const parts: string[][] = [[first.text.slice(1, -1)]];
+    const parts: Array<readonly string[]> = [[first.text.slice(1, -1)]];
     let k = i + 1;
     let from = k;
     let nested = 0;
@@ -88,7 +88,7 @@ function operand(c: ValueContext, t: readonly Token[], i: number, at: number, de
 
 /** The texts of `a && b & c` over the tokens `[from, to)`; one `OPEN` where it is not such a chain. */
 export function expressionTexts(c: ValueContext, t: readonly Token[], from: number, to: number, at: number, depth = 0): string[] {
-  const parts: string[][] = [];
+  const parts: Array<readonly string[]> = [];
   const own = t.slice(0, to);
   for (let i = from; i < to;) {
     const o = operand(c, own, i, at, depth);
@@ -101,29 +101,29 @@ export function expressionTexts(c: ValueContext, t: readonly Token[], from: numb
 }
 
 /** What statement `s` puts into `name`, or null when it does not name it (or only declares it). */
-function writeIn(c: ValueContext, s: Statement, name: string, depth: number): Write | null {
+function writeIn(c: ValueContext, s: Statement, name: string): Write | null {
   const t = s.tokens;
   const mentioned = t.some((x, i) => x.kind === 'word' && up(x) === name.split('-')[0] && nameFrom(t, i).name === name);
   if (!mentioned) return null;
-  const write = (texts: () => string[]): Write => ({ statement: s.index, texts });
+  const write = (texts: Write['texts']): Write => ({ statement: s.index, texts });
   if (s.kind === 'Assignment') {
     const inline = (up(t[0]) === 'DATA' || up(t[0]) === 'FINAL') && t[1]?.text === '(';
     const target = nameFrom(t, inline ? 2 : 0);
     const eq = inline ? target.next + 1 : target.next;
     // Read on the right: no write.
     if (target.name !== name) return null;
-    return write(t[eq]?.text === '=' ? () => expressionTexts(c, t, eq + 1, t.length, s.index, depth) : () => [OPEN]);
+    return write(t[eq]?.text === '=' ? (depth) => expressionTexts(c, t, eq + 1, t.length, s.index, depth) : () => [OPEN]);
   }
   if (s.kind === 'Move') {
     const to = t.findIndex((x) => up(x) === 'TO');
-    if (to > 0 && nameFrom(t, to + 1).name === name) return write(() => expressionTexts(c, t, 1, to, s.index, depth));
+    if (to > 0 && nameFrom(t, to + 1).name === name) return write((depth) => expressionTexts(c, t, 1, to, s.index, depth));
     return null;
   }
   if (s.kind === 'Concatenate') {
     const into = t.findIndex((x) => x.kind === 'word' && up(x) === 'INTO');
     if (into < 0 || up(t[1]) === 'LINES' || nameFrom(t, into + 1).name !== name) return null;
-    return write(() => {
-      const parts: string[][] = [];
+    return write((depth) => {
+      const parts: Array<readonly string[]> = [];
       for (let i = 1; i < into;) {
         const o = operand(c, t.slice(0, into), i, s.index, depth);
         if (!o) return joined([...parts, [OPEN]]);
@@ -166,14 +166,45 @@ function passes(tree: BlockTree, w: number, at: number): boolean {
 const STARTS_BLANK = new Set(['data', 'statics', 'inline', 'attribute', 'constant']);
 
 /** A FORM parameter every call of the source passes a literal or a closed name: those values. */
-function fromCallers(c: ValueContext, answer: ValueAnswer, at: number): string[] {
+function fromCallers(c: ValueContext, answer: ValueAnswer, at: number): readonly string[] {
   const form = c.routineOf[at]?.name ?? '';
   const seen = answer.provenance.length > 0 && answer.provenance.every((p) => p.value !== null);
   return seen && !c.openPerforms.has('*') && !c.openPerforms.has(form) ? answer.candidates ?? [OPEN] : [OPEN];
 }
 
+/** What a context was asked before: the statements that name a word, and the writes of a name in its scope. */
+const asked = new WeakMap<ValueContext, { words: Map<string, number[]>; writes: Map<string, Write[]> }>();
+
+/** The writes of `name` in `scope`, in source order — read once per name and scope, over the statements that name it. */
+function writesOf(c: ValueContext, name: string, base: string, scope: string): Write[] {
+  let memo = asked.get(c);
+  if (!memo) {
+    const words = new Map<string, number[]>();
+    c.list.forEach((s, i) => {
+      for (const word of new Set(s.tokens.filter((t) => t.kind === 'word').map(up))) {
+        const list = words.get(word);
+        if (list) list.push(i);
+        else words.set(word, [i]);
+      }
+    });
+    asked.set(c, (memo = { words, writes: new Map() }));
+  }
+  const key = `${name} ${scope}`;
+  const known = memo.writes.get(key);
+  if (known) return known;
+  const out: Write[] = [];
+  for (const i of memo.words.get(base) ?? []) {
+    const s = c.list[i];
+    if (s.context === 'native' || scopeKey(c.symbols, base, s.index) !== scope) continue;
+    const w = writeIn(c, s, name);
+    if (w) out.push(w);
+  }
+  memo.writes.set(key, out);
+  return out;
+}
+
 /** The texts `name` (upper-cased) can hold at statement `at`. */
-export function textsAt(c: ValueContext, name: string, at: number, depth = 0): string[] {
+export function textsAt(c: ValueContext, name: string, at: number, depth = 0): readonly string[] {
   if (depth > DEEPEST) return [OPEN];
   const plain = valueAt(c, name, at);
   if (plain.name !== null) return [plain.name];
@@ -182,12 +213,7 @@ export function textsAt(c: ValueContext, name: string, at: number, depth = 0): s
   const kind = lookup(c.symbols, base, at)?.kind;
   if (kind === 'formParameter') return fromCallers(c, plain, at);
   if (kind === 'methodParameter' || kind === 'functionParameter') return [OPEN];
-  const inScope: Write[] = [];
-  for (const s of c.list) {
-    if (s.index === at || s.context === 'native' || scopeKey(c.symbols, base, s.index) !== scope) continue;
-    const w = writeIn(c, s, name, depth);
-    if (w) inScope.push(w);
-  }
+  const inScope = writesOf(c, name, base, scope).filter((w) => w.statement !== at);
   if (!inScope.length) return [OPEN];
   const unit = c.unitOf[at];
   const before = inScope.filter((w) => w.statement < at && c.unitOf[w.statement] === unit);
@@ -207,7 +233,7 @@ export function textsAt(c: ValueContext, name: string, at: number, depth = 0): s
   const candidates = closed ? reaching : scope.startsWith('routine:') ? reaching : inScope;
   const out = new Set<string>(closed || STARTS_BLANK.has(kind ?? '') ? [] : [OPEN]);
   for (const w of candidates) {
-    for (const text of w.texts()) out.add(text);
+    for (const text of w.texts(depth)) out.add(text);
     if (out.size > MOST) return [OPEN];
   }
   out.delete('');

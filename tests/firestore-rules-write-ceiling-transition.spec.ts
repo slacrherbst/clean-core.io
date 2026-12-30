@@ -11,29 +11,22 @@ import { createWithinCeiling } from '../lib/write-ceiling';
 import { connectAuthToEmulator, connectFirestoreToEmulator } from './helpers/emulator-guard';
 
 /**
- * SEC-2026-758, SEC-2026-764 — the transition between the app deploy and the
- * manual rules deploy (QA review of b3d276e88aba).
- *
- * The app that writes the write ceiling goes live first; until Sonny deploys
- * the rules, production serves the ruleset recorded as `deployed` in
- * docs/registers/rules-deployment.json, which closes `write_ceilings` to the
- * browser. lib/write-ceiling.ts must then fall back to the plain create, or
- * nobody can create a project or send a support ticket in that window. This
- * spec loads that very ruleset — the text git holds at DEPLOYED_RULES_COMMIT,
- * checked against the recorded hash — and runs the app's create path against
- * it; then the working copy's rules, which refuse the plain create.
+ * SEC-2026-758, SEC-2026-764 — the app's create path against the rules around
+ * it. The app goes live first and the rules are deployed by hand after it, so
+ * lib/write-ceiling.ts has to work under both: the ruleset recorded as
+ * `deployed` in docs/registers/rules-deployment.json (the text git holds at
+ * DEPLOYED_RULES_COMMIT, checked against the recorded hash) and the working
+ * copy. It has one way to create a document, together with a step of the
+ * ceiling, and no plain create beside it.
  *
  * Needs the commit in the clone: the e2e job checks out with fetch-depth 0
  * (see tests/terms-version-archive.spec.ts); a shallow clone skips with that
- * reason. Without a pending block there is no transition, and it skips too —
- * and so it does once the deployed ruleset already carries the write ceiling:
- * a later pending change (3.0.21) is not this transition, and its old rules no
- * longer close `write_ceilings`.
+ * reason. Without a pending block both rulesets are the same text, and the
+ * first test skips.
  */
 
-// The commit whose rules are recorded as deployed (docs/registers/rules-deployment.json, 91559a60…; 3.3.0's rules,
-// deployed 22.11.2026). They carry the write ceiling, so the transition is behind us and the spec skips with that reason.
-const DEPLOYED_RULES_COMMIT = 'c56ac7005';
+// The commit whose rules are recorded as deployed (docs/registers/rules-deployment.json).
+const DEPLOYED_RULES_COMMIT = '7fadb2ce1';
 const ROOT = path.resolve(__dirname, '..');
 const [EMU_HOST, EMU_PORT] = (process.env.FIRESTORE_EMULATOR_HOST || '127.0.0.1:8080').split(':');
 
@@ -105,8 +98,8 @@ test.afterAll(async () => {
   await loadRules(workingCopyRules());
 });
 
-test('with the rules live in production, the app still creates projects and tickets (fallback)', async () => {
-  test.skip(!register.pending, 'no rules deploy is pending - there is no transition to test');
+test('with the rules live in production, the app creates projects and tickets', async () => {
+  test.skip(!register.pending, 'no rules deploy is pending - both rulesets are the same text');
   const text = deployedRulesText();
   // CI checks out the whole history (fetch-depth: 0), so a missing commit there is
   // a broken fixture, not a shallow clone: fail rather than skip the one test that
@@ -117,19 +110,22 @@ test('with the rules live in production, the app still creates projects and tick
     lfHash(text!),
     `firestore.rules at ${DEPLOYED_RULES_COMMIT} is not the ruleset recorded as deployed - pin DEPLOYED_RULES_COMMIT to the commit whose rules were deployed`,
   ).toBe(register.deployed.sha256OfLfNormalisedText);
-  test.skip(/match \/write_ceilings\//.test(text!), 'the deployed rules already carry the write ceiling - the transition is behind us');
 
   await loadRules(text!);
-  // The old rules close write_ceilings to the browser: that is what the fallback answers.
-  expect(await denied(() => getDoc(doc(db, 'write_ceilings', uid))), 'old rules: the ceiling is closed').toBe(true);
-
   const p = await createWithinCeiling(db, 'projects', uid, project());
-  expect((await getDoc(p)).exists(), 'the project the app creates under the old rules').toBe(true);
+  expect((await getDoc(p)).exists(), 'the project the app creates under the deployed rules').toBe(true);
   const t = await createWithinCeiling(db, 'support_tickets', uid, ticket());
-  expect((await getDoc(t)).exists(), 'the ticket the app creates under the old rules').toBe(true);
+  expect((await getDoc(t)).exists(), 'the ticket the app creates under the deployed rules').toBe(true);
 });
 
-test('with the new rules, the plain create the fallback uses is refused, and the app\'s create goes through', async () => {
+test('the app has no create beside the ceiling: a refusal reaches the caller', async () => {
+  await loadRules(workingCopyRules());
+  // Another account's document: the rules refuse the whole request, and nothing is written alone.
+  await expect(createWithinCeiling(db, 'projects', uid, { ...project(), userId: 'someone-else' })).rejects.toMatchObject({ code: 'permission-denied' });
+  expect(fs.readFileSync(path.join(ROOT, 'lib/write-ceiling.ts'), 'utf8')).not.toMatch(/\b(?:setDoc|addDoc)\(/);
+});
+
+test('with the working copy\'s rules, a create without a step is refused, and the app\'s create goes through', async () => {
   await loadRules(workingCopyRules());
   expect(await denied(() => setDoc(doc(collection(db, 'projects')), project())), 'project alone').toBe(true);
   expect(await denied(() => setDoc(doc(collection(db, 'support_tickets')), ticket())), 'ticket alone').toBe(true);

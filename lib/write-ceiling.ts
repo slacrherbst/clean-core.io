@@ -3,7 +3,6 @@ import {
   doc,
   runTransaction,
   serverTimestamp,
-  setDoc,
   type DocumentReference,
   type Firestore,
 } from 'firebase/firestore';
@@ -63,37 +62,19 @@ export async function createWithinCeiling(
   const ref = doc(collection(db, collectionName));
   const ceilingRef = doc(db, 'write_ceilings', uid);
 
-  try {
-    await runTransaction(db, async (tx) => {
-      const snap = await tx.get(ceilingRef);
-      const stored = (snap.exists() ? snap.data() : {}) as Record<string, unknown>;
-      const count = typeof stored[`${kind}Count`] === 'number' ? (stored[`${kind}Count`] as number) : 0;
-      const windowStart = millisOf(stored[`${kind}Window`]);
-      const windowOpen = windowStart !== null && Date.now() <= windowStart + WINDOW_MS + CLOCK_MARGIN_MS;
+  await runTransaction(db, async (tx) => {
+    const snap = await tx.get(ceilingRef);
+    const stored = (snap.exists() ? snap.data() : {}) as Record<string, unknown>;
+    const count = typeof stored[`${kind}Count`] === 'number' ? (stored[`${kind}Count`] as number) : 0;
+    const windowStart = millisOf(stored[`${kind}Window`]);
+    const windowOpen = windowStart !== null && Date.now() <= windowStart + WINDOW_MS + CLOCK_MARGIN_MS;
 
-      if (windowOpen && count >= ceiling) throw new WriteCeilingReached(collectionName);
-      const step = windowOpen
-        ? { [`${kind}Count`]: count + 1, [`${kind}Id`]: ref.id }
-        : { [`${kind}Count`]: 1, [`${kind}Window`]: serverTimestamp(), [`${kind}Id`]: ref.id };
-      tx.set(ceilingRef, step, { merge: true });
-      tx.set(ref, data);
-    });
-  } catch (error) {
-    if (error instanceof WriteCeilingReached) throw error;
-    // Until the rules that know the ceiling are deployed (by hand, after this
-    // app), `write_ceilings` is closed to the browser and the read above is
-    // refused. The create then goes alone, which those older rules allow and
-    // the newer ones refuse — so this never writes past the ceiling. Remove
-    // once the rules deploy is recorded in docs/registers/rules-deployment.json.
-    // The code is read, not the class: FirebaseError's constructor resets the
-    // prototype to its own, so `instanceof FirestoreError` is never true and
-    // the fallback never ran
-    // (tests/firestore-rules-write-ceiling-transition.spec.ts).
-    if ((error as { code?: unknown } | null)?.code === 'permission-denied') {
-      await setDoc(ref, data);
-      return ref;
-    }
-    throw error;
-  }
+    if (windowOpen && count >= ceiling) throw new WriteCeilingReached(collectionName);
+    const step = windowOpen
+      ? { [`${kind}Count`]: count + 1, [`${kind}Id`]: ref.id }
+      : { [`${kind}Count`]: 1, [`${kind}Window`]: serverTimestamp(), [`${kind}Id`]: ref.id };
+    tx.set(ceilingRef, step, { merge: true });
+    tx.set(ref, data);
+  });
   return ref;
 }

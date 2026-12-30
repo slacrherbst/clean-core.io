@@ -432,7 +432,7 @@ test('a check behind a condition no run meets is declared with its reason by the
   const { plan, cases, files } = packageOf(source);
   const declared = contractOf(files).guards!;
   expect(declared.carried).toEqual(['G-0005']);
-  expect(declared.notApplicable['G-0009']).toContain('stands behind the condition in L8 no run meets');
+  expect(declared.notApplicable['G-0009']).toContain('is closed off by the condition in L8');
   expect(plan.guards.find((g) => g.id === 'G-0009')?.carried).toBe(false);
   const asked = cases.cases.flatMap((c) => c.engineCase.examples.flatMap((e) => (e.call?.check ? [e.call.check.guard] : [])));
   expect([...new Set(asked)]).toEqual(['G-0005']);

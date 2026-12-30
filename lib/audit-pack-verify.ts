@@ -895,9 +895,6 @@ export async function verifyAuditPack(zipBlob: Blob | Buffer | Uint8Array, optio
         if (verifyResponse.ok) {
           const verifyData = await verifyResponse.json();
           signatureValid = verifyData.valid === true;
-          if (!signatureValid) {
-            errors.push('HMAC-SHA256 signature verification failed. The manifest may have been tampered with.');
-          }
         } else {
           errors.push('Signature verification service unavailable.');
           signatureValid = null;
@@ -919,6 +916,16 @@ export async function verifyAuditPack(zipBlob: Blob | Buffer | Uint8Array, optio
     // covers the same manifest-hash string as the HMAC (`/api/audit-pack/
     // create`), and it is checked over the hash rebuilt from the archive.
     ed25519 = await checkEd25519(manifest, computedManifestHash, options.fetchKeyDocument ?? defaultKeyDocument);
+    // The Ed25519 signature over the same hash verified against a published key:
+    // then an HMAC the issuer does not confirm says that its key was changed, not
+    // that the manifest was. It is reported as not checkable. Without that
+    // signature it stays what it is, a failed check.
+    if (signatureValid === false && ed25519.state === 'verified') {
+      signatureValid = null;
+      errors.push('The HMAC-SHA256 signature could not be checked with a key this service still holds. The Ed25519 signature over the same manifest was verified.');
+    } else if (signatureValid === false) {
+      errors.push('HMAC-SHA256 signature verification failed. The manifest may have been tampered with.');
+    }
     if (ed25519.state === 'failed') {
       errors.push(`Ed25519 signature verification failed: ${ed25519.reason}. The manifest may have been tampered with.`);
     } else if (ed25519.state === 'unchecked') {

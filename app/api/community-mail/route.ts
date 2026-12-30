@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { logger, errMessage } from '@/lib/logger';
+import { readBoundedRequestJson, SMALL_REQUEST_BODY_LIMITS } from '@/lib/url-validation';
 import {
   verifyRequestAuth,
   assertMfaSatisfied,
@@ -53,7 +54,9 @@ export async function POST(req: NextRequest) {
     await assertMfaSatisfied(req, decodedToken);
     await assertRateLimit(`community_mail:${uid}:${getClientIp(req)}`, 30, 60 * 60 * 1000);
 
-    const body = await req.json().catch(() => ({}));
+    const read = await readBoundedRequestJson(req, SMALL_REQUEST_BODY_LIMITS);
+    if (read.tooLarge) return NextResponse.json({ error: 'The request is too large.', code: 'too-large' }, { status: 413 });
+    const body = read.body;
     // A JSON `null` body parses; reading a field of it threw into the 500 below.
     const optIn = body && typeof body === 'object' ? (body as { optIn?: unknown }).optIn : undefined;
     if (typeof optIn !== 'boolean') {

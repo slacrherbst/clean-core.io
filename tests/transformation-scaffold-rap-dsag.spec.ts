@@ -143,7 +143,10 @@ test.describe('B4 — the access layer', () => {
     const { scaffold, plan } = rap(poDemo());
     const intf = file(scaffold, 'zif_mm_po_approv_access.intf.abap');
     expect(intf).toContain('INTERFACE zif_mm_po_approv_access PUBLIC.');
-    expect(intf).toMatch(/"! Reads EBAN where the original does, L\d+.*\n {2}METHODS read_eban\n {4}IMPORTING\n {6}is_selection TYPE zif_mm_po_approv_access=>ty_run_selection OPTIONAL\n {4}CHANGING\n {6}ct_rows TYPE STANDARD TABLE\n {4}RAISING zcx_mm_po_approv_access\./);
+    // Scaffold version 28: one method per SELECT, with the values of its WHERE and its one row — until 27 it was
+    // `read_eban( is_selection OPTIONAL CHANGING ct_rows )`, which read the whole table.
+    expect(intf).toContain('SELECT SINGLE ekgrp FROM eban WHERE banfn = p_banfn AND bnfpo = p_bnfpo.');
+    expect(intf).toMatch(/"! Reads EBAN where the original does, L\d+.*\n {2}METHODS read_eban_by_banfn_bnfpo\n {4}IMPORTING\n {6}iv_banfn TYPE zif_mm_po_approv_access=>ty_banfn\n {6}iv_bnfpo TYPE zif_mm_po_approv_access=>ty_bnfpo\n {4}CHANGING\n {6}cs_row TYPE zif_mm_po_approv_access=>ty_eban_row\n {6}cv_found TYPE abap_bool OPTIONAL\n {4}RAISING zcx_mm_po_approv_access\./);
     const impl = file(scaffold, 'zcl_mm_po_approv_access.clas.abap');
     expect(impl).toContain('INTERFACES zif_mm_po_approv_access.');
     expect(impl).toContain(`" ${OPEN_MARKER} ACCESS: the original reads EBAN at L`);
@@ -153,10 +156,13 @@ test.describe('B4 — the access layer', () => {
     expect(logic).toContain('METHODS constructor IMPORTING io_access TYPE REF TO zif_mm_po_approv_access OPTIONAL.');
     expect(logic).toContain('mo_access = COND #( WHEN io_access IS BOUND THEN io_access ELSE NEW zcl_mm_po_approv_access( ) ).');
     // Fills may call the layer; ABAP Unit gets a double.
-    for (const u of plan.units) expect(scaffold.available[u.id]).toContain('mo_access');
+    // Scaffold version 28: the list-only unit is written by the engine; it has no fill, so nothing is offered for one.
+    const fills = plan.units.filter((u) => scaffold.regions.some((r) => r.regionId === u.id));
+    expect(plan.units.filter((u) => !fills.includes(u)).map((u) => u.routine)).toEqual(['WRITE_RESULT_LIST']);
+    for (const u of fills) expect(scaffold.available[u.id]).toContain('mo_access');
     // Scaffold version 11: every method implemented, empty — PARTIALLY IMPLEMENTED crashed every case at the first access call.
     expect(file(scaffold, '.testclasses.abap')).toContain('    INTERFACES zif_mm_po_approv_access.\n');
-    expect(file(scaffold, '.testclasses.abap')).toContain('  METHOD zif_mm_po_approv_access~read_eban.\n');
+    expect(file(scaffold, '.testclasses.abap')).toContain('  METHOD zif_mm_po_approv_access~read_eban_by_banfn_bnfpo.\n');
     // A program that touches no SAP object and reads no customer table gets no layer.
     const plain = rap(fs.readFileSync(path.join(FIXTURES, 'conservation-shape.abap'), 'utf8')).scaffold;
     expect(plain.files.some((f) => f.path.includes('_access'))).toBe(false);

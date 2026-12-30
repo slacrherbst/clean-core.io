@@ -7,6 +7,7 @@ import { htmlToText } from '@/lib/mail-text';
 import { resendFailureSummary } from '@/lib/transactional-mail';
 import { escapeHtml } from '@/lib/utils';
 import { assertRateLimit } from '@/lib/rate-limit';
+import { inviterNameForMail } from '@/lib/invitation-email';
 import { readBoundedJson, ResponseLimitError } from '@/lib/url-validation';
 import { wrapEmailDocument } from '@/lib/email-layout';
 import { buildTenantPendingEmail, TENANT_PENDING_SUBJECT } from '@/lib/tenant-email';
@@ -282,12 +283,13 @@ export async function POST(request: NextRequest) {
       // rejected administrator mail left the applicant told their request was
       // under review while the route answered 502 and nobody had the approval
       // link.
-      if (adminNotified) {
+      // And only to an address its holder has confirmed; the request itself stands either way.
+      if (adminNotified && decodedToken.email_verified === true) {
         try {
           console.log('[Email] Sending the tenant request confirmation to the applicant...');
           // The applicant's copy is a user mail: plain layout, one link
           // (`lib/tenant-email.ts`, roadmap 3.0.9).
-          const pendingHtml = wrapEmailDocument(buildTenantPendingEmail({ name, recipient: email }));
+          const pendingHtml = wrapEmailDocument(buildTenantPendingEmail({ name: escapeHtml(inviterNameForMail(rawName) || rawEmail), recipient: email }));
 
           const pendingRes = await fetch('https://api.resend.com/emails', {
             method: 'POST',

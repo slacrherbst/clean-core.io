@@ -85,6 +85,28 @@ test.describe('the Ed25519 signature, checked by the web verifier', () => {
     expect(result.success).toBe(true);
   });
 
+  test('an HMAC the issuer does not confirm is "not checked" beside a verified Ed25519 signature, and a failure without one', async () => {
+    const k = keyPair();
+    const original = globalThis.fetch;
+    globalThis.fetch = (async () => Response.json({ valid: false })) as typeof fetch;
+    try {
+      const both = await verify(await pack({ signer: k.privateKey, keyId: k.keyId, hmac: 'a'.repeat(64) }), doc({ pair: k, status: 'active' }));
+      expect(both.signatureValid).toBeNull();
+      expect(both.status, both.errors.join(' | ')).toBe('authentic');
+      expect(both.errors.join(' ')).toContain('HMAC-SHA256 signature could not be checked');
+
+      const hmacOnly = await verify(await pack({ hmac: 'a'.repeat(64) }), doc());
+      expect(hmacOnly.signatureValid).toBe(false);
+      expect(hmacOnly.status).toBe('failed');
+
+      const wrong = await verify(await pack({ signer: k.privateKey, keyId: k.keyId, signedHash: sha('other'), hmac: 'a'.repeat(64) }), doc({ pair: k, status: 'active' }));
+      expect(wrong.signatureValid).toBe(false);
+      expect(wrong.status).toBe('failed');
+    } finally {
+      globalThis.fetch = original;
+    }
+  });
+
   test('a pack signed before a rotation verifies against the retired key it names', async () => {
     const old = keyPair();
     const current = keyPair();

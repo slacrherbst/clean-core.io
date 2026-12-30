@@ -35,10 +35,12 @@ import type { Block, BlockNode, BlockTree } from './blocks';
 import { callGraph, type CallGraph } from './calls';
 import { effectSummary, type EffectSummary } from './effects';
 import { dialogFlow, type DialogFlow } from './flow';
+import { MacroBodies, NodeIds } from './process-lookups';
 import { references, type Reference } from './references';
 import { kindInfo, unitsOf } from './statement-kinds';
 import type { Statement } from './statements';
 import { lookup } from './symbols';
+import type { CandidateLimit } from './values';
 
 export type L6NodeKind =
   | 'start' | 'end' | 'end-error' | 'gateway' | 'parallel-gateway' | 'loop' | 'sub-process' | 'call-activity'
@@ -185,7 +187,6 @@ class ProcessBuilder {
   private readonly folded = new Set<string>();
   /** Routines drawn only because they, or what they call, classify (pass 6): their call is a business-rule task. */
   private readonly ruleOnly = new Set<string>();
-  private readonly used = new Set<string>();
   readonly notes: L6Note[] = [];
   readonly luwEvents: L6Skeleton['luwEvents'] = [];
   private readonly prefix: string;
@@ -200,11 +201,18 @@ class ProcessBuilder {
   private readonly blockById: Map<number, Block>;
   private readonly keyOfBlock: Map<number, string>;
   private readonly callees = new Map<string, string[]>();
+  /** The statements whose condition decides, by every word they name (built on first use). */
+  private deciding: Map<string, Statement[]> | null = null;
   private readonly visible: Set<string>;
   /** `L6Options.todaysSteps` / `flagDecisions`: also draw what only today's map shows, for the product to keep where today does. */
   private readonly todaysSteps: boolean;
   private readonly flagDecisions: boolean;
   private readonly todaysEntries: boolean;
+  private readonly ids: NodeIds;
+  private readonly macroBodies: MacroBodies;
+  /** `L6Options.limit` / `expandsMacro`: how far open names list candidates and macro calls are expanded. */
+  private readonly limit: CandidateLimit | null;
+  private readonly expandsMacro: (row: number) => boolean;
 
   constructor(
     private readonly list: readonly Statement[],
@@ -212,14 +220,18 @@ class ProcessBuilder {
     options: L6Options,
   ) {
     this.prefix = options.prefix ?? '';
+    this.ids = new NodeIds(this.prefix);
+    this.macroBodies = new MacroBodies(list, tree);
     this.todaysSteps = options.todaysSteps ?? false;
     this.flagDecisions = options.flagDecisions ?? false;
     this.todaysEntries = options.todaysEntries ?? false;
-    this.graph = options.graph ?? callGraph(list, tree, { chains: options.chains });
+    this.limit = options.limit ?? null;
+    this.expandsMacro = options.expandsMacro ?? (() => true);
+    this.graph = options.graph ?? callGraph(list, tree, { chains: options.chains, limit: this.limit });
     this.elsewhere = options.elsewhere ?? new Set<string>();
-    const table = references(list, tree);
+    const table = references(list, tree, this.limit);
     this.effects = effectSummary(list, tree, { graph: this.graph, references: table });
-    this.flow = dialogFlow(list, tree, { graph: this.graph });
+    this.flow = dialogFlow(list, tree, { graph: this.graph, limit: this.limit });
     for (const r of table.references) (this.refsAt.get(r.statement) ?? this.refsAt.set(r.statement, []).get(r.statement)!).push(r);
     for (const e of this.graph.edges) (this.edgesAt.get(e.statement) ?? this.edgesAt.set(e.statement, []).get(e.statement)!).push(e);
     this.routineByKey = new Map(this.graph.routines.map((r) => [r.key, r]));
@@ -288,7 +300,7 @@ class ProcessBuilder {
    */
   private visibleRoutines(): Set<string> {
     const effectOrUi = new Set<string>();
-    for (const r of this.effects.routines.values()) if (r.direct.length) effectOrUi.add(r.key);
+    for (const r of this.effects.routines.values()) if (r.hasEffect) effectOrUi.add(r.key);
     const tableChange = new Set<string>();
     const callerChange = new Set<string>();
     const fieldSymbolChange = new Set<string>();
@@ -316,12 +328,12 @@ class ProcessBuilder {
     // For today's steps (`todaysSteps`) a routine that only builds or changes an internal table is visible too: today
     // opens some of them as a level of their own, and B7 keeps a level only where today opens one.
     const direct = new Set([...effectOrUi, ...callerChange, ...[...fieldSymbolChange].filter((k) => !rule.has(k)), ...(this.todaysSteps ? tableChange : [])]);
+    const callers = new Map<string, string[]>();
+    for (const [from, to] of this.callees) for (const t of new Set(to)) (callers.get(t) ?? callers.set(t, []).get(t)!).push(from);
+    // Everything that leads to one of `seed`: each routine is added, and its callers looked at, once.
     const close = (seed: Set<string>) => {
       const out = new Set(seed);
-      for (let changed = true; changed;) {
-        changed = false;
-        for (const [from, to] of this.callees) if (!out.has(from) && to.some((t) => out.has(t))) { out.add(from); changed = true; }
-      }
+      for (const k of out) for (const from of callers.get(k) ?? []) out.add(from);
       return out;
     };
     const steps = close(direct);
@@ -403,19 +415,17 @@ class ProcessBuilder {
     return key && this.elsewhere.has(key) ? key : null;
   }
 
-  private id(statement: number, slot = 0): string {
-    let n = `nd-${this.prefix}${statement}-${slot}`;
-    while (this.used.has(n)) n = `nd-${this.prefix}${statement}-${++slot}`;
-    this.used.add(n);
-    return n;
-  }
-
   private anchor(s: Statement, tokenOffset = 0): L6Anchor {
     return { statementIndex: s.index, tokenOffset, lineStart: s.start.row, lineEnd: s.end.row };
   }
 
+  private readonly noted = new Set<string>();
+
   private note(reason: string, s: Statement, detail: string): void {
-    if (!this.notes.some((n) => n.reason === reason && n.statementIndex === s.index)) this.notes.push({ reason, statementIndex: s.index, row: s.start.row, detail });
+    const key = `${s.index}|${reason}`;
+    if (this.noted.has(key)) return;
+    this.noted.add(key);
+    this.notes.push({ reason, statementIndex: s.index, row: s.start.row, detail });
   }
 
   private connect(from: Pending[], to: string): void {
@@ -423,7 +433,7 @@ class ProcessBuilder {
   }
 
   private emit(ctx: RegionCtx, incoming: Pending[], kind: L6NodeKind, s: Statement, label: string, extra: Partial<L6Node> = {}): string {
-    const n: L6Node = { id: this.id(s.index), kind, label, anchor: this.anchor(s), region: ctx.key, container: ctx.container, ...extra };
+    const n: L6Node = { id: this.ids.next(s.index), kind, label, anchor: this.anchor(s), region: ctx.key, container: ctx.container, ...extra };
     this.nodes.push(n);
     this.connect(incoming, n.id);
     if (CALL_KINDS.has(kind)) ctx.tries[ctx.tries.length - 1]?.calls.push(n.id);
@@ -448,7 +458,7 @@ class ProcessBuilder {
     const ctx: RegionCtx = { returns: region.returns, key: region.key, routine: key, container: r.name || null, exits: [], loop: null, tries: [], stack: [...stack, key] };
     const startStatement = b.opener !== null ? this.list[b.opener] : this.firstExecutable(b);
     if (!startStatement) return region;
-    const start: L6Node = { id: this.id(startStatement.index), kind: 'start', label: region.label, anchor: this.anchor(startStatement), region: region.key, container: ctx.container };
+    const start: L6Node = { id: this.ids.next(startStatement.index), kind: 'start', label: region.label, anchor: this.anchor(startStatement), region: region.key, container: ctx.container };
     this.nodes.push(start);
     region.entryNodeId = start.id;
     const all = b.branches[0]?.children ?? [];
@@ -464,7 +474,7 @@ class ProcessBuilder {
     const tail = [...this.walk(children, this.seq(start.id), ctx), ...ctx.exits];
     if (tail.length) {
       const last = b.closer !== null ? this.list[b.closer] : this.list[this.lastExecutable(children) ?? b.last];
-      const end: L6Node = { id: this.id(last.index, 1), kind: 'end', label: last.tokens[0]?.text.toUpperCase() ?? 'END', anchor: this.anchor(last), region: region.key, container: ctx.container };
+      const end: L6Node = { id: this.ids.next(last.index, 1), kind: 'end', label: last.tokens[0]?.text.toUpperCase() ?? 'END', anchor: this.anchor(last), region: region.key, container: ctx.container };
       this.nodes.push(end);
       this.connect(tail, end.id);
       region.endNodeId = end.id;
@@ -638,7 +648,7 @@ class ProcessBuilder {
           const arm = t.catches.get(h.statement);
           if (!arm) continue;
           if (!hung) {
-            const b = this.id(s.index, 1);
+            const b = this.ids.next(s.index, 1);
             this.nodes.push({ id: b, kind: 'error-boundary', label: x.exception ?? 'EXCEPTION', anchor: this.anchor(s), region: ctx.key, container: ctx.container, detail: { attachedTo: node } });
             arm.push({ from: b, kind: 'boundary', condition: x.exception ?? '' });
             hung = true;
@@ -702,9 +712,8 @@ class ProcessBuilder {
    */
   private macroSteps(ctx: RegionCtx, incoming: Pending[], s: Statement): Pending[] | null {
     const name = (s.tokens[0]?.text ?? '').toUpperCase();
-    const block = this.tree.blocks.find((b) => b.kind === 'define' && b.opener !== null && (b.name ?? '').toUpperCase() === name);
-    if (!block || block.opener === null) return null;
-    const body = this.list.slice(block.opener + 1, block.closer ?? block.last + 1).filter((x) => x.context === 'macro');
+    const body = this.macroBodies.of(name);
+    if (!body) return null;
     let cur = incoming;
     let drawn = false;
     const step = (kind: L6NodeKind, label: string, detail: Record<string, string | number | boolean | string[]> = {}) => {
@@ -797,7 +806,7 @@ class ProcessBuilder {
         return cur;
       }
       case 'MacroCall': {
-        const expanded = this.todaysSteps ? this.macroSteps(ctx, incoming, s) : null;
+        const expanded = this.todaysSteps && this.expandsMacro(s.start.row) ? this.macroSteps(ctx, incoming, s) : null;
         if (expanded) return expanded;
         this.note('macro-call', s, 'A macro call: its body is not expanded by this reading, so what it does is not drawn here.');
         return incoming;
@@ -1060,7 +1069,7 @@ class ProcessBuilder {
     incoming = this.headCalls(ctx, incoming, opener);
     if (!incoming.length) return [];
     const mark = this.nodes.length;
-    const g = this.id(opener.index);
+    const g = this.ids.next(opener.index);
     const outs: Pending[] = [];
     let transfers = false;
     let hasDefault = false;
@@ -1086,7 +1095,7 @@ class ProcessBuilder {
       outs.push(...out);
     }
     if (!hasDefault) outs.push({ from: g, kind: 'default', condition: '' });
-    if (!transfers) { this.used.delete(g); return incoming; }
+    if (!transfers) { this.ids.free(g, opener.index); return incoming; }
     this.nodes.splice(mark, 0, { id: g, kind: 'gateway', label: text(opener) || unitsOf(opener.tokens)[0], anchor: this.anchor(opener), region: ctx.key, container: ctx.container });
     this.connect(incoming, g);
     return outs;
@@ -1152,10 +1161,15 @@ class ProcessBuilder {
     const head = name.split('-')[0];
     const mine = lookup(this.graph.symbols, head, at);
     const rows: number[] = [];
-    for (const st of this.list) {
-      if (!DECIDING.has(st.kind) || (st.index >= own.first && st.index <= own.last)) continue;
-      const units = unitsOf(st.tokens);
-      if (!units.some((u) => u === name)) continue;
+    if (!this.deciding) {
+      this.deciding = new Map();
+      for (const st of this.list) {
+        if (!DECIDING.has(st.kind)) continue;
+        for (const u of new Set(unitsOf(st.tokens))) (this.deciding.get(u) ?? this.deciding.set(u, []).get(u)!).push(st);
+      }
+    }
+    for (const st of this.deciding.get(name) ?? []) {
+      if (st.index >= own.first && st.index <= own.last) continue;
       const theirs = lookup(this.graph.symbols, head, st.index);
       if (mine !== theirs) continue;
       if (!rows.includes(st.start.row)) rows.push(st.start.row);
@@ -1195,13 +1209,13 @@ class ProcessBuilder {
   /** Pass 3, a loop: the body, its loop-back, `EXIT` out of it, `CONTINUE` and a failed `CHECK` back to it. */
   private loop(ctx: RegionCtx, incoming: Pending[], b: Block, opener: Statement): Pending[] {
     const mark = this.nodes.length;
-    const l = this.id(opener.index);
+    const l = this.ids.next(opener.index);
     const loop: LoopCtx = { node: l, breaks: [], continues: [] };
     const outer = ctx.loop;
     ctx.loop = loop;
     const body = this.walk(b.branches[0]?.children ?? [], [{ from: l, kind: 'conditional', condition: 'next row' }], ctx);
     ctx.loop = outer;
-    if (!this.hasExecutable(b.branches[0]?.children ?? []) && this.nodes.length === mark && !loop.breaks.length) { this.used.delete(l); return incoming; }
+    if (!this.hasExecutable(b.branches[0]?.children ?? []) && this.nodes.length === mark && !loop.breaks.length) { this.ids.free(l, opener.index); return incoming; }
     const over = unitsOf(opener.tokens);
     const multi = b.kind === 'loop' && over[1] === 'AT' && !!over[2] && this.bodyStaysInLoop(b);
     this.nodes.splice(mark, 0, { id: l, kind: 'loop', label: text(opener) || unitsOf(opener.tokens)[0], anchor: this.anchor(opener), region: ctx.key, container: ctx.container,
@@ -1234,7 +1248,7 @@ class ProcessBuilder {
         const caught = unitsOf(this.list[br.head].tokens)[1] ?? 'CATCH';
         if (host && activity) {
           const h = this.nodes.find((x) => x.id === host)!;
-          const bid = this.id(h.anchor?.statementIndex ?? this.list[br.head].index, 1);
+          const bid = this.ids.next(h.anchor?.statementIndex ?? this.list[br.head].index, 1);
           this.nodes.push({ id: bid, kind: 'error-boundary', label: caught, anchor: h.anchor, region: ctx.key, container: ctx.container, detail: { attachedTo: host } });
           arm.push({ from: bid, kind: 'boundary', condition: caught });
         } else arm.push(...incoming.map((p) => ({ ...p, kind: 'boundary' as L6EdgeKind })));
@@ -1250,7 +1264,7 @@ class ProcessBuilder {
       const h = host ? this.nodes.find((x) => x.id === host) : undefined;
       if (!h || ['gateway', 'parallel-gateway', 'loop', 'start', 'end', 'end-error', 'error-boundary'].includes(h.kind)) continue;
       const head = this.list[br.head];
-      const bid = this.id(head.index);
+      const bid = this.ids.next(head.index);
       this.nodes.push({ id: bid, kind: 'error-boundary', label: 'CLEANUP', anchor: this.anchor(head), region: ctx.key, container: ctx.container, detail: { attachedTo: host, source: 'CLEANUP' } });
       this.edges.push({ from: host!, to: bid, kind: 'boundary', condition: '' });
       const out = this.walk(br.children, [{ from: bid, kind: 'sequence', condition: '' }], ctx);
@@ -1410,6 +1424,7 @@ class ProcessBuilder {
     if (eos) for (const n of this.nodes) if (n.detail?.stop === true && !fromEos.has(n.region)) this.edges.push({ from: n.id, to: eos.entryNodeId!, kind: 'sequence', condition: '', reason: 'stop' });
     this.collapse();
     this.applyGuards();
+    if (this.limit?.cut.size) this.note('reading-limit-reached', this.list[[...this.limit.cut].reduce((a, b) => Math.min(a, b))], 'From here on, a name computed at run time lists no candidates any more: this reading reached its limit.');
     return {
       notes: this.notes, luwEvents: this.luwEvents,
       nodes: this.nodes, edges: this.edges, regions: this.regions, entries: entryRegions.map((x) => x.key),
@@ -1427,7 +1442,7 @@ class ProcessBuilder {
  * (CR-07), `todaysEntries` (B1) a function module the source also calls as an entry of its own, `flagDecisions` (B8) a
  * decision whose arms only set fields (owner 25.11.2026: not drawn in L6's reading).
  */
-export interface L6Options { prefix?: string; graph?: CallGraph; elsewhere?: ReadonlySet<string>; todaysSteps?: boolean; flagDecisions?: boolean; todaysEntries?: boolean; chains?: boolean }
+export interface L6Options { prefix?: string; graph?: CallGraph; elsewhere?: ReadonlySet<string>; todaysSteps?: boolean; flagDecisions?: boolean; todaysEntries?: boolean; chains?: boolean; limit?: CandidateLimit | null; expandsMacro?: (row: number) => boolean }
 
 /** The process skeleton of a read source or object. */
 export function processSkeleton(
@@ -1444,13 +1459,14 @@ export function processSkeleton(
  * report calling a function module of an uploaded group) linked as a flat reading does inside one object: the call
  * flows into the callee's start, and every end the callee returns from flows on where the call does.
  */
-export function processUpload(objects: ReadonlyArray<{ object: string; statements: Statement[]; tree: BlockTree }>, options: Pick<L6Options, 'todaysSteps' | 'flagDecisions' | 'todaysEntries' | 'chains'> = {}): { skeletons: Array<{ object: string; skeleton: L6Skeleton }>; edges: L6Edge[] } {
-  const graphs = objects.map((o) => callGraph(o.statements, o.tree, { chains: options.chains }));
+export function processUpload(objects: ReadonlyArray<{ object: string; statements: Statement[]; tree: BlockTree }>, options: Pick<L6Options, 'todaysSteps' | 'flagDecisions' | 'todaysEntries' | 'chains'> & { candidates?: number; expandsMacro?: (object: string, row: number) => boolean } = {}): { skeletons: Array<{ object: string; skeleton: L6Skeleton }>; edges: L6Edge[] } {
+  const limits = objects.map(() => (options.candidates === undefined ? null : { candidates: options.candidates, cut: new Set<number>() }));
+  const graphs = objects.map((o, i) => callGraph(o.statements, o.tree, { chains: options.chains, limit: limits[i] }));
   const owner = new Map<string, number>();
   graphs.forEach((g, i) => { for (const r of g.routines) if (r.kind !== 'program' && r.kind !== 'event' && !owner.has(r.key)) owner.set(r.key, i); });
   const skeletons = objects.map((o, i) => {
     const elsewhere = new Set([...owner].filter(([, j]) => j !== i).map(([k]) => k));
-    return { object: o.object, skeleton: processSkeleton(o.statements, o.tree, { prefix: `${o.object}:`, graph: graphs[i], elsewhere, todaysSteps: options.todaysSteps, flagDecisions: options.flagDecisions, todaysEntries: options.todaysEntries }) };
+    return { object: o.object, skeleton: processSkeleton(o.statements, o.tree, { prefix: `${o.object}:`, graph: graphs[i], elsewhere, todaysSteps: options.todaysSteps, flagDecisions: options.flagDecisions, todaysEntries: options.todaysEntries, limit: limits[i], ...(options.expandsMacro ? { expandsMacro: (row: number) => options.expandsMacro!(o.object, row) } : {}) }) };
   });
   const regionOf = new Map<string, L6Region>();
   for (const { skeleton } of skeletons) for (const r of skeleton.regions) if (!regionOf.has(r.routine)) regionOf.set(r.routine, r);
