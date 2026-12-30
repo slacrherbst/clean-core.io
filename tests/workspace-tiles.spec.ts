@@ -297,7 +297,8 @@ test.describe('the page', () => {
       expect(code(f), f).not.toMatch(/useState(?:<[^>]*>)?\(\s*(?:read\w*|seenTheDemo)\s*\)/);
     }
     expect(code('components/workspace/WorkspaceListReport.tsx')).toContain('useStoredWorkspaceMode()');
-    expect(code('components/workspace/HomeFirstView.tsx')).toContain('useSyncExternalStore(noSubscription, seenTheDemo, notSeenOnTheServer)');
+    // The demo stores nothing since 3.9.3 (ADR-154), so the first view has no mark of it to read.
+    expect(code('components/workspace/HomeFirstView.tsx')).not.toMatch(/seenTheDemo|localStorage|sessionStorage/);
     const prefs = code('lib/workspace-prefs.ts');
     expect(prefs).toContain("useSyncExternalStore(noSubscription, readWorkspaceMode, () => 'tiles' as const)");
   });
