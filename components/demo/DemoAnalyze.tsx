@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import React, { Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import AnalyzeEndings from '@/components/analyze/AnalyzeEndings';
 import EvidenceFindingsTable, { type LevelLookup } from '@/components/analyze/EvidenceFindingsTable';
 import CleanCoreScoreDialog from '@/components/analyze/CleanCoreScoreDialog';
@@ -58,14 +58,22 @@ import { walkedAll, wt } from '@/lib/workspace-messages';
 export default function DemoAnalyze({ data }: { data: DemoAnalyzeData }) {
   const view = stageViewOf(useLocationSearch());
   const ready = useBrowserReady();
-  useFollowHash();
   return (
     <StageFrame stage="analyze" className="cc" data-testid="demo-stage-analyze" data-demo-ready={ready ? 'true' : 'false'} data-demo-analyze={view} {...{ [`data-analyze-${view}`]: 'ready' }}>
+      {/* It reads the address, which a prerendered page does not have: alone in its boundary, so the page itself is static. */}
+      <Suspense fallback={null}>
+        <FollowHash />
+      </Suspense>
       <StageHeader opening stage="analyze" tools={{ steps: data.rail, base: DEMO_ROUTE }} projectName={data.title} />
       {view === 'it' ? <It data={data} /> : view === 'management' ? <Management data={data} /> : <Business data={data} />}
       <SourceDialog source={data.source} fileName={data.fileName} />
     </StageFrame>
   );
+}
+
+function FollowHash() {
+  useFollowHash();
+  return null;
 }
 
 function Business({ data }: { data: DemoAnalyzeData }) {
