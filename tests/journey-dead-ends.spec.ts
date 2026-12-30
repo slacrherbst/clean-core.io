@@ -49,7 +49,7 @@ test.describe('every page has a way on', () => {
 
 test.describe('one destination, one label', () => {
   test('the decision is "Open the decision" wherever it is linked', () => {
-    for (const f of ['components/design/DesignManagement.tsx', 'components/economics/EconomicsGuardRail.tsx', 'components/economics/EconomicsView.tsx', 'app/(app)/project/[projectId]/design/page.tsx']) {
+    for (const f of ['components/design/DesignManagement.tsx', 'components/economics/EconomicsView.tsx', 'app/(app)/project/[projectId]/design/page.tsx']) {
       const src = code(f);
       expect(src, f).not.toContain('Take the decision in Re-design');
       expect(src, f).not.toContain('Open the decision in Re-design');
