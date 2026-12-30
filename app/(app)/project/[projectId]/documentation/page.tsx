@@ -1535,7 +1535,7 @@ export default function DocumentationPage() {
                 document={processDocument.document}
                 title={project?.name || processDocument.document.program}
                 reading={docReading}
-                rolesPending={around.state === 'reading'}
+                rolesState={around.state}
                 sourceLine={sourceLine}
                 exports={{
                   kinds: exportKinds,
