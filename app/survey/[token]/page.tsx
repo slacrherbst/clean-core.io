@@ -6,7 +6,7 @@ import { claimLinkFetch } from '@/lib/survey/link-fetch';
 import { logger, errMessage } from '@/lib/logger';
 import { verifySurveyToken } from '@/lib/survey/token';
 import { SURVEY_QUESTIONS, getOption } from '@/lib/survey/definition';
-import { docId, type SurveyAnswer } from '@/lib/survey/store';
+import { docId, surveyAccountExists, type SurveyAnswer } from '@/lib/survey/store';
 import SurveyClient from './SurveyClient';
 
 /**
@@ -62,6 +62,25 @@ function Shell({ children }: { children: React.ReactNode }) {
   );
 }
 
+/** The page for a link that is mistyped, closed, or whose account no longer exists. */
+function LinkNoLongerValid() {
+  return (
+    <Shell>
+      <h1 className="text-3xl font-extrabold text-cc-ink tracking-tight mb-3">
+        This link is no longer valid
+      </h1>
+      <p className="text-cc-ink-muted leading-relaxed">
+        Survey links stop working once the survey closes, and each one is tied to a single
+        recipient. If you would still like to say something, write to{' '}
+        <a href="mailto:info@clean-core.io" className="font-bold text-cc-brand-strong underline">
+          info@clean-core.io
+        </a>{' '}
+        — it comes to me directly.
+      </p>
+    </Shell>
+  );
+}
+
 export default async function SurveyPage({
   params,
   searchParams,
@@ -83,23 +102,18 @@ export default async function SurveyPage({
   // wrapping it in `try`/`catch`: the catch would still have to decide what a
   // half-decoded token means, and there is nothing left here to decode.
   const identity = verifySurveyToken(token || '');
-  if (!identity) {
-    return (
-      <Shell>
-        <h1 className="text-3xl font-extrabold text-cc-ink tracking-tight mb-3">
-          This link is no longer valid
-        </h1>
-        <p className="text-cc-ink-muted leading-relaxed">
-          Survey links stop working once the survey closes, and each one is tied to a single
-          recipient. If you would still like to say something, write to{' '}
-          <a href="mailto:info@clean-core.io" className="font-bold text-cc-brand-strong underline">
-            info@clean-core.io
-          </a>{' '}
-          — it comes to me directly.
-        </p>
-      </Shell>
-    );
+  if (!identity) return <LinkNoLongerValid />;
+
+  // The link outlives the account it was mailed to: for a deleted account nothing is
+  // stamped and nothing is offered. A check that fails leaves the page as it was.
+  let accountExists = true;
+  try {
+    const { db } = await getAdminDb();
+    accountExists = await surveyAccountExists(db, identity.uid);
+  } catch (error) {
+    logger.error('survey page account check failed', { route: 'survey/[token]', error: errMessage(error) });
   }
+  if (!accountExists) return <LinkNoLongerValid />;
 
   let existingAnswers: Record<string, SurveyAnswer> = {};
   let existingComment = '';

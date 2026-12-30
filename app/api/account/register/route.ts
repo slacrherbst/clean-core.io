@@ -15,6 +15,10 @@ import { recordEmailSent } from '@/lib/email-events';
 import { inviterNameForMail } from '@/lib/invitation-email';
 import { resendFailureSummary } from '@/lib/transactional-mail';
 import { removeProfilePictureAddress } from '@/lib/profile-picture';
+import { readBoundedRequestJson } from '@/lib/url-validation';
+
+/** The sign-up form: names, language, the two confirmations and a motivation cut at 2,000 characters below. */
+const REGISTER_BODY_LIMITS = { maxBytes: 64 * 1024, timeoutMs: 10_000 };
 
 /**
  * POST /api/account/register
@@ -64,7 +68,9 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: 'Authenticated account has no valid email.' }, { status: 400 });
     }
 
-    const body = await request.json().catch(() => ({} as any));
+    const read = await readBoundedRequestJson(request, REGISTER_BODY_LIMITS);
+    if (read.tooLarge) return NextResponse.json({ error: 'The request is too large.', code: 'too-large' }, { status: 413 });
+    const body = read.body as any;
     const motivationRaw = typeof body?.motivation === 'string' ? body.motivation.slice(0, 2000) : '';
     const acceptedTerms = body?.acceptedTerms === true;
     const acceptedPrivacy = body?.acceptedPrivacy === true;

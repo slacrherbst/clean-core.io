@@ -167,14 +167,37 @@ export function hasUnscrubbableSecret(secrets: string[]): boolean {
   return secrets.some((s) => s.length > 0 && s.length < MIN_SCRUBBABLE_SECRET_CHARS);
 }
 
+/** The value as it may stand in a tenant's answer: as is, or as JSON, XML, a URL, a form or Base64 writes it. */
+function writtenForms(secret: string): string[] {
+  const percent = encodeURIComponent(secret);
+  const strict = percent.replace(/[!'()*]/g, (c) => `%${c.charCodeAt(0).toString(16).toUpperCase()}`);
+  const lower = (s: string) => s.replace(/%[0-9A-F]{2}/g, (m) => m.toLowerCase());
+  const xml = secret.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+  const bytes = Buffer.from(secret, 'utf8');
+  const padded = bytes.toString('base64');
+  return [
+    secret,
+    JSON.stringify(secret).slice(1, -1),
+    xml,
+    xml.replace(/"/g, '&quot;').replace(/'/g, '&#39;'),
+    xml.replace(/"/g, '&quot;').replace(/'/g, '&apos;'),
+    ...[percent, strict].flatMap((s) => [s, lower(s), s.replace(/%20/g, '+'), lower(s).replace(/%20/g, '+')]),
+    padded,
+    padded.replace(/=+$/, ''),
+    bytes.toString('base64url'),
+  ];
+}
+
 /**
- * Replaces every non-empty credential value in a text with a marker, longest
+ * Replaces every non-empty credential value in a text with a marker, in each of
+ * the forms above and longest
  * first (so a value contained in another is not left half-replaced). No value
  * is skipped for being short; the handler never gets here with one.
  */
 export function scrubSecrets(text: string, secrets: string[]): string {
   let out = text;
-  for (const s of [...secrets].filter(Boolean).sort((a, b) => b.length - a.length)) {
+  const forms = new Set(secrets.filter(Boolean).flatMap(writtenForms));
+  for (const s of [...forms].sort((a, b) => b.length - a.length)) {
     out = out.split(s).join('[redacted]');
   }
   return out;

@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { verifyRequestAuth, assertS4TenantAccess, QuotaError, assertMfaSatisfied } from '@/lib/firebase-admin';
 import { saveS4Credentials, deleteS4Credentials, loadS4ConfigForUser } from '@/lib/s4-credentials';
+import { rateLimitRefusal } from '@/lib/rate-limit-refusal';
 import { isUrlSafe, readBoundedRequestJson, S4_REQUEST_BODY_LIMITS } from '@/lib/url-validation';
 import { logger, errMessage } from '@/lib/logger';
 
@@ -16,6 +17,8 @@ export async function POST(req: Request) {
   if (!decoded) return NextResponse.json({ error: 'Authentication required.' }, { status: 401 });
 
   try {
+    const limited = await rateLimitRefusal(`s4-credentials-save:${decoded.uid}`, 30, 60 * 60 * 1000);
+    if (limited) return limited;
     await assertMfaSatisfied(req, decoded);
     await assertS4TenantAccess(decoded.uid, { isAdminClaim: (decoded as any).admin === true });
   } catch (e: any) {

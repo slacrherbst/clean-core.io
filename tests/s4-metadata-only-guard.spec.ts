@@ -20,7 +20,6 @@ const ROOT = path.resolve(__dirname, '..');
 
 /** Every route that sends a request to a connected tenant, and the probe it uses. */
 const TENANT_READERS = [
-  'app/api/fetch-s4-metadata/route.ts',
   'app/api/test-s4-connection/route.ts',
   'lib/s4-connection-probe.ts',
 ];

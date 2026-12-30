@@ -1,9 +1,10 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { getAdminDb } from '@/lib/firebase-admin';
-import { assertRateLimit, getClientIp } from '@/lib/rate-limit';
+import { getClientIp } from '@/lib/rate-limit';
+import { rateLimitRefusal } from '@/lib/rate-limit-refusal';
 import { logger, errMessage } from '@/lib/logger';
 import { verifySurveyToken } from '@/lib/survey/token';
-import { docId, recordAnswer } from '@/lib/survey/store';
+import { docId, recordAnswer, surveyAccountExists } from '@/lib/survey/store';
 import { getOption, getQuestion, SURVEY_FREETEXT_MAX } from '@/lib/survey/definition';
 import { readBoundedRequestJson } from '@/lib/url-validation';
 
@@ -32,7 +33,8 @@ export const runtime = 'nodejs';
 
 export async function POST(req: NextRequest) {
   try {
-    await assertRateLimit(`survey-vote:${getClientIp(req)}`, 60, 60_000);
+    const limited = await rateLimitRefusal(`survey-vote:${getClientIp(req)}`, 60, 60_000);
+    if (limited) return limited;
 
     const read = await readBoundedRequestJson(req, { maxBytes: 64 * 1024, timeoutMs: 10_000 });
     if (read.tooLarge) return NextResponse.json({ error: 'The request is too large.', code: 'too-large' }, { status: 413 });
@@ -54,6 +56,10 @@ export async function POST(req: NextRequest) {
     }
 
     const { db, FieldValue } = await getAdminDb();
+    // The link outlives the account it was mailed to: nothing is written for an account that was deleted.
+    if (!(await surveyAccountExists(db, identity.uid))) {
+      return NextResponse.json({ error: 'This survey link is not valid any more.' }, { status: 400 });
+    }
     const ref = db.collection('survey_responses').doc(docId(identity.campaign, identity.uid));
 
     if (typeof comment === 'string') {

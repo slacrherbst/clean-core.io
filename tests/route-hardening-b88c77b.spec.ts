@@ -72,17 +72,6 @@ function code(rel: string): string {
  */
 const LEAKS: Array<{ file: string; gone: RegExp[]; present: string[] }> = [
   {
-    file: 'app/api/fetch-s4-metadata/route.ts',
-    // The second shape is the site this file's own sweep found and the audit
-    // had not listed: the bounded read's failure was forwarded verbatim too.
-    gone: [/Connection failed: \$\{/, /could not be read: \$\{/],
-    present: [
-      "logger.error('s4 metadata fetch failed'",
-      'Could not connect to the tenant.',
-      "logger.error('s4 metadata response could not be read'",
-    ],
-  },
-  {
     file: 'app/api/gemini/route.ts',
     gone: [/\{ error: message \}/],
     present: ["error: 'The AI request could not be completed. Please try again.'"],
@@ -161,32 +150,6 @@ test('and no 500 or 502 in those files carries one either', () => {
         `${site.file} answers ${hit[1]} with a caught error's message: ${answered.slice(0, 140)}`,
       ).not.toMatch(/\w+\??\.message|\berror: message\b/);
     }
-  }
-});
-
-/* ------------------------------------------------------------------ */
-/* 2 — the outgoing metadata routes are metered per account            */
-/* ------------------------------------------------------------------ */
-
-test('the metadata route bounds how often one account may reach out', () => {
-  for (const rel of ['app/api/fetch-s4-metadata/route.ts']) {
-    const src = code(rel);
-    expect(src, `${rel} does not import the limiter`).toContain("from '@/lib/rate-limit'");
-    const call = src.match(/assertRateLimit\(\s*`([^`]+)`\s*,\s*(\d+)\s*,([^)]+)\)/);
-    expect(call, `${rel} calls no limiter — nothing else does either, `
-      + 'because middleware.ts excludes /api from its matcher').not.toBeNull();
-    // Per account. Keying on the address as well would hand the same account a
-    // fresh allowance per address, which is what `app/api/gemini/route.ts`
-    // already records as the defect that made its own limiter a formality.
-    expect(call![1], `${rel} does not key its limit on the account`).toContain('${decodedToken.uid}');
-    expect(call![1], `${rel} keys its limit on something the caller can change`).not.toContain('getClientIp');
-    expect(Number(call![2]), `${rel} allows an unbounded number of outbound cycles`).toBeLessThanOrEqual(60);
-    // And it is asked for before the body is parsed and the tenant is called.
-    // The body is read under a bound since 3.0.21 (tests/bounded-request-bodies.spec.ts).
-    const bodyRead = src.indexOf('await readBoundedRequestJson(req');
-    expect(bodyRead, `${rel} no longer reads its body through the bounded reader`).toBeGreaterThan(-1);
-    expect(src.indexOf('assertRateLimit('), `${rel} limits after it has already reached out`)
-      .toBeLessThan(bodyRead);
   }
 });
 

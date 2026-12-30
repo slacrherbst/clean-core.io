@@ -52,22 +52,17 @@ import { portfolioStepFor } from '@/lib/portfolio/run-context';
 /**
  * The most ABAP one request may be asked to analyse.
  *
- * Measured, not guessed: `deriveBusinessRules` is quadratic in the source, and
- * on this machine it took 2.5 s at 380 KB, 10.4 s at 780 KB and 67 s at
- * 1.58 MB. `firestore.rules` caps a stored `legacyCode` at 1 MB, which is about
- * 17 s of CPU per request — and this route does not read from Firestore at all
- * when the body carries its own `legacyCode`, so even that cap was not in the
- * way. 256 KiB is roughly a second at the far end,
- * and seven times the largest ABAP anybody has put through the product (the
- * 37 KB starter example). Refused before the quota is reserved, like the
+ * 256 KiB is seven times the largest starter example (37 KB). The derivation
+ * reads a source of that size through indexes and within work budgets counted in
+ * steps, never by the clock (`lib/engine4/values.ts`, `lib/abap/skeleton/macro-budget.ts`),
+ * so a run has a bound of its own beside this one. A stored `legacyCode` may be
+ * larger (`firestore.rules`), and a body may carry its own source, which is why
+ * the ceiling stands here. Refused before the quota is reserved, like the
  * `looksLikeAbap` gate below, so an input we will not read costs nothing.
  *
  * The same ceiling is declared in
  * `app/api/projects/[projectId]/process-states/route.ts`, the other route that
- * runs the expensive derivation. It is two constants rather than one because
- * its home would be `lib/`, and the algorithmic half of this finding — an index
- * instead of a linear scan per statement — is being changed there at the same
- * time.
+ * runs the derivation, and for the browser in `lib/source-limit.ts`.
  */
 const MAX_ANALYSED_SOURCE_BYTES = 256 * 1024;
 
