@@ -23,6 +23,7 @@
  *
  * Pure: no React, no network.
  */
+import { linesOfMatch, STANDARD_ANSWER_LIMIT, type StandardAnswer } from './abap/standard-answer';
 import type { ItFindingRow } from './it-findings';
 import type { ProcessStateView, StateChoiceInput, StateEntry } from './process-states';
 import { choiceOf, decisionKindOf, RULE_DECISION_LABELS, shownNote, type RuleDecisionKind } from './rule-decision-flow';
@@ -188,6 +189,25 @@ export function standardConditions(check: FitCheck): string[] {
   return out;
 }
 
+/** "Could SAP standard already do this?" as document blocks, for the workshop package and any other document. */
+export function standardAnswerBlocks(answer: StandardAnswer): DocBlock[] {
+  const blocks: DocBlock[] = [
+    { k: 'h', level: 3, text: 'Could SAP standard already do this?' },
+    { k: 'p', text: answer.sentence },
+  ];
+  if (answer.matches.length === 0) return blocks;
+  blocks.push({
+    k: 'table',
+    head: ['SAP standard function', 'What it does', 'Where', 'Lines that show the task', 'To check', 'Known from'],
+    rows: answer.matches.map((m) => [
+      m.name, m.does, m.where, linesOfMatch(m).map((l) => `L${l}`).join(', '), m.check.join(' '),
+      m.sources.map((s) => (s.url ? `${s.label}, ${s.url}` : s.label)).join(' | '),
+    ]),
+  });
+  blocks.push({ k: 'note', text: STANDARD_ANSWER_LIMIT });
+  return blocks;
+}
+
 /** The workshop agenda as document blocks — written out as Markdown or Word by `lib/requirements-export.ts`. */
 export function workshopAgendaBlocks(input: {
   projectName: string;
@@ -195,6 +215,8 @@ export function workshopAgendaBlocks(input: {
   date: string;
   touch: StandardTouch;
   check: FitCheck;
+  /** The standard functions known for the task (3.9.2); absent for an older run. */
+  standard?: StandardAnswer | null;
 }): DocBlock[] {
   const { touch, check } = input;
   const blocks: DocBlock[] = [];
@@ -214,6 +236,8 @@ export function workshopAgendaBlocks(input: {
       rows: touch.areas.map((a) => [a.component, a.objects.join(', ')]),
     });
   }
+
+  if (input.standard) blocks.push(...standardAnswerBlocks(input.standard));
 
   blocks.push({ k: 'h', level: 2, text: '2. How it departs from SAP standard' });
   if (touch.departures.length === 0) {

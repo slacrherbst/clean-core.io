@@ -2,8 +2,10 @@ import { useEffect, useMemo, useState } from 'react';
 import { useCustomerTexts } from '@/hooks/useCustomerTexts';
 import { useModelAvailability } from '@/hooks/useModelAvailability';
 import { usePlainWording } from '@/hooks/usePlainWording';
-import { aroundPlainSentences, aroundTheMap, type AroundTheMapText } from '@/lib/around-the-map';
-import { readProcess, readRules, readTableAccess, tablesOf, type SourceReading } from '@/lib/first-look';
+import { aroundPlainSentences, type AroundTheMapText } from '@/lib/around-the-map';
+import { businessViewOffThread } from '@/lib/bpmn/reading-exports-client';
+import type { BusinessReading } from '@/lib/analyze-business-view';
+import type { SourceReading } from '@/lib/first-look';
 import { engineReads3020Apply } from '@/lib/abap/engine-reads-3020-gate';
 import { plainModelEnabled, type PlainRange, type WordedSentence } from '@/lib/plain-wording';
 import { engineVersionOfProject } from '@/lib/run-engine-version';
@@ -24,6 +26,8 @@ export interface AroundTheMapReading {
   /** `reading` until the text is in; `failed` when the source could not be read — finite and true. */
   state: 'reading' | 'ready' | 'failed';
   text: AroundTheMapText | null;
+  /** The whole reading of the Business view (3.9.3): the text, what is worth talking about, the rules, the limits. */
+  view: BusinessReading | null;
   /** The skeleton, rule set and tables the text was read from — for the project search (⌘K) and the demo's rules. */
   reading: SourceReading | null;
   /** A sentence in plain words where a rewording is on record; the engine's otherwise. */
@@ -59,31 +63,23 @@ export function useAroundTheMap({
   const engineVersion = engineVersionOfProject(project);
   const narrative = model && typeof project?.analysis === 'string' ? project.analysis : null;
   const customerTexts = useCustomerTexts(model ? projectId : null);
-  const [read, setRead] = useState<{ key: string; text: AroundTheMapText | null; reading: SourceReading | null; failed: boolean } | null>(null);
+  const [read, setRead] = useState<{ key: string; view: BusinessReading | null; failed: boolean } | null>(null);
   const key = `${projectId}\u0000${engineVersion ?? ''}\u0000${source}`;
 
   useEffect(() => {
     if (!source.trim()) return;
     let cancelled = false;
-    // After the paint: the map and the summary's placeholder stand first (DESIGN.md §5.2, the model never holds up the page).
+    // After the paint, and off this thread where the browser allows it: the map and the summary's placeholder stand
+    // first (DESIGN.md §5.2), and the opening screen over the page keeps moving while a large program is read.
     const handle = window.setTimeout(() => {
-      try {
-        const proc = readProcess(source);
-        const ruleSet = readRules(source, proc, engineVersion);
-        const text = aroundTheMap({
-          source,
-          skeleton: proc.skeleton,
-          ruleSet,
-          processFacts: proc.facts,
-          engineVersion,
-          customerTexts,
-          narrative,
-        });
-        const reading: SourceReading = { skeleton: proc.skeleton, context: proc.context, ruleSet, tables: tablesOf(readTableAccess(source, engineVersion)) };
-        if (!cancelled) setRead({ key, text, reading, failed: false });
-      } catch {
-        if (!cancelled) setRead({ key, text: null, reading: null, failed: true });
-      }
+      businessViewOffThread(source, engineVersion, customerTexts, narrative).then(
+        (view) => {
+          if (!cancelled) setRead({ key, view, failed: false });
+        },
+        () => {
+          if (!cancelled) setRead({ key, view: null, failed: true });
+        },
+      );
     }, 0);
     return () => {
       cancelled = true;
@@ -92,7 +88,7 @@ export function useAroundTheMap({
   }, [key, source, engineVersion, customerTexts, narrative]);
 
   const current = read && read.key === key ? read : null;
-  const text = current?.text ?? null;
+  const text = current?.view?.text ?? null;
   const availability = useModelAvailability();
   const sentences = useMemo(() => (text && engineReads3020Apply(engineVersion) ? aroundPlainSentences(text) : null), [text, engineVersion]);
   const plain = usePlainWording({
@@ -110,7 +106,8 @@ export function useAroundTheMap({
   return {
     state: !source.trim() ? 'failed' : current ? (current.failed ? 'failed' : 'ready') : 'reading',
     text,
-    reading: current?.reading ?? null,
+    reading: current?.view?.reading ?? null,
+    view: current?.view ?? null,
     say: plain.state === 'worded' ? plain.say : AS_IS,
     askNow: plain.askNow,
     wording:

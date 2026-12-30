@@ -1,6 +1,7 @@
 import type { CustomerTexts } from '@/lib/abap/customer-texts';
 import { APP_VERSION } from './version';
 import { engineReads390Apply } from './abap/engine-reads-390-gate';
+import { engineReads392Apply } from './abap/engine-reads-392-gate';
 import { aiModelWords, UNRECORDED_AI } from '@/lib/ai-marking';
 import type { CallGraphReport } from '@/lib/abap/call-graph';
 import { reachedSource } from '@/lib/abap/reachability';
@@ -982,6 +983,7 @@ export function buildProcessDocument(input: ProcessDocumentInput): ProcessDocume
   // in neither), a key field (`EBELN`) naming the document to open, not a
   // change. Read as "what it changes": joined to the row the requirements
   // already wrote for the transaction, or a row of its own.
+  const reads392 = engineReads392Apply(engineVersion);
   const batchCalls: BatchInputCall[] = (() => {
     try {
       return readBatchInput(source).filter((c) => reachedLine(c.line));
@@ -991,12 +993,12 @@ export function buildProcessDocument(input: ProcessDocumentInput): ProcessDocume
   })();
   for (const call of batchCalls) {
     const tcode = call.transaction;
-    const writes = writesOf(call, (name) => tableTerm(name) !== null);
+    const writes = writesOf(call, (name) => tableTerm(name, reads392) !== null);
     const filled = call.fields.filter((f) => !f.key);
     if (!writes.length && !filled.length) continue;
     const fieldWords = writes.flatMap((w) => w.components.map((c) => {
-      const field = termFor(c).singular;
-      const table = tableTerm(w.table)?.singular ?? w.table;
+      const field = termFor(c, reads392).singular;
+      const table = tableTerm(w.table, reads392)?.singular ?? w.table;
       return field.toUpperCase() !== c.toUpperCase() ? `the ${field} of the ${table}` : `${w.table}-${c}`;
     }));
     const raw = writes.length ? writes.flatMap((w) => w.raw) : filled.map((f) => f.raw);
