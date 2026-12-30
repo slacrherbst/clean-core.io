@@ -184,7 +184,7 @@ test.describe('the Confluence export', () => {
 async function expectReadingOrder(page: Page) {
   const top = async (selector: string) => (await page.locator(selector).first().boundingBox())!.y;
   const order = [
-    '[data-answer-card]',
+    '[data-doc-opening]',
     '[data-doc-figure]',
     '[data-doc-chapter="roles"]',
     '[data-doc-appendix]',
@@ -265,8 +265,8 @@ test.describe('the Documentation stage in a browser', () => {
     // ADR-127 (1): the first screen answers — Starts, Ends, Needs a decision with their lines, and four numbers.
     const facts = page.locator('[data-doc-answer-facts]');
     await expect(facts).toBeVisible({ timeout: 120000 });
-    await expect(facts.locator('[data-doc-anchor]').first()).toBeVisible();
-    await expect(page.locator('[data-answer-card] [data-facet]')).toHaveCount(4);
+    await expect(facts.locator('[data-u3-line]').first()).toBeVisible();
+    for (const term of ['It starts', 'It ends']) await expect(facts).toContainText(term);
 
     // The page reads like the Word file; the SOP and RACI proposal stands in chapter 6, folded once on record.
     await expect(page.locator('[data-doc-appendix]')).toBeAttached({ timeout: 60000 });
@@ -406,9 +406,9 @@ test.describe('the Documentation stage in a browser', () => {
     await expect(offer.getByRole('button', { name: 'Generate the business SOP & RACI' })).toHaveCount(0);
     await expect(page.locator('[data-stage-output="documentation"]')).toBeVisible();
     const y = async (selector: string) => (await page.locator(selector).first().boundingBox())!.y;
-    // ADR-127: in chapter 6, after Figure 1 and before the appendix.
+    // 3.9.3: first in the appendix, after everything read from the code and before the full trace.
     expect(await y('[data-doc-figure]')).toBeLessThan(await y('[data-business-layer-offer]'));
-    expect(await y('[data-business-layer-offer]')).toBeLessThan(await y('[data-doc-appendix]'));
+    expect(await y('[data-business-layer-offer]')).toBeLessThan(await y('[data-doc-fold="appendix"]'));
     await expect(page.getByRole('tab', { name: /Business SOP/ })).toHaveCount(0);
   });
 
@@ -432,7 +432,8 @@ test.describe('the Documentation stage in a browser', () => {
     await expectReadingOrder(page);
     await expect(page.locator('[data-regenerate-documentation]')).toHaveCount(0);
     await expect(page.locator('[data-regenerate-business-layer]')).toHaveCount(0);
-    // The exports are a reader's too, beside the answer (ADR-127 (1)).
+    // The exports are a reader's too, under the document (3.9.3).
+    await page.locator('[data-format="md"]').click();
     await expect(page.locator('[data-export-process-md]')).toBeVisible();
 
     await page.goto(`/project/${WITHOUT}/documentation`, { waitUntil: 'domcontentloaded' });

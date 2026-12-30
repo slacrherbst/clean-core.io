@@ -1,9 +1,11 @@
 import type { ReactNode } from 'react';
 import type { ArchitectureContract } from '@/lib/architecture-contract';
+import type { StoredRouteSource } from '@/lib/design-recommendation';
 import type { DesignReading } from '@/lib/design-reading';
 import type { ManagementMoney, DesignWay } from '@/lib/design-view';
 import type { DesignDecision } from '@/lib/design-views';
 import type { RuleSetExplanation } from '@/lib/abap/business-rule-set-explain';
+import type { SpecCardState } from '@/lib/requirements-spec';
 import type { EditorRule } from '@/lib/rules-editor';
 import type { StateChoiceInput, StateEntry } from '@/lib/process-states';
 import type { WordedSentence } from '@/lib/plain-wording';
@@ -39,6 +41,8 @@ export interface DesignScreen {
   /** Why there is no reading: still being read, or the reason in words. */
   readingState: 'reading' | 'ready' | { reason: string };
   contract: ArchitectureContract | null;
+  /** A route stored on the project or its run that differs from the contract's, named as what it is. */
+  routeNote?: { source: StoredRouteSource; text: string } | null;
   /** The target system in words: "SAP Cloud ERP Private, assumed". */
   target: string;
   decision: DesignDecision;
@@ -54,13 +58,15 @@ export interface DesignScreen {
     view: (view: WorkspaceView, hash?: string) => string;
   };
   /** The state of the requirements workspace in words, and why it cannot be opened right now. */
-  requirements: { state: string; wait: string | null };
+  requirements: { kind: SpecCardState['kind']; state: string; wait: string | null };
   /** The design document: the document, or where it is written. Always one block, never left out. */
   document: { note: string; open: boolean; content: ReactNode; actions?: ReactNode; /** Where the design is written, while it is not and the reader may write it. */ writeHref?: string | null };
   /** Further technical folds: why this route, classic concepts and their successors. */
   folds: ReadonlyArray<{ key: string; title: string; note?: string; content: ReactNode }>;
   /** Management: what the owner can do with the target on record. */
   targetAction?: ReactNode;
+  /** A rebuild is decided, and the design on record is from before 3.0 and names no target. */
+  olderForm?: boolean;
   /** The reader may not decide: said in place of the button. */
   readerNote?: string | null;
 }

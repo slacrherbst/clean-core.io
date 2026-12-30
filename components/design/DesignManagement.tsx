@@ -1,7 +1,7 @@
 'use client';
 
 import React from 'react';
-import { ArrowRight, AppWindow, CalendarDays, Check, CircleHelp, ClipboardCheck, Coins, Copy, FileQuestion, GitFork, Hammer, Hourglass, ListChecks, PhoneCall, Plug, Printer, Puzzle, RefreshCw, Route, ShieldCheck, SlidersHorizontal, Users } from 'lucide-react';
+import { ArrowRight, AppWindow, CalendarDays, Check, CircleHelp, ClipboardCheck, Coins, Copy, FileQuestion, FileText, GitFork, Hammer, Hourglass, ListChecks, PhoneCall, Plug, Printer, Puzzle, RefreshCw, Route, ShieldCheck, SlidersHorizontal, Users } from 'lucide-react';
 import { CheckList, Closing, FootNotes, GainLoss, Honest, IconRows, Opening, Pill, Section, StepPicture, TalkCards, UiButton, Why, WithLines, type TalkItem } from '@/components/ui393';
 import { WAY_WORDS, goChecks, risksOf, wonAndLost, type ArchitectDecision, type GoCheck, type Risk, type RuleBoard } from '@/lib/design-view';
 import type { DesignViewContext } from './design-screen';
@@ -39,6 +39,7 @@ export default function DesignManagement({ ctx, board, decisions }: { ctx: Desig
     architecture: hrefs.view('it', '#design-decisions'),
     missing: hrefs.view('it', '#design-not-read'),
   };
+  const cap = r?.route === 'cap';
   const title = outside
     ? 'Stop. The design left what was priced.'
     : !build && decided && way === decision.case
@@ -51,13 +52,12 @@ export default function DesignManagement({ ctx, board, decisions }: { ctx: Desig
     : !build
       ? 'Without a rebuild there is nothing to design. What is left to do stands below.'
       : decided
-        ? `Recorded: ${decision.label}. What stands below has to be settled before anything is built.`
+        ? `Recorded: ${decision.case === 'rebuild' && r?.route ? `Rebuild ${cap ? 'beside' : 'on'} your SAP system` : decision.label}. What stands below has to be settled before anything is built.`
         : board.numberedOpen > 0 || decisions.length > 0
           ? 'The target is clear enough to talk about. Before money is spent, check SAP standard and choose the way. Then the department and an architect settle the rest.'
           : 'The target is clear. What is missing is the check of SAP standard and your choice.';
   const internal = r ? r.byLevel.C + r.byLevel.D : 0;
   const deep = r?.objects.filter((o) => o.level === 'C' || o.level === 'D') ?? [];
-  const cap = r?.route === 'cap';
   const line = (n: number | undefined) => (n ? { lineStart: n, lineEnd: n } : null);
 
   const means: TalkItem[] = r
@@ -119,6 +119,11 @@ export default function DesignManagement({ ctx, board, decisions }: { ctx: Desig
             <UiButton variant={decideButton ? 'secondary' : 'primary'} jump="design-check" icon={<ClipboardCheck aria-hidden={true} />}>
               See what is open
             </UiButton>
+            {decision.case === 'rebuild' && screen.document.writeHref ? (
+              <UiButton href={screen.document.writeHref} variant="secondary" icon={<FileText aria-hidden={true} />} data-design-write-link="">
+                Write the design
+              </UiButton>
+            ) : null}
             {screen.targetAction}
           </>
         }
@@ -139,6 +144,11 @@ export default function DesignManagement({ ctx, board, decisions }: { ctx: Desig
         }
       />
       {screen.readerNote ? <p className="u3-sub mt-4">{screen.readerNote}</p> : null}
+      {screen.olderForm ? (
+        <p className="u3-sub mt-4" data-design-older-form="">
+          The design document was written in an older form that names no target. <a className="u3-link" href={hrefs.view('it', '#design-document')}>Write it again in the IT view</a>.
+        </p>
+      ) : null}
 
       {!build ? (
         <div className="mt-6">
