@@ -1,0 +1,83 @@
+import type { TalkingPoint } from '../types';
+import type { Act } from './acts';
+import { declared } from './assume';
+import { point } from './point';
+import type { Program } from './program';
+import type { Reading } from './reading';
+import { outcomeOf } from './result';
+
+/**
+ * Nobody looks whether a step worked.
+ *
+ * The rule: a BAPI and a function module with classic exceptions report a failure only in their return parameters and
+ * in `SY-SUBRC`; the program goes on either way. The point is made where the program neither asks `SY-SUBRC` nor uses
+ * the returned messages before both are lost.
+ */
+export function neverChecked(r: Reading): TalkingPoint[] {
+  const { p, acts } = r;
+  const open = acts.filter((a) => ['post', 'mail', 'job', 'message'].includes(a.kind) && r.whole.has(a.statement) && p.list[a.statement].kind !== 'MethodCall' && p.list[a.statement].kind !== 'CallMethod' && p.list[a.statement].kind !== 'Assignment' && !outcomeOf(p, a.statement).checked);
+  const byPhrase = new Map<string, Act[]>();
+  for (const a of open) {
+    const u = p.units[a.statement];
+    // Without `EXCEPTIONS` a function module that fails stops the program; a BAPI and a screen entry never do.
+    if (p.list[a.statement].kind === 'CallFunction' && !u.includes('EXCEPTIONS') && !/^BAPI_/.test(a.object ?? '')) continue;
+    // Handed on: the result goes to the caller of this source.
+    if (p.usesAt(a.statement).some((x) => { const e = declared(p, x.key); return (x.mode === 'open' || x.mode === 'write') && (!e || ['formParameter', 'methodParameter', 'functionParameter', 'attribute'].includes(e.kind)); }) && !p.standalone) continue;
+    (byPhrase.get(a.phrase) ?? byPhrase.set(a.phrase, []).get(a.phrase)!).push(a);
+  }
+  return [...byPhrase].map(([phrase, list]) => point(p, 'result-never-checked', list[0].kind === 'mail' ? 2 : 3, list[0].statement, list.map((a) => a.statement),
+    `Nobody notices when the program cannot ${phrase}.`,
+    'The step reports whether it worked, but the program does not look at the answer and goes on as if it had.',
+    'How would somebody find out today that this step failed?'));
+}
+
+/**
+ * A record is marked, or counted, as done although the step before it failed.
+ *
+ * The rule: the source asks whether the step worked, and the way after the failure comes to the same marking or
+ * counting statement as the way after the success, in the same pass and without a value that tells the two apart.
+ */
+export function doneAllTheSame(r: Reading): TalkingPoint[] {
+  const { p, acts } = r;
+  const out: TalkingPoint[] = [];
+  const told = new Set<number>();
+  for (const b of acts) {
+    if (!['post', 'mail', 'file'].includes(b.kind) || !r.whole.has(b.statement)) continue;
+    const end = outcomeOf(p, b.statement);
+    if (!end.checked || !end.failed.length) continue;
+    const loops = new Set(p.loops(b.statement));
+    const stop = (i: number) => loops.has(i);
+    const bad = p.walk(end.failed, { stop }).seen;
+    const good = p.walk(end.worked, { known: end.known, stop }).seen;
+    // What the two ways set differently: a status, an error sign.
+    const onlyBad = new Set([...bad].filter((i) => !good.has(i)).flatMap((i) => p.usesAt(i)).filter((x) => ['write', 'fill', 'clear'].includes(x.mode)).map((x) => x.key));
+    const onlyGood = new Set([...good].filter((i) => !bad.has(i)).flatMap((i) => p.usesAt(i)).filter((x) => ['write', 'fill', 'clear'].includes(x.mode)).map((x) => x.key));
+    const told2 = (i: number) => p.usesAt(i).some((x) => onlyBad.has(x.key) || onlyGood.has(x.key));
+    const both = [...bad].filter((i) => good.has(i));
+    // Statements that depend on what tells the ways apart say something true.
+    if (both.some((i) => ['If', 'ElseIf', 'Check', 'Case'].includes(p.list[i].kind) && told2(i))) continue;
+    const mark = acts.find((m) => m.kind === 'store' && !m.log && m !== b && both.includes(m.statement) && !told2(m.statement) && m.statement > b.statement);
+    if (mark && !told.has(mark.statement)) {
+      told.add(mark.statement);
+      out.push(point(p, 'marked-done-although-failed', 3, mark.statement, [b.statement, end.at ?? b.statement],
+        `The record is kept as done even when the program could not ${b.phrase}.`,
+        `The program notices the failure, but then goes on to ${mark.phrase} exactly as after a success. A later run finds the record done and does not try again.`,
+        'Who picks up the cases where this step failed?'));
+      continue;
+    }
+    const count = both.find((i) => counts(p, i) && !told.has(i) && !told2(i) && !totalName(p, i) && shown(p, i));
+    if (count !== undefined && !(end.failed.some((i) => counts(p, i)))) {
+      told.add(count);
+      out.push(point(p, 'count-includes-failures', 2, count, [b.statement, end.at ?? b.statement],
+        'The number at the end also counts cases that failed.',
+        `The program raises the number after it tried to ${b.phrase}, whether that worked or not.`,
+        'Who reads this number, and do they take it for the cases that went through?'));
+    }
+  }
+  return out;
+}
+
+const counts = (p: Program, i: number): boolean => p.usesAt(i).some((x) => x.mode === 'fill') && (p.list[i].kind === 'Add' || p.list[i].kind === 'Assignment') && p.units[i].includes('1');
+const totalName = (p: Program, i: number): boolean => /TOT|ALL|READ|GES|SEL|FOUND|LINE|IDX|TABIX|TRY|NR$|STEP/.test(p.usesAt(i).find((x) => x.mode === 'fill')?.name ?? '');
+const shown = (p: Program, i: number): boolean => { const k = p.usesAt(i).find((x) => x.mode === 'fill')!.key; return (p.uses.get(k) ?? []).some((x) => x.mode === 'read' && ['Write', 'Message', 'Concatenate', 'Assignment'].includes(p.list[x.statement].kind)); };
+
