@@ -1,7 +1,8 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import type { Metadata } from 'next';
-import NewProject from '@/components/workspace/NewProject';
+import OwnCodeImport from '@/components/workspace/OwnCodeImport';
+import NewProjectIntro from '@/components/workspace/NewProjectIntro';
 import { getLevelRuleVersion } from '@/lib/abap/catalog-service';
 import { APP_VERSION } from '@/lib/version';
 import type { CatalogArtifactFigures } from '@/lib/new-project-content';
@@ -12,7 +13,8 @@ import {
 } from '@/lib/three-views-stage';
 
 /**
- * "New project" — `DESIGN.md` §6.1.1, roadmap 2.7.
+ * "Add a program" (3.9.3, `DESIGN.md` §2.13). One page on two addresses: this one and `./upload`, which the first view
+ * of My workspace, the public demo and older links use.
  *
  * **Why this is a server component.** §6.1.1 asks for the SAP catalog to be
  * shown *"with count and date of the last sync from the catalog, never fixed
@@ -34,8 +36,8 @@ import {
 export const revalidate = 300;
 
 export const metadata: Metadata = {
-  title: 'New project | Clean-Core.io',
-  description: 'What Clean-Core.io is, and the choice between an example and your own code.',
+  title: 'Add a program | Clean-Core.io',
+  description: 'Choose a file, paste the code or take an example, see what will be read, then start the analysis.',
   robots: { index: false, follow: false },
 };
 
@@ -71,5 +73,5 @@ export default function AdminNewProjectPage() {
     fetchedAt: artifact.fetchedAt,
   }));
 
-  return <NewProject catalogArtifacts={artifacts} stageFact={stageFact()} />;
+  return <OwnCodeImport intro={<NewProjectIntro catalogArtifacts={artifacts} stageFact={stageFact()} />} />;
 }

@@ -68,9 +68,9 @@ export function SearchField({ label, value, onChange, ...data }: { label: string
 }
 
 /** A native select. Without `showLabel` its options say what it is for ("Any clean core score"). */
-export function SelectField<T extends string>({ label, showLabel = false, value, options, onChange, disabled, ...data }: { label: string; showLabel?: boolean; value: T; options: ReadonlyArray<{ value: T; label: string }>; onChange: (value: T) => void; disabled?: boolean } & Data) {
+export function SelectField<T extends string>({ label, showLabel = false, value, options, onChange, disabled, name, ...data }: { label: string; showLabel?: boolean; value: T; options: ReadonlyArray<{ value: T; label: string }>; onChange: (value: T) => void; disabled?: boolean; name?: string } & Data) {
   const select = (
-    <select {...data} className="u3-select" aria-label={showLabel ? undefined : label} value={value} disabled={disabled} onChange={(e) => onChange(e.target.value as T)}>
+    <select {...data} name={name} className="u3-select" aria-label={showLabel ? undefined : label} value={value} disabled={disabled} onChange={(e) => onChange(e.target.value as T)}>
       {options.map((o) => (
         <option key={o.value} value={o.value}>
           {o.label}

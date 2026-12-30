@@ -159,10 +159,10 @@ export function MapFrame({ href, label, caption, children, ...data }: { href?: s
 }
 
 /** A link inside a sentence or a row. */
-export function WordLink({ href, onClick, external = false, label, children, ...data }: { href: string; onClick?: () => void; external?: boolean; label?: string; children: React.ReactNode } & Data) {
+export function WordLink({ href, onClick, external = false, newTab = false, label, children, ...data }: { href: string; onClick?: () => void; external?: boolean; newTab?: boolean; label?: string; children: React.ReactNode } & Data) {
   if (external)
     return (
-      <a {...data} href={href} aria-label={label} className="u3-a">
+      <a {...data} href={href} aria-label={label} target={newTab || href.startsWith('http') ? '_blank' : undefined} rel="noopener noreferrer" className="u3-a">
         {children}
       </a>
     );
@@ -189,5 +189,16 @@ export function SafeNote({ children, ...data }: { children: React.ReactNode } & 
       <ShieldCheck size={18} aria-hidden={true} />
       <span>{children}</span>
     </p>
+  );
+}
+
+/** Grey blocks where cards will stand, one row, each with the height of what replaces it. */
+export function Placeholder({ heights }: { heights: readonly number[] }) {
+  return (
+    <div aria-hidden={true} className="u3-wait" style={{ '--u3-n': heights.length } as React.CSSProperties}>
+      {heights.map((h, i) => (
+        <span key={i} style={{ height: `${h}px` }} />
+      ))}
+    </div>
   );
 }

@@ -11,9 +11,8 @@ import {
   autoStepsSwitchOn,
 } from '@/lib/auto-steps-notice';
 import { CONSENT_TEXTS, consentText } from '@/lib/legal/consent-texts';
-import CcMessageStrip from '@/components/cc/MessageStrip';
-import CcSwitch from '@/components/cc/Switch';
-import CcButton from '@/components/cc/Button';
+import { FieldError, Strip, SwitchLine, UiButton } from '@/components/ui393';
+import { Bot } from 'lucide-react';
 
 /**
  * C14 — the one-time notice before the first automatic model call (3.0.21,
@@ -31,7 +30,7 @@ import CcButton from '@/components/cc/Button';
  * stays usable while it is there.
  *
  * The switch writes the account's main switch "Automatic AI steps" at once (a switch acts
- * when flipped, `components/cc/Switch.tsx`) and records the notice as
+ * when flipped) and records the notice as
  * answered; "Got it" keeps the default and records it too. Either way it does
  * not come back for the account. After the switch was used the strip stays
  * until "Got it", so the reader sees what the switch now says.
@@ -101,38 +100,33 @@ export default function AutoStepsNotice({ model, reader = false }: { model: Mode
 
   return (
     <section data-auto-steps-notice={on ? 'on' : 'off'} aria-label={consentText(t.title, 'en')}>
-      <CcMessageStrip
-        state="information"
-        headline={consentText(t.title, 'en')}
+      <Strip
+        icon={<Bot size={24} aria-hidden={true} />}
+        title={consentText(t.title, 'en')}
         actions={
-          <CcButton density="cozy" onClick={() => void dismiss()} disabled={saving} data-auto-steps-notice-dismiss="">
+          <UiButton onClick={() => void dismiss()} disabled={saving} data-auto-steps-notice-dismiss="">
             {consentText(t.dismiss, 'en')}
-          </CcButton>
+          </UiButton>
         }
       >
-        <p className="m-0" data-auto-steps-notice-lead="">
+        <p data-auto-steps-notice-lead="">
           {consentText(t.lead, 'en').replace('{Modell}', modelLabel).replace('{Anbieter}', company)}
         </p>
-        <div className="my-2">
-          <CcSwitch
-            label={consentText(t.switchLabel, 'en')}
-            checked={on}
-            onChange={(next) => void flip(next)}
-            disabled={saving}
-            valueState={error ? 'error' : undefined}
-            message={error || undefined}
-            data-auto-steps-notice-switch=""
-          />
-        </div>
+        <SwitchLine
+          label={<b>{consentText(t.switchLabel, 'en')}</b>}
+          checked={on}
+          onChange={(next) => void flip(next)}
+          disabled={saving}
+          data-auto-steps-notice-switch=""
+        />
+        {error ? <FieldError>{error}</FieldError> : null}
         {!on ? (
-          <p className="m-0 font-semibold" role="status" data-auto-steps-notice-off="">
-            {consentText(t.switchedOff, 'en')}
+          <p role="status" data-auto-steps-notice-off="">
+            <b>{consentText(t.switchedOff, 'en')}</b>
           </p>
         ) : null}
-        <p className="m-0 text-cc-ink-muted" data-auto-steps-notice-after="">
-          {consentText(t.after, 'en')}
-        </p>
-      </CcMessageStrip>
+        <p data-auto-steps-notice-after="">{consentText(t.after, 'en')}</p>
+      </Strip>
     </section>
   );
 }

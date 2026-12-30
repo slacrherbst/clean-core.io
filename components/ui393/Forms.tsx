@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useId, useRef, useState } from 'react';
-import { CircleCheck, FileUp, TriangleAlert } from 'lucide-react';
+import { CircleCheck, Eye, EyeOff, FileUp, TriangleAlert } from 'lucide-react';
 import { Actions } from './Button';
 
 type Data = { [data: `data-${string}`]: string | undefined };
@@ -10,9 +10,9 @@ const dataOf = (props: object): Record<string, string | undefined> =>
   Object.fromEntries(Object.entries(props).filter(([k]) => k.startsWith('data-')));
 
 /** One card in two halves: what the reader does at the left, what comes of it at the right. */
-export function SplitCard({ side, children, ...data }: { side: React.ReactNode; children: React.ReactNode } & Data) {
+export function SplitCard({ side, children, id, ...data }: { side: React.ReactNode; children: React.ReactNode; id?: string } & Data) {
   return (
-    <div {...data} className="u3-card u3-split">
+    <div {...data} id={id} className="u3-card u3-split">
       <div>{children}</div>
       <div>{side}</div>
     </div>
@@ -45,13 +45,21 @@ function Field({ id, label, hint, error, required, children }: { id: string; lab
 
 const described = (id: string, hint: unknown, error: unknown) => [hint ? `${id}-hint` : '', error ? `${id}-error` : ''].filter(Boolean).join(' ') || undefined;
 
-export function TextField(props: FieldProps & Omit<React.InputHTMLAttributes<HTMLInputElement>, 'onChange' | 'className' | 'id'> & { onChange: (value: string) => void; mono?: boolean }) {
-  const { label, hint, error, required, id: given, onChange, mono, ...rest } = props;
+/** One line of input. `reveal` is the eye of a secret: its state and the button's name. */
+export function TextField(props: FieldProps & Omit<React.InputHTMLAttributes<HTMLInputElement>, 'onChange' | 'className' | 'id'> & { onChange: (value: string) => void; mono?: boolean; reveal?: { shown: boolean; onToggle: () => void; label: string } }) {
+  const { label, hint, error, required, id: given, onChange, mono, reveal, type, ...rest } = props;
   const auto = useId();
   const id = given ?? auto;
   return (
     <Field id={id} label={label} hint={hint} error={error} required={required}>
-      <input {...rest} id={id} required={required} aria-invalid={error ? true : undefined} aria-describedby={described(id, hint, error)} data-mono={mono ? '' : undefined} className="u3-input" onChange={(e) => onChange(e.target.value)} />
+      <span className="u3-control" data-reveal={reveal ? '' : undefined}>
+        <input {...rest} type={reveal ? (reveal.shown ? 'text' : 'password') : type} id={id} required={required} aria-invalid={error ? true : undefined} aria-describedby={described(id, hint, error)} data-mono={mono ? '' : undefined} className="u3-input" onChange={(e) => onChange(e.target.value)} />
+        {reveal ? (
+          <button type="button" onClick={reveal.onToggle} aria-label={reveal.label} aria-pressed={reveal.shown}>
+            {reveal.shown ? <EyeOff size={18} aria-hidden={true} /> : <Eye size={18} aria-hidden={true} />}
+          </button>
+        ) : null}
+      </span>
     </Field>
   );
 }
@@ -67,15 +75,31 @@ export function TextArea(props: FieldProps & Omit<React.TextareaHTMLAttributes<H
   );
 }
 
+/** A choice from a short fixed list. */
+export function PlainSelect<T extends string>({ label, hint, value, options, onChange }: { label: string; hint?: React.ReactNode; value: T; options: ReadonlyArray<{ value: T; label: string }>; onChange: (value: T) => void }) {
+  const id = useId();
+  return (
+    <Field id={id} label={label} hint={hint}>
+      <select id={id} value={value} aria-describedby={described(id, hint, null)} className="u3-input" onChange={(e) => onChange(e.target.value as T)}>
+        {options.map((o) => (
+          <option key={o.value} value={o.value}>
+            {o.label}
+          </option>
+        ))}
+      </select>
+    </Field>
+  );
+}
+
 /** Two answers as cards with a sentence each; the chosen one is framed in the accent. A native radio group. */
-export function PickCards<T extends string>({ legend, name, value, options, onChange, disabled, ...data }: { legend: React.ReactNode; name: string; value: T; options: ReadonlyArray<{ value: T; title: string; text?: React.ReactNode; data?: Record<`data-${string}`, string> }>; onChange: (value: T) => void; disabled?: boolean } & Data) {
+export function PickCards<T extends string>({ legend, name, value, options, onChange, disabled, ...data }: { legend: React.ReactNode; name: string; value: T; options: ReadonlyArray<{ value: T; title: string; text?: React.ReactNode; disabled?: boolean; data?: Record<`data-${string}`, string> }>; onChange: (value: T) => void; disabled?: boolean } & Data) {
   return (
     <fieldset {...dataOf(data)} className="u3-pick" disabled={disabled}>
       <legend>{legend}</legend>
       <div>
         {options.map((o) => (
-          <label key={o.value} data-chosen={o.value === value ? '' : undefined}>
-            <input {...o.data} type="radio" name={name} value={o.value} checked={o.value === value} onChange={() => onChange(o.value)} />
+          <label key={o.value} data-chosen={o.value === value ? '' : undefined} data-disabled={o.disabled ? '' : undefined}>
+            <input {...o.data} type="radio" name={name} value={o.value} checked={o.value === value} disabled={o.disabled} onChange={() => onChange(o.value)} />
             <span>
               <b>{o.title}</b>
               {o.text ? <span>{o.text}</span> : null}
@@ -106,28 +130,37 @@ export function Switch({ checked, onChange, label, labelledBy, describedBy, disa
 }
 
 /** A switch with its words beside it. */
-export function SwitchLine({ label, children, ...props }: { label: React.ReactNode; children?: React.ReactNode; checked: boolean; onChange: (next: boolean) => void; disabled?: boolean } & Data) {
+export function SwitchLine({ label, name, children, ...props }: { label: React.ReactNode; name?: string; children?: React.ReactNode; checked: boolean; onChange: (next: boolean) => void; disabled?: boolean } & Data) {
   const id = useId();
   return (
     <div className="u3-switchline">
-      <Switch {...props} labelledBy={id} />
+      <Switch {...props} label={name} labelledBy={name ? undefined : id} />
       <span id={id}>{label}</span>
       {children}
     </div>
   );
 }
 
-/** Settings as rows: what it is, what it does, its switch. `head` names them all and may carry the main switch. */
-export function SwitchRows({ head, rows, ...data }: { head?: { title: string; text?: React.ReactNode; side?: React.ReactNode }; rows: ReadonlyArray<{ key: string; title: React.ReactNode; text?: React.ReactNode; control: React.ReactNode; note?: React.ReactNode; data?: Record<`data-${string}`, string> }> } & Data) {
+export interface SwitchRow {
+  key: string;
+  title: React.ReactNode;
+  text?: React.ReactNode;
+  control: React.ReactNode;
+  note?: React.ReactNode;
+  data?: Record<`data-${string}`, string>;
+}
+
+/** Settings as rows: what it is, what it does, its switch. `title` names them all, `side` may carry the main switch. */
+export function SwitchRows({ title, text, side, rows, ...data }: { title?: string; text?: React.ReactNode; side?: React.ReactNode; rows: readonly SwitchRow[] } & Data) {
   return (
     <div {...data} className="u3-card u3-switchrows">
-      {head ? (
+      {title ? (
         <div data-head="">
           <div>
-            <h3>{head.title}</h3>
-            {head.text ? <div className="u3-body">{head.text}</div> : null}
+            <h3>{title}</h3>
+            {text ? <div className="u3-body">{text}</div> : null}
           </div>
-          {head.side}
+          {side}
         </div>
       ) : null}
       {rows.map((r) => (
@@ -143,6 +176,13 @@ export function SwitchRows({ head, rows, ...data }: { head?: { title: string; te
     </div>
   );
 }
+
+/** What became of a switch that saves at once: said beside it, and read out. */
+export const SavedNote = ({ saving, saved, on }: { saving: boolean; saved: boolean; on: boolean }) => (
+  <span role="status" className="u3-hint">
+    {saving ? 'Saving…' : saved ? `Saved: ${on ? 'on' : 'off'}` : ''}
+  </span>
+);
 
 /** Where files are dropped or chosen. The buttons are the caller's; the whole field takes the drop. */
 export function DropField({ title, text, actions, onFiles, disabled, ...data }: { title: string; text: React.ReactNode; actions: React.ReactNode; onFiles: (files: File[]) => void; disabled?: boolean } & Data) {
@@ -180,11 +220,11 @@ export function DropField({ title, text, actions, onFiles, disabled, ...data }: 
 }
 
 /** Names and figures under each other. */
-export function Counts({ items }: { items: ReadonlyArray<{ label: string; value: React.ReactNode }> }) {
+export function Counts({ items, ...data }: { items: ReadonlyArray<{ label: string; value: React.ReactNode; data?: Record<`data-${string}`, string> }> } & Data) {
   return (
-    <dl className="u3-countlist">
+    <dl {...data} className="u3-countlist">
       {items.map((i) => (
-        <div key={i.label}>
+        <div key={i.label} {...i.data}>
           <dt>{i.label}</dt>
           <dd>{i.value}</dd>
         </div>
@@ -293,3 +333,41 @@ export const Hint = ({ children, id }: { children: React.ReactNode; id?: string 
 );
 /** Running text in a card. */
 export const Body = ({ children }: { children: React.ReactNode }) => <div className="u3-body">{children}</div>;
+/** The usual distance between one field and the next where they are not siblings. */
+export const FieldGap = ({ children, ...data }: { children: React.ReactNode } & Data) => (
+  <div {...data} className="u3-field-gap">
+    {children}
+  </div>
+);
+/** What went wrong with the control above it. */
+export const FieldError = ({ children, id }: { children: React.ReactNode; id?: string }) => (
+  <p id={id} role="alert" className="u3-error">
+    {children}
+  </p>
+);
+/** The heading of a white card. */
+export const CardTitle = ({ children, id }: { children: React.ReactNode; id?: string }) => <h3 id={id}>{children}</h3>;
+/** A plain line of text where no card stands: loading, a state. */
+export const PlainText = ({ children, role }: { children: React.ReactNode; role?: 'status' }) => (
+  <p role={role} className="u3-body">
+    {children}
+  </p>
+);
+/** Fields side by side; one under the other on a phone. `wide` inside it takes the whole row. */
+export const FieldGrid = ({ children }: { children: React.ReactNode }) => <div className="u3-fieldgrid">{children}</div>;
+export const WideField = ({ children }: { children: React.ReactNode }) => <div data-wide="">{children}</div>;
+
+/** How strong a new password is: the word says it, four bars repeat it. */
+export function Strength({ label, score, word, tone }: { label: string; score: number; word: string; tone: 'error' | 'warning' | 'success' }) {
+  return (
+    <div className="u3-strength" data-tone={tone}>
+      <span>{label}</span>
+      <span aria-hidden={true}>
+        {[1, 2, 3, 4].map((step) => (
+          <i key={step} data-on={score >= step ? '' : undefined} />
+        ))}
+      </span>
+      <b>{word}</b>
+    </div>
+  );
+}

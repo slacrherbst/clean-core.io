@@ -223,7 +223,7 @@ export default function AppLayout({children}: {children: React.ReactNode}) {
     // The 3.0 list report is "My workspace" itself, and a new project is a step
     // of it — neither is the Admin Console, whatever folder they live in.
     if (pathname?.startsWith('/admin/workspace')) return null;
-    if (pathname?.startsWith('/admin/new-project')) return 'New project';
+    if (pathname?.startsWith('/admin/new-project')) return 'Add a program';
     if (pathname?.startsWith('/admin')) return 'Admin Console';
     return null;
   })();

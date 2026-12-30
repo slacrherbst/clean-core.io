@@ -1,12 +1,13 @@
 'use client';
 
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { onAuthStateChanged, type User } from 'firebase/auth';
 import { serverTimestamp, updateDoc } from 'firebase/firestore';
 import { createWithinCeiling } from '@/lib/write-ceiling';
-import { Code2, Download, FileCode, FileText, Info, PenLine, ShieldAlert, X } from 'lucide-react';
+import {
+  ClipboardPaste, Database, FileUp, FlaskConical, MonitorCheck, PencilLine, Play, ScanSearch, Tag, Trash2,
+} from 'lucide-react';
 import { getAuth, getDb, handleFirestoreError, OperationType } from '@/lib/firebase';
 import { useUserProfile } from '@/hooks/useUserProfile';
 import { useModelAvailability } from '@/hooks/useModelAvailability';
@@ -19,6 +20,7 @@ import {
   assembleOwnCode,
   assemblyReady,
   issueIsError,
+  readSourceBytes,
   type OwnCodeFile,
   type OwnCodeRow,
 } from '@/lib/own-code-import';
@@ -28,61 +30,47 @@ import { leaveOwnCodeHandoff } from '@/lib/own-code-handoff';
 import { pastedFileName, takeHomeStart } from '@/lib/home-start-handoff';
 import {
   wt,
+  addNamesWho,
+  addSummaryWho,
   ownCodeStartNext,
   ownCodeAttention,
   ownCodeChecked,
   ownCodeDropLimit,
   ownCodeFilesAdded,
-  ownCodeFreeHelp,
   ownCodeIssueText,
   ownCodeRemove,
   ownCodeRowMeta,
-  ownCodeSourceSummary,
   ownCodeTooLarge,
 } from '@/lib/workspace-messages';
-import TrustBeforeUpload from '@/components/TrustBeforeUpload';
+import { TrustFold, TrustPledge } from '@/components/TrustBeforeUpload';
 import AutoStepsNotice from '@/components/AutoStepsNotice';
 import { runModelCallNotice } from '@/lib/legal/run-notice';
 import PersonalDataHints from '@/components/PersonalDataHints';
-import CcButton from '@/components/cc/Button';
 import TargetEditionChoice, { targetEditionTitle, type TargetEdition } from '@/components/TargetEditionChoice';
 import { leaveStartRelease } from '@/lib/start-release-handoff';
-import CcCard from '@/components/cc/Card';
-import CcCheckbox from '@/components/cc/Checkbox';
-import CcField, { CcFieldMessage, CcRequiredMark, CcRequiredNote } from '@/components/cc/Field';
-import CcIconButton from '@/components/cc/IconButton';
-import CcLinkButton from '@/components/cc/LinkButton';
-import CcMessageStrip from '@/components/cc/MessageStrip';
-import CcProvenanceChip from '@/components/cc/ProvenanceChip';
-import CcTextarea from '@/components/cc/Textarea';
+import { autoStepsNoticeValues } from '@/lib/auto-steps-notice';
+import StarterExamples, { exampleObject, type ExampleItem } from '@/components/StarterExamples';
+import {
+  Card, Closing, Counts, DropField, FieldError, Fold, FoldList, FootNotes, Hint, IconRows, Opening, Page, PageTop, PlainText, Section,
+  Segmented, SourceList, SplitCard, Strip, SwitchLine, TextArea, TextField, UiButton, WordLink,
+} from '@/components/ui393';
 import { NAMING_ASKED_IN_THIS_BUILD, NAMING_PAUSED_REASON } from '@/lib/process-naming';
-import { STATE_CLASSES } from '@/components/cc/state';
-import { cn } from '@/lib/utils';
 
 /**
- * "New project" with your own code — mockup 2.8 s11, `DESIGN.md` §6.1/§6.1.3.
+ * "Add a program" (3.9.3): the program, the SAP system, what the start does, and one start button, on one page. A file,
+ * pasted code and an example are three tabs of the first card; both addresses (`/admin/new-project` and
+ * `/admin/new-project/upload`) show this page.
  *
- * **No project exists until "Start analysis".** Choosing own code used to write
- * an empty "Untitled project" first and then ask for a file on the old Analyze
- * page; a reader who changed their mind left an empty project behind. Here the
- * files are read, checked and counted in the browser (`lib/own-code-import.ts`)
- * and the project is written once, with its name and its source, when the
- * reader starts. Analyze then holds the run, exactly as for every other
- * source: it asks the target system and signs what it ran.
+ * **No project exists until "Start analysis".** The files are read, checked and counted in the browser
+ * (`lib/own-code-import.ts`) and the project is written once, with its name and its source, when the reader starts.
+ * Analyze then holds the run, exactly as for every other source.
  *
- * Everything the page says about cost comes from `lib/run-cost.ts`, about the
- * model from `GET /api/model-stages`, about trust from `lib/trust-claims.ts`
- * (through `TrustBeforeUpload`), and every figure in "What it counts" from the
+ * Everything the page says about cost comes from `lib/run-cost.ts`, about the model from `GET /api/model-stages`, about
+ * trust from `lib/trust-claims.ts` (through `TrustBeforeUpload`), and every figure in "What will be read" from the
  * engine's own readers over the very text that will be stored.
- *
- * Behind the admin gate like the rest of the new interface until 3.0.
  */
 
-const ROW_BORDER: Record<OwnCodeRow['state'], string> = {
-  ok: STATE_CLASSES.success.borderStrong,
-  warning: STATE_CLASSES.warning.borderStrong,
-  error: STATE_CLASSES.error.borderStrong,
-};
+type From = 'file' | 'paste' | 'example';
 
 let fileSeq = 0;
 
@@ -90,67 +78,39 @@ function readOne(file: File): Promise<OwnCodeFile> {
   return readUploadedFile(file, `f${++fileSeq}`);
 }
 
-function FileRow({ row, onRemove }: { row: OwnCodeRow; onRemove: () => void }) {
-  const Icon = row.sources.length > 0 || row.zip ? FileCode : FileText;
+/** One uploaded file with everything its check found. */
+function fileRow(row: OwnCodeRow, onRemove: () => void) {
   const lines = row.sources.reduce((n, s) => n + s.lines, 0);
-  const messageId = `${row.id}-checks`;
-  const issues = row.issues;
-  const errors = issues.filter(issueIsError);
-  const notes = issues.filter((i) => !issueIsError(i));
-  return (
-    <li data-own-code-file={row.name} data-state={row.state} className="flex min-w-0 flex-col gap-1">
-      <div
-        aria-describedby={messageId}
-        className={cn(
-          'flex min-h-10 min-w-0 items-center gap-2 rounded-cc-row border bg-cc-surface px-3 py-1',
-          ROW_BORDER[row.state],
-        )}
-      >
-        <span aria-hidden={true} className="shrink-0 text-cc-ink-muted">
-          <Icon size={16} />
-        </span>
-        <code className="min-w-0 truncate font-cc-mono text-[12px] text-cc-ink">{row.name}</code>
-        <span className="ml-auto shrink-0 text-[12px] font-medium text-cc-ink-muted">
-          {row.used.length > 0 ? ownCodeRowMeta(row.sources.length, lines, row.zip) : null}
-        </span>
-        <CcIconButton label={ownCodeRemove(row.name)} onClick={onRemove} data-own-code-remove={row.name}>
-          <X size={14} aria-hidden={true} />
-        </CcIconButton>
-      </div>
-      <div id={messageId} className="flex flex-col gap-1">
-        {row.state === 'ok' || (errors.length === 0 && row.used.length > 0) ? (
-          <CcFieldMessage
-            id={`${row.id}-ok`}
-            valueState="success"
-            message={ownCodeChecked(row.used.map((s) => s.object))}
-          />
-        ) : null}
+  const errors = row.issues.filter(issueIsError);
+  const notes = row.issues.filter((i) => !issueIsError(i));
+  return {
+    key: row.id,
+    ok: row.state !== 'error',
+    name: row.name,
+    text: (
+      <>
+        {row.used.length > 0 ? `${ownCodeRowMeta(row.sources.length, lines, row.zip)}. ` : null}
+        {row.state === 'ok' || (errors.length === 0 && row.used.length > 0) ? `${ownCodeChecked(row.used.map((s) => s.object))} ` : null}
         {[...errors, ...notes].map((issue, i) => (
-          <CcFieldMessage
-            key={`${issue.kind}-${i}`}
-            id={`${row.id}-${i}`}
-            valueState={issueIsError(issue) ? 'error' : 'warning'}
-            message={<span data-own-code-issue={issue.kind}>{ownCodeIssueText(issue)}</span>}
-          />
+          <span key={`${issue.kind}-${i}`} data-own-code-issue={issue.kind}>
+            {ownCodeIssueText(issue)}{' '}
+          </span>
         ))}
-      </div>
-    </li>
-  );
+      </>
+    ),
+    side: (
+      <UiButton onClick={onRemove} label={ownCodeRemove(row.name)} data-own-code-remove={row.name}>
+        {wt('add.remove')}
+      </UiButton>
+    ),
+    data: { 'data-own-code-file': row.name, 'data-state': row.state },
+  };
 }
 
-function Figure({ label, value, names, figure }: { label: string; value: string; names?: string[]; figure: string }) {
-  return (
-    <div data-own-code-figure={figure} className="flex min-w-0 flex-col gap-1 rounded-cc-row border border-cc-line bg-cc-surface px-3 py-2">
-      <span className="text-[12px] font-medium text-cc-ink-muted">{label}</span>
-      <span className="text-[22px] font-extrabold leading-tight tracking-[-0.02em] text-cc-ink">{value}</span>
-      {names && names.length > 0 ? (
-        <span className="break-words font-cc-mono text-[11px] leading-snug text-cc-ink-muted">{names.join(', ')}</span>
-      ) : null}
-    </div>
-  );
-}
-
-export default function OwnCodeImport() {
+export default function OwnCodeImport({ intro }: {
+  /** What clean core means and where the evidence comes from, for the last fold (`NewProjectIntro`). */
+  intro?: React.ReactNode;
+}) {
   const router = useRouter();
   const { profile, loading: profileLoading } = useUserProfile();
   const model = useModelAvailability();
@@ -159,7 +119,9 @@ export default function OwnCodeImport() {
   const [typedName, setTypedName] = useState<string | null>(null);
   const [files, setFiles] = useState<OwnCodeFile[]>([]);
   const [reading, setReading] = useState(0);
-  const [dragging, setDragging] = useState(false);
+  const [from, setFrom] = useState<From>('file');
+  /** The example the reader took, with its source; it is the program while the example tab is open. */
+  const [taken, setTaken] = useState<{ item: ExampleItem; file: OwnCodeFile } | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   /** The edition the first run is assessed against — asked before the start. */
@@ -173,17 +135,18 @@ export default function OwnCodeImport() {
   const [namingError, setNamingError] = useState('');
   const [startTried, setStartTried] = useState(false);
   const inputRef = useRef<HTMLInputElement>(null);
-  /** The paste field: closed, or open with what was pasted so far. */
-  const [pasted, setPasted] = useState<string | null>(null);
+  const [pasted, setPasted] = useState('');
 
   useEffect(() => onAuthStateChanged(getAuth(), setUser), []);
 
-  const assembly = useMemo(() => assembleOwnCode(files), [files]);
+  const example = from === 'example' ? taken : null;
+  const staged = useMemo(() => (from === 'example' ? (taken ? [taken.file] : []) : files), [from, taken, files]);
+  const assembly = useMemo(() => assembleOwnCode(staged), [staged]);
   const ready = assemblyReady(assembly);
 
   // A name the reader has not typed follows the program; theirs wins once typed.
   const nameTouched = typedName !== null;
-  const name = typedName ?? (assembly.main ? assembly.main.object : '');
+  const name = typedName ?? (example ? exampleObject(example.item) : assembly.main ? assembly.main.object : '');
 
   // An unchanged shipped starter example is the product's own text, not the
   // reader's, and skips the hint; one changed character and it is theirs
@@ -211,19 +174,36 @@ export default function OwnCodeImport() {
 
   // What the home page handed over (H-O11): the file the reader dropped or
   // chose there is read here as if it had been dropped here; "Paste the code"
-  // opens the paste field. Taken once (`lib/home-start-handoff.ts`).
+  // opens the paste tab. Taken once (`lib/home-start-handoff.ts`).
   useEffect(() => {
     const handoff = takeHomeStart();
-    if (!handoff) return;
+    if (!handoff) {
+      const wanted = window.location.hash.slice(1);
+      if (wanted === 'paste' || wanted === 'example') setFrom(wanted);
+      return;
+    }
+    if (handoff.target) {
+      setEdition(handoff.target.edition);
+      setRelease(handoff.target.release);
+    }
     if (handoff.kind === 'files') void addFiles(handoff.files);
-    else setPasted('');
+    else setFrom('paste');
   }, [addFiles]);
 
+  // An example is read like a file, by the same reader and the same checks.
+  const takeExample = useCallback((item: ExampleItem, code: string) => {
+    const object = exampleObject(item);
+    const bytes = new TextEncoder().encode(code);
+    const { source, issues } = readSourceBytes(`${object}.abap`, bytes);
+    setTypedName(null);
+    setTaken({ item, file: { id: `e${++fileSeq}`, name: `${object}.abap`, bytes: bytes.length, zip: false, sources: source ? [source] : [], issues } });
+  }, []);
+
   const addPasted = useCallback(() => {
-    const text = (pasted ?? '').trim();
+    const text = pasted.trim();
     if (!text) return;
     void addFiles([new File([text], pastedFileName(text), { type: 'text/plain' })]);
-    setPasted(null);
+    setPasted('');
   }, [pasted, addFiles]);
 
   const removeFile = useCallback((id: string) => {
@@ -241,7 +221,13 @@ export default function OwnCodeImport() {
   // The notice at the button (legal review 06.11.2026, B5/N2): the consent text
   // `startRun.modelCall` with the provider of the key, or `noModelCall`.
   const startNotice = runModelCallNotice({ callsModel: startCallsModel, provider: model.provider, lang: 'en' });
-  const cost = describeRunCost({ profile, metered: true, callsModel: startCallsModel, provider: model.known ? model.provider : undefined });
+  const cost = describeRunCost({
+    profile,
+    metered: true,
+    callsModel: startCallsModel,
+    provider: model.known ? model.provider : undefined,
+    starterExample: example?.item.kind === 'example' ? example.item.example.name : undefined,
+  });
   const trimmedName = name.trim();
   const nameMissing = trimmedName.length === 0;
 
@@ -257,6 +243,7 @@ export default function OwnCodeImport() {
         legacyCode: assembly.source,
         userId: user.uid,
         createdAt: serverTimestamp(),
+        ...(example ? { fromExample: true } : {}),
       });
       // The target the start's run is signed against. The create rule takes no
       // `s4Deployment`; the owner's update does (firestore.rules).
@@ -270,7 +257,7 @@ export default function OwnCodeImport() {
       }
       // 3.1.0 (H5b): the customer's dictionary texts of an abapGit upload stay with the project — best effort: without
       // them the Business view reads as it does for a source without a package.
-      const customerTexts = mergeCustomerTexts(files.map((f) => f.customerTexts));
+      const customerTexts = mergeCustomerTexts(staged.map((f) => f.customerTexts));
       if (customerTexts && !(await storeCustomerTexts(docRef.id, customerTexts))) {
         console.error('[OwnCodeImport] customer texts not stored');
       }
@@ -293,7 +280,7 @@ export default function OwnCodeImport() {
       setError(err instanceof Error ? err.message : wt('ownCode.createFailed'));
       setBusy(false);
     }
-  }, [busy, user, ready, nameMissing, hintsPending, cost.blocked, trimmedName, assembly.source, assembly.main, hintKey, router, edition, release, files]);
+  }, [busy, user, ready, nameMissing, hintsPending, cost.blocked, trimmedName, assembly.source, assembly.main, hintKey, router, edition, release, staged, example]);
 
   const toggleNaming = useCallback(
     async (next: boolean) => {
@@ -321,22 +308,18 @@ export default function OwnCodeImport() {
 
   if (profileLoading) {
     return (
-      <div role="status" className="mx-auto my-12 max-w-md text-center text-[13px] font-medium text-cc-ink-muted">
-        {wt('newProject.loading')}
-      </div>
+      <Page>
+        <PlainText role="status">{wt('newProject.loading')}</PlainText>
+      </Page>
     );
   }
 
-  // Every signed-in account since roadmap 3.0.1 (ADR-061), as "New project".
+  // Every signed-in account since roadmap 3.0.1 (ADR-061).
   if (!profile) {
     return (
-      <div className="mx-auto my-12 max-w-md rounded-cc-card border border-cc-error-border bg-cc-surface p-8 text-center shadow-cc">
-        <div className="mx-auto mb-4 flex h-14 w-14 items-center justify-center rounded-cc-card border border-cc-error-border bg-cc-error-bg text-cc-error">
-          <ShieldAlert className="h-7 w-7" aria-hidden={true} />
-        </div>
-        <h2 className="mb-2 text-[15px] font-bold text-cc-ink">{wt('newProject.signInTitle')}</h2>
-        <p className="text-[13px] leading-relaxed font-medium text-cc-ink-muted">{wt('newProject.signInBody')}</p>
-      </div>
+      <Page>
+        <PageTop title={wt('newProject.signInTitle')} sub={wt('newProject.signInBody')} />
+      </Page>
     );
   }
 
@@ -345,306 +328,172 @@ export default function OwnCodeImport() {
   const namingAvailable = !model.known || model.keyAvailable;
   const attentionRows = assembly.attention;
   const startDisabled = busy || !user || !ready || nameMissing || hintsPending || cost.blocked || reading > 0;
+  const company = autoStepsNoticeValues(model.provider).model;
+  const figure = (n: number | undefined) => (counts && n !== undefined ? n.toLocaleString('en') : '–');
+  const names = counts ? [...new Set([...assembly.objects, ...counts.tablesRead, ...counts.tablesWritten])] : [];
+
+  const closingTitle =
+    attentionRows.length > 0
+      ? ownCodeAttention(attentionRows.length)
+      : assembly.tooLarge || assembly.blocked || cost.blocked
+        ? wt('add.cannotStart')
+        : !ready
+          ? wt('add.toStart')
+          : nameMissing
+            ? wt('add.toName')
+            : hintsPending
+              ? wt('add.toRead')
+              : wt('add.ready');
 
   return (
-    <div className="cc min-h-screen bg-cc-page px-4 py-6 sm:px-6" data-cc-own-code="">
-      <div className="mx-auto flex max-w-[1280px] flex-col gap-4">
-        <div className="flex flex-wrap items-end gap-4">
-          <div className="min-w-0">
-            <h1 className="m-0 text-[22px] font-extrabold tracking-[-0.02em] text-cc-ink">{wt('newProject.title')}</h1>
-            <p className="m-0 mt-1 max-w-3xl text-[14px] font-medium text-cc-ink-muted">{wt('ownCode.lead')}</p>
-          </div>
-          <span className="ml-auto">
-            <CcRequiredNote />
-          </span>
-        </div>
+    <Page data-cc-own-code="" data-cc-new-project="">
+      <Opening
+        eyebrow={wt('add.eyebrow')}
+        title={wt('add.title')}
+        lead={wt('add.lead')}
+        actions={
+          <>
+            <UiButton variant="primary" icon={<FileUp size={20} aria-hidden={true} />} jump="program">
+              {wt('add.go')}
+            </UiButton>
+            <UiButton
+              variant="secondary"
+              jump="program"
+              onClick={() => setFrom('example')}
+            >
+              {wt('add.example')}
+            </UiButton>
+          </>
+        }
+        factsTitle={wt('add.factsTitle')}
+        facts={[
+          { icon: <MonitorCheck size={20} aria-hidden={true} />, title: wt('add.fact.checked'), text: wt('add.fact.checkedText') },
+          { icon: <Database size={20} aria-hidden={true} />, title: wt('add.fact.stored'), text: wt('add.fact.storedText') },
+          { icon: <ScanSearch size={20} aria-hidden={true} />, title: wt('add.fact.read'), text: wt('add.fact.readText') },
+          { icon: <Trash2 size={20} aria-hidden={true} />, title: wt('add.fact.deleted'), text: wt('add.fact.deletedText') },
+        ]}
+      />
 
-        {/* C14 (3.0.21, A10): once per account, before the first own project —
-            what runs by itself on opening it, with the switch to turn it off. */}
-        <AutoStepsNotice model={model} />
+      {/* C14 (3.0.21, A10): once per account, before the first own project:
+          what runs by itself on opening it, with the switch to turn it off. */}
+      <AutoStepsNotice model={model} />
 
-        <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-[minmax(0,1fr)_360px]">
-          <div className="flex min-w-0 flex-col gap-4">
-            {/* ------------------------------------------------- Source */}
-            <CcCard title={wt('ownCode.source')} level={2}>
-              <div className="flex flex-col gap-4">
-                <CcField
-                  label={wt('ownCode.name')}
-                  required
-                  help={wt('ownCode.nameHelp')}
-                  valueState={(nameTouched || startTried) && nameMissing ? 'error' : undefined}
-                  message={wt('ownCode.nameMissing')}
-                  data-own-code-name-field=""
-                >
-                  {(c) => (
-                    <input
-                      id={c.id}
-                      type="text"
-                      value={name}
-                      maxLength={254}
-                      aria-describedby={c.describedBy}
-                      aria-invalid={c.invalid || undefined}
-                      aria-required={c.ariaRequired}
-                      className={cn(c.className, 'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-cc-focus')}
-                      data-own-code-name=""
-                      onChange={(e) => setTypedName(e.target.value)}
-                    />
-                  )}
-                </CcField>
-
-                <div className="flex min-w-0 flex-col gap-1">
-                  <span id="own-code-source-label" className="text-[13px] font-semibold text-cc-ink">
-                    {wt('ownCode.abapSource')}
-                    <CcRequiredMark />
+      <Section id="program" title={wt('add.program')} sub={wt('add.programSub')}>
+        <SplitCard
+          side={
+            <>
+              <h3>{wt('add.read')}</h3>
+              <Hint>{!counts ? wt('add.readEmpty') : example ? wt('add.readExample') : wt('add.readChecked')}</Hint>
+              <Counts
+                data-own-code-counts={counts ? '' : 'empty'}
+                items={[
+                  { label: wt('ownCode.figLines'), value: figure(counts?.lines), data: { 'data-own-code-figure': 'lines' } },
+                  { label: wt('ownCode.figObjects'), value: figure(assembly.objects.length), data: { 'data-own-code-figure': 'objects' } },
+                  { label: wt('ownCode.figRoutines'), value: figure(counts?.routines), data: { 'data-own-code-figure': 'routines' } },
+                  { label: wt('ownCode.figTablesRead'), value: figure(counts?.tablesRead.length), data: { 'data-own-code-figure': 'tables-read' } },
+                  { label: wt('ownCode.figTablesWritten'), value: figure(counts?.tablesWritten.length), data: { 'data-own-code-figure': 'tables-written' } },
+                ]}
+              />
+              {counts && assembly.missing.length > 0 ? (
+                <Hint>
+                  <span data-own-code-missing="">
+                    {wt('ownCode.notDeterminedLead')} <code>{assembly.missing.join(', ')}</code>
                   </span>
-                  <div
-                    data-own-code-drop=""
-                    data-dragging={dragging ? 'true' : 'false'}
-                    onDragOver={(e) => {
-                      e.preventDefault();
-                      setDragging(true);
-                    }}
-                    onDragLeave={() => setDragging(false)}
-                    onDrop={(e) => {
-                      e.preventDefault();
-                      setDragging(false);
-                      if (e.dataTransfer.files) void addFiles(e.dataTransfer.files);
-                    }}
-                    className={cn(
-                      'flex flex-col items-center justify-center gap-1 rounded-cc-card border-2 border-dashed px-4 py-6 text-center',
-                      dragging ? 'border-cc-information bg-cc-information-bg' : 'border-cc-field-border bg-cc-surface',
-                    )}
-                  >
-                    <Download size={20} aria-hidden={true} className="text-cc-ink" />
-                    <span className="text-[14px] font-semibold text-cc-ink">{wt('ownCode.drop')}</span>
-                    <span className="text-[12px] font-medium text-cc-ink-muted">
-                      {ownCodeDropLimit(OWN_CODE_MAX_SOURCE_BYTES)}
-                    </span>
-                    <span className="mt-2">
-                      <CcButton
-                        onClick={() => inputRef.current?.click()}
-                        aria-describedby="own-code-source-help"
-                        data-own-code-choose=""
-                      >
-                        {wt('ownCode.choose')}
-                      </CcButton>
-                    </span>
-                    <input
-                      ref={inputRef}
-                      type="file"
-                      multiple
-                      accept=".abap,.txt,.zip"
-                      aria-labelledby="own-code-source-label"
-                      className="hidden"
-                      data-own-code-input=""
-                      onChange={(e) => {
-                        if (e.target.files) void addFiles(e.target.files);
-                        e.target.value = '';
-                      }}
-                    />
-                  </div>
-                  <span id="own-code-source-help" className="text-[12px] font-medium text-cc-ink-muted">
-                    {wt('ownCode.dropHelp')}
-                  </span>
-                </div>
-
-                {pasted === null ? (
-                  <span>
-                    <CcButton variant="ghost" onClick={() => setPasted('')} data-own-code-paste-open="">
-                      {wt('ownCode.pasteOpen')}
-                    </CcButton>
-                  </span>
-                ) : (
-                  <div data-own-code-paste="" className="flex min-w-0 flex-col gap-2">
-                    <CcTextarea
-                      label={wt('ownCode.pasteLabel')}
-                      value={pasted}
-                      onChange={setPasted}
-                      rows={8}
-                      help={wt('ownCode.pasteHelp')}
-                    />
-                    <span className="flex flex-wrap items-center gap-2">
-                      <CcButton variant="secondary" onClick={addPasted} disabled={pasted.trim() === ''} data-own-code-paste-add="">
-                        {wt('ownCode.pasteAdd')}
-                      </CcButton>
-                      <CcButton variant="ghost" onClick={() => setPasted(null)}>
-                        {wt('ownCode.pasteCancel')}
-                      </CcButton>
-                    </span>
-                  </div>
-                )}
-
-                {reading > 0 ? (
-                  <p role="status" className="m-0 text-[12px] font-medium text-cc-ink-muted">{wt('ownCode.reading')}</p>
-                ) : null}
-
-                {assembly.rows.length > 0 ? (
-                  <div className="flex flex-col gap-2">
-                    <div className="flex flex-wrap items-baseline gap-2">
-                      <h3
-                        data-own-code-count=""
-                        className="m-0 text-[12px] font-semibold uppercase tracking-[0.06em] text-cc-ink-muted"
-                      >
-                        {ownCodeFilesAdded(assembly.rows.length)}
-                      </h3>
-                      <span className="text-[12px] font-medium text-cc-ink-muted">{wt('ownCode.checkedNote')}</span>
-                    </div>
-                    <ul aria-live="polite" className="m-0 flex list-none flex-col gap-2 p-0">
-                      {assembly.rows.map((row) => (
-                        <FileRow key={row.id} row={row} onRemove={() => removeFile(row.id)} />
-                      ))}
-                    </ul>
-                  </div>
-                ) : null}
-              </div>
-            </CcCard>
-
-            {/* ------------------------------------------ What it counts */}
-            <CcCard title={wt('ownCode.whatItCounts')} level={2}>
-              <div className="flex flex-col gap-4">
-                <section aria-labelledby="own-code-read-before" className="flex flex-col gap-2">
-                  <div className="flex flex-wrap items-center gap-2">
-                    <h3 id="own-code-read-before" className="m-0 text-[13px] font-semibold text-cc-ink">
-                      {wt('ownCode.readBefore')}
-                    </h3>
-                    {counts ? <CcProvenanceChip value="reconstructed" /> : null}
-                  </div>
-                  <p className="m-0 text-[12px] font-medium text-cc-ink-muted">{wt('ownCode.readBeforeHelp')}</p>
-                  {counts ? (
-                    <>
-                      <div data-own-code-counts="" className="grid grid-cols-2 gap-2 sm:grid-cols-3 xl:grid-cols-5">
-                        <Figure figure="lines" label={wt('ownCode.figLines')} value={counts.lines.toLocaleString('en')} />
-                        <Figure
-                          figure="objects"
-                          label={wt('ownCode.figObjects')}
-                          value={assembly.objects.length.toLocaleString('en')}
-                          names={assembly.objects}
-                        />
-                        <Figure figure="routines" label={wt('ownCode.figRoutines')} value={counts.routines.toLocaleString('en')} />
-                        <Figure
-                          figure="tables-read"
-                          label={wt('ownCode.figTablesRead')}
-                          value={counts.tablesRead.length.toLocaleString('en')}
-                          names={counts.tablesRead}
-                        />
-                        <Figure
-                          figure="tables-written"
-                          label={wt('ownCode.figTablesWritten')}
-                          value={counts.tablesWritten.length.toLocaleString('en')}
-                          names={counts.tablesWritten}
-                        />
-                      </div>
-                      {assembly.missing.length > 0 ? (
-                        <p data-own-code-missing="" className="m-0 flex flex-wrap items-center gap-2 text-[12px] font-medium text-cc-ink">
-                          <CcProvenanceChip value="not-determined" />
-                          <span>{wt('ownCode.notDeterminedLead')}</span>
-                          <code className="font-cc-mono text-[12px]">{assembly.missing.join(', ')}</code>
-                        </p>
-                      ) : null}
-                    </>
-                  ) : (
-                    <p data-own-code-counts="empty" className="m-0 text-[13px] font-medium text-cc-ink-muted">
-                      {wt('ownCode.nothingYet')}
-                    </p>
-                  )}
-                </section>
-
-                <div className="border-t border-cc-line pt-4">
-                  {/* A statement, not a choice (owner decision 01.10.2026): the
-                      account decides how a run is paid — its own key if one is
-                      set, the free runs otherwise — so offering two radios
-                      would be a choice the reader does not have. */}
-                  <section aria-labelledby="own-code-paid" data-own-code-paid={selfFunded ? 'own-key' : 'free'} className="flex flex-col gap-1">
-                    <h3 id="own-code-paid" className="m-0 text-[13px] font-semibold text-cc-ink">
-                      {wt('ownCode.paidLegend')}
-                    </h3>
-                    <p
-                      data-own-code-paid-statement=""
-                      className={cn('m-0 text-[14px] font-semibold', cost.blocked ? 'text-cc-error' : 'text-cc-ink')}
-                    >
-                      {selfFunded ? wt('ownCode.payOwnKey') : cost.quota}
-                    </p>
-                    <p className="m-0 text-[12px] font-medium leading-snug text-cc-ink-muted">
-                      {selfFunded ? wt('ownCode.payOwnKeyOn') : ownCodeFreeHelp()}{' '}
-                      {selfFunded ? null : wt('ownCode.payOwnKeyOffBefore')}{' '}
-                      <Link href="/settings" data-own-code-settings="" className="font-semibold text-cc-brand-strong underline underline-offset-2">
-                        {wt('ownCode.payOwnKeyOffLink')}
-                      </Link>
-                      {'.'}
-                    </p>
-                  </section>
-                  {!selfFunded ? (
-                    <p data-own-code-same-source="" className="m-0 mt-2 flex items-start gap-1 text-[12px] font-medium text-cc-information">
-                      <Info size={14} aria-hidden={true} className="shrink-0" />
-                      <span>{wt('ownCode.sameSource')}</span>
-                    </p>
-                  ) : null}
-                </div>
-              </div>
-            </CcCard>
-          </div>
-
-          <aside className="flex min-w-0 flex-col gap-4">
-            <TrustBeforeUpload part="card" />
-
-            <CcCard title={wt('ownCode.whereModel')} level={2}>
-              <ul className="m-0 flex list-none flex-col gap-2 p-0">
-                <li data-own-code-model="naming" className="grid grid-cols-[28px_minmax(0,1fr)] gap-2 rounded-cc-row border border-cc-line bg-cc-surface p-3">
-                  <span aria-hidden={true} className="flex h-7 w-7 items-center justify-center rounded-cc-row border border-cc-line text-cc-ink-muted">
-                    <PenLine size={14} />
-                  </span>
-                  <div className="min-w-0">
-                    <p className="m-0 text-[13px] font-semibold text-cc-ink">{wt('ownCode.namesTitle')}</p>
-                    <p className="m-0 mt-1 text-[12px] font-medium leading-snug text-cc-ink-muted">
-                      {wt('ownCode.namesBody')} <CcProvenanceChip value="proposed" />
-                    </p>
-                    <p className="m-0 mt-1 text-[12px] font-medium text-cc-ink">{wt('ownCode.namesCost')}</p>
-                  </div>
-                </li>
-                <li data-own-code-model="analyze" className="grid grid-cols-[28px_minmax(0,1fr)] gap-2 rounded-cc-row border border-cc-line bg-cc-surface p-3">
-                  <span aria-hidden={true} className="flex h-7 w-7 items-center justify-center rounded-cc-row border border-cc-line text-cc-ink-muted">
-                    <FileText size={14} />
-                  </span>
-                  <div className="min-w-0">
-                    <p className="m-0 text-[13px] font-semibold text-cc-ink">{wt('ownCode.narrativeTitle')}</p>
-                    <p className="m-0 mt-1 text-[12px] font-medium leading-snug text-cc-ink-muted">{wt('ownCode.narrativeBody')}</p>
-                    <p className="m-0 mt-1 text-[12px] font-medium text-cc-ink">
-                      {model.enabled('analyze') ? wt('ownCode.narrativeCost') : wt('ownCode.narrativeOff')}
-                    </p>
-                  </div>
-                </li>
-                <li data-own-code-model="none" className="grid grid-cols-[28px_minmax(0,1fr)] gap-2 rounded-cc-row border border-cc-line bg-cc-surface p-3">
-                  <span aria-hidden={true} className="flex h-7 w-7 items-center justify-center rounded-cc-row border border-cc-line text-cc-ink-muted">
-                    <Code2 size={14} />
-                  </span>
-                  <div className="min-w-0">
-                    <p className="m-0 text-[13px] font-semibold text-cc-ink">{wt('ownCode.withoutTitle')}</p>
-                    <p className="m-0 mt-1 text-[12px] font-medium leading-snug text-cc-ink-muted">
-                      {wt('ownCode.withoutBefore')}
-                      <code className="font-cc-mono text-[11px]">{wt('ownCode.withoutExample')}</code>
-                      {wt('ownCode.withoutAfter')}
-                    </p>
-                  </div>
-                </li>
-              </ul>
-              <div className="mt-3">
-                <CcCheckbox
-                  label={wt('ownCode.namesSwitch')}
-                  help={
-                    // 3.0.21: while the business names are paused the switch keeps its setting and says so in one sentence.
-                    !NAMING_ASKED_IN_THIS_BUILD ? NAMING_PAUSED_REASON : namingAvailable ? wt('ownCode.namesSwitchHelp') : wt('ownCode.namesNoKey')
-                  }
-                  checked={namingOn}
-                  disabled={!namingAvailable || namingSaving || !model.known}
-                  onChange={(next) => void toggleNaming(next)}
-                  valueState={namingError ? 'error' : undefined}
-                  message={namingError || undefined}
-                  data-own-code-naming=""
-                />
-              </div>
-            </CcCard>
-          </aside>
-        </div>
+                </Hint>
+              ) : null}
+              {names.length > 0 ? (
+                <Hint>
+                  <details>
+                    <summary>{wt('add.readNames')}</summary>
+                    <code>{names.join(', ')}</code>
+                  </details>
+                </Hint>
+              ) : null}
+              <TextField
+                label={wt('ownCode.name')}
+                required
+                hint={wt('ownCode.nameHelp')}
+                error={(nameTouched || startTried) && nameMissing ? wt('ownCode.nameMissing') : undefined}
+                value={name}
+                maxLength={254}
+                onChange={setTypedName}
+                data-own-code-name=""
+              />
+            </>
+          }
+        >
+          <Segmented<From>
+            label={wt('add.from')}
+            dataName="start-choice"
+            value={from}
+            onChange={setFrom}
+            options={[
+              { value: 'file', label: <><FileUp aria-hidden={true} />{wt('add.fromFile')}</> },
+              { value: 'paste', label: <><ClipboardPaste aria-hidden={true} />{wt('add.fromPaste')}</> },
+              { value: 'example', label: <><FlaskConical aria-hidden={true} />{wt('add.fromExample')}</> },
+            ]}
+          />
+          {from === 'file' ? (
+            <>
+              <DropField
+                data-own-code-drop=""
+                title={wt('ownCode.drop')}
+                text={ownCodeDropLimit(OWN_CODE_MAX_SOURCE_BYTES)}
+                onFiles={(list) => void addFiles(list)}
+                actions={
+                  <UiButton variant="primary" onClick={() => inputRef.current?.click()} data-own-code-choose="">
+                    {wt('ownCode.choose')}
+                  </UiButton>
+                }
+              />
+              <input
+                ref={inputRef}
+                type="file"
+                multiple
+                accept=".abap,.txt,.zip"
+                aria-label={wt('ownCode.drop')}
+                className="hidden"
+                data-own-code-input=""
+                onChange={(e) => {
+                  if (e.target.files) void addFiles(e.target.files);
+                  e.target.value = '';
+                }}
+              />
+            </>
+          ) : null}
+          {from === 'paste' ? (
+            <div data-own-code-paste="">
+              <TextArea
+                label={wt('ownCode.pasteLabel')}
+                hint={wt('ownCode.pasteHelp')}
+                value={pasted}
+                onChange={setPasted}
+                rows={10}
+                mono
+                spellCheck={false}
+              />
+              <Hint>
+                <UiButton variant="secondary" onClick={addPasted} disabled={pasted.trim() === ''} data-own-code-paste-add="">
+                  {wt('ownCode.pasteAdd')}
+                </UiButton>
+              </Hint>
+            </div>
+          ) : null}
+          {from === 'example' ? (
+            <div data-new-project-examples="">
+              <Hint>{wt('add.examplesNote')}</Hint>
+              {user ? (
+                <StarterExamples userId={user.uid} account={profile} variant="take" taken={taken?.item.key ?? null} onTake={takeExample} />
+              ) : null}
+            </div>
+          ) : null}
+          {reading > 0 ? <PlainText role="status">{wt('ownCode.reading')}</PlainText> : null}
+          {from !== 'example' && assembly.rows.length > 0 ? (
+            <div aria-live="polite" data-own-code-count="">
+              <SourceList label={ownCodeFilesAdded(assembly.rows.length)} items={assembly.rows.map((row) => fileRow(row, () => removeFile(row.id)))} />
+            </div>
+          ) : null}
+        </SplitCard>
 
         {hints.length > 0 ? (
           <PersonalDataHints
@@ -654,97 +503,142 @@ export default function OwnCodeImport() {
             onAcknowledge={(next) => setPersonalDataAckFor(next ? hintKey : '')}
           />
         ) : null}
+      </Section>
 
-        {error ? (
-          <CcMessageStrip state="error" headline={wt('ownCode.nothingCreated')} announce>
-            {error}
-          </CcMessageStrip>
-        ) : null}
+      <Section id="target" title={wt('add.system')} sub={wt('add.systemSub')}>
+        <Card pad>
+          <TargetEditionChoice value={edition} onChange={setEdition} disabled={busy} release={release} onReleaseChange={setRelease} />
+        </Card>
+      </Section>
 
-        {targetError ? (
-          <CcMessageStrip state="error" announce>
-            {targetError}
-          </CcMessageStrip>
-        ) : null}
-
-        <div className="rounded-cc-card border border-cc-line bg-cc-surface p-4 shadow-cc">
-          <TargetEditionChoice
-          value={edition}
-          onChange={setEdition}
-          disabled={busy}
-          release={release}
-          onReleaseChange={setRelease}
-          folded
+      <Section id="start-does" title={wt('add.does')} sub={wt('add.doesSub')}>
+        <IconRows
+          label={wt('add.does')}
+          columns={[wt('add.col.what'), wt('add.col.who'), wt('add.col.counted')]}
+          widths={[1.1, 1.2, 1.3]}
+          rows={[
+            {
+              key: 'engine',
+              icon: <ScanSearch size={20} aria-hidden={true} />,
+              cells: [
+                wt('add.engine'),
+                wt('add.engineWho'),
+                <span key="c" data-own-code-paid={selfFunded ? 'own-key' : 'free'}>
+                  <span data-own-code-paid-statement="">{selfFunded ? wt('ownCode.payOwnKey') : cost.quota}</span>
+                  {selfFunded ? '. ' : ' '}
+                  <span data-own-code-same-source="">{wt('add.sameSource')}</span>
+                </span>,
+              ],
+            },
+            {
+              key: 'narrative',
+              icon: <PencilLine size={20} aria-hidden={true} />,
+              cells: [wt('add.summary'), startCallsModel ? addSummaryWho(company) : wt('ownCode.narrativeOff'), wt('add.notCounted')],
+              none: !startCallsModel,
+            },
+            {
+              key: 'naming',
+              icon: <Tag size={20} aria-hidden={true} />,
+              cells: [
+                <React.Fragment key="w">
+                  {wt('add.names')}
+                  <SwitchLine
+                    label={namingOn ? wt('add.on') : wt('add.off')}
+                    name={wt('ownCode.namesSwitch')}
+                    checked={namingOn}
+                    disabled={!namingAvailable || namingSaving || !model.known}
+                    onChange={(next) => void toggleNaming(next)}
+                    data-own-code-naming=""
+                  />
+                  {namingError ? <FieldError>{namingError}</FieldError> : null}
+                </React.Fragment>,
+                // 3.0.21: while the business names are paused the switch keeps its setting and says so in one sentence.
+                !NAMING_ASKED_IN_THIS_BUILD ? NAMING_PAUSED_REASON : !namingAvailable ? wt('ownCode.namesNoKey') : namingOn ? addNamesWho(company) : wt('add.namesOff'),
+                wt('add.notCounted'),
+              ],
+            },
+          ]}
         />
-        </div>
+        <FoldList>
+          <Fold title={wt('add.ownKey')}>
+            <p>
+              {selfFunded ? wt('ownCode.payOwnKeyOn') : wt('ownCode.payOwnKeyOffBefore')}{' '}
+              <WordLink href="/settings#own-key" data-own-code-settings="">
+                {wt('ownCode.payOwnKeyOffLink')}
+              </WordLink>
+              .
+            </p>
+          </Fold>
+          <TrustFold />
+          {intro ? <Fold title={wt('add.newToCleanCore')} data-new-project-intro="">{intro}</Fold> : null}
+        </FoldList>
+      </Section>
 
-        <TrustBeforeUpload part="pledge" />
+      {error ? (
+        <Strip tone="error" title={wt('ownCode.nothingCreated')} announce>
+          {error}
+        </Strip>
+      ) : null}
+      {targetError ? (
+        <Strip tone="error" announce>
+          {targetError}
+        </Strip>
+      ) : null}
 
-        {/* The footer bar of s11: what still blocks, what it costs, the way out and the way on. */}
-        <div data-own-code-footer="" className="flex flex-col gap-3 rounded-cc-card border border-cc-line bg-cc-surface p-4 shadow-cc lg:flex-row lg:items-center">
-          <div className="min-w-0 lg:flex-1">
+      <Closing
+        data-own-code-footer=""
+        title={closingTitle}
+        text={
+          <>
             {attentionRows.length > 0 ? (
-              <CcMessageStrip state="error" announce>
-                <span data-own-code-attention="">
-                  <b>{ownCodeAttention(attentionRows.length)}</b>{' '}
-                  {attentionRows.map((r, i) => (
-                    <React.Fragment key={r.id}>
-                      {i > 0 ? ', ' : null}
-                      <span className="font-semibold">{r.name}</span>
-                    </React.Fragment>
-                  ))}
-                </span>
-              </CcMessageStrip>
+              <span data-own-code-attention="">{attentionRows.map((r) => r.name).join(', ')}. </span>
             ) : assembly.tooLarge ? (
-              <CcMessageStrip state="error" announce>
-                <span data-own-code-too-large="">{ownCodeTooLarge(assembly.bytes, OWN_CODE_MAX_SOURCE_BYTES)}</span>
-              </CcMessageStrip>
+              <span data-own-code-too-large="">{ownCodeTooLarge(assembly.bytes, OWN_CODE_MAX_SOURCE_BYTES)} </span>
             ) : assembly.blocked ? (
-              <CcMessageStrip state="error" announce>
-                {wt('ownCode.blockedJoined')}
-              </CcMessageStrip>
+              `${wt('ownCode.blockedJoined')} `
             ) : hintsPending ? (
-              <p className="m-0 text-[12px] font-medium text-cc-ink-muted">{wt('ownCode.personalDataPending')}</p>
-            ) : !ready ? (
-              <p className="m-0 text-[12px] font-medium text-cc-ink-muted">
-                {assembly.rows.length > 0 ? ownCodeSourceSummary(assembly.rows.length, 0) : wt('ownCode.addSource')}
-              </p>
-            ) : (
-              <p className="m-0 text-[12px] font-medium text-cc-ink-muted">
-                <span data-own-code-start-next="">{ownCodeStartNext(startCallsModel, targetEditionTitle(edition))}</span>
-              </p>
-            )}
-          </div>
-          <span data-own-code-cost="" className="text-[12px] font-medium text-cc-ink">
-            {cost.quota} · {cost.modelCall}
+              `${wt('ownCode.personalDataPending')} `
+            ) : ready ? (
+              <span data-own-code-start-next="">{ownCodeStartNext(startCallsModel, targetEditionTitle(edition))} </span>
+            ) : null}
+            <TrustPledge />
+          </>
+        }
+        note={
+          /* The notice at the button (legal review 06.11.2026, item 3): what the first run sends, where, and what it uses. */
+          <span data-own-code-cost="">
+            <span id="own-code-start-notice" data-own-code-start-notice={startCallsModel ? 'model-call' : 'no-model-call'}>
+              {startNotice}
+            </span>{' '}
+            {cost.quota}
           </span>
-          <div className="flex flex-wrap items-center gap-2">
-            <CcLinkButton href="/dashboard" density="cozy" data-own-code-cancel="">
+        }
+        actions={
+          <>
+            <UiButton href="/dashboard" data-own-code-cancel="">
               {wt('ownCode.cancel')}
-            </CcLinkButton>
-            <CcLinkButton href="/admin/new-project" variant="secondary" density="cozy" data-own-code-example="">
-              {wt('ownCode.tryExample')}
-            </CcLinkButton>
-            <CcButton
+            </UiButton>
+            <UiButton
               variant="primary"
-              density="cozy"
+              icon={<Play size={20} aria-hidden={true} />}
               busy={busy}
               disabled={startDisabled}
               onClick={() => void start()}
-              aria-describedby={ready && !hintsPending ? 'own-code-start-notice' : undefined}
+              describedBy="own-code-start-notice"
               data-own-code-start=""
             >
               {wt('ownCode.start')}
-            </CcButton>
-          </div>
-          {/* The notice directly at the button (legal review 06.11.2026, item 3): what the first run sends, and where. */}
-          {ready && !hintsPending && !assembly.blocked && !assembly.tooLarge && attentionRows.length === 0 ? (
-            <p id="own-code-start-notice" className="m-0 text-[12px] font-semibold text-cc-ink lg:max-w-xs" data-own-code-start-notice={startCallsModel ? 'model-call' : 'no-model-call'}>
-              {startNotice}
-            </p>
-          ) : null}
-        </div>
-      </div>
-    </div>
+            </UiButton>
+          </>
+        }
+      />
+      <FootNotes
+        items={[
+          wt('add.foot'),
+          <WordLink key="p" href="/datenschutz">{wt('ws.foot.privacy')}</WordLink>,
+          <WordLink key="t" href="/terms">{wt('ws.foot.terms')}</WordLink>,
+        ]}
+      />
+    </Page>
   );
 }

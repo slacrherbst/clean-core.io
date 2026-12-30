@@ -5,12 +5,12 @@
  * the same generic sentence.
  *
  * Three tiers, and nothing removed:
- *   1. **Start here** — one example, the demo project's own source
- *      (`STAGE_EXAMPLE_FILE`, mockup 2.8 s14), with one sentence why.
+ *   1. **Recommended** — one example, the demo project's own source
+ *      (`STAGE_EXAMPLE_FILE`).
  *   2. **Next, by what you want to see** — three shipped examples, each under
  *      the learning goal it was chosen for.
- *   3. **More examples** — everything else, shipped examples and the short
- *      snippets alike, behind one control, with search.
+ *   3. **More examples** — the other shipped examples; the short snippets
+ *      stand folded under the rows.
  *
  * A snippet is described by what is in it, read deterministically from its own
  * code (`describeSnippet`), never by a category sentence two snippets share.
@@ -33,9 +33,6 @@ export interface ExampleSnippet {
 
 export const START_HERE_FILE = STAGE_EXAMPLE_FILE;
 
-export const START_HERE_WHY =
-  'Why this one first: it is the case the demo project and the three views are built on — the clearest first look.';
-
 /** The three next examples, each with the one thing it is the best example of. */
 export const NEXT_EXAMPLES: readonly { file: string; goal: string }[] = Object.freeze([
   { file: 'ZLEGACY_ORDER_FULFILLMENT_AUDIT_1000LOC.abap', goal: 'A big process stays readable' },
@@ -46,6 +43,21 @@ export const NEXT_EXAMPLES: readonly { file: string; goal: string }[] = Object.f
   // moves to the list below.
   { file: 'Z_SD_DELIVERY_PRIORITY.abap', goal: 'A small change configured with key-user tools, no code built' },
 ]);
+
+/** What an example is about in business words, and what it is good to see: the title and the line of its row. */
+const EXAMPLE_WORDS: Readonly<Record<string, { title: string; line: string }>> = Object.freeze({
+  'Z_MM_PO_APPROVAL.abap': { title: 'Emergency purchase approval', line: 'Who approves an urgent purchase, and when it is ordered at once.' },
+  'ZLEGACY_ORDER_FULFILLMENT_AUDIT_1000LOC.abap': { title: 'Sales order audit', line: `${NEXT_EXAMPLES[0].goal}.` },
+  'Z_SD_FREIGHT_RATE_CHECK.abap': { title: 'Freight charge check', line: `${NEXT_EXAMPLES[1].goal}.` },
+  'Z_SD_DELIVERY_PRIORITY.abap': { title: 'Delivery priority', line: `${NEXT_EXAMPLES[2].goal}.` },
+  'Z_MATERIAL_STOCK_CALC.txt': { title: 'Material stock value', line: 'Direct table access that has released SAP APIs available as replacements.' },
+  'Z_INVOICE_EXTRACTOR.txt': { title: 'Invoice export', line: 'File system access, which has no equivalent in ABAP Cloud at all.' },
+  'Z_SALES_ORDER_CREATOR.txt': { title: 'Bulk sales orders', line: 'Classic BAPI calls and their released OData successors.' },
+});
+
+export function exampleWords(example: StarterExample): { title: string; line: string } {
+  return EXAMPLE_WORDS[example.file] ?? { title: example.name, line: example.summary };
+}
 
 function byFile(file: string): StarterExample {
   const found = STARTER_EXAMPLES.find((e) => e.file === file);

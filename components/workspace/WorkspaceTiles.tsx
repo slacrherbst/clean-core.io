@@ -249,7 +249,7 @@ function ContinueCard({
     next.kind === 'continue'
       ? wsNextBody(
           REDESIGN_KEYS.filter((k, i) => tile.track[i] === 'done').map((k) => TOOL_LABEL[k]),
-          wt(`home.path.${next.key}`),
+          wt(`home.path.${next.key as Exclude<typeof next.key, 'analyze'>}`),
         )
       : next.kind === 'rerun'
         ? wsNextBodyRerun()

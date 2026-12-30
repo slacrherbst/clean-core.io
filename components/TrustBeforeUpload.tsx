@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import React, { useState } from 'react';
 import Link from 'next/link';
 import clsx from 'clsx';
 import {
@@ -25,6 +25,8 @@ import {
   TRUST_PLEDGE,
   type TrustClaim,
 } from '@/lib/trust-claims';
+import { Fold, PointList, WordLink } from '@/components/ui393';
+import { trustFoldTitle } from '@/lib/workspace-messages';
 
 /**
  * Trust before uploading — roadmap step 0.11, `DESIGN.md` §6.1.3.
@@ -84,45 +86,73 @@ function SourceLinks({ claim }: { claim: TrustClaim }) {
   );
 }
 
-/**
- * `part` lets a page place the two halves apart: the own-code page (mockup
- * 2.8 s11) puts the card beside the form and the pledge above its start
- * button. Analyze keeps both together, as before. Either way the card opens
- * collapsed on every size (Sonny, 30.09.2026).
- */
-export default function TrustBeforeUpload({ part = 'both' }: { part?: 'both' | 'card' | 'pledge' }) {
+/** The links of one claim, in the look of the 3.9.3 screens. */
+function ClaimLinks({ claim }: { claim: TrustClaim }) {
+  return (
+    <>
+      {claim.sources.map((source, i) => (
+        <React.Fragment key={source.href + source.label}>
+          {i > 0 ? ', ' : null}
+          <WordLink href={source.href} external={source.href.startsWith('http')} data-trust-source={claim.id}>
+            {source.label}
+          </WordLink>
+        </React.Fragment>
+      ))}
+    </>
+  );
+}
+
+/** What the reader confirms by uploading: a line, not a tick box. "Add a program" puts it beside its start button. */
+export function TrustPledge() {
+  return (
+    <span data-trust-pledge="">
+      <span data-trust-claim={TRUST_PLEDGE.id}>{TRUST_PLEDGE.text}</span> <ClaimLinks claim={TRUST_PLEDGE} />
+    </span>
+  );
+}
+
+/** The claims with their sources as one folded line. Closed on every size (Sonny, 30.09.2026). */
+export function TrustFold() {
+  return (
+    <Fold title={trustFoldTitle(TRUST_CLAIMS.length)} data-trust-fold="">
+      <PointList
+        items={TRUST_CLAIMS.map((claim) => {
+          const Icon = ICONS[claim.icon];
+          return {
+            key: claim.id,
+            icon: <Icon size={18} aria-hidden={true} />,
+            text: <span data-trust-claim={claim.id}>{claim.text}</span>,
+            side: <ClaimLinks claim={claim} />,
+          };
+        })}
+      />
+    </Fold>
+  );
+}
+
+/** Pledge and card together, on the upload path of Analyze. The card opens collapsed on every size. */
+export default function TrustBeforeUpload() {
   const [open, setOpen] = useState(false);
 
   const pledge = (
     <p
       data-trust-pledge
-      className={clsx(
-        'text-cc-ink-muted leading-relaxed',
-        part === 'both' ? 'text-xs sm:text-sm text-center max-w-2xl mx-auto' : 'm-0 text-[13px] font-medium',
-      )}
+      className="text-cc-ink-muted leading-relaxed text-xs sm:text-sm text-center max-w-2xl mx-auto"
     >
       <span data-trust-claim={TRUST_PLEDGE.id}>{TRUST_PLEDGE.text}</span>{' '}
       <SourceLinks claim={TRUST_PLEDGE} />
     </p>
   );
 
-  if (part === 'pledge') return pledge;
-
   const card = (
     <div
       data-trust-card
-      className={clsx(
-        'bg-cc-surface rounded-cc-card border border-cc-line',
-        part === 'card' ? 'p-4 shadow-cc' : 'p-6 sm:p-8',
-      )}
+      className="bg-cc-surface rounded-cc-card border border-cc-line p-6 sm:p-8"
     >
-      <div className={clsx('flex gap-4', part === 'card' ? 'flex-col items-start gap-2' : 'items-center justify-between')}>
+      <div className="flex gap-4 items-center justify-between">
         <h3
           data-trust-title
-          className={clsx(
-            'm-0 font-bold text-cc-ink',
-            part === 'card' ? 'text-[14px] leading-tight' : 'text-base tracking-tight',
-          )}
+          className="m-0 font-bold text-cc-ink text-base tracking-tight"
         >
           {TRUST_CARD_TITLE}
         </h3>
@@ -145,14 +175,14 @@ export default function TrustBeforeUpload({ part = 'both' }: { part?: 'both' | '
 
       <ul
         id="trust-claim-list"
-        className={clsx(part === 'card' ? 'mt-4 space-y-3' : 'mt-5 space-y-3', open ? 'block' : 'hidden')}
+        className={clsx('mt-5 space-y-3', open ? 'block' : 'hidden')}
       >
         {TRUST_CLAIMS.map((claim) => {
           const Icon = ICONS[claim.icon];
           return (
             <li key={claim.id} className="flex items-start gap-3">
               <Icon size={15} className="text-cc-brand-strong mt-0.5 shrink-0" aria-hidden="true" />
-              <p className={clsx('text-cc-ink-muted leading-relaxed', part === 'card' ? 'm-0 text-[13px]' : 'text-xs sm:text-sm')}>
+              <p className="text-cc-ink-muted leading-relaxed text-xs sm:text-sm">
                 <span data-trust-claim={claim.id}>{claim.text}</span>{' '}
                 <SourceLinks claim={claim} />
               </p>
@@ -162,8 +192,6 @@ export default function TrustBeforeUpload({ part = 'both' }: { part?: 'both' | '
       </ul>
     </div>
   );
-
-  if (part === 'card') return <div data-trust-block>{card}</div>;
 
   return (
     <div data-trust-block className="space-y-4">
