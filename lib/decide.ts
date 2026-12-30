@@ -21,7 +21,7 @@
 import { sha256Hex } from './artefact-digest';
 import { optionCost, type CostAssumptions, type CostOption } from './cost-assumptions';
 import { DECISION_OPTIONS, DECISION_OPTION_LABELS, optionOfArchitecture, optionOfCostKind, type DecisionOption } from './decision-options';
-import { formatMoney, formatMoneyRangeOutward, formatNumber } from './format';
+import { formatDays, formatMoney, formatMoneyRangeOutward, formatNumber } from './format';
 import type { ProjectDecision } from './project-decision';
 import { typicalPatch, usesTypical, TYPICAL_SHARED, type TypicalProposals } from './typical-assumptions';
 import { anchorText, type StandardTouch, type TouchAnchor } from './standard-touch';
@@ -115,20 +115,48 @@ export interface DecideCostLine {
   chips: { label: string; value: string }[];
   /** Whether any of it is a typical value. */
   typical: boolean;
+  /** Per option, the same cost as numbers, to compare the options; `null` where it is not priced. */
+  range: Readonly<Record<DecisionOption, readonly [number, number] | null>>;
+  /** What a Rebuild takes once, in days ("1.5 to 4.5 days"), or `null`. */
+  rebuildDays: string | null;
 }
 
 const NO_COST: Record<DecisionOption, string | null> = { keep: null, rebuild: null, standard: null, retire: null };
+const NO_RANGE: DecideCostLine['range'] = Object.freeze({ keep: null, rebuild: null, standard: null, retire: null });
+
+function costOptionOf(a: CostAssumptions, option: DecisionOption): CostOption | undefined {
+  const matching = a.options.filter((o) => optionOfCostKind(o.kind) === option && o.kind !== 'keyuser');
+  return matching.find((o) => o.kind === 'do-nothing') ?? matching[0];
+}
 
 function costsOf(a: CostAssumptions): Record<DecisionOption, string | null> {
   const out: Record<DecisionOption, string | null> = { ...NO_COST };
   for (const option of DECISION_OPTIONS) {
-    const matching = a.options.filter((o) => optionOfCostKind(o.kind) === option && o.kind !== 'keyuser');
-    const pick: CostOption | undefined = matching.find((o) => o.kind === 'do-nothing') ?? matching[0];
+    const pick = costOptionOf(a, option);
     if (!pick) continue;
     const c = optionCost(a, pick);
     out[option] = c.total ? formatMoneyRangeOutward(c.total, a.currency) : null;
   }
   return out;
+}
+
+function rangesOf(a: CostAssumptions): Record<DecisionOption, readonly [number, number] | null> {
+  const out: Record<DecisionOption, readonly [number, number] | null> = { ...NO_RANGE };
+  for (const option of DECISION_OPTIONS) {
+    const pick = costOptionOf(a, option);
+    const total = pick ? optionCost(a, pick).total : null;
+    out[option] = total ? [total.low, total.high] : null;
+  }
+  return out;
+}
+
+function rebuildDaysOf(a: CostAssumptions): string | null {
+  const once = costOptionOf(a, 'rebuild')?.oneOff;
+  if (!once) return null;
+  const low = once.low.devDays + once.low.testDays;
+  const high = once.high.devDays + once.high.testDays;
+  if (!Number.isFinite(low) || !Number.isFinite(high) || high <= 0) return null;
+  return low === high ? `${formatDays(low)} days` : `${formatDays(low)} to ${formatDays(high)} days`;
 }
 
 function chipsOf(a: CostAssumptions): DecideCostLine['chips'] {
@@ -157,16 +185,16 @@ export function decideCostLine(args: { stored: CostAssumptions | null; seed: Cos
   if (own) {
     const cost = costsOf(own);
     if (DECISION_OPTIONS.every((o) => cost[o] !== null)) {
-      return { basis: 'stored', cost, period: yearsOf(own), chips: chipsOf(own), typical: usesTypical(own) };
+      return { basis: 'stored', cost, period: yearsOf(own), chips: chipsOf(own), typical: usesTypical(own), range: rangesOf(own), rebuildDays: rebuildDaysOf(own) };
     }
   }
   const start = args.seed;
   const filled: CostAssumptions = { ...start, ...typicalPatch(start, args.proposals) };
   const cost = costsOf(filled);
   if (!DECISION_OPTIONS.some((o) => cost[o] !== null)) {
-    return { basis: 'none', cost: NO_COST, period: null, chips: [], typical: false };
+    return { basis: 'none', cost: NO_COST, period: null, chips: [], typical: false, range: NO_RANGE, rebuildDays: null };
   }
-  return { basis: 'typical', cost, period: yearsOf(filled), chips: chipsOf(filled), typical: true };
+  return { basis: 'typical', cost, period: yearsOf(filled), chips: chipsOf(filled), typical: true, range: rangesOf(filled), rebuildDays: rebuildDaysOf(filled) };
 }
 
 function yearsOf(a: CostAssumptions): string | null {

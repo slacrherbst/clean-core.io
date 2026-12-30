@@ -84,6 +84,9 @@ function acceptDecision(j: unknown): DecisionRead | null {
     : null;
 }
 
+/** The decision on record, read now: after a choice was taken back, the next one is bound to what stands then. */
+export const readProgramDecision = (projectId: string): Promise<Loaded<DecisionRead>> => readRoute<DecisionRead>(projectId, 'decision', acceptDecision, 'the decision');
+
 export function useProgramDecision(project: Project | null, projectId: string, revision = 0): ProgramDecision {
   const hasRun = Boolean(project?.activeRunId);
   // Both reads are bound to the project and its active run: another project, or a new run of this one, reads
