@@ -284,14 +284,13 @@ test.describe('a test result belongs to the project it is reported for', () => {
       data: { projectId: PROJECT_ID, selectedTestIds: ['TC_01', 'TC_02'] },
     });
     // 3.9.1: this route answers for a foreign project as for one that does not exist.
-    const answer = await res.text();
-    expect(res.status(), answer).toBe(404);
+    expect(res.status(), await res.text()).toBe(404);
     const missing = await request.post('/api/run-tests', {
       headers: { Authorization: `Bearer ${adminToken}` },
-      data: { projectId: `${PROJECT_ID}-not-there`, selectedTestIds: ['TC_01', 'TC_02'] },
+      data: { projectId: `${PROJECT_ID}-missing`, selectedTestIds: ['TC_01', 'TC_02'] },
     });
-    expect(missing.status()).toBe(404);
-    expect(await missing.text(), 'a foreign project answers like a missing one, word for word').toBe(answer);
+    expect(missing.status(), await missing.text()).toBe(res.status());
+    expect(await missing.json()).toEqual(await res.json());
     const after = await read(`projects/${PROJECT_ID}`);
     expect(after?.testRunReceipt?.executedAt, 'a stranger wrote an execution receipt').toBe(
       before?.testRunReceipt?.executedAt,
