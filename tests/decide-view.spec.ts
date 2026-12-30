@@ -4,7 +4,7 @@ import { compareRows, knownFunctions, measuredUse, notRead, pointsTo, readingOf,
 import { demoDecideFacts } from '../lib/demo-decide';
 import { buildDemoWorkspace } from '../lib/demo-workspace';
 import { decideCostLine } from '../lib/decide';
-import { initialCostAssumptions } from '../components/tco/OptionComparison';
+import { initialCostAssumptions } from '../lib/cost-options';
 import { proposeEffort, proposeMaintenanceBaseline } from '../lib/cost-assumptions';
 import { standardAnswerOf } from '../lib/standard-library';
 import type { StandardTouch } from '../lib/standard-touch';

@@ -8,7 +8,7 @@ import {
   reasonRequired,
   rebuildRoutes,
 } from '../lib/decide';
-import { initialCostAssumptions } from '../components/tco/OptionComparison';
+import { initialCostAssumptions } from '../lib/cost-options';
 import { proposeEffort, proposeMaintenanceBaseline } from '../lib/cost-assumptions';
 import { typicalPatch } from '../lib/typical-assumptions';
 import { designAnchors } from '../lib/design-views';

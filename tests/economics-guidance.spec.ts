@@ -19,7 +19,7 @@ import {
   pendingProposals,
   takeOverPatch,
   type OptionProposals,
-} from '../components/tco/OptionComparison';
+} from '../lib/cost-options';
 import { formatDays, formatMoney, formatPercentValue, formatRatio, roundDays } from '../lib/format';
 
 /**

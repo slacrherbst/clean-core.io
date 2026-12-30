@@ -28,7 +28,7 @@ import {
   oneOffWords,
   pairWords,
   takeOverPatch,
-} from '../components/tco/OptionComparison';
+} from '../lib/cost-options';
 import { formatDays } from '../lib/format';
 
 /**

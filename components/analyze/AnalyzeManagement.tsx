@@ -16,7 +16,7 @@ import { engineVersionOfProject } from '@/lib/run-engine-version';
 import { OPTION_SIGNAL_WORDS } from '@/lib/decision-option-signals';
 import { redesignHref } from '@/lib/redesign';
 import { DECIDE_NOTE, oneNextStep } from '@/lib/next-step-rule';
-import { initialCostAssumptions } from '@/components/tco/OptionComparison';
+import { initialCostAssumptions } from '@/lib/cost-options';
 import { restoreAssumptions } from '@/lib/economics-record';
 import { proposeEffort, proposeMaintenanceBaseline } from '@/lib/cost-assumptions';
 import { countSourceLines } from '@/lib/source-lines';

@@ -6,7 +6,7 @@ import { buildDemoWorkspace } from '../lib/demo-workspace';
 import { demoDecideFacts } from '../lib/demo-decide';
 import { standardAnswerOf } from '../lib/standard-library';
 import { decideCostLine } from '../lib/decide';
-import { initialCostAssumptions } from '../components/tco/OptionComparison';
+import { initialCostAssumptions } from '../lib/cost-options';
 import { proposeEffort, proposeMaintenanceBaseline } from '../lib/cost-assumptions';
 
 /**

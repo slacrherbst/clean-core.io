@@ -6,7 +6,7 @@ import StageHeader from '@/components/StageHeader';
 import DemoStrip from '@/components/demo/DemoStrip';
 import EconomicsView from '@/components/economics/EconomicsView';
 import { SourceDialog } from '@/components/ui393';
-import { initialCostAssumptions } from '@/components/tco/OptionComparison';
+import { initialCostAssumptions } from '@/lib/cost-options';
 import { proposeEffort, proposeMaintenanceBaseline, type CostAssumptions } from '@/lib/cost-assumptions';
 import { economicsPlanOf } from '@/lib/economics-plan';
 import { economicsWhereNext } from '@/lib/next-step-rule';

@@ -2,7 +2,7 @@ import { test, expect } from '@playwright/test';
 import fs from 'fs';
 import path from 'path';
 import { comparisonChecklist, openRows } from '../lib/economics-checklist';
-import { initialCostAssumptions, optionGroups } from '../components/tco/OptionComparison';
+import { initialCostAssumptions, optionGroups } from '../lib/cost-options';
 import { costComparison, proposeEffort, type CostAssumptions } from '../lib/cost-assumptions';
 
 /**
