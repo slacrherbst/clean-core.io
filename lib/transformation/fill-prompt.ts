@@ -145,7 +145,7 @@ export function fillRapLines(): string[] {
     '- The original\'s globals and selection inputs are attributes under their original names (gt_claims, gv_status, p_org, s_show): read and write them as the original does. There is no is_sel, cs_st, ty_selection or ty_state.',
     '- A PERFORM of the original is a call of its method with the signature shown: check_stamp( EXPORTING iv_stamp = p_eff CHANGING cv_code = lv_code ). A routine that is not listed was folded into this unit: write its lines in place. Where the original runs demo-data routines, call load_input( ) once if the class lists it, else leave them out.',
     '- ABAP Cloud has no WRITE, ULINE, SKIP, NEW-LINE, NEW-PAGE, FORMAT, MESSAGE, DESCRIBE, FORM, PERFORM, CALL FUNCTION, CALL SCREEN, SUBMIT, TABLES, OCCURS, header lines or SELECT on an SAP table: never write them.',
-    '- MESSAGE … TYPE \'E\', \'A\' or \'X\' becomes the RAISE EXCEPTION NEW … refusal the class names (guard and the original\'s text); MESSAGE … TYPE \'I\', \'S\' or \'W\' becomes APPEND <text> TO mt_messages; a list (WRITE, ULINE) is left out — its data is in the attributes the run returns; DESCRIBE TABLE t LINES n becomes n = lines( t ).',
+    '- MESSAGE … TYPE \'E\', \'A\' or \'X\' becomes the RAISE EXCEPTION NEW … refusal the class names (guard and the original\'s text); MESSAGE … TYPE \'I\', \'S\' or \'W\' becomes APPEND <text> TO mt_messages; MESSAGE … INTO stays; a list (WRITE, ULINE) is left out — its data is in the attributes the run returns; DESCRIBE TABLE t LINES n becomes n = lines( t ).',
     // Owner decision 14.10.2026: the parser errors of three real acceptance runs (14.10.2026) — "mo_access" (a call with
     // its parameter groups out of order, commas, or a tail after the parenthesis) and "lv_buffer" (WRITE … TO's
     // additions left behind an assignment) — each measured with abaplint against ABAP Cloud.
@@ -153,7 +153,9 @@ export function fillRapLines(): string[] {
     '- SAP is reached only through mo_access-><method>( … ) with the parameters "types" lists; never call SAP directly and never an access method that is not listed.',
     '- A method call is one statement: parameter groups in the order EXPORTING, IMPORTING, CHANGING, RECEIVING, no commas, and nothing after its ")" but "." — mo_access->read_x( EXPORTING iv_key = lv_key IMPORTING es_row = ls_row ). (no INTO, WHERE or TO behind it).',
     // Acceptance run 4 (14.10.2026): written ones too, through write_<table>; data typed by one keeps its type.
-    '- A customer table (Z…, Y…) the original reads is not in this package: read it through its access method (SELECT … FROM zmm_x becomes mo_access->read_zmm_x( CHANGING ct_rows = lt_rows )), write it through mo_access->write_zmm_x( is_row = ls_x ) or ( it_rows = lt_x ); never SQL on it.',
+    '- A customer table (Z…, Y…) the original reads is not in this package: read it through its access method, write it through mo_access->write_zmm_x( is_row = ls_x ) or ( it_rows = lt_x ); never SQL on it.',
+    // Scaffold version 28: one method per statement, its condition's values are the parameters.
+    '- A read method takes the values of its WHERE (checklist).',
     '- Numbers keep the types the class declares (packed with its DECIMALS, i, n, d): compute and compare them as the original does, never through text and never TYPE f.',
   ];
 }

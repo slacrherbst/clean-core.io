@@ -85,11 +85,11 @@ test.describe('RAP 1 — a batch input the original builds stays a typed structu
 /* ------------------------------------------------------------------ RAP 2 */
 
 test.describe('RAP 2 — a customer table the original reads is read through the access layer', () => {
-  test('the PO demo: read_zmm_vend_block in the interface; a SELECT on it is refused naming that method; the method call is not', () => {
+  test('the PO demo: read_zmm_vend_block_by_lifnr in the interface; a SELECT on it is refused naming that method; the method call is not', () => {
     const p = prep(poDemo(), 'rap');
     const intf = p.scaffold.files.find((f) => /zif_\w+_access\.intf\.abap$/.test(f.path))!.content;
     expect(intf).toMatch(/"! Reads ZMM_VEND_BLOCK \(a customer table of the original system, not in this package\) where the original does, L\d+/);
-    expect(intf).toContain('METHODS read_zmm_vend_block');
+    expect(intf).toContain('METHODS read_zmm_vend_block_by_lifnr\n    IMPORTING\n      iv_lifnr ');
     const impl = p.scaffold.files.find((f) => /zcl_\w+_access\.clas\.abap$/.test(f.path))!.content;
     expect(impl).toContain('the original reads ZMM_VEND_BLOCK, a customer table this package does not ship');
     const check = abapCheck(p.scaffold.files);
@@ -104,8 +104,11 @@ test.describe('RAP 2 — a customer table the original reads is read through the
     const ctx = guardContextOf(p, unit.id);
     const selected = bodyGuards('DATA lv_lifnr TYPE c LENGTH 10.\nSELECT SINGLE lifnr FROM zmm_vend_block INTO @lv_lifnr WHERE lifnr = @lv_lifnr.', ctx);
     const refusal = selected.find((r) => r.code === 'customer-select');
-    expect(refusal?.message).toContain('ZMM_VEND_BLOCK (read it with mo_access->read_zmm_vend_block( ))');
-    const through = bodyGuards('DATA lt_rows TYPE STANDARD TABLE OF string WITH EMPTY KEY.\nmo_access->read_zmm_vend_block( CHANGING ct_rows = lt_rows ).', ctx);
+    expect(refusal?.message).toContain('ZMM_VEND_BLOCK (read it with mo_access->read_zmm_vend_block_by_lifnr( ))');
+    // Scaffold version 28: the method takes the value of the SELECT's condition and hands back its one row; without the value the call is refused.
+    const through = bodyGuards('DATA ls_block TYPE zmm_vend_block.\nmo_access->read_zmm_vend_block_by_lifnr( EXPORTING iv_lifnr = gs_eban-flief CHANGING cs_row = ls_block ).', ctx);
+    expect(through.map((r) => r.code)).not.toContain('access-condition');
+    expect(bodyGuards('mo_access->read_zmm_vend_block_by_lifnr( CHANGING cs_row = gs_eban ).', ctx).map((r) => r.code)).toContain('access-condition');
     expect(through.map((r) => r.code)).not.toContain('customer-select');
     expect(through.map((r) => r.code)).not.toContain('unknown-name');
     // The prompt says it.

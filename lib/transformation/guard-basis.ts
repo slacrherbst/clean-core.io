@@ -144,9 +144,38 @@ export interface GuardBasisReader {
   basisOf(line: number, condition: string): GuardBasis;
 }
 
+/** Whether a name is a declared constant where a line reads it. */
+export type ConstantTest = (name: string, line: number) => boolean;
+
 /**
- * A reader over one source: `inputs` are the selection inputs and `constants`
- * the declared constants (lower case) — both raw by definition. `isInputRecord`
+ * The declared constants, by the place they hold: one declared outside every routine holds everywhere, one declared
+ * in a routine only there, and a routine's own variable of the same name hides the global one. The components of a
+ * constant structure (`BEGIN OF`) are not names of their own. The statements come with their chains taken apart.
+ */
+export function constantTest(statements: readonly AbapStatement[], containers: readonly Container[]): ConstantTest {
+  const place = (line: number) => {
+    const c = containerAt(containers as Container[], line);
+    return c && c.kind !== 'event' ? `${c.lineStart} ${c.name}` : '';
+  };
+  /** place + name → the constant (true) or a variable (false) declared there. */
+  const declared = new Map<string, boolean>();
+  let depth = 0;
+  for (const st of statements) {
+    const d = /^(CONSTANTS|DATA|STATICS|CLASS-DATA)\s*:?\s*(?:(BEGIN|END)\s+OF\s+)?([\w/]+)/i.exec(st.text);
+    if (!d || st.nativeSql) continue;
+    if (d[2] && /^END$/i.test(d[2])) {
+      depth = Math.max(0, depth - 1);
+      continue;
+    }
+    if (depth === 0) declared.set(`${place(st.lineStart)}|${d[3].toLowerCase()}`, /^CONSTANTS$/i.test(d[1]));
+    if (d[2]) depth += 1;
+  }
+  return (name, line) => declared.get(`${place(line)}|${name}`) ?? declared.get(`|${name}`) ?? false;
+}
+
+/**
+ * A reader over one source: `inputs` are the selection inputs and `isConstant`
+ * says which names are declared constants — both raw by definition. `isInputRecord`
  * says which work areas hold input records; without it, every work area a LOOP,
  * READ TABLE or SELECT fills is a computed value.
  */
@@ -154,11 +183,11 @@ export function guardBasisReader(
   statements: readonly AbapStatement[],
   containers: readonly Container[],
   inputs: readonly string[],
-  constants: readonly string[],
+  isConstant: ConstantTest = () => false,
   isInputRecord: InputRecordTest = () => false,
 ): GuardBasisReader {
   const writes = writesOf(statements, isInputRecord);
-  const raw = new Set([...inputs, ...constants].map((n) => n.toLowerCase()));
+  const raw = new Set(inputs.map((n) => n.toLowerCase()));
   return {
     basisOf(line, condition) {
       const operands = operandsOf(condition);
@@ -167,7 +196,7 @@ export function guardBasisReader(
       let reason: string | null = null;
       for (const operand of operands) {
         const base = baseOf(operand);
-        if (raw.has(base)) continue;
+        if (raw.has(base) || isConstant(base, line)) continue;
         if (base === 'sy') {
           derived.push({ name: operand, key: camelName(operand) });
           reason ??= `${operand} is a system field — it reports the statement before`;

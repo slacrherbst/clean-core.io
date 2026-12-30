@@ -34,7 +34,9 @@ import { maskLiterals, type AbapStatement } from '../abap/statement-reader';
 import { readBatchInputFrom } from '../abap/batch-input';
 import { closedNameAt, resolveDynamicCalls } from '../abap/dynamic-call-resolution';
 import { databaseWriteIn, isDatasetDeletion, isEntityManipulation, writesDatabaseOnly } from '../abap/open-sql-discrimination';
+import { containerAt, readBlocks } from '../abap/block-structure';
 import { localDataObjectsOf, readTableDependencies } from '../abap/table-dependencies';
+import { readChange, readQuery, type AccessQuery } from './access-queries';
 
 /** One operand the original hands over or gets back at a call. */
 export interface EffectPair {
@@ -75,6 +77,8 @@ export interface EffectNote {
   what: string;
   line: number;
   why: string;
+  /** The attributes this note's reason names, and the reason where the class cannot type one of them (`EffectView.kept`). */
+  kept?: { attributes: string[]; otherwise: string };
 }
 
 export interface EffectView {
@@ -84,9 +88,24 @@ export interface EffectView {
   live: AbapStatement[];
   databaseWrites: DatabaseWrite[];
   tableReads: Array<{ table: string; line: number }>;
+  /** The SELECTs, UPDATE … SET and DELETE FROM a run reaches, each with its condition (scaffold version 28, `access-queries.ts`). */
+  queries: Array<AccessQuery & { line: number }>;
+  /** Values the run leaves in the session and takes back itself (scaffold version 28). */
+  kept: KeptValue[];
   effects: ExternalEffect[];
   /** What has no method: the transaction's end, the session's state, screens. */
   notes: EffectNote[];
+}
+
+/** One value of the ABAP memory or a SET PARAMETER the same run reads back: the class keeps it in an attribute. */
+export interface KeptValue {
+  attribute: string;
+  /** The operand as the original writes it: what is stored, or where the value goes back to. */
+  operand: string;
+  stored: boolean;
+  /** The statement: `EXPORT GT_ROWS TO MEMORY ID 'X'`. */
+  what: string;
+  line: number;
 }
 
 export interface EffectFacts {
@@ -272,6 +291,7 @@ export function readExternalEffects(facts: EffectFacts, options: { notCarried?: 
 
   const databaseWrites = facts.graph.databaseWrites.filter((w) => !isEntityManipulation(w.text) && !isDatasetDeletion(w.text) && carried(w.lineStart));
   const tableReads: EffectView['tableReads'] = [];
+  const queries: EffectView['queries'] = [];
   const addWrite = (table: string, keyword: DatabaseWrite['keyword'], text: string, line: number) =>
     databaseWrites.push({ table: table.toUpperCase(), keyword, text, caller: null, callerKind: 'program', lineStart: line, lineEnd: line });
   const localData = localDataObjectsOf(facts.statements);
@@ -287,8 +307,17 @@ export function readExternalEffects(facts: EffectFacts, options: { notCarried?: 
   for (const n of nativeSqlOf(facts.statements, lines)) {
     if (!carried(n.line)) continue;
     const r = readNative(n.sql);
+    // Native SQL in the words of Open SQL (`:host` escaped, the schema left out): its condition is read the same way.
+    const open = n.sql.replace(/:\s*(?=[\w/<])/g, '@').replace(/\b(FROM|JOIN|UPDATE|INTO)\s+(?:[\w$]+\.)+(?=[\w/])/gi, '$1 ');
+    const native = readQuery(open) ?? readChange(open);
+    if (native && native.tables.length > 0) queries.push({ ...native, line: n.line });
     for (const t of new Set(r.reads)) tableReads.push({ table: t, line: n.line });
     for (const w of r.writes) {
+      if (native && w.keyword === 'UPDATE') {
+        append(open, n.line);
+        addWrite(w.table, w.keyword, open, n.line);
+        continue;
+      }
       // The same write as Open SQL would say it: the row types and the record table read its fields from there.
       const text = `UPDATE ${w.table.toLowerCase()} SET ${w.columns.map((c) => `${c.column} = ${c.value}`).join(', ')}`;
       if (w.columns.length > 0) append(text, n.line);
@@ -331,7 +360,8 @@ export function readExternalEffects(facts: EffectFacts, options: { notCarried?: 
 
   const resolved = resolveDynamicCalls(facts.statements);
   /** The name in a variable at a statement of the source; a statement out of a macro has no place to read it from. */
-  const closed = (s: AbapStatement, name: string) => (s.index < facts.statements.length ? closedNameAt(facts.statements, s.index, name) : null);
+  const closed = (s: AbapStatement, name: string) => (s.index < facts.statements.length ? closedNameAt(facts.statements, s.index, name.replace(/^@/, '')) : null);
+  const loops = new Set(readBlocks([...facts.statements]).blocks.filter((b) => b.kind === 'select').map((b) => b.openIndex));
   for (const s of live) {
     const t = s.text;
     let m: RegExpExecArray | null;
@@ -412,13 +442,20 @@ export function readExternalEffects(facts: EffectFacts, options: { notCarried?: 
       effects.push({ kind: 'perform', verb: 'perform', name: form ?? m[1], object: words, line: s.lineStart, pairs, ...(form && program ? {} : { open: true }) });
     } else if ((m = /^(INSERT|UPDATE|MODIFY|DELETE)\s+(?:INTO\s+|FROM\s+)?\(\s*([\w/]+)\s*\)/i.exec(t))) {
       const table = closed(s, m[2]);
+      const change = table ? readChange(t, { resolve: () => table }) : null;
+      if (change) queries.push({ ...change, line: s.lineStart });
       if (table) addWrite(table, m[1].toUpperCase() as DatabaseWrite['keyword'], t, s.lineStart);
       else effects.push({ kind: 'sql', verb: 'write', name: m[2], object: `the table in ${m[2].toUpperCase()}`, line: s.lineStart, open: true, pairs: [{ section: 'exporting', formal: 'iv_table', actual: m[2], line: s.lineStart, phrase: 'TYPE csequence' }, { section: 'tables', formal: 'it_rows', actual: 'the rows written', line: s.lineStart, phrase: 'TYPE STANDARD TABLE' }] });
+    } else if (/^(?:UPDATE|DELETE\s+FROM)\b/i.test(t) && databaseWrites.some((w) => w.lineStart === s.lineStart)) {
+      const change = readChange(t, { resolve: (name) => closed(s, name) });
+      if (change && databaseWrites.some((w) => w.lineStart === s.lineStart && w.table === change.tables[0])) queries.push({ ...change, line: s.lineStart });
     } else if (/^(?:SELECT|OPEN\s+CURSOR)\b/i.test(t)) {
+      const query = readQuery(t, { loop: loops.has(s.index), resolve: (name) => closed(s, name) });
+      if (query && query.tables.length > 0) queries.push({ ...query, line: s.lineStart });
       for (const f of t.matchAll(/\b(?:FROM|JOIN)\s+(?:\(\s*([\w/]+)\s*\)|(\/?[A-Za-z][\w/]*))/gi)) {
         const table = f[2] ?? closed(s, f[1]);
         if (table) tableReads.push({ table: table.toUpperCase(), line: s.lineStart });
-        else effects.push({ kind: 'sql', verb: 'read', name: f[1], object: `the table in ${f[1].toUpperCase()}`, line: s.lineStart, open: true, pairs: [{ section: 'exporting', formal: 'iv_table', actual: f[1], line: s.lineStart, phrase: 'TYPE csequence' }, { section: 'changing', formal: 'ct_rows', actual: 'the rows read', line: s.lineStart, phrase: 'TYPE STANDARD TABLE' }] });
+        else effects.push({ kind: 'sql', verb: 'read', name: f[1], object: `the table in ${f[1].toUpperCase()}`, line: s.lineStart, open: true, pairs: [{ section: 'exporting', formal: 'iv_table', actual: f[1], line: s.lineStart, phrase: 'TYPE csequence' }, { section: 'changing', formal: 'ct_rows', actual: 'the rows read', line: s.lineStart, phrase: 'TYPE STANDARD TABLE' }, ...(query?.pairs ?? []).map((p) => ({ ...p, line: s.lineStart }))] });
       }
     }
     if (/\bcl_http_client=>create/i.test(t)) {
@@ -436,7 +473,9 @@ export function readExternalEffects(facts: EffectFacts, options: { notCarried?: 
     const call = m ? effects.find((e) => (e.kind === 'remote' || e.kind === 'call') && e.name === m[1].toUpperCase()) : undefined;
     if (call) call.pairs.push(...callPairs(s.text).filter((p) => !call.pairs.some((x) => x.formal === p.formal)).map((p) => ({ ...p, line: s.lineStart })));
   }
-  return { statements, live, databaseWrites, tableReads, effects, notes: notesOf(live, resolved) };
+  const { notes, kept } = notesOf(live, resolved, facts.statements);
+  notes.push(...emptyDriverNotes(queries, live, facts.statements));
+  return { statements, live, databaseWrites, tableReads, queries, effects, notes, kept };
 }
 
 /** SOURCE goes in, RESULT comes back; `XML x` is the document, `name = x` a data object under its own name. */
@@ -451,19 +490,53 @@ function transformationPairs(tail: string, line: number): EffectPair[] {
   return out;
 }
 
+/** How the note on a FOR ALL ENTRIES over a table that may be empty starts. */
+export const EMPTY_DRIVER = 'AN EMPTY';
+
 const OWNS_LUW = "RAP's save sequence owns the transaction";
 
+/** What is stored or taken back at one statement: a name of the ABAP memory (or a SET PARAMETER's ID) and its operand. */
+interface Slot {
+  line: number;
+  stored: boolean;
+  store: string;
+  id: string;
+  values: Array<{ name: string; operand: string }>;
+}
+
+/** `EXPORT a p = b c FROM d TO MEMORY`, `IMPORT a p = b c TO d FROM MEMORY`, `SET PARAMETER ID 'X' FIELD f`. */
+function slotOf(s: AbapStatement): Slot | null {
+  const p = /^(SET|GET)\s+PARAMETER\s+ID\s+('(?:[^']|'')*'|[\w/<>-]+)\s+FIELD\s+([\w/<>-]+)/i.exec(s.text);
+  if (p) return { line: s.lineStart, stored: /^SET$/i.test(p[1]), store: 'PARAMETER', id: p[2], values: [{ name: p[2].replace(/'/g, ''), operand: p[3] }] };
+  const m = /^(EXPORT|IMPORT)\b([\s\S]*?)\b(?:TO|FROM)\s+(MEMORY|SHARED\s+(?:MEMORY|BUFFER)|DATABASE)\b([\s\S]*)$/i.exec(s.text);
+  if (!m) return null;
+  const id = /\bID\s+('(?:[^']|'')*'|[\w/<>-]+)/i.exec(m[4])?.[1] ?? '';
+  const words = m[2].replace(/=/g, ' = ').trim().split(/\s+/).filter(Boolean);
+  const values: Slot['values'] = [];
+  for (let i = 0; i < words.length; i++) {
+    if (!/^[\w/<>-]+$/.test(words[i])) continue;
+    const named = /^(?:=|FROM|TO|INTO)$/i.test(words[i + 1] ?? '') && words[i + 2];
+    values.push({ name: words[i], operand: named ? words[i + 2] : words[i] });
+    if (named) i += 2;
+  }
+  return { line: s.lineStart, stored: /^EXPORT$/i.test(m[1]), store: m[3].toUpperCase().replace(/\s+/g, ' '), id, values };
+}
+
 /** The effects with no method: the end of the transaction, the state of the user's session, screens. In source order. */
-function notesOf(live: readonly AbapStatement[], resolved: ReadonlyMap<number, string>): EffectNote[] {
+function notesOf(live: readonly AbapStatement[], resolved: ReadonlyMap<number, string>, all: readonly AbapStatement[]): { notes: EffectNote[]; kept: KeptValue[] } {
   const out: EffectNote[] = [];
-  const memory = (t: string) => {
-    const m = /^(EXPORT|IMPORT)\b([\s\S]*?)\b(?:TO|FROM)\s+(MEMORY|SHARED\s+(?:MEMORY|BUFFER)|DATABASE)\b([\s\S]*)$/i.exec(t);
-    if (!m) return null;
-    const id = /\bID\s+('(?:[^']|'')*'|[\w/<>-]+)/i.exec(m[4])?.[1] ?? '';
-    const names = m[2].replace(/\b[\w/]+\s*=\s*/g, '').trim().split(/\s+/).filter((n) => /^[\w/<>-]+$/.test(n) && !/^(?:FROM|TO)$/i.test(n)).map((n) => n.toUpperCase());
-    return { out: /^EXPORT$/i.test(m[1]), store: m[3].toUpperCase().replace(/\s+/g, ' '), id, names };
-  };
-  const stored = live.flatMap((s) => { const m = memory(s.text); return m ? [{ ...m, line: s.lineStart }] : []; });
+  const kept: KeptValue[] = [];
+  const { containers } = readBlocks([...all]);
+  const slots = live.flatMap((s) => slotOf(s) ?? []);
+  /** The other end in the same run; a value read before the same routine stores it was left by somebody else. */
+  const partner = (slot: Slot) =>
+    slots.find((x) => {
+      if (x.stored === slot.stored || x.store !== slot.store || x.id.toUpperCase() !== slot.id.toUpperCase()) return false;
+      if (!x.values.some((v) => slot.values.some((w) => w.name.toUpperCase() === v.name.toUpperCase()))) return false;
+      const [out0, back] = slot.stored ? [slot, x] : [x, slot];
+      return containerAt(containers, out0.line) !== containerAt(containers, back.line) || out0.line < back.line;
+    });
+  const attribute = (slot: Slot, name: string) => formalName(`mem_${slot.store === 'PARAMETER' ? 'par_' : ''}${name}`);
   for (const s of live) {
     const t = s.text;
     const add = (kind: EffectNote['kind'], what: string, why: string) => out.push({ kind, what: what.replace(/\s+/g, ' ').toUpperCase(), line: s.lineStart, why });
@@ -476,22 +549,75 @@ function notesOf(live: readonly AbapStatement[], resolved: ReadonlyMap<number, s
       add('omitted', fm || 'ROLLBACK WORK', `${OWNS_LUW}: a run that raises the refusal exception saves nothing. That holds for the whole run, not only for what the original had written before this line.`);
     } else if (/^POPUP_/.test(fm)) {
       add('decision', fm, 'a dialog in the middle of the run. The app asks before it starts the run - decide what it asks and which parameter carries the answer.');
-    } else if ((m = /^(?:SET|GET)\s+PARAMETER\s+ID\s+('(?:[^']|'')*'|[\w/<>-]+)/i.exec(t))) {
-      add('decision', m[0], /^GET/i.test(t)
-        ? "the value comes from the user's session, which ABAP Cloud does not read. It becomes a parameter of the run - decide who hands it in; until then it is initial."
-        : "the value goes to the user's session for another transaction. ABAP Cloud does not write it - decide whether the app hands it on in its navigation.");
+    } else if (slotOf(s)) {
+      const slot = slotOf(s)!;
+      const parameter = slot.store === 'PARAMETER';
+      const names = slot.values.map((v) => v.name.toUpperCase());
+      const what = parameter
+        ? `${slot.stored ? 'SET' : 'GET'} PARAMETER ID ${slot.id}`
+        : `${slot.stored ? 'EXPORT' : 'IMPORT'} ${names.slice(0, 4).join(' ')} ${slot.stored ? 'TO' : 'FROM'} ${slot.store} ${slot.id ? `ID ${slot.id}` : ''}`.trim();
+      const alone = parameter
+        ? slot.stored
+          ? "the value goes to the user's session for another transaction. ABAP Cloud does not write it - decide whether the app hands it on in its navigation."
+          : "the value comes from the user's session, which ABAP Cloud does not read. It becomes a parameter of the run - decide who hands it in; until then it is initial."
+        : slot.stored
+          ? 'the value is left for another program. Decide whether that program is still there and how it gets the value.'
+          : 'the value was left by another program. It becomes a parameter of the run - decide who hands it in; until then it is initial.';
+      const other = partner(slot);
+      if (!other) {
+        add('decision', what, alone);
+        continue;
+      }
+      const both = slot.values.filter((v) => other.values.some((o) => o.name.toUpperCase() === v.name.toUpperCase()));
+      const attributes = both.map((v) => attribute(slot, v.name));
+      for (const [i, v] of both.entries()) kept.push({ attribute: attributes[i], operand: v.operand.toLowerCase(), stored: slot.stored, what: what.replace(/\s+/g, ' '), line: s.lineStart });
+      const list = attributes.join(', ');
+      add(
+        slot.stored ? 'decision' : 'omitted',
+        what,
+        slot.stored
+          ? `the same run reads it back at L${other.line}: the class keeps the value in ${list}. Decide whether another program reads it too.`
+          : `the same run stored it at L${other.line}: the class kept the value in ${list}, so it comes back unchanged and sy-subrc is 0.`,
+      );
+      out[out.length - 1].kept = {
+        attributes,
+        otherwise: slot.stored
+          ? `the same run reads it back at L${other.line}: the body keeps the value in a variable of its own. Decide whether another program reads it too.`
+          : `the same run stored it at L${other.line}: the body takes it from the variable it kept the value in.`,
+      };
     } else {
-      const mem = memory(t);
-      if (mem) {
-        const other = stored.find((x) => x.out !== mem.out && x.id.toUpperCase() === mem.id.toUpperCase() && x.store === mem.store);
-        const what = `${mem.out ? 'EXPORT' : 'IMPORT'} ${mem.names.slice(0, 4).join(' ')} ${mem.out ? 'TO' : 'FROM'} ${mem.store} ${mem.id ? `ID ${mem.id}` : ''}`.trim();
-        add('decision', what, `${other ? `the same run ${mem.out ? 'reads it back' : 'stored it'} at L${other.line}: the body keeps the value in a variable of its own. Decide` : mem.out ? 'the value is left for another program. Decide' : 'the value was left by another program. It becomes a parameter of the run - decide'} ${other ? 'whether another program reads it too' : mem.out ? 'whether that program is still there and how it gets the value' : 'who hands it in; until then it is initial'}.`);
-      } else if ((m = /^(?:CALL\s+(?:SCREEN|SELECTION-SCREEN|DIALOG)(?:\s+['\w/]+)?|SET\s+SCREEN(?:\s+\w+)?|LEAVE\s+(?:SCREEN|TO\s+SCREEN(?:\s+\w+)?|TO\s+LIST-PROCESSING))/i.exec(t))) {
+      if ((m = /^(?:CALL\s+(?:SCREEN|SELECTION-SCREEN|DIALOG)(?:\s+['\w/]+)?|SET\s+SCREEN(?:\s+\w+)?|LEAVE\s+(?:SCREEN|TO\s+SCREEN(?:\s+\w+)?|TO\s+LIST-PROCESSING))/i.exec(t))) {
         add('decision', m[0], 'screens and the way between them belong to the app, not to the run - decide whether the step stays, as a page of the app.');
       }
     }
   }
-  return out;
+  return { notes: out, kept };
+}
+
+/**
+ * FOR ALL ENTRIES over a table that may be empty (scaffold version 28): ABAP then drops the whole condition on the
+ * table and reads every row. Whether that is wanted is a decision, said at the place; nobody guards it silently. An
+ * original that asks first (`IF lt IS NOT INITIAL`, `CHECK lt IS NOT INITIAL`, `IF lt IS INITIAL. RETURN`) needs none.
+ */
+function emptyDriverNotes(queries: EffectView['queries'], live: readonly AbapStatement[], all: readonly AbapStatement[]): EffectNote[] {
+  const structure = readBlocks([...all]);
+  return queries.flatMap((q): EffectNote[] => {
+    if (!q.driver) return [];
+    const at = all.find((s) => s.lineStart === q.line && /^(?:SELECT|OPEN)$/i.test(s.keyword));
+    const name = q.driver.replace(/[.*+?^${}()|[\]\\/<>]/g, '\\$&');
+    const filled = new RegExp(`(?<![\\w/-])(?:${name}(?:\\[\\])?\\s+IS\\s+NOT\\s+INITIAL|NOT\\s+${name}(?:\\[\\])?\\s+IS\\s+INITIAL|lines\\(\\s*${name}\\s*\\)\\s*(?:>|<>|GT|NE)\\s*0)`, 'i');
+    const empty = new RegExp(`^IF\\s+(?:${name}(?:\\[\\])?\\s+IS\\s+INITIAL|lines\\(\\s*${name}\\s*\\)\\s*(?:=|EQ)\\s*0)\\s*$`, 'i');
+    if (at) {
+      const enclosing = (structure.enclosing[at.index] ?? []).map((b) => all[b.openIndex]?.text ?? '');
+      if (enclosing.some((t) => /^IF\b/i.test(t) && !/\bOR\b/i.test(t) && filled.test(t))) return [];
+      const container = containerAt(structure.containers, q.line);
+      const before = live.filter((s) => s.lineStart < q.line && containerAt(structure.containers, s.lineStart) === container);
+      if (before.some((s) => /^CHECK\b/i.test(s.text) && !/\bOR\b/i.test(s.text) && filled.test(s.text))) return [];
+      if (before.some((s) => empty.test(s.text) && /^(?:RETURN|EXIT|LEAVE|STOP)\b/i.test(all.slice(s.index + 1).find((x) => x.keyword !== 'MESSAGE' && x.keyword !== 'CLEAR')?.keyword ?? ''))) return [];
+    }
+    const table = q.tables[0];
+    return [{ kind: 'decision', what: `${EMPTY_DRIVER} ${q.driver.toUpperCase()} IN FOR ALL ENTRIES`, line: q.line, why: `the original does not ask first, and then reads every row of ${table}. The method does the same - decide whether an empty ${q.driver.toUpperCase()} should read nothing.` }];
+  });
 }
 
 const service = (formal: string): Omit<EffectPair, 'line'> => ({ section: 'exporting', formal, actual: formal, phrase: 'TYPE string', optional: true });

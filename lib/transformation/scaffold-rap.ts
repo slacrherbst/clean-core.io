@@ -79,6 +79,7 @@ import { RAP_STOP_FLAG, rapStopFlagNote, stopFlagName } from './part-exit';
 import { requiredGuardsOf } from './scaffold-node';
 import { withDraftHeader, type AgainstDecision } from './decision-header';
 import { accessPointsOf, MAX_ACCESS_POINTS, MAX_CUSTOMER_READS, type AccessPoint } from './access-layer';
+import { queryParams, queryWords } from './query-methods';
 import { programArchitecture } from './architecture';
 import { sliceFor } from './abap-slice';
 import { attributeCollisionReason, localObjectTypes, ooTypesPhrase, readRapContract, simpleTypeName, structureComponents, tableLineOf, typeDefinition, type RapContract, type RapParam } from './rap-contract';
@@ -92,6 +93,8 @@ import { calledFromOutsideLines, NO_ENTRY_POINT, SCAFFOLD_VERSION, type AbapRegi
 import { wrapAbapFiles } from './abap-line-length';
 import { hoistAccessTypes, type HoistedAccessTypes } from './access-types';
 import { readExternalEffects, writesBesideTheCallGraph, type EffectPair } from './external-effects';
+import { returnCodeAt } from './return-codes';
+import { displayBody } from './display-units';
 import { checklistLines, checklistOf, readListOutput, type UnitChecklist } from './unit-checklist';
 import { answerIsRead, cdsTypeOfField, persistedFieldsOf, rangeInputsOf, RECORD_ADMIN_FIELDS, RUN_FIELDS, saveBufferClass, savedMethods, saverClass, type PersistedField, type PersistMethod } from './rap-persistence';
 import { RAP_DECISION_TAG } from './rap-decisions';
@@ -553,7 +556,9 @@ export function buildRapScaffold(plan: UnitPlan, facts: EngineFacts, options: Ra
   const parentsOfParts = plan.units.filter((u) => plan.units.some((p) => p.part?.parent === u.id));
   const reservedNames = new Set(['run', 'run_with_state', 'run_steps', 'check_selection', 'load_input', 'constructor', 'mo_access', 'ms_input', 'mt_messages', 'not_filled', 'ty_run_selection', 'ty_run_input', 'ty_run_result']);
   // The SAP tables the access layer reads or writes: ABAP Cloud has no type of them, the class declares a row type each.
-  const sapTables = access.points.filter((p) => !p.customer && (p.kind === 'read' || p.kind === 'write')).map((p) => p.object.toLowerCase());
+  const tablesOf = (p: AccessPoint) => (p.kind === 'read' || p.kind === 'write' ? (p.query?.tables ?? [p.object]) : []).map((t) => t.toLowerCase());
+  const isCustomerTable = (t: string) => /^(?:[zy]|\/[zy])/i.test(t);
+  const sapTables = [...new Set(access.points.flatMap(tablesOf).filter((t) => !isCustomerTable(t)))];
   const contract = readRapContract({ ...facts, statements: effects.statements, graph: { ...facts.graph, databaseWrites: effects.databaseWrites } }, reservedNames, { sapTables, selfClass: logic });
   const sapRowOf = new Map(contract.sapRows.map((r) => [r.table, r]));
   const ownObjectTypes = localObjectTypes(facts.statements);
@@ -718,7 +723,22 @@ export function buildRapScaffold(plan: UnitPlan, facts: EngineFacts, options: Ra
     }
     predicates.set(g.id, { guard: g, name: predicateName(g), params, condition: rewritten, why });
   }
-  const callOf = (p: Predicate) => (p.params.length ? `${p.name}( ${p.params.map((x) => `${x.name} = ${x.arg}`).join(' ')} )` : `${p.name}( )`);
+  // What `sy-subrc` stands for once the statement that set it is gone (scaffold version 28, return-codes.ts): a check
+  // the frame answers is no call a body makes; elsewhere the call shows what to hand over instead.
+  const answered = new Map<string, string>();
+  const shownReturn = new Map<string, string>();
+  for (const [id, p] of predicates) {
+    if (!p.params.some((x) => x.arg === 'sy-subrc')) continue;
+    const at = statementIndexAt.get(p.guard.line);
+    if (at === undefined) continue;
+    const check = { condition: fullCondition(facts.statements, p.guard), negated: p.guard.effect === 'check', ending: p.guard.effect === 'check' ? 'EXIT' : p.guard.ending };
+    const code = returnCodeAt(facts.statements, at, check, effects, accessCx);
+    if (code.answered) {
+      answered.set(id, code.answered);
+      effects.notes.push({ kind: 'omitted', what: `THE CHECK ${docText(check.condition).toUpperCase()}`, line: p.guard.line, why: `${code.answered}. ${p.name} keeps the condition for its engine cases.` });
+    } else if (code.shown) shownReturn.set(id, code.shown);
+  }
+  const callOf = (p: Predicate) => (p.params.length ? `${p.name}( ${p.params.map((x) => `${x.name} = ${x.arg === 'sy-subrc' ? shownReturn.get(p.guard.id) ?? x.arg : x.arg}`).join(' ')} )` : `${p.name}( )`);
 
   // ---- who calls each guard: the engine where that is exact, else the body at the original's line
   const pureRefusal = (g: PlanGuard): boolean => {
@@ -806,7 +826,7 @@ export function buildRapScaffold(plan: UnitPlan, facts: EngineFacts, options: Ra
   // ---- every guard a body must call itself
   const required: Record<string, RequiredGuard[]> = {};
   for (const u of unitsWithBody) {
-    const ids = u.guards.filter((id) => carried.some((g) => g.id === id) && !engineCalled.has(id));
+    const ids = u.guards.filter((id) => carried.some((g) => g.id === id) && !engineCalled.has(id) && !answered.has(id));
     if (ids.length === 0) continue;
     required[u.id] = requiredGuardsOf({ ...u, bodyCalls: ids }, plan, 'rap', facts.statements);
   }
@@ -816,7 +836,63 @@ export function buildRapScaffold(plan: UnitPlan, facts: EngineFacts, options: Ra
     const named = simpleTypeName(phrase);
     return named && contract.typeNames.has(named.toLowerCase()) ? `TYPE ${logic}=>${named}` : phrase;
   };
+  /** The phrase of a component of a structure-typed declaration (`TYPE ty_rcv`, `TYPE LINE OF ty_rcv_tab`). */
+  const componentPhrase = (phrase: string, component: string): string | null => {
+    let p = phrase.trim();
+    for (let i = 0; i < 6; i++) {
+      const line = /^TYPE\s+LINE\s+OF\s+([\w/]+)$/i.exec(p);
+      const named = line ? line[1] : simpleTypeName(p);
+      if (!named || named.includes('-')) return null;
+      const def = typeDefinition(contract, named);
+      if (def === 'STRUCTURE') return structureComponents(contract, named)?.find((c) => c.name.toLowerCase() === component.toLowerCase())?.phrase ?? null;
+      if (!def) return null;
+      const row = line ? tableLineOf(def) : null;
+      p = row ? `TYPE ${row}` : def;
+    }
+    return null;
+  };
+  /** The type of an operand as a statement hands it over: a data object of the original, or one of its components. */
+  const operandPhrase = (operand: string, line: number): string | null => {
+    const actual = operand.replace(/^@/, '').replace(/^me->/i, '').toLowerCase();
+    if (/^['`|]/.test(actual)) return 'TYPE csequence';
+    if (/^-?\d+$/.test(actual)) return 'TYPE i';
+    if (/^sy-(?:datum|uzeit|tabix|index|subrc|dbcnt)$/.test(actual)) return actual === 'sy-datum' ? 'TYPE d' : actual === 'sy-uzeit' ? 'TYPE t' : 'TYPE i';
+    if (!/^<?[\w/]+>?(?:-[\w/]+)*$/.test(actual)) return null;
+    const routine = routineOfLine(line);
+    const scope = routine ? contract.scopeOf(routine.name, routine.lineStart) : null;
+    const [base, ...components] = actual.split('-');
+    let phrase: string | null = scope?.locals.get(base) || contract.globalScope.get(base) || contract.selection.find((f) => f.name === base)?.phrase || null;
+    for (const c of components) phrase = phrase ? componentPhrase(contract.resolve(phrase, scope?.locals) ?? phrase, c) : null;
+    return phrase ? contract.resolve(phrase, scope?.locals) : null;
+  };
+  /** The row type the class declares for a database table, with the fields the original uses. */
+  const rowPhrase = (t: string): string | null => {
+    const sap = contract.sapRows.find((x) => x.table === t);
+    if (sap?.rowType && sap.components.length > 0) return `TYPE ${sap.rowType}`;
+    return contract.customerTables.some((x) => x.name === t) ? `TYPE ${t}` : null;
+  };
+  // A value the run leaves in the session and takes back itself lives in an attribute (scaffold version 28).
+  const keptAttributes: Array<{ name: string; phrase: string; note: string }> = [];
+  for (const n of effects.notes) {
+    if (!n.kept) continue;
+    const typed = n.kept.attributes.map((name) => {
+      const store = effects.kept.find((k) => k.attribute === name && k.stored);
+      const phrase = store ? operandPhrase(store.operand, store.line) : null;
+      return !attributeNames.has(name) && phrase && !/^TYPE\s+(?:any|data|simple|clike|csequence|numeric|(?:STANDARD\s+|ANY\s+|INDEX\s+)?TABLE)$/i.test(phrase) ? { name, phrase, note: `${store!.what}, L${store!.line}` } : null;
+    });
+    if (typed.some((t) => !t)) {
+      n.why = n.kept.otherwise;
+      delete n.kept;
+    } else for (const t of typed) if (!keptAttributes.some((k) => k.name === t!.name)) keptAttributes.push(t!);
+  }
+  const keptNames = new Set(keptAttributes.map((k) => k.name));
+  const keptValues = effects.kept.filter((k) => keptNames.has(k.attribute) && effects.notes.some((n) => n.line === k.line && n.kept));
   const accessMethods: AccessMethod[] = access.points.map((point) => {
+    // One statement of the original (scaffold version 28): the values of its condition in, its result back.
+    if (point.query) {
+      const params = queryParams(point, { operand: operandPhrase, param: contract.paramPhrase, row: rowPhrase });
+      return { point, params: params.map((p) => ({ ...p, phrase: typeRef(p.phrase) })) };
+    }
     // A file on the application server (scaffold version 17): its lines as a table of strings, whole.
     if (point.kind === 'file') {
       if (point.file === 'delete') return { point, params: [] };
@@ -1008,7 +1084,7 @@ export function buildRapScaffold(plan: UnitPlan, facts: EngineFacts, options: Ra
     const own = (required[u.id] ?? []).map((r) => `${predicateName({ id: r.id })} (L${r.line})`);
     return [
       `    "! ${docText(u.title)}. ABAP: ${rangeWords(u.abap.slice(0, 1))}${u.routine ? ` (${u.kind === 'method' ? 'METHOD' : 'FORM'} ${u.routine})` : ' (the event blocks)'}${u.folded.length ? `; folded: ${u.folded.join(', ')}` : ''}.`,
-      `    "! Rules: ${rules.join(', ') || 'none'}. Unit ${u.id}: frame by the engine, body a model proposal.`.slice(0, 250),
+      `    "! Rules: ${rules.join(', ') || 'none'}. Unit ${u.id}: ${displayOf.has(u.id) ? 'written by the engine' : 'frame by the engine, body a model proposal'}.`.slice(0, 250),
       ...(own.length > 0 ? [`    "! The body calls, where the original checks: ${own.join(', ')}.`.slice(0, 250)] : []),
     ];
   };
@@ -1058,6 +1134,7 @@ export function buildRapScaffold(plan: UnitPlan, facts: EngineFacts, options: Ra
     ...Array.from({ length: Math.ceil(contract.classAttributes.length / 6) }, (_, k) => `    CLEAR: ${contract.classAttributes.slice(k * 6, k * 6 + 6).map((g) => g.name).join(', ')}.`),
     // `DATA gv_name TYPE char40 VALUE 'NIGHTLY'` starts with that value in the original; CLEAR alone lost it (scaffold version 27).
     ...globalStartValues(facts.statements, contract).map(([n, value]) => `    ${n} = ${value}.`),
+    ...(keptAttributes.length > 0 ? [`    CLEAR: ${keptAttributes.map((k) => k.name).join(', ')}.`] : []),
     ...(inputs.length > 0 ? ['    ms_input = is_input.'] : []),
     '    CLEAR mt_messages.',
     // QM-04 (review of 18.10.2026): a function still a stub raises the nofill exception where it is reached. It ends the
@@ -1102,23 +1179,54 @@ export function buildRapScaffold(plan: UnitPlan, facts: EngineFacts, options: Ra
       ...[...predicates.values()].map((p) => p.name),
     ]),
   ];
-  const attributesList = [...attributeNames, ...(hasAccess ? ['mo_access'] : []), ...(inputs.length ? ['ms_input'] : []), 'mt_messages'];
+  const attributesList = [...attributeNames, ...keptNames, ...(hasAccess ? ['mo_access'] : []), ...(inputs.length ? ['ms_input'] : []), 'mt_messages'];
   // The tables this package ships, and the customer tables the original reads with the method that reads them:
   // a body's SELECT on any other customer table is refused, naming that method (acceptance run 14.10.2026, PO).
+  // Several statements read one table: the names in a row, ready to stand behind `mo_access->` and before `( `.
+  const methodsPerTable = (kind: AccessPoint['kind'], which: (table: string) => boolean) => {
+    const out: Record<string, string> = {};
+    for (const m of accessMethods) if (m.point.kind === kind) for (const t of tablesOf(m.point).filter(which)) out[t] = out[t] ? `${out[t]}( ), mo_access->${m.point.method}` : m.point.method;
+    return out;
+  };
   const customerMethods = (kind: AccessPoint['kind']) =>
-    Object.fromEntries(accessMethods.filter((m) => m.point.customer && m.point.kind === kind).map((m) => [m.point.object.toLowerCase(), m.point.method]));
+    methodsPerTable(kind, isCustomerTable);
   // …and the ones it writes, with their write methods (acceptance run 4): a body's INSERT, MODIFY, UPDATE or DELETE on one is refused.
   // …and the SAP tables it reads or writes, with the row type the class declares for each (scaffold version 11): a body
   // typing data by one (`TYPE STANDARD TABLE OF vbak`) is refused, naming that row type.
   const sapTypes = Object.fromEntries(contract.sapRows.map((r) => [r.table, r.rowType]));
-  const readerOf = Object.fromEntries(accessMethods.filter((m) => !m.point.customer && m.point.kind === 'read').map((m) => [m.point.object.toLowerCase(), m.point.method]));
+  const readerOf = methodsPerTable('read', (t) => !isCustomerTable(t));
+  // What a call must hand in, by method: a read without the values of its condition is refused (scaffold version 28).
+  const accessInputs = Object.fromEntries(accessMethods.filter((m) => m.point.query && m.point.query.pairs.length > 0).map((m) => [m.point.method, m.point.sites![0].pairs.map((p) => `${p.formal} = ${p.actual}`)]));
   // …and what a body may not call itself, with the method that does it: a refusal names it.
-  const effectMethods = Object.fromEntries(accessMethods.filter((m) => m.point.sites).map((m) => [m.point.method.replace(/^[a-z]+_/, '').toUpperCase(), m.point.method]));
-  const tableNames = { tables: [table], customerReads: customerMethods('read'), customerWrites: customerMethods('write'), sapTypes, sapReads: readerOf, effectMethods };
+  const effectMethods = Object.fromEntries(accessMethods.filter((m) => m.point.sites && !m.point.query).map((m) => [m.point.method.replace(/^[a-z]+_/, '').toUpperCase(), m.point.method]));
+  const tableNames = { tables: [table], customerReads: customerMethods('read'), customerWrites: customerMethods('write'), sapTypes, sapReads: readerOf, effectMethods, ...(Object.keys(accessInputs).length > 0 ? { accessInputs } : {}) };
 
   // Scaffold version 27: every effect of the original in a unit's lines, called or marked - none gone without a word.
   const listOutput = readListOutput(facts, effects, contract, writes);
-  const checklists = new Map<string, UnitChecklist>(unitsWithBody.map((u) => [u.id, checklistOf(u, plan, facts, access.points, effects, listOutput)]));
+  const checklists = new Map<string, UnitChecklist>(unitsWithBody.map((u) => [u.id, checklistOf(u, plan, facts, access.points, effects, listOutput, keptValues)]));
+
+  // Scaffold version 28: a routine that only shows a table of the run is the engine's to write (display-units.ts).
+  const displayOf = new Map<string, string[]>();
+  for (const u of unitsWithBody) {
+    if (u.part || !u.routine || u.kind === 'orchestrator' || u.callees.length > 0 || (required[u.id] ?? []).length > 0 || (checklists.get(u.id)?.items.length ?? 0) > 0 || returningOf.has(u.id)) continue;
+    const scope = contract.scopeOf(u.routine, u.abap[0]?.lineStart);
+    const declaredAs = (name: string) => facts.statements.find((st) => st.keyword === 'DATA' && new RegExp(`^DATA\\s*:?\\s*${escapeRe(name)}(?![\\w/-])`, 'i').test(st.text) && (!routineOfLine(st.lineStart) || routineOfLine(st.lineStart)!.name === u.routine))?.text.toLowerCase() ?? '';
+    const isTable = (phrase: string | null, depth = 0): boolean => {
+      if (!phrase || depth > 6 || /\bHASHED\b/i.test(phrase)) return false;
+      if (/\bTABLE\b/i.test(phrase)) return true;
+      const named = simpleTypeName(phrase);
+      const def = named ? typeDefinition(contract, named) : null;
+      return !!def && def !== 'STRUCTURE' && isTable(def, depth + 1);
+    };
+    const body = displayBody({
+      statements: effects.live.filter((st) => u.abap.some((a) => st.lineStart >= a.lineStart && st.lineStart <= a.lineEnd) && !/^(?:FORM|ENDFORM|METHOD|ENDMETHOD)$/i.test(st.keyword)),
+      isLocal: (n) => scope.locals.has(n) || scope.params.some((p) => p.name === n),
+      declaredAs,
+      isGlobalTable: (n) => !scope.locals.has(n) && isTable(contract.globals.find((g) => g.name === n)?.phrase ?? null),
+      isGlobal: (n) => contract.globals.some((g) => g.name === n),
+    });
+    if (body) displayOf.set(u.id, body);
+  }
 
   for (const u of [...unitsWithBody, ...parentsOfParts]) {
     const name = methodOf.get(u.id)!;
@@ -1174,6 +1282,8 @@ export function buildRapScaffold(plan: UnitPlan, facts: EngineFacts, options: Ra
       // No entry point (scaffold 15, roadmap 3.0.17 item 6): nothing to port, so no region a model would fill with an
       // invented run order — the engine writes the body and says why.
       impls.push(...[...NO_ENTRY_POINT, ...calledFromOutsideLines(plan, (id) => methodOf.get(id))].map((l) => `    " ${l}`));
+    } else if (displayOf.has(u.id)) {
+      impls.push(...displayOf.get(u.id)!.map((l) => `    ${l}`));
     } else {
       const anchor = `${name}|${u.abap.map((a) => `${a.lineStart}-${a.lineEnd}`).join(',')}|${u.rules.join(',')}|${u.guards.join(',')}`;
       impls.push(regionText('rap', u.id, anchor, '    ', `RAISE EXCEPTION NEW ${cx}( unit = '${u.id}' ).`));
@@ -1225,6 +1335,8 @@ export function buildRapScaffold(plan: UnitPlan, facts: EngineFacts, options: Ra
     ...contract.globals.flatMap((g) => [...notReleased(g.name, g.was), `    DATA ${g.name} ${g.phrase}.`]),
     ...(contract.classAttributes.length > 0 ? ["    \" The attributes of the original's local classes, under their names: the classes are one class here."] : []),
     ...contract.classAttributes.flatMap((g) => [...notReleased(g.name, g.was), `    DATA ${g.name} ${g.phrase}.`]),
+    ...(keptAttributes.length > 0 ? ["    \" What the original leaves in the ABAP memory or the user's session and takes back in the same run."] : []),
+    ...keptAttributes.map((k) => `    DATA ${k.name} ${k.phrase}. " ${docText(k.note)}`.slice(0, 250)),
     ...(inputs.length > 0 ? ['    DATA ms_input TYPE ty_run_input.'] : []),
     "    \" What the original showed as a message (TYPE 'I', 'S', 'W'): one line each, in order.",
     '    DATA mt_messages TYPE string_table.',
@@ -1283,6 +1395,8 @@ export function buildRapScaffold(plan: UnitPlan, facts: EngineFacts, options: Ra
     for (const id of u.callees) for (const p of paramsOf.get(id) ?? []) for (const t of p.phrase.match(/[\w/]+/g) ?? []) addType(t);
     for (const id of u.guards) for (const p of predicates.get(id)?.params ?? []) for (const t of p.phrase.match(/[\w/]+/g) ?? []) addType(t);
     // The class's type statements of the wanted types, a structure with its components.
+    const keptHere = keptAttributes.filter((k) => checklists.get(u.id)!.items.some((i) => i.by === 'memory' && i.object === k.name));
+    for (const k of keptHere) for (const t of k.phrase.match(/[\w/]+/g) ?? []) addType(t);
     const typeLines: string[] = [];
     let inside: string | null = null;
     let depth = 0;
@@ -1328,6 +1442,8 @@ export function buildRapScaffold(plan: UnitPlan, facts: EngineFacts, options: Ra
         const exit = p.guard.outcome === 'skips' ? 'CONTINUE' : stopFlagOf.has(u.id) ? `${stopFlagOf.get(u.id)} = abap_true. RETURN` : 'RETURN';
         const by = engineCalled.has(id)
           ? 'the engine calls it already'
+          : answered.has(id)
+            ? `the frame answers it already (${answered.get(id)}): never call it, write nothing for it`
           : leaves
             ? `call it where the original's CHECK stands (L${p.guard.line}): IF ${callOf(p)} = abap_false. ${exit}. ENDIF.`
             : `call it where the original checks (L${p.guard.line}): IF ${callOf(p)} = abap_true. … ENDIF.`;
@@ -1345,6 +1461,7 @@ export function buildRapScaffold(plan: UnitPlan, facts: EngineFacts, options: Ra
         : []),
       ...consts.map((c) => `${c}.`),
       ...(attrs.length > 0 ? ["\" Attributes (the original's globals and selection inputs, same names):", ...attrs.map((a) => `DATA ${a.name} ${a.phrase}.`)] : []),
+      ...keptHere.map((k) => `DATA ${k.name} ${k.phrase}. " keeps the value the original leaves in the session: ${docText(k.note)}`),
       "DATA mt_messages TYPE string_table. \" where the original shows a message of TYPE 'I', 'S' or 'W': APPEND its text",
       ...(u.kind === 'orchestrator' && inputs.length > 0 ? [`METHODS load_input. " call it once, where the original runs the first of ${fixtureNames.slice(0, 4).join(', ')}`] : []),
       ...(callees.length > 0 ? ["\" Methods it calls (the original's PERFORMs):", ...callees] : []),
@@ -1418,7 +1535,7 @@ export function buildRapScaffold(plan: UnitPlan, facts: EngineFacts, options: Ra
     const verb = (p: AccessPoint) =>
       p.kind === 'file'
         ? p.file === 'read' ? 'Reads the application server file' : p.file === 'delete' ? 'Deletes the application server file' : 'Writes the application server file'
-        : VERBS[p.kind] ?? 'Calls';
+        : p.query?.shape === 'change' ? 'Changes' : p.query?.shape === 'delete' ? 'Deletes from' : VERBS[p.kind] ?? 'Calls';
     // What stands behind a method where the original's way does not exist in ABAP Cloud: a released API the catalog
     // knows, else a decision, said as one (scaffold version 26, rap-decisions.ts).
     // (a CDS view reads and does not write: for a change only an OData API counts).
@@ -1439,7 +1556,7 @@ export function buildRapScaffold(plan: UnitPlan, facts: EngineFacts, options: Ra
         case 'start':
           return decide('a transaction cannot be started from ABAP Cloud - decide whether the step stays, as navigation in the app.');
         case 'write':
-          return decide("no released API is known that writes this table - SAP's tables take no direct write in ABAP Cloud; decide what changes the data.");
+          return [...dynamicNote(p), ...decide("no released API is known that writes this table - SAP's tables take no direct write in ABAP Cloud; decide what changes the data.")];
         case 'remote':
           return decide('decide how the other system is reached - a released API there over HTTP, or this module with a destination from CL_RFC_DESTINATION_PROVIDER.');
         case 'job':
@@ -1467,9 +1584,27 @@ export function buildRapScaffold(plan: UnitPlan, facts: EngineFacts, options: Ra
               ? decide('no released API is known for what this module posts - decide what posts it.')
               : [];
         default:
-          return [];
+          return dynamicNote(p);
       }
     };
+    // The statement itself, so whoever connects a released API sees the exact condition (scaffold version 28).
+    const doc = (text: string) => docText(text).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/@/g, '&#64;');
+    const queryDoc = (p: AccessPoint) => {
+      const w = queryWords(p);
+      return wrapWords(`${doc(w.statement)}. ${w.result}.${w.values ? ` ${doc(w.values)}.` : ''}`, 110).map((l) => `  "! ${l}`);
+    };
+    const queryNote = (p: AccessPoint) => {
+      const w = queryWords(p);
+      return [
+        ...wrapWords(`The statement: ${docText(w.statement)}`, 110),
+        ...wrapWords(`${w.result}.${w.values ? ` ${docText(w.values)}.` : ''}`, 110),
+        ...(p.query!.driver ? ['An empty it_keys drops the conditions on it: the original then reads every row.'] : []),
+      ].map((l) => `    " ${l}`);
+    };
+    const dynamicNote = (p: AccessPoint) =>
+      p.query && p.query.dynamic.length > 0
+        ? [`    " ${RAP_DECISION_TAG} ${p.object} (${anchor(p)}): the original builds ${p.query.dynamic.join(' and ')} at run time - decide which conditions can occur, and give each a parameter instead of a text.`]
+        : [];
     files.push({
       path: `src/${accessIf}.intf.abap`,
       owner: 'engine',
@@ -1482,7 +1617,8 @@ export function buildRapScaffold(plan: UnitPlan, facts: EngineFacts, options: Ra
         ...hoisted.interfaceTypes.map(keptDefaultKey),
         ...accessMethods.flatMap((m) => [
           ...(m.point.kind === 'post' ? ['  "! The batch input rows are not built: the values of the screen fields are the parameters.'] : []),
-          `  "! ${verb(m.point)} ${m.point.object}${m.point.customer ? ' (a customer table of the original system, not in this package)' : ''} where the original does, ${anchor(m.point)}; a failure raises ${accessCx} instead of a return code.`,
+          ...(m.point.query ? queryDoc(m.point) : []),
+          `  "! ${verb(m.point)} ${m.point.query?.tables.join(', ') ?? m.point.object}${m.point.customer ? ' (a customer table of the original system, not in this package)' : ''} where the original does, ${anchor(m.point)}; a failure raises ${accessCx} instead of a return code.`,
           ...accessSignature(m),
         ]),
         'ENDINTERFACE.',
@@ -1529,6 +1665,7 @@ export function buildRapScaffold(plan: UnitPlan, facts: EngineFacts, options: Ra
                 m.point.kind === 'write'
                   ? `    " The business object keeps these rows as records of ${table.toUpperCase()}; only the job writes through this method. Until it is connected this raises.`
                   : '    " Read it here (or through a CDS view over it) once it exists in the target system; until then this raises.',
+                ...dynamicNote(m.point),
               ]
             : connect(m).some((l) => l.includes(RAP_DECISION_TAG))
             ? [`    " ${OPEN_MARKER} ACCESS: the original ${verb(m.point).toLowerCase()} ${m.point.object} at ${anchor(m.point)}; until the decision is taken this raises.`, ...connect(m)]
@@ -1537,6 +1674,7 @@ export function buildRapScaffold(plan: UnitPlan, facts: EngineFacts, options: Ra
                 "    \" SAP's successor where its Cloudification Repository has one); until then this raises.",
                 ...connect(m),
               ]),
+          ...(m.point.query ? queryNote(m.point) : []),
           `    RAISE EXCEPTION NEW ${accessCx}( object = '${m.point.object}' ).`,
           '  ENDMETHOD.',
           '',
@@ -2195,21 +2333,6 @@ export function buildRapScaffold(plan: UnitPlan, facts: EngineFacts, options: Ra
     if (def === 'STRUCTURE') return 'structure';
     return def ? shapeOf(def, depth + 1) : null;
   };
-  /** The phrase of a component of a structure-typed declaration (`TYPE ty_rcv`, `TYPE LINE OF ty_rcv_tab`). */
-  const componentPhrase = (phrase: string, component: string): string | null => {
-    let p = phrase.trim();
-    for (let i = 0; i < 6; i++) {
-      const line = /^TYPE\s+LINE\s+OF\s+([\w/]+)$/i.exec(p);
-      const named = line ? line[1] : simpleTypeName(p);
-      if (!named || named.includes('-')) return null;
-      const def = typeDefinition(contract, named);
-      if (def === 'STRUCTURE') return structureComponents(contract, named)?.find((c) => c.name.toLowerCase() === component.toLowerCase())?.phrase ?? null;
-      if (!def) return null;
-      const row = line ? tableLineOf(def) : null;
-      p = row ? `TYPE ${row}` : def;
-    }
-    return null;
-  };
   const engineCases = abapEngineCaseMethods(cases.cases, {
     logicClass: logic,
     accessDouble: hasAccess ? 'ltd_access' : null,
@@ -2264,7 +2387,7 @@ export function buildRapScaffold(plan: UnitPlan, facts: EngineFacts, options: Ra
                   ]
                 : [
                     `  METHOD ${accessIf}~${m.point.method}.`,
-                    `    " No SAP in a test: ${m.point.kind === 'file' ? 'no file is touched' : m.point.kind === 'read' ? 'no rows are read' : m.point.kind === 'write' || m.point.kind === 'post' ? 'nothing is written' : 'the call does nothing'}.`,
+                    `    " No SAP in a test: ${m.point.kind === 'file' ? 'no file is touched' : m.point.query?.shape === 'row' ? 'there is no row (cv_found stays initial)' : m.point.query?.shape === 'count' ? 'the count stays as it is' : m.point.kind === 'read' ? 'no rows are read' : m.point.kind === 'write' || m.point.kind === 'post' ? 'nothing is written' : 'the call does nothing'}.`,
                     '  ENDMETHOD.',
                   ],
             ),
@@ -2340,7 +2463,7 @@ export function buildRapScaffold(plan: UnitPlan, facts: EngineFacts, options: Ra
   files.splice(0, files.length, ...wrapAbapFiles(files));
   const guards: RapClassContract['guards'] = {};
   for (const p of predicates.values()) {
-    guards[p.guard.id] = { predicate: p.name, call: callOf(p), calledBy: engineCalled.has(p.guard.id) ? 'engine' : 'body', written: p.condition !== null ? 'engine' : 'model' };
+    guards[p.guard.id] = { predicate: p.name, call: callOf(p), calledBy: engineCalled.has(p.guard.id) || answered.has(p.guard.id) ? 'engine' : 'body', written: p.condition !== null ? 'engine' : 'model' };
   }
   const rap: RapClassContract = { logicClass: logic, refusal, signatures, unitTypes, regions: regionNames, guards, architecture };
   // Two local classes with an attribute of the same name (owner decision 22.10.2026): the program is not generated.
