@@ -68,7 +68,8 @@ test('an answer moves the hint, a person decides: no answer chooses, and no use 
 });
 
 test('imported usage figures answer the question themselves', () => {
-  const card = (signal: 'for' | 'against') => ({ ...facts.cards.find((c) => c.option === 'retire')!, provenance: 'imported' as const, signal });
+  // The card of a run before engine 6b, without reasons; tests/option-criteria-394.spec.ts holds the newer one.
+  const card = (signal: 'for' | 'against') => ({ ...facts.cards.find((c) => c.option === 'retire')!, provenance: 'imported' as const, signal, criteria: undefined });
   expect(measuredUse([card('for')])).toBe('n');
   expect(measuredUse([card('against')])).toBe('y');
   expect(measuredUse(facts.cards)).toBeNull();
