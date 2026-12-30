@@ -1,25 +1,25 @@
 {
-  "version": "v3.9.2",
+  "version": "v3.9.3",
   "taken": "2026-12-30",
   "shots": {
     "hero-analyze": {
-      "drawnBy": "584f67a0e2e4119b",
+      "drawnBy": "6d326498d58bed39",
       "files": {
         "hero-analyze.webp": {
-          "bytes": 13446,
-          "sha256": "149530bb9d75e2ca"
+          "bytes": 13536,
+          "sha256": "4ea37df27114c4f3"
         },
         "hero-analyze@2x.webp": {
-          "bytes": 33758,
-          "sha256": "95273f751b6ca641"
+          "bytes": 34056,
+          "sha256": "f138ae2c2b863978"
         },
         "hero-analyze-large.webp": {
-          "bytes": 35620,
-          "sha256": "db750b5c3ed99620"
+          "bytes": 35686,
+          "sha256": "a65b343e74fe8826"
         },
         "hero-analyze-large@2x.webp": {
-          "bytes": 97308,
-          "sha256": "95ffbea45044d113"
+          "bytes": 97502,
+          "sha256": "d598080c34e896b4"
         }
       }
     },
@@ -132,20 +132,20 @@
       "drawnBy": "278fa3d148a548c4",
       "files": {
         "transformation.webp": {
-          "bytes": 12358,
-          "sha256": "792c11ef992aab1e"
+          "bytes": 12442,
+          "sha256": "0f000b0ef88e1946"
         },
         "transformation@2x.webp": {
-          "bytes": 30972,
-          "sha256": "386faa63d11345d6"
+          "bytes": 31328,
+          "sha256": "695f2a8e0cbd9bf3"
         },
         "transformation-large.webp": {
-          "bytes": 52564,
-          "sha256": "effcb6350a3e2677"
+          "bytes": 41382,
+          "sha256": "28688a49c334ce16"
         },
         "transformation-large@2x.webp": {
-          "bytes": 137146,
-          "sha256": "a6ad0dea394b4104"
+          "bytes": 110710,
+          "sha256": "6aa24cae1220ce30"
         }
       }
     },
@@ -174,12 +174,12 @@
       "drawnBy": "48e74d6ff0dda867",
       "files": {
         "delivery.webp": {
-          "bytes": 10210,
-          "sha256": "45f4edd0043fb919"
+          "bytes": 11006,
+          "sha256": "d5adb23118d093b8"
         },
         "delivery@2x.webp": {
-          "bytes": 26208,
-          "sha256": "b45044824c539367"
+          "bytes": 27864,
+          "sha256": "48b795ca4c82b3d2"
         },
         "delivery-large.webp": {
           "bytes": 54468,
