@@ -86,8 +86,10 @@ test('nothing on the page claims that SAP standard covers the work, in any answe
 
 test('SAP standard: signs in the code only where the gate is offered with class A, B or C; D alone says nothing', () => {
   const touch = (gate: StandardTouch['gate']): StandardTouch => ({ areas: [], areasNotRecorded: false, departures: [], gate, sentence: '' });
-  const signs = (t: StandardTouch | null) => reasonsOf('standard', { ...facts, touch: t }, NO_ANSWERS).for.find((r) => r.title === 'It works close to SAP standard already');
-  const open = (t: StandardTouch | null) => reasonsOf('rebuild', { ...facts, touch: t }, NO_ANSWERS).open.find((r) => r.title === 'Whether SAP standard already does it')!.text;
+  // Without the library's answer, which speaks first where it names a function (the test below holds that).
+  const bare: DecideFacts = { ...facts, findings: { ...facts.findings!, standard: standardAnswerOf('REPORT zt.\nWRITE 1.', '3.9.2') } };
+  const signs = (t: StandardTouch | null) => reasonsOf('standard', { ...bare, touch: t }, NO_ANSWERS).for.find((r) => r.title === 'It works close to SAP standard already');
+  const open = (t: StandardTouch | null) => reasonsOf('rebuild', { ...bare, touch: t }, NO_ANSWERS).open.find((r) => r.title === 'Whether SAP standard already does it')!.text;
   const c = touch({ outcome: 'offered', classes: ['C'], signals: [{ cls: 'C', text: 'x', anchors: [{ lineStart: 475, lineEnd: null }] }] });
   expect(signs(c)).toMatchObject({ lines: [[475, 475]] });
   expect(open(c)).toContain('Signs in the code point there.');

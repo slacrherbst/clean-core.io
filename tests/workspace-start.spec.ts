@@ -136,8 +136,8 @@ test.describe('a project starts on its full map (ADR-072)', () => {
     expect(account?.starterExamplesUsed?.[EXAMPLE]).toBe(true);
 
     // (2) The way back, on a desktop: Analyze is the project's entry, so it leads to My workspace.
-    // The header's (the footer draws the same way back at the end of the page, `StageFooter`).
-    const back = page.locator('[data-stage-header] [data-stage-back="my-workspace"]');
+    // From 640 px on the shell bar's path is that way back (3.9.3, ADR-153); the header draws its own on a phone only.
+    const back = page.getByRole('navigation', { name: 'Path' }).getByRole('link', { name: 'My workspace' });
     await expect(back).toBeVisible();
     await expect(back).toHaveAttribute('href', '/dashboard');
 

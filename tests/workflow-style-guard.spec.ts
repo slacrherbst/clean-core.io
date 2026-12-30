@@ -341,8 +341,8 @@ test.describe('the "On this page" bar stands in the same place on every tool', (
     await page.setViewportSize({ width: 1440, height: 1000 });
     await signInThroughForm(page, { email: seeded.email, password: seeded.password });
 
-    // Analyze carries none since 3.9.3: its three views and its section heads lead (ADR-153).
-    const WITH_BAR = ['design', 'transformation', 'testing', 'tco', 'delivery'];
+    // Analyze (ADR-153) and Economics (DESIGN.md, "Decide and Economics") carry none since 3.9.3: their opening leads.
+    const WITH_BAR = ['design', 'transformation', 'testing', 'delivery'];
     const offSpec: string[] = [];
     for (const stage of STAGES) {
       await page.goto(`/project/${seeded.projectId}/${stage}${stage === 'analyze' ? '?view=it' : ''}`, { waitUntil: 'domcontentloaded', timeout: 120_000 });

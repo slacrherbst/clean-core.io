@@ -109,7 +109,7 @@ test.describe('Management: the decision first, prominent and plain', () => {
     // primary action leads to the Decide page. Nothing is decided there (no second card).
     await page.goto(`/project/${ID}/analyze?view=management`, { waitUntil: 'domcontentloaded' });
     const answer = page.locator('#management-answer');
-    await expect(answer).toContainText('Keep, rebuild or retire: what does this program need?', { timeout: 90000 });
+    await expect(answer).toContainText('What should we decide?', { timeout: 90000 });
     const top = (await answer.boundingBox())!;
     const sections = page.locator('[data-analyze-management="ready"] section[id]:not(#management-answer section)');
     expect(await sections.count()).toBeGreaterThan(0);
