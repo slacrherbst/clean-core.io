@@ -14,6 +14,7 @@ import {
 } from '../lib/process-walk-guide';
 import { readExample } from './helpers/starter-example-files';
 import { since390 } from './helpers/reads-390';
+import { since391 } from './helpers/reads-391';
 
 /**
  * Roadmap "3.0.20 — with it", part (1) — owner report of 21.10.2026: the
@@ -129,7 +130,9 @@ test.describe('phases and technical steps', () => {
     expect(groups.files).toEqual(expect.arrayContaining(['File given?', 'Save a file to the user\'s PC']));
     expect(groups.switches).toEqual(expect.arrayContaining(['Update selected?', 'Trace selected and background run not set?']));
     // 3.1.0: an internal table is named after where its rows come from — gt_orders is selected from VBAK.
-    expect(groups.setup).toEqual(expect.arrayContaining([since390('Prepare run', 'Initialize run'), 'For each sales order']));
+    expect(groups.setup).toEqual(expect.arrayContaining([since390('Prepare run', 'Initialize run'),
+      // 3.9.1: five loops go over the sales orders; each says the part it stands in.
+      ...since391(['For each sales order (enrich customers)', 'For each sales order (process actions)'], ['For each sales order'])]));
     const business = BIG_GUIDE.business.map((id) => BIG_GUIDE.byId[id].title);
     expect(business).toEqual(expect.arrayContaining(['Sales organization given?', 'Action?', 'Display result list', since390('Read credit exposure', 'Credit exposure read')]));
     // "Not found, or stock below the ordered quantity" is a rule, though its first arm is a technical check.

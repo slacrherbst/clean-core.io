@@ -756,7 +756,9 @@ test.describe('the measured reading of the two programs that have carriers', () 
     // All capabilities of 7.2 stand in this program and in no routine
     // that names a carrier of its own, so they are read here: 22 since 3.9.0
     // reads conditions without a fixed value and the filters of the reads, 11 before.
-    expect(program.capabilities.length).toBe(22);
+    // 24 since 3.9.1: the emergency mark and the limit check decide a value too.
+    expect(program.capabilities.length).toBe(24);
+    expect(recordOf(deriveUserChange(example(PO), { catalog: REAL_CATALOG }, '3.9.0'), 'UC-01').capabilities.length).toBe(22);
     expect(recordOf(deriveUserChange(example(PO), { catalog: REAL_CATALOG }, '3.8.0'), 'UC-01').capabilities.length).toBe(11);
     expect(program.capabilities.map((c) => c.id)).toEqual(
       deriveStandardCoverage(example(PO), { catalog: REAL_CATALOG }).capabilities.map((c) => c.id),

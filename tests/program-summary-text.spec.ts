@@ -24,6 +24,7 @@ import { processSummaryOf } from '../lib/process-summary';
 import { programFactsBlock } from '../lib/analysis-prompt';
 import { corpusFiles, examplePath } from './helpers/starter-example-files';
 import { since390 } from './helpers/reads-390';
+import { since391 } from './helpers/reads-391';
 
 /**
  * "In short" — what a Z program is for, one text model for First insights,
@@ -131,7 +132,8 @@ test.describe('the slots, in order, from engine facts only', () => {
     const own = '5 more tables, tables ZMM_VEND_BLOCK, ZMM_DEPT_HEAD and ZMM_NOTIFY_CFG and a file';
     const earlier = summaryOf(DEMO, BEFORE_3021).summary.lines.map((l) => l.text);
     expect(earlier.some((t) => t.includes(own))).toBe(true);
-    expect(current.lines.slice(1).filter((l) => !l.area).map((l) => l.text)).toEqual(earlier.map((t) => t.replace(own, since390('8 more tables and a file', own)).replace(/^12(?= business rules)/, since390('21', '12'))));
+    // 23 rules since 3.9.1: the limit not kept, and no department head found.
+    expect(current.lines.slice(1).filter((l) => !l.area).map((l) => l.text)).toEqual(earlier.map((t) => t.replace(own, since390('8 more tables and a file', own)).replace(/^12(?= business rules)/, since391('23', since390('21', '12')))));
     expect(summaryOf(DEMO, '3.8.0').summary.lines.slice(1).map((l) => l.text)).toEqual(summaryOf(DEMO, BEFORE_3021).summary.lines.map((l) => l.text));
 
     const { summary } = summaryOf(DEMO, BEFORE_3021);
