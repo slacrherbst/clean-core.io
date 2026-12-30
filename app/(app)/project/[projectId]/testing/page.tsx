@@ -547,6 +547,7 @@ export default function TestingSandboxPage() {
 
   /** The engine's coverage report and the program's routines, read from the source on the project. */
   const program = useMemo(() => readProgram(project?.legacyCode, engineVersionOfProject(project)), [project]);
+  const handPlaces = program ? program.gaps.reduce((sum, g) => sum + g.count, 0) : 0;
   /**
    * The findings for the strip's ticks. The evidence engine carries the SAP
    * catalog, so it is loaded after the page rather than in its bundle; until it
@@ -1307,7 +1308,7 @@ export default function TestingSandboxPage() {
                 </div>
               ) : null}
             </Fold>
-            <Fold title="Check by hand, place by place" note={program ? `${program.gaps.reduce((sum, g) => sum + g.count, 0)} places` : undefined} data-testing-byhand="">
+            <Fold title="Check by hand, place by place" note={program ? `${handPlaces} ${handPlaces === 1 ? 'place' : 'places'}` : undefined} data-testing-byhand="">
               <p>Every place in the code nobody could judge, with the line it starts on. A test cannot stand in for a person here.</p>
               <div id="testing-hand" data-testing-hand="" className="mt-5 scroll-mt-32 border-t border-cc-line pt-4">
                 <h3 className="m-0 flex flex-wrap items-center gap-2 cc-text-h3 text-cc-ink">

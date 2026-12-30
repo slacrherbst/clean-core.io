@@ -144,7 +144,7 @@ export function screenParts({ track, files, trace, findings, routines }: PartsIn
   const empty = fns.filter(isEmpty);
   const links = connectionsToLink(files ?? [], track);
   const tests = preparedTests(own('tests'));
-  const files_ = (key: PartKey) => (own(key).length > 0 ? count(own(key).length, 'file') : 'none in this package');
+  const files_ = (key: PartKey) => (own(key).length > 0 ? count(own(key).length, 'file') : 'None in this package');
   const plan = 'Planned, not written';
   const touches = lines((f) => /^(standard-table-(read|write)|table-access|custom-table-write|classic-api|unreleased-(api|class)|rfc-call|bdc)$/.test(f.kind));
   const screen = lines((f) => /^(classic-statement|dynpro|classic-alv|gui-download)$/.test(f.kind));

@@ -2279,6 +2279,8 @@ ${CODE_DRAFT_BUSINESS_RULES}${originalFacts}
   const { hard: hardFailures } = readinessFailures(checks);
   const codeNotReady = hasPackage && !generating && (hardFailures.length > 0 || transformationPhase?.state === 'partial');
   const generatePrimary = !hasPackage || codeNotReady;
+  /** The step the journey names, where it is another one than the next tool. */
+  const wayOnElsewhere = wayOn && !generating && hasPackage && !codeNotReady && !wayOn.quiet && wayOn.path && wayOn.path !== 'documentation' ? wayOn : null;
   const generateButton = (
     <UiButton
       variant={generatePrimary ? 'primary' : 'secondary'}
@@ -2520,16 +2522,16 @@ ${CODE_DRAFT_BUSINESS_RULES}${originalFacts}
             </>
           }
           closing={{
-            title: 'Next: describe it in words',
-            text: hasPackage ? 'Documentation explains old and new in a text your team can keep. The draft can go to your developers as it is, with its open points.' : 'Documentation explains the old program in a text your team can keep. It does not need the draft.',
+            title: wayOnElsewhere ? 'Next: one step comes first' : 'Next: describe it in words',
+            text: wayOnElsewhere ? 'It is still missing on the way to the handover. The draft can go to your developers as it is, with its open points.' : hasPackage ? 'Documentation explains old and new in a text your team can keep. The draft can go to your developers as it is, with its open points.' : 'Documentation explains the old program in a text your team can keep. It does not need the draft.',
             actions: (
               <>
                 <UiButton href={`/project/${encodeURIComponent(String(projectId))}/design`} variant="secondary">
                   Back to Design
                 </UiButton>
-                {wayOn && !generating && hasPackage && !codeNotReady && !wayOn.quiet && wayOn.path && wayOn.path !== 'documentation' ? (
-                  <UiButton href={`/project/${encodeURIComponent(String(projectId))}/${wayOn.path}`} variant="primary" iconEnd={<ArrowRight size={20} aria-hidden={true} />} data-transformation-next={wayOn.kind}>
-                    {wayOn.label}
+                {wayOnElsewhere ? (
+                  <UiButton href={`/project/${encodeURIComponent(String(projectId))}/${wayOnElsewhere.path}`} variant="primary" iconEnd={<ArrowRight size={20} aria-hidden={true} />} data-transformation-next={wayOnElsewhere.kind}>
+                    {wayOnElsewhere.label}
                   </UiButton>
                 ) : (
                   <UiButton href={`/project/${encodeURIComponent(String(projectId))}/documentation`} variant="primary" iconEnd={<ArrowRight size={20} aria-hidden={true} />} data-transformation-next={wayOn?.kind}>
