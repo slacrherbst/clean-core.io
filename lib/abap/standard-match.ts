@@ -1,6 +1,7 @@
 import { callsOfRun, tablesOfRun } from './run-reading';
 import { sourceForEngine } from './input-hygiene';
 import { readStatements } from './statement-reader';
+import { STANDARD_NONE_SENTENCE, type MatchStrength, type StandardAnswer, type StandardMatch, type StandardSign } from './standard-answer';
 
 /**
  * "Could SAP standard already do this?" - from what the engine read of a program to the functions of SAP S/4HANA that are
@@ -14,12 +15,13 @@ import { readStatements } from './statement-reader';
  * How a match comes about. The library (`lib/standard-library.ts`) holds, per function, the words of its task in English
  * and German and the SAP tables, fields, functions and transactions behind it, each with a weight: how much it tells one
  * task from another. A table of materials stands in half of all programs and tells nothing; a table of maintenance plans
- * tells almost everything. A function is shown only when two kinds of signs agree: what the program calls itself in its
- * words, and what it does with SAP data. One kind alone is never enough, however strong.
+ * tells almost everything. A function is shown when two kinds of signs agree: what the program calls itself in its words,
+ * and what it does with SAP data. Words alone are enough only when two different telling words stand in its head; SAP
+ * objects alone never are.
  *
  * Precision before coverage: a wrong name costs a department a workshop, a missing one costs nothing it had before.
  *
- * Pure. The library is a parameter, so no client bundle grows by importing this file.
+ * Pure; the library is a parameter. It reads through the engine, so a screen imports `standard-answer.ts` instead.
  */
 
 /** One function of the library, as `scripts/standard-library/build.mjs` writes it. */
@@ -60,50 +62,6 @@ export interface StandardFacts {
   functions: Array<{ name: string; line: number }>;
   transactions: Array<{ name: string; line: number; called: boolean }>;
 }
-
-export type MatchStrength = 'strong' | 'likely';
-
-export interface StandardSign {
-  kind: 'words' | 'table' | 'field' | 'function' | 'transaction';
-  /** The sign as the program writes it. */
-  text: string;
-  /** Up to three lines, ascending. */
-  lines: number[];
-}
-
-export interface StandardMatch {
-  id: string;
-  area: string;
-  task: string;
-  name: string;
-  does: string;
-  where: string;
-  editions: StandardFunction['editions'];
-  strength: MatchStrength;
-  /** The sentence for a reader. */
-  sentence: string;
-  signs: StandardSign[];
-  check: string[];
-  gaps: string[];
-  sources: StandardFunction['sources'];
-}
-
-/** The small typed answer a screen and the delivery package show. */
-export interface StandardAnswer {
-  outcome: 'known' | 'none';
-  /** One sentence, always shown. */
-  sentence: string;
-  matches: StandardMatch[];
-  /** How many functions the library holds, so "none" can be read for what it is. */
-  librarySize: number;
-}
-
-/** What the answer rests on, shown next to it. */
-export const STANDARD_ANSWER_LIMIT =
-  'Read from the code only. Whether the standard function fits, is licensed and is set up in your system has to be checked by you.';
-
-export const STANDARD_NONE_SENTENCE =
-  'No SAP standard function in our library matches this program well enough to name it. That does not mean that SAP has none.';
 
 /** The most functions named for one program. */
 export const MAX_STANDARD_MATCHES = 3;
@@ -362,6 +320,10 @@ export function matchStandard(facts: StandardFacts, library: readonly StandardFu
     if (!strength) continue;
     top ||= s.score;
     if (s.score < top * 0.65) break;
+    // A further function needs the strong match: beside a named one a likely one is mostly its neighbour.
+    if (matches.length && strength !== 'strong') continue;
+    // Words without data name nothing while another function shows clearly more signs.
+    if (s.objects === 0 && s.score < scored[0].score * 0.65) continue;
     // A second function for the same words is a neighbour of the first, not another task.
     const words = s.signs.filter((g) => g.kind === 'words').map((g) => g.text);
     if (matches.length && !words.some((w) => !said.has(w))) continue;

@@ -561,7 +561,7 @@ export default function AnalyzeIt({
               <FoldedPart title="Where it touches SAP standard" data-analyze-it-standard="">
                 <div id="standard" data-it-standard="" className="scroll-mt-32">
                   <StandardTouchCard touch={touch}>
-                    {touch ? <FitCheckPanel projectId={projectId} project={project} touch={touch} rows={itSource.rows} demo={false} /> : null}
+                    {touch ? <FitCheckPanel projectId={projectId} project={project} touch={touch} rows={itSource.rows} standard={itSource.standard ?? null} demo={false} /> : null}
                   </StandardTouchCard>
                 </div>
               </FoldedPart>
