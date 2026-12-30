@@ -25,11 +25,17 @@
  * shell reads the layer as before. Since version 27 a background job has one method, `schedule_job`, whatever modules
  * the original opens, fills and closes it with; the commit modules and the popups are notes, not methods.
  *
+ * Since version 28 a database statement the engine can read has a method of its own, named after its table and the
+ * columns of its condition (`read_bseg_by_belnr`, `update_bseg_by_belnr`), whose parameters are the condition's values
+ * (`access-queries.ts`). `read_<table>` without a condition is left for what cannot be read (ADBC built at run time),
+ * `write_<table>` for whole rows.
+ *
  * Pure, no network, no model.
  */
 
 import type { CallGraphReport } from '../abap/call-graph';
 import type { AbapStatement } from '../abap/statement-reader';
+import { queryNames, type AccessQuery } from './access-queries';
 import type { EffectKind, EffectPair, EffectView } from './external-effects';
 
 export interface AccessPoint {
@@ -51,7 +57,9 @@ export interface AccessPoint {
   /** A customer table (`Z*`, `Y*`) of the original's system: not in the package, read or written through the layer all the same. */
   customer?: boolean;
   /** Since version 26: the operands of each call site, for the method's parameters (`call`, `post`, `remote`, …). */
-  sites?: Array<{ line: number; pairs: EffectPair[] }>;
+  sites?: Array<{ line: number; pairs: EffectPair[]; query?: AccessQuery }>;
+  /** Since version 28: the statement this method stands for, as its first call site writes it. */
+  query?: AccessQuery;
   /** The target's name is computed at run time and the source does not close it: what it is stays a decision. */
   open?: boolean;
 }
@@ -118,8 +126,23 @@ export function accessPointsOf(
   };
   const view = options.effects;
   if (view) {
-    for (const r of view.tableReads) add('read', r.table, r.line);
-    for (const w of view.databaseWrites) add('write', w.table, w.lineStart);
+    for (const q of view.queries) {
+      const key = `query:${q.key}`;
+      const site = { line: q.line, pairs: q.pairs.map((p) => ({ ...p, line: q.line })), query: q as AccessQuery };
+      const hit = byKey.get(key);
+      if (hit) {
+        if (!hit.lines.includes(q.line)) hit.lines.push(q.line);
+        hit.sites!.push(site);
+        continue;
+      }
+      const table = q.tables[0];
+      const change = q.shape === 'change' || q.shape === 'delete';
+      byKey.set(key, { method: queryNames(q)[0], kind: change ? 'write' : 'read', object: table, lines: [q.line], ...(CUSTOMER.test(table) ? { customer: true } : {}), sites: [site], query: q, ...(q.dynamic.length > 0 ? { open: true } : {}) });
+    }
+    // What the reader could not take apart keeps the method of its table, without a condition.
+    const read = (table: string, line: number) => view.queries.some((q) => q.line === line && q.tables.includes(table));
+    for (const r of view.tableReads) if (!read(r.table, r.line)) add('read', r.table, r.line);
+    for (const w of view.databaseWrites) if (!view.queries.some((q) => q.line === w.lineStart && q.tables[0] === w.table && (q.shape === 'change' || q.shape === 'delete'))) add('write', w.table, w.lineStart);
     for (const e of view.effects) {
       if ((e.kind === 'call' || e.kind === 'remote') && NOT_ACCESS.test(e.name)) continue;
       const key = `${e.kind}:${e.verb}:${e.name.toUpperCase()}`;
@@ -171,7 +194,9 @@ export function accessPointsOf(
   for (const p of [...listed, ...more]) {
     p.lines.sort((a, b) => a - b);
     let name = p.method;
-    for (let i = 2; seen.has(name); i++) name = `${p.method.slice(0, 27)}_${i}`;
+    // Two statements on the same columns: what tells them apart comes before a number.
+    if (seen.has(name) && p.query) name = queryNames(p.query).find((n) => !seen.has(n)) ?? name;
+    for (let i = 2; seen.has(name); i++) name = `${p.method.slice(0, 27).replace(/_+$/, '')}_${i}`;
     p.method = name;
     seen.add(name);
   }

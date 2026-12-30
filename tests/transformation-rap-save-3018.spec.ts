@@ -45,12 +45,13 @@ test.describe('the implementation type follows the original', () => {
     const pool = fileEnding(p, '.clas.locals_imp.abap');
     expect(pool).toContain('CLASS lsc_rec DEFINITION INHERITING FROM cl_abap_behavior_saver.');
     expect(pool).toContain('    METHODS save_modified REDEFINITION.');
-    expect(pool).toContain('zif_mm_po_approv_access~write_eban');
+    // Scaffold version 28: UPDATE eban SET statu … WHERE banfn … AND bnfpo … is a method of its own, not a write of whole rows.
+    expect(pool).toContain('zif_mm_po_approv_access~update_eban_by_banfn_bnfpo');
     // Until scaffold version 25 the pool named the writing methods in comments only and never read_eban. Since 26 its
     // buffer implements the whole interface: the read goes straight through and never waits for the save phase.
-    expect(pool).toMatch(/METHOD zif_mm_po_approv_access~read_eban\.\n\s+mo_access->read_eban\(/);
+    expect(pool).toMatch(/METHOD zif_mm_po_approv_access~read_eban_by_banfn_bnfpo\.\n\s+mo_access->read_eban_by_banfn_bnfpo\(/);
     const flush = pool.slice(pool.lastIndexOf('METHOD flush.'), pool.indexOf('ENDMETHOD.', pool.lastIndexOf('METHOD flush.')));
-    expect(flush).toContain('io_access->write_eban(');
+    expect(flush).toContain('io_access->update_eban_by_banfn_bnfpo(');
     expect(flush).not.toContain('read_eban');
     const a = activatable(p);
     expect(a.ok, a.why).toBe(true);

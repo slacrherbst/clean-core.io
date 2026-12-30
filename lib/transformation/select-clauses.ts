@@ -28,7 +28,7 @@ export interface SelectClauses {
 }
 
 /** Where a clause starts. `FIELDS` of `CORRESPONDING FIELDS OF` is none: INTO is matched with its whole head. */
-const CLAUSE =
+export const CLAUSE =
   /\b(?:(INTO|APPENDING)(?: CORRESPONDING FIELDS OF)?(?: TABLE)?|(UP TO)|(PACKAGE SIZE)|(OFFSET)|(FOR ALL ENTRIES)|(FOR UPDATE)|(ORDER BY)|(GROUP BY)|(HAVING)|(BYPASSING BUFFER)|(CLIENT SPECIFIED)|(USING CLIENT)|(CONNECTION)|(%_HINTS)|(PRIVILEGED ACCESS)|(FIELDS)|(FROM)|(WHERE))(?= |$)/gi;
 
 const WORDS = new Set('and or not is null initial in between like escape exists all any some case when then else end as distinct cast left right substring concat round div mod asc desc on true false select from where'.split(' '));

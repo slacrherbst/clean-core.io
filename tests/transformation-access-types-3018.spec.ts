@@ -70,7 +70,7 @@ test('the shipped abaplint configuration names a cycle between global classes an
   expect(ABAPLINT_RULES.cyclic_oo).toBe(true);
 });
 
-test('PM shape: the interface declares the CSV type and the selection it takes; the logic class aliases them, no cycle', () => {
+test('PM shape: the interface declares the types it takes; the logic class aliases them, no cycle', () => {
   const s = scaffoldOf(PM_SHAPE);
   const intf = s.files.find((f) => f.path.endsWith('_access.intf.abap'))!;
   const logic = s.files.find((f) => /_logic\.clas\.abap$/.test(f.path))!;
@@ -80,12 +80,16 @@ test('PM shape: the interface declares the CSV type and the selection it takes; 
   // The interface names nothing of the logic class.
   expect(intf.content).not.toMatch(new RegExp(`${logicName}=>`, 'i'));
   expect(intf.content).toMatch(/^\s+TYPES tt_csv TYPE STANDARD TABLE OF string WITH DEFAULT KEY\./im);
-  expect(intf.content).toMatch(/^\s+TYPES BEGIN OF ty_run_selection\./im);
+  // Scaffold version 28: a read takes the values of its condition, not the whole selection. The interface declares the
+  // type of that value; the selection structure is the logic class's alone, so it cannot close a cycle either.
+  expect(intf.content).toMatch(new RegExp(`iv_werks TYPE ${intfName}=>ty_werks`, 'i'));
+  expect(intf.content).toMatch(/^\s+TYPES ty_werks TYPE c LENGTH 4\./im);
+  expect(intf.content).not.toMatch(/ty_run_selection/i);
   expect(intf.content).toMatch(new RegExp(`data_tab TYPE ${intfName}=>tt_csv`, 'i'));
   // The logic class keeps the names: every body, test and caller reads the same types.
   expect(logic.content).toMatch(new RegExp(`TYPES tt_csv TYPE ${intfName}=>tt_csv\\.`, 'i'));
-  expect(logic.content).toMatch(new RegExp(`TYPES ty_run_selection TYPE ${intfName}=>ty_run_selection\\.`, 'i'));
-  expect(logic.content).not.toMatch(/TYPES BEGIN OF ty_run_selection/i);
+  expect(logic.content).toMatch(new RegExp(`TYPES ty_werks TYPE ${intfName}=>ty_werks\\.`, 'i'));
+  expect(logic.content).toMatch(/TYPES BEGIN OF ty_run_selection/i);
   // abaplint with the shipped rules: no cycle, and still activatable.
   expect(cyclesOf(s.files)).toEqual([]);
   const r = abapCheck(s.files);

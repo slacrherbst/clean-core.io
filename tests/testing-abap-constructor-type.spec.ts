@@ -39,7 +39,9 @@ function testClass(body: string[]): string {
 test('the PO package declares the selection type the model fills (the precondition of this spec)', () => {
   const logic = poPackage().find((f) => f.path.toLowerCase().includes(`${LOGIC}.clas.abap`));
   expect(logic, 'the PO scaffold has no logic class').toBeTruthy();
-  expect(logic!.content).toMatch(/TYPES\s+ty_run_selection\b/i);
+  // Scaffold version 28: no read takes the whole selection any more, so the class declares the structure itself
+  // (TYPES BEGIN OF) instead of an alias of the access interface's type.
+  expect(logic!.content).toMatch(/TYPES\s+BEGIN\s+OF\s+ty_run_selection\b/i);
   expect(logic!.content).toMatch(/METHODS\s+run\b/i);
 });
 

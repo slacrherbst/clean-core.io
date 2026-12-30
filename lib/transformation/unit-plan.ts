@@ -43,7 +43,7 @@ import { materialRules, type MaterialRule } from '../testing-rule-trace';
 import { sliceFor } from './abap-slice';
 import { FILL_CONTEXT_MAX_CHARS, FILL_REQUEST_MARK, LEASED_PROMPT_MAX_CHARS, fillInstructionHeader } from './fill-prompt';
 import { assignBaseValues } from './base-values';
-import { guardBasisReader } from './guard-basis';
+import { constantTest, guardBasisReader } from './guard-basis';
 import { camelName, kebab, pascalName, rapNameOf, titleOf } from './naming';
 
 export { camelName, pascalName };
@@ -807,7 +807,8 @@ export function planUnits(source: string, input: PlanInput = {}, given?: EngineF
   // ---- guards
   const inLoop = loopLines(statements);
   const inProcedure = procedureLines(statements);
-  const constants = statements.filter((st) => st.keyword === 'CONSTANTS').map((st) => /^CONSTANTSs*:?s*([w/]+)/i.exec(st.text)?.[1] ?? '').filter(Boolean);
+  // Before engine 3.9.0 no constant was ever found here; those plans stay as they were.
+  const isConstant = engineReads390Apply(facts.engineVersion ?? null) ? constantTest(statements, blocks.containers) : undefined;
   // A work area holds an input record when its rows are of a structure the contract maps to `record`
   // (defect E): a row of an internal table the program builds itself is a computed value.
   const recordInput = recordInputOf(facts, notCarried);
@@ -816,7 +817,7 @@ export function planUnits(source: string, input: PlanInput = {}, given?: EngineF
       const s = n ? recordInput.lineStructureOf(n) : null;
       return !!s && recordInput.structures.has(s);
     });
-  const basisReader = guardBasisReader(statements, blocks.containers, contract.inputs.map((i) => i.name), constants, isInputRecord);
+  const basisReader = guardBasisReader(statements, blocks.containers, contract.inputs.map((i) => i.name), isConstant, isInputRecord);
   const reach = engineReads390Apply(facts.engineVersion ?? null) ? readReachability(facts.source) : null;
   const unreachedAt = reach ? (line: number) => unreachedInRoutine(reach.at(line)) : null;
   const guards: PlanGuard[] = contract.guards.map((g) => {

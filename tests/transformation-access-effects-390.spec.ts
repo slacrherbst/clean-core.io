@@ -112,7 +112,8 @@ test.describe('one access method for every external effect', () => {
   test('batch input, BAPI, direct update, own table, RFC and SUBMIT each have a method; code no run reaches has none', () => {
     const p = prepared(EFFECTS);
     const methods = methodsOf(ending(p, '_access.intf.abap'));
-    for (const wanted of [/^post_iw22$/, /^write_qmel$/, /^write_zpm_close_log$/, /^remote_z_plant_open_tasks$/, /^submit_zpm_followup$/, /^\w*bapi_acc_document_post$/]) {
+    // Scaffold version 28: an UPDATE with its condition is a method of its own, no longer the table's write_qmel.
+    for (const wanted of [/^post_iw22$/, /^update_qmel_by_qmnum$/, /^write_zpm_close_log$/, /^remote_z_plant_open_tasks$/, /^submit_zpm_followup$/, /^\w*bapi_acc_document_post$/]) {
       expect(methods.filter((m) => wanted.test(m)), `${wanted} in ${methods.join(', ')}`).toHaveLength(1);
     }
     expect(methods.join(' ')).not.toMatch(/iw32/);
@@ -165,7 +166,7 @@ test.describe('the record table and the saver', () => {
     expect(saver).toMatch(/INSERT zpm_\w+ FROM TABLE/);
     expect(saver).toContain('lcl_save_buffer=>flush(');
     const flush = pool.slice(pool.lastIndexOf('METHOD flush.'), pool.indexOf('ENDMETHOD.', pool.lastIndexOf('METHOD flush.')));
-    for (const m of ['post_iw22', 'write_qmel']) expect(flush).toContain(`io_access->${m}(`);
+    for (const m of ['post_iw22', 'update_qmel_by_qmnum']) expect(flush).toContain(`io_access->${m}(`);
     // A remote read answers during the run; it is not postponed to the save.
     expect(flush).not.toContain('remote_z_plant_open_tasks');
     expect(pool).toMatch(/METHOD run_process\.[\s\S]*MODIFY ENTITIES OF \w+ IN LOCAL MODE/);

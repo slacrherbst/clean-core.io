@@ -161,7 +161,8 @@ test.describe('every kind of effect has a method or is said at its place', () =>
     const p = prepared(LEFT_OUT);
     const methods = methodsOf(p);
     expect(methods.filter((m) => /job/.test(m))).toEqual(['schedule_job']);
-    for (const m of ['exit_001', 'transform_zsd_ship_out', 'start_vl03n', 'call_bapi_delivery_change', 'read_lips', 'write_lips']) expect(methods).toContain(m);
+    // Scaffold version 28: a read and an update are named by their condition, one method per statement.
+    for (const m of ['exit_001', 'transform_zsd_ship_out', 'start_vl03n', 'call_bapi_delivery_change', 'read_lips_by_vbeln', 'update_lips_by_vbeln']) expect(methods).toContain(m);
     expect(methods.join(' ')).not.toMatch(/transaction_commit|submit_|transform_id/);
     const intf = ending(p, '_access.intf.abap');
     const job = intf.slice(intf.indexOf('METHODS schedule_job'), intf.indexOf('.', intf.indexOf('METHODS schedule_job')));
@@ -388,7 +389,7 @@ START-OF-SELECTION.
   });
 
   test('the scaffold says its version', () => {
-    expect(SCAFFOLD_VERSION).toBe(27);
-    expect(prepared(LEFT_OUT).scaffold.version).toBe(27);
+    expect(SCAFFOLD_VERSION).toBe(28);
+    expect(prepared(LEFT_OUT).scaffold.version).toBe(28);
   });
 });

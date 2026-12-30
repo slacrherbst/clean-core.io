@@ -112,7 +112,10 @@ test('the logic class: one method per unit with its FORM signature, bodies betwe
   const logic = file(scaffold, '_logic.clas.abap');
   for (const u of plan.units) expect(logic).toMatch(new RegExp(`\\n    METHODS ${u.rapName}(?:\\.|\\n)`));
   const modelPredicates = Object.values(scaffold.rap!.guards).filter((g) => g.written === 'model').length;
-  expect(scaffold.regions).toHaveLength(plan.units.length + modelPredicates);
+  // Scaffold version 28: the unit that only shows a list has no region — the engine writes its body, no model call.
+  const byEngine = plan.units.filter((u) => !scaffold.regions.some((r) => r.regionId === u.id));
+  expect(byEngine.map((u) => u.routine)).toEqual(['WRITE_RESULT_LIST']);
+  expect(scaffold.regions).toHaveLength(plan.units.length - byEngine.length + modelPredicates);
   for (const r of scaffold.regions) expect(r.file).toBe('src/zcl_mm_po_approv_logic.clas.abap');
   expect(logic).toMatch(/" @cc-fill BEGIN U01 [0-9a-f]{8}\n\s+RAISE EXCEPTION NEW zcx_mm_po_approv_nofill\( unit = 'U01' \)\.\n\s+" @cc-fill END U01/);
 });
