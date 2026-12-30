@@ -6,6 +6,7 @@ import { seedStageProject, signInThroughForm, type SeededProject } from './helpe
 import firebaseConfig from '../firebase-config.json';
 import { TERMS_VERSION } from '../lib/constants';
 import { signInViaLanding } from './helpers/sign-in';
+import { startExampleAsReader } from './helpers/start-example';
 
 // 3.3.0 (ADR-123): My workspace opens on tiles; the table this spec holds is its list mode, one click away and
 // remembered by the browser (`lib/workspace-prefs.ts`). The spec opens it there.
@@ -85,11 +86,8 @@ test.describe('screens that load code on demand throw nothing (owner 02.10.2026)
     });
     const list = page.locator('[data-cc-workspace]');
     await expect(list).toBeVisible({ timeout: 90000 });
-    const start = list.locator('[data-example-start="Z_MATERIAL_STOCK_CALC"]').first();
-    if (!(await start.isVisible().catch(() => false))) {
-      await list.locator('[data-home-more-examples], [data-examples-more] button').first().click({ timeout: 60000 });
-    }
-    await start.click({ timeout: 60000 });
+    await expect(page.locator('[data-home-first-view] [data-example-start]').first()).toBeVisible({ timeout: 60000 });
+    await startExampleAsReader(page, 'Z_MATERIAL_STOCK_CALC');
 
     await page.waitForURL(/\/project\/[^/?]+\/analyze\?first=1/, { timeout: 120000 });
     await expect(page.locator('[data-analyze-business="ready"]')).toBeVisible({ timeout: 90000 });

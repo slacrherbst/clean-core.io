@@ -13,6 +13,7 @@ import { connectAuthToEmulator } from './helpers/emulator-guard';
 // bump would break this spec for a reason that has nothing to do with it.
 import { TERMS_VERSION } from '../lib/constants';
 import { signInViaLanding } from './helpers/sign-in';
+import { startExampleAsReader } from './helpers/start-example';
 
 const firebaseApp = initializeApp(firebaseConfig, 'starter-examples');
 const firebaseAuth = getAuth(firebaseApp);
@@ -49,7 +50,7 @@ test.describe('Dashboard — starter examples', () => {
     });
   });
 
-  test('a starter example is one click from the dashboard into a loaded analysis', async ({ page }) => {
+  test('a starter example leads from the dashboard into a loaded analysis, and every one is offered', async ({ page }) => {
     test.setTimeout(120 * 1000);
     page.on('pageerror', (err) => process.stdout.write(`[BROWSER ERROR] ${err.message}\n`));
 
@@ -74,14 +75,15 @@ test.describe('Dashboard — starter examples', () => {
     // AB-14a: a new account's examples are on its first view — the
     // recommended one, and every other shipped example in a list beside it.
     const panel = page.locator('[data-home-first-view] [data-testid="starter-examples"]');
-    await expect(panel.getByRole('heading', { name: 'Try an example' })).toBeVisible({ timeout: 30000 });
+    await expect(panel.getByRole('heading', { name: 'An example, free the first time' })).toBeVisible({ timeout: 30000 });
 
-    // Every shipped example is offered, including the large one. Since 3.3.0
-    // (ADR-123, the mock-up) the others sit behind "6 more examples" at every
-    // width, not only on a phone; one click opens them.
+    // Three stand here with a start of their own; "All seven examples" leads to Add a program, where every one is offered,
+    // including the large one (3.9.3).
+    await expect(panel.locator('[data-example-start]')).toHaveCount(3);
     await panel.locator('[data-home-more-examples]').click();
-    await expect(panel.locator('[data-home-more-examples]')).toHaveAttribute('aria-expanded', 'true');
-    const names = panel.locator('[data-example-card]').getByTestId('starter-example-name');
+    const all = page.locator('[data-new-project-examples] [data-testid="starter-examples"]');
+    await expect(all).toBeVisible({ timeout: 60000 });
+    const names = all.locator('[data-example-kind="example"]').getByTestId('starter-example-name');
     // Six since 18.10.2026: three examples that made no sense were retired (since 3.0.18 in tests/fixtures/retired-starter-examples/);
     // seven since 3.0.19, with the key-user example Z_SD_DELIVERY_PRIORITY.
     await expect(names).toHaveCount(7);
@@ -95,11 +97,11 @@ test.describe('Dashboard — starter examples', () => {
       expect((await res.text()).toLowerCase(), ex.file).toContain(ex.name.toLowerCase());
     }
     await expect(names.filter({ hasText: /^ZLEGACY_ORDER_FULFILLMENT_AUDIT$/ })).toBeVisible();
-    await expect(panel.getByText('1,000 lines').first()).toBeVisible();
+    await expect(all.getByText('1,000 lines').first()).toBeVisible();
 
-    // One click must create the project AND carry the source with it. Since
+    // Taking it and pressing Start must create the project AND carry the source with it. Since
     // roadmap 3.0.1 every project opens in the workspace, with its first look.
-    await panel.locator('[data-example-start="Z_MATERIAL_STOCK_CALC"]').click();
+    await startExampleAsReader(page, 'Z_MATERIAL_STOCK_CALC');
     await page.waitForURL(/\/project\/[^/?]+\/analyze\?first=1/, { timeout: 45000 });
     const projectId = new URL(page.url()).pathname.split('/')[2];
 
@@ -127,11 +129,9 @@ test.describe('Dashboard — starter examples', () => {
       await page.goto('/admin/new-project', { waitUntil: 'commit', timeout: 45000 });
     });
 
-    const panel = page.locator('[data-new-project-examples] [data-testid="starter-examples"]');
-    await expect(panel).toBeVisible({ timeout: 30000 });
-    await panel.locator('[data-examples-more] button').first().click();
-    const card = panel.locator('[data-example-card="ZLEGACY_ORDER_FULFILLMENT_AUDIT"]');
-    await card.locator('[data-example-start="ZLEGACY_ORDER_FULFILLMENT_AUDIT"]').click();
+    await startExampleAsReader(page, 'ZLEGACY_ORDER_FULFILLMENT_AUDIT', async () => {
+      await expect(page.locator('[data-personal-data-hints]'), 'the hint stands in front of a shipped example').toHaveCount(0);
+    });
 
     await page.waitForURL(/\/project\/[^/]+/, { timeout: 45000 });
     await expect(page.locator('[data-personal-data-hints]'), 'the hint stood in front of a shipped example').toHaveCount(0);
@@ -141,7 +141,7 @@ test.describe('Dashboard — starter examples', () => {
     // Linked straight from the community mail, so it must render without a session.
     await page.goto('/first-run');
     await expect(page.getByRole('heading', { name: 'Your first run', exact: true })).toBeVisible();
-    await expect(page.getByText('Look at "Try an example"')).toBeVisible();
+    await expect(page.getByText('Look at "An example, free the first time"')).toBeVisible();
     await expect(page.getByText('Z_MATERIAL_STOCK_CALC').first()).toBeVisible();
     await expect(page.getByRole('link', { name: /Open the How-To Guide/i })).toBeVisible();
     await expect(page.getByRole('link', { name: 'info@clean-core.io' })).toBeVisible();

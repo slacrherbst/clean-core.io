@@ -9,6 +9,7 @@ import { START_NARRATIVE_CEILING_MS } from '../lib/model-stages';
 import { missingFrom, startNarrativeMissingReason } from '../lib/start-narrative-basics';
 import { describeRunCost, startModelLine } from '../lib/run-cost';
 import { signInViaLanding } from './helpers/sign-in';
+import { startExampleAsReader } from './helpers/start-example';
 
 /**
  * The start with the model on — owner decision 03.10.2026, amending ADR-072.
@@ -107,13 +108,9 @@ async function startExample(page: Page) {
   await page.goto('/dashboard', { waitUntil: 'domcontentloaded', timeout: 90000 });
   const list = page.locator('[data-cc-workspace]');
   await expect(list).toBeVisible({ timeout: 90000 });
-  const start = list.locator(`[data-example-start="${EXAMPLE}"]`).first();
-  if (!(await start.isVisible().catch(() => false))) {
-    await list.locator('[data-examples-more] button').first().click({ timeout: 60000 });
-  }
   // Said before the click: the start calls the model.
   await expect(page.locator('[data-examples-model="calls"]').first()).toContainText('Calls the model');
-  await start.click({ timeout: 60000 });
+  await startExampleAsReader(page, EXAMPLE);
   await page.waitForURL(/\/project\/[^/?]+\/analyze\?first=1/, { timeout: 120000 });
   return new URL(page.url()).pathname.split('/')[2];
 }
