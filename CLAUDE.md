@@ -182,7 +182,7 @@ gcloud builds list --limit=10     # Cloud Build history
 
 `app/page.tsx` must not write a section header of its own. Every one comes from
 `components/SectionHeader.tsx`, which owns the eyebrow line, the `h2` scale and
-the lead. One look, left aligned, no `align` and no `tone` since 3.9.3 (ADR-153).
+the lead. One look, left aligned, no `align` and no `tone` since 3.9.3 (ADR-155).
 Everything else on the public pages comes from `components/ui393` (`Public.tsx` for
 what only they need); every row has the one width of `lib/family-frame.ts`.
 

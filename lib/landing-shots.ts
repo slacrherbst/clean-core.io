@@ -1,5 +1,5 @@
 /**
- * The pictures of the product on the landing page (release 3.9.3, ADR-153; owner 30.12.2026: "aktuelle perfekte
+ * The pictures of the product on the landing page (release 3.9.3, ADR-155; owner 30.12.2026: "aktuelle perfekte
  * Screenshots von den neuesten Screens").
  *
  * Here stands what the page says about a picture. How it is taken, from which demo screen and which part of it, stands

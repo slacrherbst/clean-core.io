@@ -5,7 +5,7 @@ import { ALL_SHOTS, CARD_SHOTS, HERO_SHOTS, SHOT_SIZES } from '../lib/landing-sh
 import { checkShots } from '../scripts/landing-shots';
 
 /**
- * The pictures of the product on the landing page (owner decision 30.12.2026, ADR-153; in place of the drawn hero map
+ * The pictures of the product on the landing page (owner decision 30.12.2026, ADR-155; in place of the drawn hero map
  * of ADR-122). In July six step pictures stood on the page long after the screens had changed. So:
  *
  *   1. the files are the ones the capture script wrote from the demo, in the sizes the page reserves, and a new version

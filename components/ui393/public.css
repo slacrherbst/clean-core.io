@@ -1,4 +1,4 @@
-/* The public pages in the picture language of the tools (3.9.3, ADR-153): only what `ui393.css` has no part for. */
+/* The public pages in the picture language of the tools (3.9.3, ADR-155): only what `ui393.css` has no part for. */
 @layer components {
   /* `SectionHeader`: the one head of a section on a public page. */
   .u3-sechead {

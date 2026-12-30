@@ -61,7 +61,7 @@ export default function HeaderAuthButton({ signInHref = '?auth=signin' }: { sign
   }
 
   // The header offers "Sign in" and "Start free" (owner decision O9, 13.11.2026), since 3.9.3 as the two buttons the
-  // accepted mockup shows (ADR-153). Both open the same, unchanged dialog: sign-in and sign-up are one dialog. Below
+  // accepted mockup shows (ADR-155). Both open the same, unchanged dialog: sign-in and sign-up are one dialog. Below
   // 480 px "Sign in" stands in the menu beside them (`PublicHeader`), so the name of the product stays readable.
   return (
     <span className={PAIR}>

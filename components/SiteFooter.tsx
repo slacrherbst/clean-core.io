@@ -7,7 +7,7 @@ import { APP_RELEASE_DATE, APP_VERSION } from '@/lib/version';
 
 /**
  * The one footer of the public pages: the landing page, the pages in the app shell a visitor reads without an account,
- * the catalog, the feature and the legal pages. Since 3.9.3 (ADR-153) also the same look: until then the landing page
+ * the catalog, the feature and the legal pages. Since 3.9.3 (ADR-155) also the same look: until then the landing page
  * had a dark footer of its own and the other pages a centred light one.
  *
  * - The full link map gives every indexable page a crawl-depth-1 path to the core pages.

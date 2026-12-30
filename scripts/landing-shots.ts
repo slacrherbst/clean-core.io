@@ -1,6 +1,6 @@
 /**
  * Where each picture of the landing page comes from, and whether the files in `public/screens/` still are those pictures
- * (ADR-153). No browser in here: `scripts/capture-landing-shots.ts` takes them, `tests/landing-pictures.spec.ts` checks.
+ * (ADR-155). No browser in here: `scripts/capture-landing-shots.ts` takes them, `tests/landing-pictures.spec.ts` checks.
  *
  * Out of date means: another version than the pictures were taken from, and a file the screen is drawn from has changed
  * since. A release that does not touch a screen needs no new picture of it.

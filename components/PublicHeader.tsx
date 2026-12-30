@@ -19,7 +19,7 @@ import { GUTTER_CLASS, SHELL_WIDTH_CLASS } from '@/lib/family-frame';
  * is the first thing on the page. The page puts `id="main"` (or `skipTo`) on
  * its content.
  *
- * Since 3.9.3 (ADR-153) it is the shell bar of the product: 56 px, the same width, logo, type and buttons, so the way
+ * Since 3.9.3 (ADR-155) it is the shell bar of the product: 56 px, the same width, logo, type and buttons, so the way
  * from the landing page into the demo or a guide does not change the frame.
  *
  * `signInHref`: the landing page opens its sign-in dialog for `?auth=signin`

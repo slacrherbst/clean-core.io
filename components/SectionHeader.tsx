@@ -8,7 +8,7 @@ import React from 'react';
  * section cannot drift by accident: `tests/landing-style-guard.spec.ts` reads the rendered page and compares every
  * section heading's computed style against the first one.
  *
- * Since 3.9.3 (ADR-153, DESIGN.md §1.7) it speaks the language of the tools: everything starts at the left edge of the
+ * Since 3.9.3 (ADR-155, DESIGN.md §1.7) it speaks the language of the tools: everything starts at the left edge of the
  * one content width, the eyebrow is a word in the accent instead of a green pill, the heading 30 px / 800 (25 px on a
  * phone), the lead 16 px. `titleId` names the heading where a section labels itself for assistive technology.
  */

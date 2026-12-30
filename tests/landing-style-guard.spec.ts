@@ -43,7 +43,7 @@ test.describe('one section header, defined once', () => {
 
   test('the eyebrow is defined once, and it is the line the tools use', () => {
     const src = read('app/page.tsx');
-    // ADR-153 (3.9.3): a line of 13 px / 700 in the accent, as over every opening card; the uppercase pill is gone.
+    // ADR-155 (3.9.3): a line of 13 px / 700 in the accent, as over every opening card; the uppercase pill is gone.
     expect((src.match(/rounded-full text-xs font-bold uppercase/g) || []).length, 'an eyebrow pill is back in app/page.tsx').toBe(0);
     expect(src, 'app/page.tsx writes an eyebrow of its own').not.toContain('data-section-eyebrow');
     const header = read('components/SectionHeader.tsx');
@@ -132,7 +132,7 @@ test.describe('every section heading renders identically', () => {
     expect(german, 'German on the English landing page').toEqual([]);
   });
 
-  // 01.10.2026: the leads hung at the left edge under centred titles. Since 3.9.3 (ADR-153) heading and lead both
+  // 01.10.2026: the leads hung at the left edge under centred titles. Since 3.9.3 (ADR-155) heading and lead both
   // start at the left edge of the one content width: same edge, measured, for every section and every row of cards.
   test('eyebrow, heading, lead and content share one left edge', async ({ page }) => {
     await page.setViewportSize({ width: 1440, height: 1000 });

@@ -56,7 +56,7 @@ import { CARD_SHOTS, HERO_SHOTS } from '@/lib/landing-shots';
 import '@/components/landing/landing-393.css';
 
 /**
- * The public start page in the picture language of the tools (release 3.9.3, ADR-153): a build of the accepted mockup of
+ * The public start page in the picture language of the tools (release 3.9.3, ADR-155): a build of the accepted mockup of
  * 30.12.2026, on the story of the landing page 3.5 (ADR-122): one shared story for Business, IT and Management, a plain
  * headline for everyone, one line per reader in every section, the depth in closed "For IT" folds. No reader gate, no
  * measurement: a signed-out visit contacts only its own origin.
@@ -68,7 +68,7 @@ import '@/components/landing/landing-393.css';
  *     from `lib/reference-analysis.ts`, the trust lines from `lib/trust-claims.ts`, the FAQ from `lib/landing-faq.ts`.
  *   - **The pictures are the product.** `scripts/capture-landing-shots.ts` takes them from the demo, which renders the
  *     same views as a project; `public/screens/manifest.json` records from which state, and
- *     `tests/landing-pictures.spec.ts` fails when a release ships older ones (ADR-153, owner 30.12.2026; it replaces
+ *     `tests/landing-pictures.spec.ts` fails when a release ships older ones (ADR-155, owner 30.12.2026; it replaces
  *     the rule "no picture of the product" of ADR-122).
  *   - **One look.** Cards, folds, chips and buttons are the kit's (`components/ui393`); every section title comes from
  *     `SectionHeader` (`tests/landing-style-guard.spec.ts`); one content width, the shell's.

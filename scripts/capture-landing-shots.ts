@@ -1,5 +1,5 @@
 /**
- * Takes the pictures of the landing page from the public demo, so they are the product's own screens (ADR-153).
+ * Takes the pictures of the landing page from the public demo, so they are the product's own screens (ADR-155).
  *
  *   npm run shots                       all pictures, from http://localhost:3000
  *   npm run shots -- decide testing     only these

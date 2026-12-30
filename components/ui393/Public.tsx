@@ -5,7 +5,7 @@ import Fold from './Fold';
 import { FoldList, Pill } from './Parts';
 
 /**
- * Parts of the kit the public pages need beside the ones of the tools (3.9.3, ADR-153). The look is `public.css`; a
+ * Parts of the kit the public pages need beside the ones of the tools (3.9.3, ADR-155). The look is `public.css`; a
  * page never writes a `u3-*` class of its own.
  */
 

@@ -1,5 +1,5 @@
 /*
- * The landing page (release 3.9.3, ADR-153): what stands on it and nowhere else in the product. Cards, folds, chips and
+ * The landing page (release 3.9.3, ADR-155): what stands on it and nowhere else in the product. Cards, folds, chips and
  * buttons are the kit's (`components/ui393`); the frame is the shell's (56 px bar, one content width). `--cc-*` tokens
  * only. In the `components` layer, so a utility on an element wins as everywhere else.
  */

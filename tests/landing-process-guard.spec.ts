@@ -35,7 +35,7 @@ const RETIRED_CLAIMS = [
 ];
 
 test.describe('the landing page shows the phases the product has', () => {
-  // Owner 30.12.2026 (ADR-153): the cards carry the numbers of the tool bar, and Decide stands before Economics.
+  // Owner 30.12.2026 (ADR-155): the cards carry the numbers of the tool bar, and Decide stands before Economics.
   test('the cards after Analyze stand in the order of the tool bar', async ({ page }) => {
     test.setTimeout(240_000);
     await page.goto('/', { waitUntil: 'domcontentloaded', timeout: 200_000 });

@@ -13,7 +13,7 @@ feel "at home" are floorplans, interaction patterns and vocabulary — not colou
 look stays that of Clean-Core.io.
 
 **One look.** The public pages (landing, knowledge, whitepaper), the demo and the tools speak one language since 3.9.3
-(ADR-153): plain ground, white cards with 12 px corners, one accent. Green means only two things: the main action and
+(ADR-155): plain ground, white cards with 12 px corners, one accent. Green means only two things: the main action and
 what is evidenced (the logo aside). **One look means: the same tokens and the same parts everywhere** (ADR-051) — colour
 only with `--cc-*` tokens, never with the Tailwind palette or hex literals; parts only from `components/ui393`. A public
 page may be more generous in its spacing (`--cc-space-7`), not in its shapes.
@@ -45,6 +45,10 @@ build.
 | `--cc-brand-strong` | `#15803d` | Surface of the primary action, green text on light green | 5.0 : 1 with white |
 | `--cc-brand-deep` | `#006b2c` | Hover/pressed of the primary action, brand gradient | 6.7 : 1 with white |
 | `--cc-focus` | `#1d4ed8` | Focus ring (§1.6) | 6.7 : 1 on surface |
+| `--cc-ink-body` | `#334155` | Running text beside a bold line (3.9.3) | 10.4 : 1 on surface |
+| `--cc-accent` | `#4f46e5` | The one accent, indigo (3.9.3, §2.13): marks, links, sliders, the line being read | 6.3 : 1 on surface |
+| `--cc-accent-deep` | `#3730a3` | Accent text on its own wash | 10 : 1 on surface |
+| `--cc-accent-wash`, `-soft`, `-line` | `#eef2ff`, `#e0e7ff`, `#a5b4fc` | Surfaces and frames of the accent, never text | accent on wash 5.6 : 1 |
 
 **Semantic states** — the Fiori categories, mapped onto our own palette:
 
@@ -119,6 +123,10 @@ focus rings and field boundaries stay visible.
 | Micro label | 11 px / **600**, CAPITALS, `0.08em` | Column headers, facet label |
 | Hero figure (`cc-text-hero`) — Analyze's Clean Core Score, once (ADR-093) | 64 px / **800**, `-0.03em`, tabular (56 px on a phone) | "37" |
 
+**On the tool pages since 3.9.3** (§2.13) the kit in `components/ui393/` sets the sizes: page title 34 px / 800,
+`-0.035em` (28 px on a phone); section title 22 px; card title 16 px / 700; running text 15 px / 500; the opening
+screen's title 44 px. The table above stays for controls, tables, dialogs and every page not built from the kit.
+
 **Lower limit 11 px.** No content in capitals, only labels. 900 does not exist in the workspace — it flattens the
 hierarchy. **12 px is a step of its own** (ADR-047), not the gap between 11 and 13: chips, identifiers, tags,
 meta lines and field hints, always 600 — never for body text and table cells. The stage header (`StageHeader`) follows
@@ -146,11 +154,11 @@ A 4 px grid as tokens; there are no other spacings.
 
 | | Workspace | Public pages |
 |---|---|---|
-| Radius card/panel | **12 px** | the same (ADR-153; 22–28 px before 3.9.3) |
-| Radius row, field, button | **8 px** | the same (ADR-153; a pill before 3.9.3) |
+| Radius card/panel | **12 px** | the same (ADR-155; 22–28 px before 3.9.3) |
+| Radius row, field, button | **8 px** | the same (ADR-155; a pill before 3.9.3) |
 | Radius chip/tag | Pill | Pill |
 | Shadow | `0 1px 2px rgb(0 0 0 / .04)`; dialog `0 16px 48px rgb(11 28 48 / .18)` | the same |
-| Background | plain `--cc-page` — **no mesh, no grid** | the same: plain, no mesh, no grid (ADR-153) |
+| Background | plain `--cc-page` — **no mesh, no grid** | the same: plain, no mesh, no grid (ADR-155) |
 
 ### 1.5 Buttons — exactly four
 
@@ -161,7 +169,7 @@ A 4 px grid as tokens; there are no other spacings.
 | `ghost` | Surface white, border `--cc-field-border`, text `--cc-ink` (ADR-140 W3; `--cc-ink-muted` before 3.5.0) | Cancel, secondary actions; destructive with `error` text |
 | `dark` | Surface `#030712`, text white | **only** for the binding confirmation (decision) in the message box or the edit footer — never next to a `primary` in the same bar |
 
-Height 32 px *compact*, 40 px *cozy*, 44 px on the public pages and in an opening card (ADR-153); a long label wraps balanced inside the button and grows it by the line (ADR-140 W3). Destructive actions go through a **message box** (§2.6), never through `window.confirm`.
+Height 32 px *compact*, 40 px *cozy*, 44 px in the kit's cards and on the public pages (`UiButton`, 3.9.3); a long label wraps balanced inside the button and grows it by the line (ADR-140 W3). Destructive actions go through a **message box** (§2.6), never through `window.confirm`.
 
 Not buttons in the sense of this rule, but with a fixed appearance:
 
@@ -186,14 +194,14 @@ radius like the element. Never `outline: none` without this substitute. The focu
   continuous motion, no blinking, no pulsing dots without text. Three stagings are allowed because they explain
   something: the build-up — nodes grow out of their line (§5.1) —, the three views in "New project" (§6.1.1), and
   since 13.12.2026 Analyze's opening screen (ADR-146, §5.4): the engine's four stages replayed from the signed run on
-  the first open of a project, about five seconds. All three run once and stand still under reduced motion; the first
+  the first open of a project, over the time the page loads. All three run once and stand still under reduced motion; the first
   two can be skipped, Analyze's opening deliberately not (ADR-149, owner 24.12.2026: it builds its arc and ends when
   the page is there). **On the public home page**
   (mockup `docs/roadmap/clean-core-landing-v3_0.html`, accepted) the same rules apply to its interactions:
   the views stage runs once, everything else moves only on the visitor's action.
 - **Focus on the dark code surface:** the ring takes `--cc-code-name` `#93c5fd` (11.2 : 1 on `#030712`) instead of
   `--cc-focus`, which would be invisible there.
-- **Public pages (ADR-153, 3.9.3):** built from the same kit as the tools (`components/ui393`; what only they need is
+- **Public pages (ADR-155, 3.9.3):** built from the same kit as the tools (`components/ui393`; what only they need is
   `Public.tsx`). `SectionHeader` is left aligned: eyebrow 13 px / 700 in the accent, heading 25 → 30 px / 800, lead 16 px
   in at most 82 characters; no pill, no second tone. Every row has the width of the tools (`lib/family-frame.ts`). The
   landing page shows pictures of the real screens, taken from the demo by `scripts/capture-landing-shots.ts`, never
@@ -553,6 +561,35 @@ gaps between shapes, at one scale (`figureParts`, `figureScale`). No input on th
 roles from the code, the model's letters a proposal, an earlier owner edit shown as theirs), the map editor stays in
 Analyze, there is no view switch. Measured on the demo at 1440 px: about 3,500 px for the page body (10,682 px before).
 
+### 2.13 The screen kit (3.9.3, ADR-153)
+
+Since 3.9.3 every tool page is built from one set of parts, `components/ui393/` (its README lists them with their props
+and says when to use which). It replaces the answer card, the facets and the "On this page" bar of §2.12 on every page
+built from it; the head row, the tool row and the frame stay as §2.12 describes them.
+
+- **The shape of a page:** `Opening` (what the page answers in one sentence, one main action, three or four facts with
+  their lines; it carries the `h1`), then `Section`s with the one thing to try out first and the details after it, long
+  ones in a `Fold`, then `Closing`, which leads to the next tool. No page writes a card, a heading or a button of its own.
+- **Every statement carries its lines** (`LineChip`); a click opens the code in one dialog, on every page.
+- **Who is reading?** On Analyze and Design the view switch stands in the pinned head under the tool row, as large as the
+  tools: three views, each with the question it answers there (`VIEW_ASKS`). The other tools are one page for every
+  reader and draw neither a switch nor a note. *Decide* stands in the tool row between Analyze and Economics.
+- **Colour:** one accent, indigo (§1.1). Green is the main action, the logo and what is proven. Amber and red signal.
+  Selected is ink.
+- **What is missing is said** (`Honest`): a block that has nothing to show stays and says why in one sentence.
+- **Product and demo render the same view** with data built by the same pure function; an action that needs an account
+  opens "Sign in to do this" there.
+- **One width:** shell bar, lists, tools and footer stand in the same 1360 px column (it was 1536 and 1280 px), gutter
+  16 px, 3 % of the window from 640 px up.
+
+**Analyze from the kit.** *Business*: what the program does for the department, the process map with its tool bar and the
+walk through it, a rule to try out (change what it looks at and see what the program does), what is worth talking about
+(the engine's talking points, the first five shown, the rest folded), what stops the work, what it leaves behind, the
+limits built in, questions, the process in words. *IT*: the score with the points that would raise it, the code routine
+by routine with its findings, what to solve first, the objects and their successors, what could not be read. *Management*:
+what it is and what is at stake, *Could SAP standard do this?*, what the four ways cost, what happens if nothing changes,
+what is needed from the reader. No code in Management, no score in Business.
+
 ### 2.11 Show less, lose nothing
 
 For first-time users less is more — the depth stays, it just does not come first (ADR-037, Sonny 15.09.2026):
@@ -882,7 +919,7 @@ and the end state never waits for a model — the map's place says what is still
 tile, or right after a start — an opening screen lies over Analyze for a few seconds and shows only what the engine
 did with this program: read the code, rebuild the process, find the rules, sign the run, then the three views and
 *Open the analysis*. Opening an analysed project has nothing left to compute, so it **replays the stored run at a fixed
-pace of about five seconds** — the one accepted exception to "no artificial minimum durations", because every frame
+pace** (3.9.3: about thirteen seconds, over the time the page loads) — the one accepted exception to "no artificial minimum durations", because every frame
 shows the run's real content (lines, the map's own elements with their lines, the rules with their lines, the findings
 by severity) and nothing waits for a model; after a start the last phase ends when the run is signed. Never on a deep
 link or a later open. **No Skip and no Esc — the one exception to "Skip always visible"** (ADR-149, owner 24.12.2026:
@@ -896,6 +933,17 @@ left out. On the first project opened in a browser a **guide through the three v
 between the title and the answer, numbered markers on the page's own elements, covering nothing, ended at every stop,
 brought back from Help; while it runs the view switch says what each view answers. Remembered in the browser only
 (`cc.analyze.opened.<projectId>`, `cc.analyze.guide.done`). It is not a coach mark: those stay retired (ADR-109 (5)).
+
+**What it shows since 3.9.3** (owner, 30.12.2026, mockup `start-screen.html`; ADR-153). One picture instead of panels:
+every line of the program in small strokes while a beam reads it, with a glass on one real place and what it decides; the
+lines fly into the steps they belong to and the process draws itself; the rules are counted where they stand; the
+signature runs over it and the fingerprint of exactly this code fills in. Beside it four counters, under it the rail.
+A line belongs to a step when the step's anchor holds it or the step calls the routine it stands in; a line no step
+reaches fades (`lib/analyze-opening-scene.ts`). A map of more than twenty shapes shows its first fifteen steps in a
+plain grid, and so does a narrow screen. **The replay covers the loading, it does not add to it:** the page loads behind
+it from second 0, the beam reads slower while the engine is still at work, and at the end stands one handover of under a
+second. When the page is not complete by then, the title says *Almost there* and the line above the rail names the piece
+of work still running and how many are ready.
 
 ### 5.5 What is there afterwards
 

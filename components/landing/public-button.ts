@@ -1,7 +1,7 @@
 /**
  * The button styles of `DESIGN.md` §1.5 for the public pages, as class strings.
  *
- * Since 3.9.3 (ADR-153) they have the shape of the tools (`UiButton`, `components/ui393`): 8 px corners, 44 px high,
+ * Since 3.9.3 (ADR-155) they have the shape of the tools (`UiButton`, `components/ui393`): 8 px corners, 44 px high,
  * 14 px / 700. Until then a public button was a 48 px pill, and the way from the landing page into the demo changed
  * the look of the same action. A plain module rather than an import from `Button.tsx`: that file is a client
  * module, and a server component reading a constant out of it would get a client

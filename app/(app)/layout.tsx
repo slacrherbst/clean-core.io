@@ -343,7 +343,7 @@ export default function AppLayout({children}: {children: React.ReactNode}) {
           )}
 
           {/* A visitor without an account on a public page (About, Knowledge …) gets the row every other public page
-              has (3.9.3, ADR-153); on a tool of the demo the place stays with the tools. */}
+              has (3.9.3, ADR-155); on a tool of the demo the place stays with the tools. */}
           {signedIn === false && !isAppPage && !isDemo ? <PublicNav /> : null}
 
           {isDemo ? (

@@ -6,7 +6,7 @@
  * `/method/levels` each wrote their own eyebrow, title and card, and they had
  * drifted into four title sizes in 900 and a green eyebrow on one page only.
  * These are the landing page's shapes in the `--cc-*` tokens: the eyebrow is
- * SectionHeader's line in the accent (ADR-153), the title its 800 weight and tracking at `h1` size.
+ * SectionHeader's line in the accent (ADR-155), the title its 800 weight and tracking at `h1` size.
  *
  * A plain module, not a component file: the pages are server components and
  * read strings from here.
