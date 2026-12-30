@@ -2514,14 +2514,12 @@ ${CODE_DRAFT_BUSINESS_RULES}${originalFacts}
               tipsPanel
             ) : null
           }
-          about={
-            <>
-              {/* The track decides the words (roadmap 0.2, UX-037): the in-app track writes RAP artefacts. */}
-              <p data-track-lead>{track.lead}</p>
-              {/* Which contract this stand followed, roadmap 8.3. A declared deviation is named here, not only applied. */}
-              {contractTrack ? <p data-contract-sentence>{contractTrack.sentence}</p> : null}
-            </>
-          }
+          about={[
+            // The track decides the words (roadmap 0.2, UX-037): the in-app track writes RAP artefacts.
+            <span key="track" data-track-lead="">{track.lead}</span>,
+            // Which contract this stand followed, roadmap 8.3. A declared deviation is named here, not only applied.
+            ...(contractTrack ? [<span key="contract" data-contract-sentence="">{contractTrack.sentence}</span>] : []),
+          ]}
           closing={{
             title: wayOnElsewhere ? 'Next: one step comes first' : 'Next: describe it in words',
             text: wayOnElsewhere ? 'It is still missing on the way to the handover. The draft can go to your developers as it is, with its open points.' : hasPackage ? 'Documentation explains old and new in a text your team can keep. The draft can go to your developers as it is, with its open points.' : 'Documentation explains the old program in a text your team can keep. It does not need the draft.',
