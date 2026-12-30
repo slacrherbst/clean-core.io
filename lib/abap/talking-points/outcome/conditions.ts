@@ -15,6 +15,13 @@ export interface Known {
   empty(key: string): boolean;
 }
 
+/** Both at once. */
+export const both = (a: Known, b: Known): Known => ({
+  value: (k, c) => a.value(k, c) ?? b.value(k, c),
+  isNot: (k) => a.isNot?.(k) ?? b.isNot?.(k) ?? null,
+  empty: (k) => a.empty(k) || b.empty(k),
+});
+
 type Truth = boolean | null;
 
 const literal = (u: string): string | null => (/^['`].*['`]$/.test(u) ? u.slice(1, -1).trimEnd().toUpperCase() : /^\d+$/.test(u) ? (Number(u) === 0 ? '' : String(Number(u))) : null);

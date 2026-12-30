@@ -4,6 +4,8 @@ import { folderOnly, namedPerson, neverSaved, notAwaited, pastTheStandard } from
 import { lockKept } from './outcome/locks';
 import { doneAllTheSame, neverChecked } from './outcome/outcome-of-steps';
 import { neverShown } from './outcome/unseen';
+import { valueOfPrevious } from './outcome/previous';
+import { endsUntold, neverAppears } from './outcome/silent-end';
 import { testRun } from './outcome/test-run';
 import type { TalkingPoint, TalkingPointDetector } from './types';
 
@@ -14,5 +16,5 @@ const reading = (detect: (r: Reading) => TalkingPoint[]): TalkingPointDetector =
 
 /** What is changed, kept, lost or left unsaid at the end of a run. */
 export const OUTCOME_DETECTORS: readonly TalkingPointDetector[] = [
-  testRun, notAwaited, tooEarly, inputDeleted, takesBackEarlier, neverSaved, doneAllTheSame, neverChecked, neverShown, folderOnly, lockKept, pastTheStandard, namedPerson,
+  testRun, notAwaited, tooEarly, inputDeleted, takesBackEarlier, neverSaved, doneAllTheSame, neverChecked, neverShown, valueOfPrevious, endsUntold, neverAppears, folderOnly, lockKept, pastTheStandard, namedPerson,
 ].map(reading);

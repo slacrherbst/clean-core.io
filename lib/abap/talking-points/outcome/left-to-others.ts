@@ -1,6 +1,7 @@
 import type { TalkingPoint } from '../types';
 import { isCustomerName } from '../../../engine4/conventions';
 import { listed } from './acts';
+import { both } from './conditions';
 import { point } from './point';
 import type { Reading } from './reading';
 import { outcomeOf } from './result';
@@ -95,7 +96,7 @@ export function namedPerson(r: Reading): TalkingPoint[] {
   if (mails.size && r.acts.some((a) => a.kind === 'mail' && r.whole.has(a.statement))) {
     const [first, ...rest] = [...mails];
     out.push(point(p, 'fixed-recipient', 1, first[1], rest.map((x) => x[1]),
-      `The e-mail can go to a fixed address that stands in the program${mails.size > 1 ? `s text` : ''}.`.replace('programs text', 'program'),
+      'The e-mail can go to a fixed address that stands in the program.',
       `${mails.size > 1 ? 'The addresses are' : 'The address is'} ${listed([...mails.keys()].slice(0, 3).map((x) => x.toLowerCase()))}. A new recipient needs a change of the program.`,
       'Is this still the right recipient?'));
   }
@@ -119,12 +120,22 @@ export function neverSaved(r: Reading): TalkingPoint[] {
     if (p.units[a.statement].some((x) => /TEST|SIMU/.test(x))) continue;
     // Code of others on the way may save.
     const foreign = (i: number) => p.calls(i).some((e) => !e.to && i !== a.statement && !/^FM (?:BAPI|CONVERSION|DATE|REUSE)/.test(e.external ?? ''));
-    const w = p.walk(done.worked, { known: done.known, stop: (i) => saves.has(i) || foreign(i) });
+    const known = both(done.known, r.real.known);
+    const w = p.walk(done.worked, { known, stop: (i) => saves.has(i) || foreign(i) });
     if (!w.ends.size || [...w.seen].some(foreign)) continue;
     const some = saves.size > 0;
+    if (some) {
+      // A save after so many records: the last few are saved only by one behind the loop.
+      const loop = p.loops(a.statement).at(-1);
+      if (loop === undefined || !w.seen.has(loop)) continue;
+      const rest = p.walk([loop], { known: r.real.known, through: loop }).seen;
+      if ([...rest].some((i) => saves.has(i))) continue;
+      const counted = rest.has(a.statement) || [...p.walk(done.worked, { known, stop: (i) => saves.has(i) || i === loop }).seen].some((i) => p.list[i].kind === 'If' && p.usesAt(i).some((x) => (p.uses.get(x.key) ?? []).some((y) => y.mode === 'fill')));
+      if (!counted) continue;
+    }
     return [point(p, 'never-saved', 3, a.statement, [...saves].slice(0, 3),
-      some ? `Some of the work can be lost: the program can end without saving after it went to ${a.phrase}.` : `The program goes to ${a.phrase}, but never saves it.`,
-      `SAP only prepares this step until the program saves. ${some ? 'On one way the program ends before it comes to that.' : 'The program does not do that anywhere.'}`,
+      some ? 'The last records of a run can be lost: the program does not save them.' : 'The work of this program is prepared, but never saved.',
+      `When the program tries to ${a.phrase}, SAP only prepares this until the program saves. ${some ? 'It saves after a fixed number of records, and not once more at the end.' : 'The program does not do that anywhere.'}`,
       'Are there cases that were reported as done but are missing afterwards?')];
   }
   return [];

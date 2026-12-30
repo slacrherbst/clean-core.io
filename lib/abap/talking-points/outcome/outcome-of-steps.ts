@@ -1,5 +1,6 @@
 import type { TalkingPoint } from '../types';
 import type { Act } from './acts';
+import { both as joined } from './conditions';
 import { declared } from './assume';
 import { point } from './point';
 import type { Program } from './program';
@@ -42,21 +43,30 @@ export function doneAllTheSame(r: Reading): TalkingPoint[] {
   const out: TalkingPoint[] = [];
   const told = new Set<number>();
   for (const b of acts) {
-    if (!['post', 'mail', 'file'].includes(b.kind) || !r.whole.has(b.statement)) continue;
+    if (!['post', 'mail', 'file', 'message'].includes(b.kind) || !r.whole.has(b.statement)) continue;
     const end = outcomeOf(p, b.statement);
     if (!end.checked || !end.failed.length) continue;
     const loops = new Set(p.loops(b.statement));
     const stop = (i: number) => loops.has(i);
-    const bad = p.walk(end.failed, { stop }).seen;
-    const good = p.walk(end.worked, { known: end.known, stop }).seen;
+    const bad = p.walk(end.failed, { known: r.real.known, stop }).seen;
+    const good = p.walk(end.worked, { known: joined(end.known, r.real.known), stop }).seen;
     // What the two ways set differently: a status, an error sign.
     const onlyBad = new Set([...bad].filter((i) => !good.has(i)).flatMap((i) => p.usesAt(i)).filter((x) => ['write', 'fill', 'clear'].includes(x.mode)).map((x) => x.key));
     const onlyGood = new Set([...good].filter((i) => !bad.has(i)).flatMap((i) => p.usesAt(i)).filter((x) => ['write', 'fill', 'clear'].includes(x.mode)).map((x) => x.key));
+    // What takes over one of these values says it too.
+    for (let grew = true; grew;) {
+      grew = false;
+      for (const i of bad) if (good.has(i) && p.usesAt(i).some((x) => (x.mode === 'read' || x.mode === 'open') && (onlyBad.has(x.key) || onlyGood.has(x.key)))) for (const x of p.usesAt(i)) if (['write', 'fill', 'open'].includes(x.mode) && !onlyBad.has(x.key)) { onlyBad.add(x.key); grew = true; }
+    }
+    // Another way of doing the same step is tried.
+    if (acts.some((a) => a.kind === b.kind && a !== b && bad.has(a.statement) && !good.has(a.statement))) continue;
     const told2 = (i: number) => p.usesAt(i).some((x) => onlyBad.has(x.key) || onlyGood.has(x.key));
     const both = [...bad].filter((i) => good.has(i));
     // Statements that depend on what tells the ways apart say something true.
     if (both.some((i) => ['If', 'ElseIf', 'Check', 'Case'].includes(p.list[i].kind) && told2(i))) continue;
-    const mark = acts.find((m) => m.kind === 'store' && !m.log && m !== b && both.includes(m.statement) && !told2(m.statement) && m.statement > b.statement);
+    // A routine both ways call from their own place may be handed something else each time.
+    const ownCall = (i: number) => p.callers(p.routineOf(i)).some((e) => bad.has(e.statement) !== good.has(e.statement));
+    const mark = acts.find((m) => ((m.kind === 'store' && !m.log) || (m.kind === 'post' && m.phrase.startsWith('mark '))) && m !== b && both.includes(m.statement) && !told2(m.statement) && !ownCall(m.statement) && p.loops(m.statement).every((x) => loops.has(x)));
     if (mark && !told.has(mark.statement)) {
       told.add(mark.statement);
       out.push(point(p, 'marked-done-although-failed', 3, mark.statement, [b.statement, end.at ?? b.statement],
@@ -65,7 +75,7 @@ export function doneAllTheSame(r: Reading): TalkingPoint[] {
         'Who picks up the cases where this step failed?'));
       continue;
     }
-    const count = both.find((i) => counts(p, i) && !told.has(i) && !told2(i) && !totalName(p, i) && shown(p, i));
+    const count = both.find((i) => counts(p, i) && !told.has(i) && !told2(i) && !ownCall(i) && !totalName(p, i) && shown(p, i));
     if (count !== undefined && !(end.failed.some((i) => counts(p, i)))) {
       told.add(count);
       out.push(point(p, 'count-includes-failures', 2, count, [b.statement, end.at ?? b.statement],

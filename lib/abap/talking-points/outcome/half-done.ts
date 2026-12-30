@@ -1,10 +1,12 @@
 import type { TalkingPoint } from '../types';
 import type { Act } from './acts';
+import { both, type Known } from './conditions';
 import { isName, keyOf } from './names';
 import { point } from './point';
 import type { Program } from './program';
 import type { Reading } from './reading';
 import { outcomeOf } from './result';
+import { askedBy, settled } from './settled';
 
 const isSaved = (r: Reading) => { const s = new Set(r.acts.filter((a) => a.kind === 'commit').map((a) => a.statement)); return (i: number) => s.has(i); };
 const isBack = (r: Reading) => { const s = new Set(r.acts.filter((a) => a.kind === 'rollback').map((a) => a.statement)); return (i: number) => s.has(i); };
@@ -32,6 +34,9 @@ export function tooEarly(r: Reading): TalkingPoint[] {
     let from: number[] = [];
     let first: string | null = null;
     let kind = '';
+    let sign: Known | null = null;
+    /** What comes before the later step. */
+    let before: ((b: number) => ReadonlySet<number>) | null = null;
     if (a.kind === 'file' && isServerFile(p, a)) {
       // The file is complete with its last line; what fails before that is part of writing it.
       const lines = p.list.filter((s) => s.kind === 'Transfer' && sameName(p, a, s.index)).map((s) => s.index);
@@ -41,12 +46,16 @@ export function tooEarly(r: Reading): TalkingPoint[] {
     } else if (a.kind === 'mail') { from = [a.statement]; first = 'The e-mail is already sent'; kind = 'mail-before-booking'; }
     else if (a.kind === 'store' && !a.log && a.undone) {
       const done = outcomeOf(p, a.statement);
-      const w = p.walk(done.worked, { known: done.known, stop: (i) => saved(i) || back(i) || pass(i) });
+      sign = settled(p, a.statement);
+      const known = both(done.known, sign);
+      const w = p.walk(done.worked, { known, stop: (i) => saved(i) || back(i) || pass(i) });
       from = [...w.seen].filter(saved);
+      before = (b) => p.walk(done.worked, { known, stop: (i) => saved(i) || back(i) || pass(i) || i === b }).seen;
       first = a.thing ? `The change to ${a.thing} is already saved` : 'The first change is already saved'; kind = 'saved-before-next-step';
     }
     if (!from.length || !first) continue;
-    const ahead = p.walk(from, { stop: pass }).seen;
+    sign ??= settled(p, a.statement);
+    const ahead = p.walk(from, { stop: pass, known: sign }).seen;
     for (const b of later) {
       if (b === a || !ahead.has(b.statement) || b.statement === a.statement || b.object === a.object) continue;
       if (kind === 'saved-before-next-step' && b.kind !== 'post') continue;
@@ -55,6 +64,7 @@ export function tooEarly(r: Reading): TalkingPoint[] {
       if (p.walk([b.statement], { stop: (i) => p.loops(b.statement).includes(i) }).seen.has(a.statement)) continue;
       const end = outcomeOf(p, b.statement);
       if (!end.checked || !end.failed.length) continue;
+      if (before) { const first = before(b.statement); if (!from.some((i) => first.has(i))) continue; }
       const after = p.walk(end.failed, { stop: pass }).seen;
       if (acts.some((x) => after.has(x.statement) && ((x.kind === 'deleteFile' && a.kind === 'file') || (x.kind === 'store' && x.object === a.object && a.kind === 'store')))) continue;
       const id = `${kind}|${a.object}`;
@@ -80,40 +90,36 @@ function sameName(p: Program, a: Act, transfer: number): boolean {
 }
 
 /**
- * A rollback in one pass of a loop also takes back what earlier passes did.
+ * A rollback also takes back work that had gone well.
  *
  * The rule: `ROLLBACK WORK` undoes every database change since the last `COMMIT WORK`, whichever record it belongs to.
- * The way from a change that worked, through the head of the loop, to the rollback of a later pass holds no commit.
+ * Two shapes prove it: the way from a change that worked, through the head of the loop, to the rollback of a later pass
+ * holds no commit; or the changes of a whole loop are still unsaved when a step outside that loop fails.
  */
 export function takesBackEarlier(r: Reading): TalkingPoint[] {
   const { p, acts } = r;
   const saved = isSaved(r);
   const back = isBack(r);
-  const out: TalkingPoint[] = [];
+  const changes = acts.filter((a) => a.undone && (a.kind === 'store' || a.kind === 'post') && r.real.walk.seen.has(a.statement));
   for (const b of acts) {
     if (b.kind !== 'rollback' || !r.whole.has(b.statement)) continue;
     const loops = p.loops(b.statement);
-    if (!loops.length) continue;
-    const hit = acts.filter((a) => a.undone && (a.kind === 'store' || a.kind === 'post') && r.whole.has(a.statement)).find((a) => {
-      const shared = p.loops(a.statement).filter((x) => loops.includes(x));
-      if (!shared.length) return false;
+    const hit = changes.find((a) => {
+      const own = p.loops(a.statement);
       const done = outcomeOf(p, a.statement);
       if (a.kind === 'post' && !done.checked) return false;
-      const w = p.walk(done.worked, { known: done.known, stop: (i) => saved(i) || back(i) }).seen;
-      return shared.some((loop) => {
-        if (!w.has(loop)) return false;
-        const again = p.walk([loop], { stop: (i) => saved(i) || back(i) }).seen;
-        return again.has(b.statement);
-      });
+      const w = p.walk(done.worked, { known: both(done.known, r.real.known), stop: (i) => saved(i) || back(i) }).seen;
+      if (own.filter((x) => loops.includes(x)).some((loop) => w.has(loop) && p.walk([loop], { known: r.real.known, stop: (i) => saved(i) || back(i) }).seen.has(b.statement))) return true;
+      return own.some((x) => !loops.includes(x)) && w.has(b.statement) && (a.kind === 'post' || !!a.thing);
     });
     if (!hit) continue;
-    out.push(point(p, 'rollback-takes-earlier-work', 3, b.statement, [hit.statement],
-      'One failed record also takes back records that were fine.',
-      `When a record fails, the program undoes everything since it last saved. It does not save after every record, so ${hit.thing ? `changes to ${hit.thing}` : 'changes'} of earlier records that had worked are lost with it.`,
-      'Is it noticed today which good records were undone, and who runs them again?'));
-    break;
+    const loop = p.loops(hit.statement).some((x) => loops.includes(x));
+    return [point(p, 'rollback-takes-earlier-work', 3, b.statement, [hit.statement, ...askedBy(p, b.statement).slice(0, 1)],
+      loop ? 'One failed record also takes back records that were fine.' : 'One failure also takes back work that had gone well.',
+      `When ${loop ? 'a record' : 'this step'} fails, the program undoes everything since it last saved. ${loop ? 'It does not save after every record, so' : 'It did not save before, so all'} ${hit.thing ? `changes to ${hit.thing}` : 'changes'} ${loop ? 'of earlier records that had worked are lost with it' : 'made up to then are lost with it'}.`,
+      'Is it noticed today which good records were undone, and who runs them again?')];
   }
-  return out;
+  return [];
 }
 
 /**
@@ -135,7 +141,7 @@ export function inputDeleted(r: Reading): TalkingPoint[] {
     if (!next) continue;
     out.push(point(p, 'input-deleted-first', 3, d.statement, [read.index, next.statement],
       'The incoming file is deleted before its content is processed.',
-      `The program reads the file, deletes it and only then goes on to ${next.phrase}. If the run stops in between, the original is gone.`,
+      `The program reads the file, deletes it, and only then tries to ${next.phrase}. If the run stops in between, the original is gone.`,
       'Is there another copy of the file that a repeated run could use?'));
   }
   return out;

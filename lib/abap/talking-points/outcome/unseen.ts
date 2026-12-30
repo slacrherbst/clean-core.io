@@ -4,8 +4,9 @@ import { newTrace } from '../../../business-language/context-words';
 import { declared, passedTo } from './assume';
 import { keyOf, type Use } from './names';
 import { point } from './point';
-import { LOOPS } from './program';
+import { LOOPS, type Program } from './program';
 import type { Reading } from './reading';
+import { sameBranch } from './settled';
 
 /**
  * Something is collected or counted, and the program never uses it.
@@ -55,6 +56,19 @@ function used(r: Reading, key: string, depth = 0): boolean | null {
   return false;
 }
 
+/** Stands under a question for messages of type E or A. */
+function afterFailure(p: Program, i: number): boolean {
+  const b = p.tree.blocks[p.tree.owner[i]];
+  const head = b?.branches.map((x) => x.head).filter((h): h is number => h !== null && h < i).at(-1) ?? b?.opener;
+  return head !== null && head !== undefined && p.units[head].some((x) => /^['`][EA]+['`]$/.test(x)) && !p.units[head].includes('<>');
+}
+
+/** The same branch shows, sends or notes the case in another way. */
+function reported(p: Program, i: number): boolean {
+  const owner = p.tree.owner[i];
+  return p.list.some((s) => p.tree.owner[s.index] === owner && Math.abs(s.index - i) < 12 && ['Write', 'Message', 'Append', 'Insert', 'Transfer', 'Perform'].includes(s.kind) && sameBranch(p, i, s.index));
+}
+
 export function neverShown(r: Reading): TalkingPoint[] {
   const { p } = r;
   const out: TalkingPoint[] = [];
@@ -70,7 +84,7 @@ export function neverShown(r: Reading): TalkingPoint[] {
     if (used(r, key) !== false) continue;
     // The same text elsewhere: an export, a dynamic access by name, a component of a public structure.
     const looked = uses.some((x) => x.mode === 'test' || x.mode === 'read');
-    const trouble = TROUBLE.test(e.name) || fills.some((x) => /'E'/.test(p.units[x.statement].join(' ')));
+    const trouble = TROUBLE.test(e.name) || fills.some((x) => /'E'/.test(p.units[x.statement].join(' ')) || afterFailure(p, x.statement));
     const words = r.words.source ? variableWords(e.name, { ...r.words.source, trace: newTrace() }) : null;
     const lead = fills[0].statement;
     const proof = [e.statement, ...fills.map((x) => x.statement)];
@@ -79,11 +93,11 @@ export function neverShown(r: Reading): TalkingPoint[] {
         'The program collects problems in a list that nobody gets to see.',
         `Each time something goes wrong, the program notes it in a list. ${looked ? 'It only looks whether the list is empty' : 'It never reads that list again'}; no output, file or message shows what was noted.`,
         'Who should hear about these cases, and how do they find out today?'));
-    } else if (!table && trouble) {
+    } else if (!table && trouble && !looked && fills.some((x) => !reported(p, x.statement))) {
       const what = words && /reject|refus|skip|miss|fail|error/i.test(words) ? words.toLowerCase() : 'the cases that did not go through';
       out.push(point(p, 'count-never-shown', 2, lead, proof,
         `The program counts ${/^the /.test(what) ? what : 'cases that did not go through'}, but never says how many.`,
-        `The number is raised each time such a case comes up. It appears in no list, message or file${looked ? '; the program only compares it with a limit' : ''}.`,
+        `The number is raised each time such a case comes up. It appears in no list, message or file.`,
         'Should the result of the run name this number?'));
     }
   }

@@ -23,7 +23,7 @@ const ERROR_TYPE = /^['`][EAX]+['`]$/;
 export function resultNames(p: Program, i: number): string[] {
   const u = p.units[i];
   const out: string[] = [];
-  u.forEach((x, k) => { if (/^(?:RETURN\w*|ET_RETURN|ES_RETURN|BAPIRET\w*|MESSAGES?|E_RETURN|RESULT|ERROR\w*)$/.test(x) && u[k + 1] === '=' && isName(u[k + 2])) out.push(u[k + 2]); });
+  u.forEach((x, k) => { if (/^(?:\w*RETURN\w*|BAPIRET\w*|\w*MESSAGES?|RESULT|\w*ERRORS?|\w*LOG|SUCCESS)$/.test(x) && u[k + 1] === '=' && isName(u[k + 2])) out.push(u[k + 2]); });
   const m = u.indexOf('MESSAGES');
   if (m > 0 && u[m + 1] === 'INTO' && isName(u[m + 2])) out.push(u[m + 2]);
   return [...new Set(out)];
@@ -39,16 +39,20 @@ const SETS_SUBRC = new Set(['CallFunction', 'CallTransaction', 'Select', 'Select
 export function outcomeOf(p: Program, i: number): Outcome {
   const names = resultNames(p, i);
   const keys = new Set(names.map((n) => keyOf(p.graph.symbols, n, i)));
-  const subrc = (value: string): Known => ({ value: (k) => (k === 'global|SY-SUBRC' ? value : null), empty: (k) => value === '' && keys.has(k) });
+  const subrc = (value: string): Known => ({ value: (k, c) => (k === 'global|SY' && c === 'SUBRC' ? value : null), empty: (k) => value === '' && keys.has(k) });
   let subrcIs: 'own' | 'foundError' | 'other' = 'own';
   /** Variables a line of the message table was read into. */
   const lines = new Set(keys);
   let flag: string | null = null;
+  /** What the call gives back when it worked: a document number that is empty when it did not. */
+  const given = new Set(p.usesAt(i).filter((x) => x.mode === 'write' && !keys.has(x.key)).map((x) => x.key));
+  const giver = (value: string): Known => ({ value: (k) => (given.has(k) ? value : null), empty: () => false });
   const none: Outcome = { checked: false, worked: p.after(i).filter((x) => x >= 0), failed: [], known: OPEN, at: null };
+  const open = (): Outcome => (usedLater(p, i, keys, given) ? { ...none, checked: true } : none);
   let at = p.after(i);
   for (let hops = 0; hops < 14; hops++) {
     const n = at.filter((x) => x >= 0);
-    if (n.length !== 1) return none;
+    if (n.length !== 1) return open();
     const k = n[0];
     const u = p.units[k];
     const kind = p.list[k].kind;
@@ -63,7 +67,11 @@ export function outcomeOf(p: Program, i: number): Outcome {
       };
       if (kind === 'Loop' && mentions(keys)) {
         // `LOOP AT ret WHERE type = 'E'`: entered only when it failed. A loop over all lines asks inside.
-        if (u.some((x) => ERROR_TYPE.test(x)) && u.includes('WHERE')) return make(no, yes);
+        if (u.some((x) => ERROR_TYPE.test(x)) && u.includes('WHERE')) {
+          // `ENDLOOP` sets `sy-subrc`: 0 when the loop was entered. A question right behind it asks just that.
+          if (no >= 0 && p.list[no].kind === 'If' && p.units[no].includes('SY-SUBRC')) { subrcIs = 'foundError'; at = [no]; continue; }
+          return make(no, yes);
+        }
         const body = p.tree.blocks.find((b) => b.opener === k);
         const asks = body && p.list.slice(k, body.last).some((s) => (s.kind === 'If' || s.kind === 'Check') && p.units[s.index].some((x) => ERROR_TYPE.test(x)));
         if (!asks) return { ...none, checked: true };
@@ -80,6 +88,10 @@ export function outcomeOf(p: Program, i: number): Outcome {
           if (ok === false && ko === true) return make(no, yes);
           return { ...none, checked: true };
         }
+        if (given.size && mentions(given)) {
+          const bad = evaluate(p, u.slice(1), k, giver(''));
+          if (bad !== null && evaluate(p, u.slice(1), k, giver('4')) !== bad) return bad ? make(no, yes) : make(yes, no);
+        }
         if (mentions(lines)) {
           const error = u.some((x) => ERROR_TYPE.test(x)) && !u.includes('NOT') && !u.includes('<>') && !u.includes('NE');
           if (error) return make(no, yes);
@@ -88,7 +100,7 @@ export function outcomeOf(p: Program, i: number): Outcome {
         if (flag && mentions(new Set([flag]))) return { ...none, checked: true };
       }
       if (kind === 'Case' && (u.includes('SY-SUBRC') || mentions(lines))) return { ...none, checked: true };
-      return keys.size && usedLater(p, i, keys) ? { ...none, checked: true } : none;
+      return open();
     }
     if (kind === 'ReadTable' && u.some((x) => isName(x) && keys.has(keyOf(p.graph.symbols, x, k)))) {
       subrcIs = u.some((x) => ERROR_TYPE.test(x)) ? 'foundError' : 'other';
@@ -97,10 +109,17 @@ export function outcomeOf(p: Program, i: number): Outcome {
     } else if (kind === 'Assignment' && u[2] === 'SY-SUBRC') { flag = keyOf(p.graph.symbols, u[0], k); } else if (SETS_SUBRC.has(kind)) subrcIs = 'other';
     at = p.after(k);
   }
-  return keys.size && usedLater(p, i, keys) ? { ...none, checked: true } : none;
+  return open();
 }
 
-const usedLater = (p: Program, i: number, keys: ReadonlySet<string>): boolean => [...keys].some((k) => (p.uses.get(k) ?? []).some((x) => x.statement !== i && ['read', 'test', 'open'].includes(x.mode)));
+/** The answer is looked at before the next call overwrites it: a message is read, a document number is asked for. */
+function usedLater(p: Program, i: number, keys: ReadonlySet<string>, given: ReadonlySet<string>): boolean {
+  if (!keys.size && !given.size) return false;
+  const mine = (k: string) => keys.has(k) || given.has(k);
+  const anew = (s: number) => s === i || p.usesAt(s).some((x) => mine(x.key) && (x.mode === 'write' || x.mode === 'clear' || (x.mode === 'open' && p.list[s].kind === 'CallFunction')));
+  const seen = p.walk(p.after(i).filter((x) => x >= 0), { stop: anew }).seen;
+  return [...seen].some((s) => s !== i && p.usesAt(s).some((x) => (keys.has(x.key) && (x.mode === 'read' || x.mode === 'test' || (x.mode === 'open' && p.list[s].kind !== 'CallFunction'))) || (given.has(x.key) && x.mode === 'test')));
+}
 
 /** The two ways of a decision: condition true, condition false. */
 function split(p: Program, k: number): [number, number] {

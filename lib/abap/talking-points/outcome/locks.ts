@@ -2,6 +2,7 @@ import type { TalkingPoint } from '../types';
 import { point } from './point';
 import type { Reading } from './reading';
 import { outcomeOf } from './result';
+import { askedBy } from './settled';
 
 /**
  * A record stays locked for others after the program has left.
@@ -14,7 +15,7 @@ export function lockKept(r: Reading): TalkingPoint[] {
   const { p, acts } = r;
   const out: TalkingPoint[] = [];
   const dialog = p.graph.routines.some((x) => x.kind === 'module');
-  const object = (name: string | null) => (name ?? '').replace(/^.*?(?:ENQUEUE|DEQUEUE)_/, '');
+  const object = (name: string | null) => (name ?? '').replace(/^.*?(?:ENQUEUE|DEQUEUE)_|_(?:ENQUEUE|DEQUEUE)$/, '');
   for (const l of acts) {
     if (l.kind !== 'lock' || !l.object || !r.whole.has(l.statement)) continue;
     const frees = new Set(acts.filter((a) => a.kind === 'commit' || a.kind === 'rollback' || (a.kind === 'unlock' && (object(a.object) === object(l.object) || object(a.object) === 'ALL'))).map((a) => a.statement));
@@ -27,6 +28,14 @@ export function lockKept(r: Reading): TalkingPoint[] {
       if (dialog) return ['LeaveToScreen', 'LeaveScreen', 'LeaveListProcessing'].includes(kind);
       return !p.standalone && kind !== 'LeaveProgram' && !(kind === 'Message' && !p.units[i].includes('RAISING'));
     });
+    const again = p.loops(l.statement).find((x) => w.seen.has(x) && p.routineOf(x) === p.routineOf(l.statement));
+    if (!p.standalone && !dialog && !unlocks.length && again !== undefined) {
+      out.push(point(p, 'lock-kept', 2, l.statement, [again],
+        'The program locks one record after the other and releases none of them.',
+        'It locks each record it looks at, also those it does not use in the end. They stay locked for everybody else until the calling program saves or ends.',
+        'Do people run into locked records although nobody works on them?'));
+      continue;
+    }
     const early = leaves.length > 0 && unlocks.length > 0;
     if (p.standalone && !dialog) {
       // In a report: the next record is taken while the lock of this one is still held.
@@ -42,7 +51,7 @@ export function lockKept(r: Reading): TalkingPoint[] {
     }
     if (!early) continue;
     const lead = leaves.sort((a, b) => a - b)[0];
-    out.push(point(p, 'lock-kept', 2, lead, [l.statement, ...leaves.slice(0, 6), ...unlocks.map((a) => a.statement).slice(0, 2)],
+    out.push(point(p, 'lock-kept', 2, lead, [l.statement, ...leaves.slice(0, 6), ...leaves.slice(0, 6).flatMap((i) => askedBy(p, i).slice(0, 1)), ...unlocks.map((a) => a.statement).slice(0, 2)],
       'When the program stops early, the record stays locked for everybody else.',
       `The program locks the record at the start and unlocks it at the regular end. ${leaves.length > 1 ? `On ${leaves.length} other ways out` : 'On another way out'} it leaves without unlocking, so the record stays locked until the person or the calling program ends the session.`,
       'Do colleagues sometimes find a record locked although nobody works on it?'));

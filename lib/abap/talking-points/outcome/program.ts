@@ -46,6 +46,8 @@ export interface WalkOptions {
   known?: Known;
   /** Go on in the callers when the routine the walk starts in is left. Default true. */
   up?: boolean;
+  /** A loop that has seen its last row: it is left, not entered. */
+  through?: number;
 }
 
 export interface Program {
@@ -231,7 +233,7 @@ function read(source: string): Program {
   }
 
   const walk = (from: readonly number[], options: WalkOptions = {}): Walk => {
-    const { stop, known, up = true } = options;
+    const { stop, known, up = true, through } = options;
     const seen = new Set<number>();
     const ends = new Set<number>();
     const queue: number[] = [];
@@ -277,7 +279,7 @@ function read(source: string): Program {
       const step = steps.get(i);
       if (!step) return;
       if (step.test) {
-        const truth = known ? truthOf(program, i, known) : null;
+        const truth = i === through ? false : known ? truthOf(program, i, known) : null;
         if (truth !== false) go(step.test.yes, i);
         if (truth !== true) go(step.test.no, i);
       }
