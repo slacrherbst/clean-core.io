@@ -1,3 +1,4 @@
+import { openFold } from './helpers/folds';
 import { test, expect, type Page } from './helpers/test';
 import fs from 'fs';
 import path from 'path';
@@ -575,6 +576,7 @@ test.describe('the editor of roadmap 3.1', () => {
     await openMap(page);
 
     const model = readingModel();
+    await openFold(page, '[data-process-map-traceability]');
     // The stored quote arrives after the map: read the line once it has settled, or the comparison below races it.
     await expect(page.locator('[data-process-map-traceability]')).toContainText('Measured and kept', { timeout: 60000 });
     const traceability = await page.locator('[data-process-map-traceability]').innerText();

@@ -7,7 +7,7 @@ import ProcessDocumentationView from '@/components/documentation/ProcessDocument
 import CcAnchor from '@/components/cc/Anchor';
 import CcTable from '@/components/cc/Table';
 import { Honest, SourceDialog } from '@/components/ui393';
-import { useAroundTheMap } from '@/hooks/useAroundTheMap';
+import type { AroundTheMapText } from '@/lib/around-the-map';
 import { couplingSummary, inventorySummary } from '@/lib/documentation-lists';
 import { documentationPage } from '@/lib/documentation-page';
 import type { DocumentationReading } from '@/lib/documentation-reading';
@@ -20,10 +20,9 @@ import { DEMO_ROUTE, DEMO_SUBJECT } from '@/lib/demo-marks';
  * are said on the page: the files need an account, and the SOP and RACI a model proposes are not shown, because the
  * demo calls no model.
  */
-export default function DemoDocumentation({ demo, source, reading }: { demo: DemoProject; source: string | null; reading: DocumentationReading | null }) {
+export default function DemoDocumentation({ demo, source, reading, around }: { demo: DemoProject; source: string | null; reading: DocumentationReading | null; around: AroundTheMapText | null }) {
   const { process, inventory, coupling } = demo.documentation;
-  const around = useAroundTheMap({ project: null, projectId: 'demo', owner: false, model: false, source });
-  const page = useMemo(() => (process?.document ? documentationPage({ document: process.document, model: process.model, around: around.text }) : null), [process, around.text]);
+  const page = useMemo(() => (process?.document ? documentationPage({ document: process.document, model: process.model, around }) : null), [process, around]);
 
   if (!process?.document || !page) {
     return <Honest title="The process could not be read from the example" text="A real run reads the process from your code and writes its description here." />;
@@ -36,7 +35,7 @@ export default function DemoDocumentation({ demo, source, reading }: { demo: Dem
         document={process.document}
         title={DEMO_SUBJECT}
         reading={reading ?? 'failed'}
-        rolesPending={around.state === 'reading'}
+        rolesState={around ? 'ready' : 'failed'}
         sourceLine={`${demo.sourceFile}, the example of this demo`}
         exports={{ kinds: ['docx', 'html', 'md', 'print', 'bpmn'], onExport: () => undefined, account: true, note: 'With an account you take the description of your own program away in this format.' }}
         analyzeHref={`${DEMO_ROUTE}/analyze`}

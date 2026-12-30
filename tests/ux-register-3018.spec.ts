@@ -177,7 +177,9 @@ test('UX-155, UX-159: rendered, the loading sentence is hidden before 300 ms and
     define: { 'process.env.NODE_ENV': '"production"' },
     logLevel: 'silent',
   });
-  await page.clock.install();
+  // Paused: an installed clock runs on in real time, and a slow machine passes the 300 ms by itself.
+  await page.clock.install({ time: 0 });
+  await page.clock.pauseAt(1000);
   await page.setContent(
     '<style>.sr-only{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border-width:0}</style><div id="root"></div>',
   );

@@ -171,7 +171,7 @@
     text-decoration: none;
     cursor: pointer;
   }
-  .u3-chipbtn:hover {
+  .u3-chipbtn:not([aria-pressed='true']):hover {
     border-color: var(--cc-ink);
   }
   .u3-chipbtn[aria-pressed='true'] {
@@ -531,6 +531,12 @@
   .u3-fold > div {
     padding: 0 26px 22px;
     font-size: 14px;
+  }
+  .u3-fold[data-process-map-about] > :is(summary, div) {
+    padding-inline: 0;
+  }
+  .u3-fold[data-process-map-about] > div {
+    padding-bottom: 4px;
   }
 
   /* ---- table with groups ---- */
@@ -1026,15 +1032,29 @@
     grid-template-columns: repeat(3, minmax(0, 1fr));
     gap: 16px;
   }
+  /* Cards of one row share their inner rows, so what stands in them lines up: pill, title, text, boxes. */
+  .u3-two[data-rows] {
+    row-gap: 0;
+  }
+  .u3-two[data-rows] > * {
+    display: grid;
+    grid-row: span 4;
+    grid-template-rows: subgrid;
+    margin-bottom: 16px;
+  }
   .u3-ba {
     display: grid;
     grid-template-columns: minmax(0, 1fr) 24px minmax(0, 1fr);
     gap: 10px;
-    align-items: center;
     margin-top: 14px;
   }
+  .u3-ba > svg {
+    align-self: center;
+  }
   .u3-ba > div {
-    min-height: 74px;
+    display: grid;
+    align-content: center;
+    min-height: 56px;
     border-radius: 9px;
     padding: 10px 12px;
     font-size: 13px;
@@ -1051,6 +1071,74 @@
     border: 1px solid var(--cc-accent-line);
     background: var(--cc-accent-wash);
     font-weight: 600;
+  }
+
+  /* ---- a fold that must be seen: a card with its own button ---- */
+  .u3-callfold {
+    overflow: hidden;
+    border: 1px solid var(--cc-accent-line);
+    border-radius: 16px;
+    background: var(--cc-accent-soft);
+  }
+  .u3-section > .u3-callfold {
+    margin-top: 0;
+  }
+  .u3-callfold > summary {
+    display: grid;
+    grid-template-columns: 48px minmax(0, 1fr) auto;
+    gap: 4px 18px;
+    align-items: center;
+    padding: 20px 26px;
+    cursor: pointer;
+    list-style: none;
+    color: var(--cc-ink);
+  }
+  .u3-callfold > summary::-webkit-details-marker {
+    display: none;
+  }
+  .u3-callfold > summary:focus-visible {
+    outline: 2px solid var(--cc-focus);
+    outline-offset: -4px;
+    border-radius: 16px;
+  }
+  .u3-callfold > summary > .u3-tile {
+    background: var(--cc-accent);
+    color: var(--cc-on-dark);
+  }
+  .u3-callfold > summary b {
+    display: block;
+    font-size: 18px;
+    font-weight: 700;
+    line-height: 1.35;
+  }
+  .u3-callfold > summary small {
+    display: block;
+    margin-top: 2px;
+    font-size: 14px;
+    line-height: 1.5;
+    color: var(--cc-ink-body);
+  }
+  .u3-callfold > summary:hover > .u3-btn {
+    border-color: var(--cc-brand-deep);
+    color: var(--cc-brand-deep);
+  }
+  .u3-callfold > summary > .u3-btn > svg {
+    transition: transform 0.15s;
+  }
+  .u3-callfold[open] > summary > .u3-btn > svg {
+    transform: rotate(180deg);
+  }
+  .u3-callfold > summary > .u3-btn > [data-when='open'],
+  .u3-callfold[open] > summary > .u3-btn > [data-when='closed'] {
+    display: none;
+  }
+  .u3-callfold[open] > summary > .u3-btn > [data-when='open'] {
+    display: inline;
+  }
+  .u3-callfold > div {
+    padding: 22px 26px 26px;
+    border-top: 1px solid var(--cc-accent-line);
+    background: var(--cc-surface);
   }
 
   /* ---- honest states ---- */
@@ -1168,7 +1256,7 @@
     text-decoration: none;
     white-space: nowrap;
   }
-  .u3-tool:hover {
+  .u3-tool:not([aria-current='page']):hover {
     border-color: var(--cc-field-border);
     color: var(--cc-ink);
   }
@@ -1203,7 +1291,7 @@
     text-align: left;
     cursor: pointer;
   }
-  .u3-views > button:hover {
+  .u3-views > button:not([aria-checked='true']):hover {
     border-color: var(--cc-ink);
   }
   .u3-views > button > span:first-child {
@@ -1406,7 +1494,7 @@
     text-align: left;
     cursor: pointer;
   }
-  .u3-explorelist button:hover {
+  .u3-explorelist button:not([aria-current='true']):hover {
     background: var(--cc-surface-muted);
   }
   .u3-explorelist small {
@@ -1575,6 +1663,17 @@
     font-weight: 700;
     transition: flex-grow 0.25s;
   }
+  .u3-sbar > span:not([data-keep]) {
+    container-type: inline-size;
+  }
+  .u3-sbar > span > span {
+    white-space: nowrap;
+  }
+  @container (max-width: 25px) {
+    .u3-sbar > span > span {
+      display: none;
+    }
+  }
   .u3-sbar > span[data-keep] {
     background: var(--cc-accent);
     color: var(--cc-on-dark);
@@ -1677,7 +1776,7 @@
     text-align: left;
     cursor: pointer;
   }
-  .u3-rt button:hover {
+  .u3-rt button:not([aria-current='true']):hover {
     background: var(--cc-surface-muted);
   }
   .u3-rt button > span:first-child {
@@ -2481,6 +2580,24 @@
     }
     .u3-ba {
       grid-template-columns: minmax(0, 1fr);
+    }
+    .u3-ba > div {
+      min-height: 0;
+    }
+    .u3-callfold > summary {
+      grid-template-columns: 40px minmax(0, 1fr);
+      padding: 18px 20px;
+    }
+    .u3-callfold > summary > .u3-tile {
+      width: 40px;
+      height: 40px;
+    }
+    .u3-callfold > summary > .u3-btn {
+      grid-column: 1 / -1;
+      margin-top: 10px;
+    }
+    .u3-callfold > div {
+      padding: 16px 12px 20px;
     }
     .u3-ba > svg {
       justify-self: center;

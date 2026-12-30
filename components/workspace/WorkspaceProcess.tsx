@@ -1,5 +1,6 @@
 'use client';
 
+import { showAmountsIn } from '@/lib/format';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import dynamic from 'next/dynamic';
 import { FileCode2, X } from 'lucide-react';
@@ -241,7 +242,7 @@ export default function WorkspaceProcess({
       void Promise.all([import('@/lib/process-walk-guide'), import('@/lib/process-tour')]).then(([g, t]) => {
         if (cancelled) return;
         const guide = g.buildWalkGuide(signed.source, current, walkOrder(current, null), tourEngine);
-        setRead({ model: current, guide, tour: t.buildProcessTour(guide, current, t.tourReadingOf(signed.source, tourEngine)) });
+        setRead({ model: current, guide, tour: showAmountsIn(t.buildProcessTour(guide, current, t.tourReadingOf(signed.source, tourEngine))) });
       });
     }, 0);
     return () => {

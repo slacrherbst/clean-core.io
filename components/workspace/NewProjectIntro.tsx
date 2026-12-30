@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useMemo } from 'react';
-import { Box, CircleHelp, Cloud, FileCode, Layers, TriangleAlert } from 'lucide-react';
+import { Box, Bot, CircleHelp, Cloud, Database, FileCode, FileCode2, Layers, ScanSearch, TriangleAlert, Upload } from 'lucide-react';
 import {
   CLEAN_CORE_LEVEL_CAVEAT,
   CLEAN_CORE_MEANING,
@@ -33,6 +33,7 @@ import CleanCoreDiagram from './CleanCoreDiagram';
 
 type Icon = React.ComponentType<{ size?: number; 'aria-hidden'?: boolean }>;
 const DIFFERENCE_ICONS: Record<string, Icon> = { 'file-code': FileCode, 'circle-help': CircleHelp, layers: Layers };
+const STATION_ICONS: Record<string, Icon> = { source: FileCode2, engine: ScanSearch, 'sap-data': Database, 'your-imports': Upload, model: Bot };
 const PLACE_ICONS: Record<string, Icon> = { core: Box, inside: Layers, outside: Cloud, breach: TriangleAlert };
 
 export default function NewProjectIntro({
@@ -88,9 +89,12 @@ export default function NewProjectIntro({
         <div data-new-project-evidence="">
           <CardTitle>{wt('newProject.evidenceFrom')}</CardTitle>
           <PointList
-            items={stations.map((station) => ({
+            items={stations.map((station) => {
+              const Icon = STATION_ICONS[station.key];
+              return {
               key: station.key,
-              icon: <CcProvenanceChip value={station.provenance} />,
+              icon: <Icon size={18} aria-hidden={true} />,
+              side: <span><CcProvenanceChip value={station.provenance} /></span>,
               text: (
                 <span data-evidence-station={station.key}>
                   <b>{station.label}</b>
@@ -104,7 +108,8 @@ export default function NewProjectIntro({
                   ))}
                 </span>
               ),
-            }))}
+              };
+            })}
           />
         </div>
       </Columns>

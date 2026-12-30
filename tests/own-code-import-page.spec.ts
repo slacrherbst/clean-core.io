@@ -148,8 +148,9 @@ test.describe('own code: choose, check, start', () => {
     await expect(paid).toHaveAttribute('data-own-code-paid', 'free');
     await expect(paid.locator('input')).toHaveCount(0);
     await expect(paid.locator('[data-own-code-paid-statement]')).toHaveText('Free. This run uses one of your 5 analyses; 3 left after it.');
-    await expect(paid.locator('[data-own-code-settings]')).toHaveAttribute('href', '/settings');
-    await expect(page.locator('[data-own-code-same-source]')).toContainText('this source was already analyzed');
+    // The other way, an own key, stands in the fold right under the table (3.9.3).
+    await expect(page.locator('[data-own-code-settings]')).toHaveAttribute('href', '/settings#own-key');
+    await expect(page.locator('[data-own-code-same-source]')).toContainText('The same code again is free');
   });
 
   test('"Start analysis" writes one project with the joined source, and the workspace signs it', async ({ page }) => {
@@ -241,7 +242,7 @@ test.describe('own code: after the run, the workspace', () => {
     // Said before the click, in the consent texts `startRun.*` (legal review
     // 06.11.2026): that the run is free, and that no model is called.
     const notice = page.locator('[data-own-code-cost]');
-    await expect(notice).toHaveText('Free. This run uses one of your 5 analyses; 4 left after it. · Calls no AI model. Your code does not leave the platform.');
+    await expect(notice).toHaveText('Calls no AI model. Your code does not leave the platform. Free. This run uses one of your 5 analyses; 4 left after it.');
     const gemini: string[] = [];
     page.on('request', (req) => {
       if (req.url().includes('/api/gemini')) gemini.push(req.url());

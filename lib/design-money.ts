@@ -3,7 +3,7 @@ import { economicsGuardRail } from './economics-guard-rail';
 import type { EconomicsRecord } from './economics-record';
 import type { CostAssumptions } from './cost-assumptions';
 import { yearsWords } from './economics-answer';
-import { formatDays, formatMoneyRangeOutward } from './format';
+import { formatDayRange, formatMoneyRangeOutward } from './format';
 import type { ManagementMoney } from './design-view';
 
 export function managementMoney(assumptions: CostAssumptions | null | undefined): ManagementMoney {
@@ -15,7 +15,7 @@ export function managementMoney(assumptions: CostAssumptions | null | undefined)
   const { days } = rebuild;
   return {
     rebuild: range(rebuild),
-    rebuildDays: days ? (days.low === days.high ? `${formatDays(days.low)} days` : `${formatDays(days.low)} to ${formatDays(days.high)} days`) : null,
+    rebuildDays: days ? formatDayRange(days.low, days.high) : null,
     keep: range(keep),
     years: rebuild.years ? yearsWords(rebuild.years) : keep.years ? yearsWords(keep.years) : null,
   };

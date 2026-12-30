@@ -20,8 +20,8 @@ export default function LineChip({ lines }: { lines: LineRange | null | undefine
   );
 }
 
-/** A text with its chips behind it; the first chip never stands alone on a line. */
-export function WithLines({ text, lines }: { text: string; lines?: LineRange | readonly LineRange[] | null }) {
+/** A text with its chips behind it; the first chip never stands alone on a line, with `together` none does. */
+export function WithLines({ text, lines, together }: { text: string; together?: boolean; lines?: LineRange | readonly LineRange[] | null }) {
   const isPair = Array.isArray(lines) && lines.length === 2 && lines.every((l) => typeof l === 'number');
   const list = (Array.isArray(lines) && !isPair ? (lines as readonly LineRange[]) : [lines as LineRange | null | undefined]).filter((l) => lineRangeOf(l));
   if (!list.length) return <>{text}</>;
@@ -33,8 +33,16 @@ export function WithLines({ text, lines }: { text: string; lines?: LineRange | r
         {text.slice(cut).trimEnd()}
         {'\u00a0'}
         <LineChip lines={list[0]} />
+        {together
+          ? list.slice(1).map((l, i) => (
+              <React.Fragment key={i}>
+                {'\u00a0'}
+                <LineChip lines={l} />
+              </React.Fragment>
+            ))
+          : null}
       </span>
-      {list.slice(1).map((l, i) => (
+      {(together ? [] : list.slice(1)).map((l, i) => (
         <React.Fragment key={i}>
           {' '}
           <LineChip lines={l} />

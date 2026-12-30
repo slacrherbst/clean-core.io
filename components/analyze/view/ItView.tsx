@@ -1,7 +1,8 @@
 'use client';
 
 import React, { useState } from 'react';
-import { ArrowRight, FileCode2, FileQuestion, Gauge, PackageX, Route, ScanLine, ShieldAlert } from 'lucide-react';
+import { SEVERITY } from '@/lib/severity';
+import { ArrowRight, FileCode2, FileQuestion, Gauge, ListChecks, PackageX, Route, ScanLine, ShieldAlert } from 'lucide-react';
 import {
   BeforeAfter,
   Card,
@@ -27,13 +28,14 @@ import {
   type PillTone,
 } from '@/components/ui393';
 import { scoreBand } from '@/lib/clean-core-score';
-import { findingsAtPlaces, type FindingTotals } from '@/lib/findings-view';
+import { findingsAtPlaces, severitySplit, type FindingTotals } from '@/lib/findings-view';
 import { ANALYZE_IT_IDS, type ChangeRisk, type SequenceRow } from '@/lib/analyze-it';
 import { humaniseRoutine } from '@/lib/abap/plain-language';
 import type { ItGlance, ItObjectGroup, ItViewData } from '@/lib/analyze-it-view';
 
 const GLANCE_ICONS = { effort: Gauge, risk: ShieldAlert, coverage: ScanLine, route: Route } as const;
-const SEVERITY_TONE: Record<string, PillTone> = { Critical: 'error', High: 'warning', Medium: 'neutral', Low: 'neutral' };
+/** The colour of a severity comes from the one list (`lib/severity.ts`), as in the list of all findings. */
+const SEVERITY_TONE: Record<string, PillTone> = Object.fromEntries(Object.values(SEVERITY).map((s) => [s.value, s.state === 'information' ? 'info' : s.state]));
 const MARK_TONE = { D: 'error', C: 'warning', B: 'neutral', A: 'info', none: 'neutral', own: 'accent' } as const;
 const NUMBERS = ['Nothing', 'One thing', 'Two things', 'Three things', 'Four things'];
 const ROWS = 6;
@@ -171,7 +173,7 @@ export default function ItView(p: ItViewProps) {
             source={p.source}
             routines={data.routines}
             notes={data.notes.map((n) => ({ ...n, heavy: n.severity === 'Critical' || n.severity === 'High', pill: <Pill tone={SEVERITY_TONE[n.severity] ?? 'neutral'}>{n.severity}</Pill> }))}
-            start={p.atLine ?? data.startLine}
+            start={p.atLine}
           />
         ) : (
           <Honest icon={<FileCode2 size={24} aria-hidden={true} />} title="The source is not here" text="Without the source the code cannot be shown. The findings below still name their lines." />
@@ -180,7 +182,7 @@ export default function ItView(p: ItViewProps) {
           <FoldList>
             {p.sequence.rows.length ? (
               <Fold id={ANALYZE_IT_IDS.sequence} title="What the program calls, in order" note={String(p.sequence.rows.length + p.sequence.more)} data-analyze-sequence={String(p.sequence.rows.length)}>
-                <Statements items={p.sequence.rows.map((r) => ({ key: `${r.line}-${r.name}`, title: humaniseRoutine(r.name), text: r.name, lines: r.line }))} />
+                <Statements items={p.sequence.rows.map((r) => ({ key: `${r.line}-${r.name}`, title: data.routines.find((x) => x.name === r.name.toUpperCase())?.title ?? humaniseRoutine(r.name), text: r.name, lines: r.line }))} />
                 {p.sequence.more ? <p className="u3-sub">{`And ${p.sequence.more} more calls.`}</p> : null}
               </Fold>
             ) : null}
@@ -195,15 +197,15 @@ export default function ItView(p: ItViewProps) {
 
       <Section id={ANALYZE_IT_IDS.focus} title={data.solve.length ? `${NUMBERS[data.solve.length] ?? data.solve.length} to solve first` : 'What to solve first'} sub="In this order: what can damage data comes before what is only old." data-analyze-solve={String(data.solve.length)}>
         {data.solve.length ? (
-          <Columns of={2}>
+          <Columns of={2} aligned>
             {data.solve.map((s) => (
-              <Card key={s.key} pad data-analyze-focus-card={s.key}>
+              <Card key={s.key} pad data-analyze-focus-card={s.key} data-focus-kind={s.kind}>
                 <Pills>
                   <Pill tone={SEVERITY_TONE[s.severity] ?? 'neutral'}>{s.severity}</Pill>
                 </Pills>
                 <h3>{s.title}</h3>
                 <p>
-                  <WithLines text={s.text} lines={s.lines.map((l) => `L${l}`)} />
+                  <WithLines together text={s.text} lines={s.lines.map((l) => `L${l}`)} />
                 </p>
                 <BeforeAfter code={s.code} after={s.after} />
               </Card>
@@ -213,11 +215,14 @@ export default function ItView(p: ItViewProps) {
           <Honest icon={<ShieldAlert size={24} aria-hidden={true} />} title="Nothing was found that has to be solved first" text="The checks are not the whole program, so this is not a clean bill." />
         )}
         {p.findingsDetail ? (
-          <FoldList>
-            <Fold id={ANALYZE_IT_IDS.kinds} title="All findings, with their lines" note={findingsAtPlaces(p.findingsTotals, false)} data-analyze-findings="">
-              {p.findingsDetail}
-            </Fold>
-          </FoldList>
+          <Fold
+            id={ANALYZE_IT_IDS.kinds}
+            title={p.findingsTotals.findings ? `See all ${findingsAtPlaces(p.findingsTotals)}` : 'All findings'}
+            call={{ icon: <ListChecks size={24} aria-hidden={true} />, text: p.findingsTotals.findings ? `${severitySplit(p.findingsTotals)}. Each with its lines.` : 'The checks found nothing. What they looked at stands here.', show: 'Show all findings', hide: 'Hide the findings' }}
+            data-analyze-findings=""
+          >
+            {p.findingsDetail}
+          </Fold>
         ) : null}
       </Section>
 

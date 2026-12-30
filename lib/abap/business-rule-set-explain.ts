@@ -18,6 +18,7 @@ import { customerTextProvenance, type CustomerTexts } from './customer-texts';
 import { dateValuesOf, datesInWords, declaredScalarTypes } from './date-values';
 import { engineReads390Apply } from './engine-reads-390-gate';
 import { engineReads391Apply } from './engine-reads-391-gate';
+import { engineReads393Apply } from './engine-reads-393-gate';
 
 export { constantUsesOf, runFactsOf, type ConstantUse, type RunFacts } from './constant-uses';
 
@@ -457,6 +458,14 @@ function effectOf(statement: AbapStatement, facts: ExplainFacts, ctx: PlainConte
   const made = ctx.reads391
     ? /^CREATE\s+OBJECT\s+([\w<>~>-]+)\s+TYPE\s+([\w/]+)/i.exec(text) ?? /^([\w<>~>-]+)\s*\??=\s*NEW\s+([\w/]+)\s*\(/i.exec(text) : null;
   if (made) return `uses the class ${made[2].toUpperCase()} for the ${lcFirst(humaniseField(made[1], ctx))}`;
+  if (ctx.reads393) {
+    if (/^COMMIT\s+WORK\b/i.test(text)) return 'saves the changes for good';
+    if (/^ROLLBACK\s+WORK\b/i.test(text)) return 'takes back the changes not saved yet';
+    const started = /^SUBMIT\s+(\(?)([\w/]+)/i.exec(text);
+    if (started) return started[1] ? 'starts another program' : `starts the program ${started[2].toUpperCase()}`;
+    const called = /^[\w<>/~-]+?(?:->|=>)([\w/~]+)\(/i.exec(text)?.[1];
+    if (called) return `goes on to “${stepWords(called.replace(/^.*~/, ''), ctx)}”`;
+  }
   switch (keyword) {
     case 'PERFORM': {
       const name = /^PERFORM\s+([\w/]+)/i.exec(text)?.[1];
@@ -533,6 +542,10 @@ function effectOf(statement: AbapStatement, facts: ExplainFacts, ctx: PlainConte
     }
   }
 }
+
+/** Statements that only prepare data inside the program; any other one without words of its own is said to be there. */
+const ONLY_PREPARES = /^(?:APPEND|CLEAR|FREE|REFRESH|SORT|READ|LOOP|ENDLOOP|DATA|FIELD-SYMBOLS|ASSIGN|UNASSIGN|MOVE|MOVE-CORRESPONDING|CONCATENATE|SPLIT|CONDENSE|TRANSLATE|REPLACE|FIND|SHIFT|COMPUTE|COLLECT|INSERT|MODIFY|DELETE|TYPES|CONSTANTS|TRY|ENDTRY|CATCH|ENDIF|ENDCASE|ENDDO|ENDWHILE|DO|WHILE)$/i;
+const onlyPrepares = (s: AbapStatement): boolean => ONLY_PREPARES.test(s.keyword) || /^[\w<>/~\[\]-]+\s*\??[+\-*/&]?=/.test(s.text.trim());
 
 function joinWords(items: readonly string[]): string {
   if (items.length <= 1) return items[0] ?? '';
@@ -1102,7 +1115,9 @@ function sidesOf(rc: RuleContext, facts: ExplainFacts, ctx: PlainContext): { hol
   const holds: ExplainedSentence = {
     text: holdsEffects.length
       ? `Where it holds: the program ${joinWords(holdsEffects)}.`
-      : 'Where it holds: the branch does nothing a business reader would see — it prepares data for later steps.',
+      : ctx.reads393 && !body.every(onlyPrepares)
+        ? 'Where it holds: the branch runs steps this reading has no words for; its lines show them.'
+        : 'Where it holds: the branch does nothing a business reader would see — it prepares data for later steps.',
     anchors: [armRange],
   };
   const rest = place.branch.arms.slice(place.armIndex + 1);
@@ -1832,7 +1847,7 @@ export function explainBusinessRules(
   const reads3021 = engineReads3021Apply(engineVersion);
   const run = runFactsOf(source, engineVersion);
   const texts = engineReads310Apply(engineVersion) && customerTexts ? customerTexts : null;
-  const ctx = plainContext(source, { engineVersion, ...(texts ? { customerTexts: texts } : {}) });
+  const ctx: PlainContext = { ...plainContext(source, { engineVersion, ...(texts ? { customerTexts: texts } : {}) }), reads393: engineReads393Apply(engineVersion) };
   const hasInclude = facts.statements.some((s) => s.keyword.toUpperCase() === 'INCLUDE' && !/^INCLUDE\s+(?:TYPE|STRUCTURE)\b/i.test(s.text));
   // The values the code tests one field against, across rules — for "handled by another rule".
   const siblings = new Map<string, string[]>();

@@ -8,6 +8,7 @@ import { TERMS_VERSION } from '../lib/constants';
 import { EXAMPLE_SNIPPETS } from '../lib/example-snippets';
 import { adminGetDoc, adminSetCustomClaim, adminSetDoc } from './helpers/admin-seed';
 import { signInViaLanding } from './helpers/sign-in';
+import { openFold } from './helpers/folds';
 
 /**
  * Roadmap 3.0.6, left open by the 3.0.5 QA loop: two rendered tests the source
@@ -86,6 +87,8 @@ test.describe('the IT view explains a level on hover, on a tap, and closes on Es
     await page.goto(`/project/${PROJECT_ID}/analyze?view=it`, { waitUntil: 'domcontentloaded' });
     await expect(page.locator('[data-analyze-touch]'), 'the IT view never arrived').toBeVisible({ timeout: 90000 });
     await dismissCoachMarks(page);
+    // The list of objects stands in its fold since 3.9.3.
+    await openFold(page, `[data-it-use-level="${BAPI}"]`);
     const trigger = page.locator(`[data-it-use-level="${BAPI}"] [data-cc-level-trigger]`).first();
     await expect(trigger).toBeVisible({ timeout: 60000 });
     await trigger.scrollIntoViewIfNeeded();
@@ -175,7 +178,7 @@ test.describe('the own-code import asks for the target, and the signed run follo
     await expect(choice.locator('[data-target-edition-option="private"]')).toContainText('SAP Cloud ERP Private');
     await expect(choice.getByRole('radio', { checked: true })).toHaveValue('private');
     // A real choice: the radio group is reachable and named.
-    await expect(choice.getByRole('radiogroup')).toHaveAccessibleName(/target system/i);
+    await expect(choice.getByRole('group')).toHaveAccessibleName(/SAP system/i);
     await choice.locator('[data-target-edition-option="public"]').click();
     await expect(choice).toHaveAttribute('data-target-edition', 'public');
     await expect(choice.locator('[data-target-edition-option="public"]')).toHaveAttribute('data-selected', 'true');

@@ -4,6 +4,7 @@ import DemoWorkspace from '@/components/demo/DemoWorkspace';
 import { buildDemoProject, demoSource } from '@/lib/demo-project';
 import { buildDemoDesign } from '@/lib/demo-design';
 import { readDocumentation } from '@/lib/documentation-reading';
+import { readBusinessView } from '@/lib/analyze-business-view';
 import { APP_VERSION } from '@/lib/version';
 import { PHASES, type PhaseKey } from '@/lib/workflow-steps';
 import { DEMO_PROJECT_TITLE, DEMO_STRIP_NOTICE } from '@/lib/demo-marks';
@@ -55,5 +56,7 @@ export default async function DemoStagePage({ params }: { params: Promise<{ stag
   const source = phase.key === 'documentation' ? demoSource() : null;
   const document = demo.documentation.process?.document ?? null;
   const documentation = source && document ? readDocumentation({ source, engineVersion: APP_VERSION, document }) : null;
-  return <DemoWorkspace demo={demo} stage={phase.key as PhaseKey} design={design} source={source} documentation={documentation} />;
+  // Read here, not in the browser: the chapter "Who is involved" stands in the page that is served and printed.
+  const around = source ? readBusinessView({ source, engineVersion: APP_VERSION }).text : null;
+  return <DemoWorkspace demo={demo} stage={phase.key as PhaseKey} design={design} source={source} documentation={documentation} around={around} />;
 }

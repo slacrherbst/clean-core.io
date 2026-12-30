@@ -11,6 +11,12 @@ import { explainBusinessRules } from '../lib/abap/business-rule-set-explain';
 import { buildProcessFactsFor } from '../lib/abap/process-facts';
 import { wordingEngine } from '../lib/abap/plain-language';
 import { plainWordingFor } from '../lib/business-card';
+import { readBusinessView } from '../lib/analyze-business-view';
+import { proposeEffort, proposeMaintenanceBaseline } from '../lib/cost-assumptions';
+import { initialCostAssumptions } from '../lib/cost-options';
+import { decideCostLine } from '../lib/decide';
+import { demoSource } from '../lib/demo-project';
+import { effectiveAssumptions } from '../lib/economics-view';
 import { managementMoney } from '../lib/design-money';
 import { readDesign, type DesignReading } from '../lib/design-reading';
 import { architectDecisions, ruleBoard } from '../lib/design-view';
@@ -225,5 +231,26 @@ test.describe('Management: can we go ahead?', () => {
     const html = draw('management', screenOf(EXAMPLE, { readerNote: 'Only the owner can change this.' }));
     expect(html).not.toContain('data-design-decide');
     expect(html).toContain('Only the owner can change this.');
+  });
+});
+
+test.describe('one figure and one reading for every page', () => {
+  test('Design, Decide and Economics name the same days for the same program', () => {
+    for (const { loc, score } of [{ loc: 57, score: 40 }, { loc: 260, score: 55 }, { loc: 1200, score: 30 }]) {
+      const proposals = { effort: proposeEffort(loc), baseline: proposeMaintenanceBaseline(loc, score) };
+      const assumptions = effectiveAssumptions(initialCostAssumptions(), proposals);
+      const design = managementMoney(assumptions).rebuildDays;
+      expect(design).toMatch(/^\d+(\.5)?( to \d+(\.5)?)? days$/);
+      expect(design).toBe(decideCostLine({ stored: null, seed: initialCostAssumptions(), proposals }).rebuildDays);
+    }
+    // The words are built in one place.
+    for (const file of ['lib/decide.ts', 'lib/economics-view.ts', 'lib/design-money.ts']) expect(read(file), file).toContain('formatDayRange(');
+  });
+
+  test("the demo's Documentation is served with who takes part, not with a waiting line", () => {
+    const text = readBusinessView({ source: demoSource(), engineVersion: APP_VERSION }).text;
+    expect(text.who.length).toBeGreaterThan(0);
+    const page = read('components/demo/DemoDocumentation.tsx');
+    expect(page).not.toContain('useAroundTheMap');
   });
 });
