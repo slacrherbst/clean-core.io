@@ -193,7 +193,8 @@ export function constantMeaning(constant: string, subject: string, ctx: SourceWo
   const list = (text: string) => text.toLowerCase().split(' ').filter((w) => !said.has(w) && !GENERIC.has(w)).join(' ');
   const comment = ctx.commentOf(name) ? fromComment(name, ctx) : null;
   if (comment) return comment.charAt(0).toLowerCase() + comment.slice(1);
-  const words = wordsOfVariable(name);
+  // `gc_lfart_ret`: one value of a type is a return, not a result.
+  const words = wordsOfVariable(name.replace(/_ret$/, '_returns'));
   const rest = words ? list(words) : '';
   if (!rest) return null;
   ctx.trace.origins.add('name');
