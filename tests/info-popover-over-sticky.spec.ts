@@ -1,5 +1,4 @@
 import { test, expect, type Page } from './helpers/test';
-import { openFold } from './helpers/folds';
 import { createGalleryAdmin, openGallery, type GalleryAdmin } from './helpers/cc-gallery';
 
 /**
@@ -26,8 +25,7 @@ import { createGalleryAdmin, openGallery, type GalleryAdmin } from './helpers/cc
  * the panel, for every sticky bar of the page that crosses it.
  */
 const SHELL_BAR = 'header.sticky';
-const ANCHOR_BAR = '[data-page-anchors]';
-/** The pinned head of a tool — its head row and tool row under the shell bar (release 3.6.1, ADR-148); the anchor bar steps under it. */
+/** The pinned head of a tool — its tool row and view switch under the shell bar (ADR-148; no anchor bar since 3.9.3). */
 const PINNED_HEAD = '[data-stage-head-pin]';
 
 /** Two frames, so a scroll's re-render (the level panel is placed from its chip) has landed. */
@@ -114,8 +112,8 @@ async function expectOverBar(page: Page, panel: string, bar: string, opensUpward
   if (opensUpwardFrom) await triggerBelowBar(page, opensUpwardFrom, bar);
   else await centreOnBar(page, panel, bar);
   await expect(page.locator(panel).first()).toBeVisible();
-  // Every strip that stands at the top of the page: the shell bar, the pinned head under it and the anchor bar.
-  const { crossing, covered } = await coveredWhereBarsCross(page, panel, [SHELL_BAR, PINNED_HEAD, ANCHOR_BAR]);
+  // Every strip that stands at the top of the page: the shell bar, and the pinned head under it.
+  const { crossing, covered } = await coveredWhereBarsCross(page, panel, [SHELL_BAR, PINNED_HEAD]);
   // Not vacuous: the bar the panel was moved onto does run through it.
   expect(crossing, `${bar} does not cross the open panel`).toContain(bar);
   expect(covered, 'a sticky bar stands over the open panel').toEqual([]);
@@ -129,18 +127,21 @@ async function openDemo(page: Page, stage: string) {
   await expect(page.locator('[data-demo-ready="true"]').first()).toBeAttached({ timeout: 120_000 });
 }
 
+/** Opens every closed fold around the element, outermost first: since 3.9.3 what stands behind an answer is folded. */
+async function openFoldsOf(page: Page, selector: string) {
+  await expect(page.locator(selector).first()).toBeAttached({ timeout: 60_000 });
+  await page.locator(selector).first().evaluate((el) => {
+    for (let d = el.closest('details'); d; d = d.parentElement?.closest('details') ?? null) if (!d.open) d.querySelector('summary')!.click();
+  });
+  await expect(page.locator(selector).first()).toBeVisible();
+}
+
 // Delivery's object page (3.5.0) says its status in words and carries no "Why?" any more; the "Why?" a reader still
 // meets is the coverage verdict's, in Analyze's technical detail.
 test('analyze: an open "Why?" is not covered by the shell bar', async ({ page }) => {
   test.setTimeout(180_000);
   await openDemo(page, 'analyze');
-  await openFold(page, '#analyze-technical-detail [data-cc-disclosure-trigger]');
-  const detail = page.locator('#analyze-technical-detail [data-cc-disclosure-trigger]').first();
-  // Clicked until it says it is open: the demo renders before it hydrates.
-  await expect(async () => {
-    await detail.click();
-    await expect(detail).toHaveAttribute('aria-expanded', 'true', { timeout: 2000 });
-  }).toPass({ timeout: 30_000 });
+  await openFoldsOf(page, '#analyze-technical-detail button[data-cc-why]');
   // The constructs are a titled part (an h3) of the technical detail, open with it.
   await expect(page.locator('#analyze-technical-detail').getByRole('heading', { level: 3, name: 'Language constructs the engine resolved' })).toBeVisible();
   await page.locator('#analyze-technical-detail button[data-cc-why]').first().click();
@@ -152,19 +153,19 @@ test('analyze: an open "Why?" is not covered by the shell bar', async ({ page })
 test('analyze: an open glossary term is not covered by the pinned head', async ({ page }) => {
   test.setTimeout(180_000);
   await openDemo(page, 'analyze');
-  await openFold(page, 'button[data-glossary-term]');
+  await openFoldsOf(page, 'button[data-glossary-term]');
   const term = page.locator('button[data-glossary-term]').first();
   await term.scrollIntoViewIfNeeded();
   await term.click();
   await expect(page.locator('[data-glossary-popover]')).toBeVisible();
-  // Opens upward: the term stands just below the bar's bottom edge.
+  // Opens upward: the term stands just below the head's bottom edge.
   await expectOverBar(page, '[data-glossary-popover]', PINNED_HEAD, 'button[data-glossary-term]');
 });
 
 test('analyze: a pinned level explanation is not covered by the pinned head', async ({ page }) => {
   test.setTimeout(180_000);
   await openDemo(page, 'analyze');
-  await openFold(page, '[data-cc-level-trigger]');
+  await openFoldsOf(page, '[data-cc-level-trigger]');
   const chip = page.locator('[data-cc-level-trigger]').first();
   await chip.scrollIntoViewIfNeeded();
   await chip.click();

@@ -13,6 +13,8 @@ test.describe('Documentation v2 on the demo', () => {
     await page.goto('/demo/documentation', { waitUntil: 'domcontentloaded' });
     const onePage = page.locator('[data-documentation-view]');
     await expect(onePage).toBeVisible({ timeout: 90000 });
+    // Alive, so a click is heard.
+    await expect(page.locator('[data-demo-ready="true"]').first()).toBeAttached({ timeout: 90000 });
 
     await expect(page.locator('[data-stage-head-end] [role="radiogroup"]')).toHaveCount(0);
 
