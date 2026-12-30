@@ -123,6 +123,36 @@ export function formatDateTime(value: unknown, options: { timeZone?: string } = 
 }
 
 /**
+ * Amounts as every page shows them: "50000.00" and "50,000.00" read "50,000", "1234.50" reads "1,234.5". For display
+ * only: a value between straight quotes is the code's own ('50000.00') and stays as the program writes it, and so does a
+ * whole number without decimals, which may be a code ("1000" is a plant).
+ */
+export function showAmounts(text: string): string {
+  return text
+    .split(/('[^'\n]*')/)
+    .map((part, i) =>
+      i % 2
+        ? part
+        : part.replace(/(?<![\w.,:/-])(\d{1,3}(?:,\d{3})+|\d+)\.(\d{2,})(?![\w]|[.,]\d)/g, (said, whole: string, decimals: string, at: number) => {
+            const rest = decimals.replace(/0+$/, '');
+            // Below a thousand only a bare "100.00" is shortened, and never a release ("ABAP 7.50", "release 7.00").
+            if (whole.length < 4 && (rest || /(?:ABAP|NetWeaver|SAP|releases?|versions?)\s$/i.test(part.slice(0, at)))) return said;
+            return `${whole.replace(/,/g, '').replace(/\B(?=(?:\d{3})+$)/g, ',')}${rest ? `.${rest}` : ''}`;
+          }),
+    )
+    .join('');
+}
+
+/** `showAmounts` for every text of a plain result, left as it is where nothing changes. */
+export function showAmountsIn<T>(value: T): T {
+  if (typeof value === 'string') return showAmounts(value) as T;
+  if (Array.isArray(value)) return value.map((v) => showAmountsIn(v)) as T;
+  if (value && typeof value === 'object' && (Object.getPrototypeOf(value) === Object.prototype || Object.getPrototypeOf(value) === null))
+    return Object.fromEntries(Object.entries(value).map(([k, v]) => [k, showAmountsIn(v)])) as T;
+  return value;
+}
+
+/**
  * A count or a measure: `Intl.NumberFormat('en')`, thousands grouped with a
  * comma — "1,234,567" (§3). Decimals as `Intl` gives them (up to three) unless
  * `maximumFractionDigits` says otherwise — the same digits `toLocaleString()`

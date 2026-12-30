@@ -401,14 +401,20 @@ export function BeforeAfter({ code, after }: { code: string; after: React.ReactN
     <div className="u3-ba">
       <div>{code}</div>
       <ArrowRight size={20} aria-label="becomes" />
-      <div>{after}</div>
+      <div>
+        <span>{typeof after === 'string' ? after.split(/(?<=_)/).map((part, i) => (i ? <React.Fragment key={i}><wbr />{part}</React.Fragment> : part)) : after}</span>
+      </div>
     </div>
   );
 }
 
 /** Two or three cards side by side; one under the other on a narrow screen. */
-export function Columns({ of, children }: { of: 2 | 3; children: React.ReactNode }) {
-  return <div className={of === 2 ? 'u3-two' : 'u3-three'}>{children}</div>;
+export function Columns({ of, aligned, children }: { of: 2 | 3; /** Two cards of four parts each (pills, title, text, boxes): the parts of one row stand at one height. */ aligned?: boolean; children: React.ReactNode }) {
+  return (
+    <div className={of === 2 ? 'u3-two' : 'u3-three'} data-rows={aligned ? '4' : undefined}>
+      {children}
+    </div>
+  );
 }
 
 /** What is missing, could not be read or does not exist yet: said in words, with what would change it. Never leave a block out silently. */

@@ -237,7 +237,7 @@
     letter-spacing: -0.03em;
     font-variant-numeric: tabular-nums;
   }
-  .u3-counts > button:hover {
+  .u3-counts > button:not([aria-pressed='true']):hover {
     background: var(--cc-surface-muted);
   }
   .u3-counts > button[aria-pressed='true'] {
@@ -287,7 +287,7 @@
     width: 16px;
     height: 16px;
   }
-  .u3-seg > button:hover {
+  .u3-seg > button:not([aria-checked='true']):hover {
     color: var(--cc-ink);
   }
   .u3-seg > button[aria-checked='true'] {
@@ -1211,7 +1211,7 @@
     font-weight: 600;
     text-decoration: none;
   }
-  .u3-anchors > a:hover {
+  .u3-anchors > a:not([aria-current]):hover {
     border-color: var(--cc-field-border);
     color: var(--cc-ink);
   }

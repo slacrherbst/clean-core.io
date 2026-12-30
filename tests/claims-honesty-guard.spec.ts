@@ -58,7 +58,7 @@ function emulatorAuth() {
   const app = getApps().find((a) => a.name === '[DEFAULT]') ?? initializeApp(firebaseConfig);
   const auth = getAuth(app);
   try {
-    connectAuthEmulator(auth, 'http://127.0.0.1:9099', { disableWarnings: true });
+    connectAuthEmulator(auth, 'http://127.0.0.1:9631', { disableWarnings: true });
   } catch {
     /* already connected */
   }
@@ -150,7 +150,7 @@ test.describe('a signed-in account reading its own project', () => {
 
   test('UX-037 · the Transformation stage names the track it generates for', async ({ page }) => {
     await page.goto(`/project/${RAP}/transformation`, { waitUntil: 'domcontentloaded' });
-    await page.waitForSelector('[data-track-lead]', { state: 'attached', timeout: 60000 });
+    await page.waitForSelector('[data-track-lead]', { timeout: 60000 });
     await expect(page.locator('[data-track-lead]')).toHaveText('Legacy ABAP to ABAP Cloud (RAP) Conversion');
     // The code panes stand in the "All code side by side" drawer since ADR-129 (4): open it, then read the pane.
     await page.locator('[data-open-all-code]').click({ timeout: 60000 });
@@ -161,7 +161,7 @@ test.describe('a signed-in account reading its own project', () => {
     expect(rapText, 'the RAP track must not be promised Node.js anywhere on the stage').not.toContain('Node.js');
 
     await page.goto(`/project/${BTP}/transformation`, { waitUntil: 'domcontentloaded' });
-    await page.waitForSelector('[data-track-lead]', { state: 'attached', timeout: 60000 });
+    await page.waitForSelector('[data-track-lead]', { timeout: 60000 });
     await expect(page.locator('[data-track-lead]')).toHaveText('Legacy ABAP to Modern Node.js (TypeScript) Conversion');
     await page.locator('[data-open-all-code]').click({ timeout: 60000 });
     await expect(page.locator('[data-track-pane]')).toHaveText('Modernized Target (Node.js/TS)');
@@ -169,7 +169,7 @@ test.describe('a signed-in account reading its own project', () => {
 
   test('UX-038 · no control offers to switch code that never changes', async ({ page }) => {
     await page.goto(`/project/${BTP}/transformation`, { waitUntil: 'domcontentloaded' });
-    await page.waitForSelector('[data-track-lead]', { state: 'attached', timeout: 60000 });
+    await page.waitForSelector('[data-track-lead]', { timeout: 60000 });
     // The toggle lived in the compliance drawer beside the code. Since ADR-129 (4) the code stands in the "All code side
     // by side" drawer, so that drawer is opened first: asserting against a closed drawer would pass on an empty DOM.
     // The grounding audit opens only from the checks table's "hand" row, which this fixture has none of, so its source
@@ -193,7 +193,7 @@ test.describe('a signed-in account reading its own project', () => {
 
   test('UX-040 · no static insight card claims to describe this code', async ({ page }) => {
     await page.goto(`/project/${BTP}/transformation`, { waitUntil: 'domcontentloaded' });
-    await page.waitForSelector('[data-track-lead]', { state: 'attached', timeout: 60000 });
+    await page.waitForSelector('[data-track-lead]', { timeout: 60000 });
     const text = await page.locator('body').innerText();
     for (const gone of [
       'Transformation Insights',
@@ -260,7 +260,8 @@ test.describe('a signed-in account reading its own project', () => {
     const page = await context.newPage();
     await signInThroughForm(page, own);
     await page.goto(`/project/${DOC}/documentation`, { waitUntil: 'domcontentloaded' });
-    // ADR-127 (1): every way out stands beside the answer, the caveat under the buttons — never on hover.
+    // ADR-127 (1): every way out stands on the page; the caveat stands under the button of the file it is about (3.9.3), never on hover.
+    await page.locator('[data-format="bpmn"]').click({ timeout: 90000 });
     await page.waitForSelector('[data-export-caveat]', { timeout: 60000 });
     const caveat = page.locator('[data-export-caveat]');
     await expect(caveat).toBeVisible();
