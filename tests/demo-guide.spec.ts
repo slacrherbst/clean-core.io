@@ -155,6 +155,21 @@ test('an old link and a copied step open where they point', async ({ page }) => 
   await expect(bar(page, 5)).toBeVisible({ timeout: 90_000 });
 });
 
+test('"Copy link" copies the address of the step on screen, and Back goes one step back', async ({ page, context }) => {
+  test.setTimeout(240_000);
+  await context.grantPermissions(['clipboard-read', 'clipboard-write']);
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto('/demo?step=5', { waitUntil: 'load' });
+  for (const n of [5, 4]) {
+    await expect(bar(page, n)).toBeVisible({ timeout: 90_000 });
+    await expect.poll(() => new URL(page.url()).searchParams.get('step')).toBe(String(n));
+    await page.locator('[data-demo-guide-copy]').click();
+    await expect(page.locator('[data-demo-guide-copy]')).toHaveText('Copied');
+    expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(`https://clean-core.io/demo?step=${n}`);
+    if (n === 5) await page.locator('[data-demo-guide-back]').click();
+  }
+});
+
 test('what needs an account carries a lock and gets one answer', async ({ page }) => {
   test.setTimeout(240_000);
   await page.setViewportSize({ width: 1440, height: 900 });

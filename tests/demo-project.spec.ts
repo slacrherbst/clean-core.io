@@ -12,10 +12,14 @@ import { buildAbapEvidence } from '../lib/abap/evidence-model';
 import { routeExtensibility } from '../lib/abap/extensibility-router';
 import { PHASES } from '../lib/workflow-steps';
 import { TERMS_VERSION } from '../lib/constants';
-import { scoreBreakdown } from '../lib/clean-core-score';
+import { scoreBand, scoreBreakdown } from '../lib/clean-core-score';
 import { findingRows } from '../lib/findings-view';
 import { APP_VERSION } from '../lib/version';
+import { buildDemoAnalyze } from '../lib/demo-analyze';
+import { DECISION_OPTION_LABELS } from '../lib/decision-options';
 import { scoreRuleFor } from '../lib/score-rule';
+import { openFold } from './helpers/folds';
+import { readScoreHero } from './helpers/score-hero-dom';
 
 /**
  * The demo project — roadmap step 0.10, `DESIGN.md` §6.1.2.
@@ -251,9 +255,42 @@ test.describe('the demo is operable, and its state never leaves the browser', ()
     await expect(it).toContainText(`${demo.analyze.cleanCoreScore}`);
     await expect(it).toContainText('The demo calls none and shows no made-up text.');
     expect(demo.analyze.worklist).toHaveLength(demo.analyze.distinctFindings);
+    // The band beside the figure, and the table behind it: the score's own rows, largest first, down to the score.
+    const score = demo.analyze.cleanCoreScore;
+    const band = scoreBand(score);
+    await expect(it.locator('[data-facet="effort"]')).toContainText(new RegExp(`Effort: ${score} of 100, ${band.label}`, 'i'));
+    await openFold(page, '[data-score-breakdown="shown"]');
+    await expect(it.locator('[data-score-breakdown="shown"]')).toBeVisible();
+    await expect(it.locator('[data-score-scale]').first()).toHaveAttribute('aria-label', new RegExp(`^Clean Core Score ${score} of 100, in the band ${band.from}–${band.to}`));
+    const table = await readScoreHero(page);
+    expect(table.deductions.map((d) => [d.kind, -d.points])).toEqual(
+      demo.analyze.scoreBreakdown.lines.filter((l) => l.points > 0).sort((a, b) => b.points - a.points).map((l) => [l.kind, l.points]),
+    );
+    for (const d of table.deductions) expect(d.chips.length, `${d.kind}: no line`).toBeGreaterThan(0);
+    const deducted = table.deductions.reduce((sum, d) => sum - d.points, 0);
+    expect(100 - deducted + (table.notAssessed?.points ?? 0), 'the rows add up to the score').toBe(score);
+    expect(table.total).toMatchObject({ attr: score, points: score });
     // A line opens the example's source at its place.
     await it.locator('[data-lines], [data-cc-anchor], .u3-line').filter({ visible: true }).first().click();
     await expect(page.locator('dialog[open], [role="dialog"]:visible')).toContainText(demo.sourceFile);
+  });
+
+  test('Analyze, Management: the question, the four ways with their evidence, nothing decided, and the way to Decide', async ({ page }) => {
+    await page.goto('/demo/analyze?view=management', { waitUntil: 'domcontentloaded' });
+    const view = page.locator('[data-analyze-management="ready"][data-demo-ready="true"] [data-analyze-management-view]');
+    await expect(view).toBeVisible({ timeout: 60000 });
+    await expect(view.locator('h1')).toHaveText('Keep it, rebuild it, or let SAP standard do it?');
+    await expect(view).toContainText('The evidence points to Rebuild. An indication, not a decision.');
+    await openFold(page, '[data-management-options]');
+    for (const [option, label] of Object.entries(DECISION_OPTION_LABELS)) {
+      const way = view.locator(`[data-management-option="${option}"]`);
+      await expect(way, option).toBeVisible();
+      await expect(way, option).toContainText(label);
+      await expect(way, `${option}: what the evidence says`).toContainText(buildDemoAnalyze().management.options.find((o) => o.option === option)!.reason.split(' — ')[0]);
+    }
+    await expect(view.locator('[data-analyze-management-next="decide"] a, a[data-analyze-management-next="decide"], [data-analyze-endings="management"] a').filter({ hasText: 'Decide what happens to it' })).toHaveAttribute('href', '/demo/redesign#decide');
+    // Not the IT page again.
+    await expect(page.locator('[data-analysis-answer], [data-findings-groups]')).toHaveCount(0);
   });
 
   test('Economics opens with an answer on typical figures and says so', async ({ page }) => {
@@ -322,6 +359,9 @@ test.describe('the demo costs an account nothing', () => {
     await expect(page.locator('[data-analyze-business="ready"][data-demo-ready="true"]')).toBeAttached({ timeout: 90000 });
     await expect(page.locator('[data-analyze-summary]')).toBeVisible();
     await expect(page.locator('[data-analyze-map] [data-process-map-canvas]').first()).toBeVisible({ timeout: 90000 });
+    // Signed in, the map is read-only too.
+    await expect(page.locator('[data-process-edit-toggle], [data-process-editor], [data-editor-export], [data-analyze-map] a[download]')).toHaveCount(0);
+    await expect(page.locator('[data-analyze-map]').locator('button, a').filter({ hasText: /^(BPMN|SVG|PNG)\b|export|download/i })).toHaveCount(0);
     // The address it had until 3.9.2 still leads there, view included.
     await page.goto('/demo/workspace?view=it', { waitUntil: 'domcontentloaded' });
     expect(new URL(page.url()).pathname + new URL(page.url()).search).toBe('/demo/analyze?view=it');

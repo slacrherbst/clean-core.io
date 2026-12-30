@@ -176,9 +176,10 @@ test.describe('the page, rendered', () => {
       .evaluateAll((els) => els.map((el) => `${(el as HTMLElement).innerText.trim()} in #${el.closest('[id]')?.id ?? '?'}`));
     expect(anchors.filter((t) => /^L\d/.test(t))).toEqual([]);
 
-    // The page, folds closed, stays bounded at 1440: longer than the old one by the code reader and the cards (3.9.3).
+    // The page, folds closed, stays bounded at 1440: longer than the old one by the code reader and the cards (3.9.3);
+    // 3,557 px measured on 30.12.2026.
     const height = await page.evaluate(() => document.documentElement.scrollHeight);
-    expect(height, `the IT page is ${height} px at 1440`).toBeLessThan(900 * 7);
+    expect(height, `the IT page is ${height} px at 1440`).toBeLessThan(900 * 4.5);
 
     // A workspace address of IT lands here, at its place, in the open fold.
     await page.goto(`/project/${acct.projectId}?view=it#it-trust`, { waitUntil: 'domcontentloaded' });

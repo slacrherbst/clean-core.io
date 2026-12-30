@@ -39,6 +39,7 @@ async function findingsConsistent(page: Page): Promise<void> {
   expect(text).toMatch(/serious weak spots/);
   // Before the signature there is no figure: a dash, never a 0 that would read as "none".
   if (value === null) expect(text).toContain('–');
+  else expect(text.replace(/[,.\s]/g, ' ').split(' '), 'the number shown is the counter\'s value').toContain(value);
 }
 
 /**
@@ -77,6 +78,19 @@ for (const [name, width, height] of [
     page.on('pageerror', (e) => errors.push(e.message));
     await page.setViewportSize({ width, height });
     await startModeOn(page);
+    // Every phase the opening stands in, with what its picture says: the ready frame is too short to be sampled.
+    await page.addInitScript(() => {
+      const seen: { phase: string; text: string }[] = [];
+      (window as unknown as { __PHASES__: typeof seen }).__PHASES__ = seen;
+      new MutationObserver(() => {
+        const el = document.querySelector<HTMLElement>('[data-analyze-opening]');
+        const phase = el?.getAttribute('data-analyze-opening');
+        if (!el || !phase) return;
+        if (seen[seen.length - 1]?.phase !== phase) seen.push({ phase, text: '' });
+        // The last text of the ready frame: it may first wait for a piece of the page ("Almost there").
+        if (phase === 'ready') seen[seen.length - 1].text = el.textContent ?? '';
+      }).observe(document, { subtree: true, childList: true, characterData: true, attributes: true, attributeFilter: ['data-analyze-opening'] });
+    });
     await signInThroughForm(page, seeded);
     await page.goto(`/project/${seeded.po}/analyze`, { waitUntil: 'domcontentloaded' });
 
@@ -124,6 +138,9 @@ for (const [name, width, height] of [
     // The handover is under a second (owner, 30.12.2026), too short to sample here: the ready frame with its button is
     // held by the reduced-motion test below, the clock by tests/analyze-start-mode.spec.ts. Analyze opens by itself.
     await expect(opening).toHaveCount(0, { timeout: 15_000 });
+    const phases = await page.evaluate(() => (window as unknown as { __PHASES__: { phase: string; text: string }[] }).__PHASES__);
+    expect(phases.slice(-2).map((p) => p.phase), 'the opening closes from its ready frame, never before it').toEqual(['sign', 'ready']);
+    expect(phases[phases.length - 1].text, 'what the ready frame says last').toMatch(/Your analysis is ready.*Opens by itself/s);
     await expect(page.locator('[data-analyze-business="ready"]')).toBeVisible();
     // Analyze opens complete (owner, 14.12.2026): the map stands the moment the opening is gone — nothing loads after.
     await expect(page.locator('[data-workspace-process="ready"]')).toBeVisible({ timeout: 1_000 });

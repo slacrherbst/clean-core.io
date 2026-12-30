@@ -585,7 +585,9 @@ test.describe('the screen says what the click costs, before the click', () => {
     // The list holds no gallery; its closing card leads to the page that does (3.9.3).
     await expect(page.locator('[data-workspace-projects]')).toBeVisible({ timeout: 45000 });
     await expect(page.getByTestId('starter-examples')).toHaveCount(0);
-    await page.goto('/admin/new-project#example', { waitUntil: 'domcontentloaded' });
+    await page.locator('[data-u3-closing]').getByRole('link', { name: 'Analyze another Z program' }).click();
+    await page.waitForURL(/\/admin\/new-project$/, { timeout: 45000 });
+    await page.locator('[data-start-choice="example"]').click({ timeout: 45000 });
 
     const panel = page.locator('[data-new-project-examples] [data-testid="starter-examples"]');
     await expect(panel).toBeVisible({ timeout: 45000 });

@@ -325,6 +325,10 @@ test.describe('the page', () => {
   test('one filled action per card (3.9.3): the page head, a stopped run, the next step, the end; a tile or a row has none', () => {
     const filled = page.match(/variant(?:="primary"|: 'primary')/g) ?? [];
     expect(page).toMatch(/variant: 'primary',\s+iconEnd: [^\n]+\s+'data-ws-next-go': ''/);
+    // Both forms of the next step, the run and the link, are drawn with it.
+    const card = page.slice(page.indexOf('function ContinueCard('), page.indexOf('export default function WorkspaceTiles('));
+    expect(card).toContain('<UiButton {...go} onClick={onRun}>');
+    expect(card).toContain('<UiButton {...go} href={goHref}>');
     // Head, retry, closing card, and the next step; the choice dialog of "Re-design a program" has its own.
     expect(filled.length).toBeLessThanOrEqual(5);
     const tileAction = page.slice(page.indexOf('data-tile-action') - 160, page.indexOf('data-tile-action'));

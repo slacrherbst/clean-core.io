@@ -179,7 +179,10 @@ test.describe('the Testing tool as one guided flow', () => {
       const lead = page.locator('[data-testing-lead]');
       await expect(lead).toContainText(/SAP test system|the code shows none/);
       await expect(lead).not.toContainText(/simulat/i);
-      const first = (await page.locator('[data-testing-opening] [data-cc-button="primary"]').boundingBox())!;
+      // The code shows no case here, so the first action is the opening's way to what is open; writing the small checks is the developers' part below (3.9.3).
+      const action = page.locator('[data-testing-opening] [data-cc-button="primary"]');
+      await expect(action).toHaveText('What is not proven');
+      const first = (await action.boundingBox())!;
       expect(first.y + first.height, `${width}px: the first action is below the fold`).toBeLessThanOrEqual(height);
 
       // The part for developers opens on the one step it needs: write the small checks.
