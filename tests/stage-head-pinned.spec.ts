@@ -7,16 +7,16 @@ import { seedStageProject, signInThroughForm } from './helpers/seed-project';
  * The head of a tool stays in view while the page scrolls (release 3.6.1, ADR-148, owner request 16.12.2026: "the rows with
  * the views, the tools and the tool sections should scroll along").
  *
- * One mechanism for every tool, in `components/StageHeader.tsx`: the head row (way back, view switch or one-page note,
- * *Invite to view*) and the tool row stick under the shell bar; on a phone only the tool row does. Their height goes to
+ * One mechanism for every tool, in `components/StageHeader.tsx`: the tool bar and, on the tools with views, the view
+ * switch stick under the shell bar, at every width (3.9.3, ADR-153: a phone keeps the switch too). Their height goes to
  * `--cc-stage-pin`, and the "On this page" bar sticks right under them. Checked here, signed in, on every tool:
  *
  *   - at rest nothing is marked stuck;
  *   - scrolled down, the pinned rows stand right under the shell bar (top 56 px), the tool row is in view and marked
- *     stuck, and the view switch is in view where the tool has one (not on a phone);
+ *     stuck, and the view switch is in view where the tool has one;
  *   - the "On this page" bar stands right under the pinned rows, not under them;
- *   - on a phone the pinned tool row starts with the view's name on the tools with views, never beside the pinned switch;
- *   - the tool row starts on a whole tool or group, not in the middle of one beside "2 of 7";
+ *   - the pinned switch names the view the reader is in;
+ *   - the tool row starts on a whole tool or group, not in the middle of one;
  *   - a click on a section of the bar lands the section below the bar, not beneath it.
  */
 const ROOT = path.resolve(__dirname, '..');
@@ -28,8 +28,10 @@ test.describe('the pinned head, by its source', () => {
   test('one mechanism in StageHeader: the header is contents, the rows stick, the height is on the root', () => {
     const header = read('components/StageHeader.tsx');
     expect(header).toMatch(/<header data-stage-header=[^>]*className=\{`contents/);
-    expect(header).toMatch(/data-stage-head-pin=""\s+className="[^"]*\bmax-sm:contents\b[^"]*\bsm:sticky\b[^"]*\bsm:top-14\b/);
-    expect(header).toMatch(/data-stage-toolbar=""[\s\S]{0,200}className="[^"]*\bmax-sm:sticky\b[^"]*\bmax-sm:top-14\b/);
+    // One box pins both rows at every width (3.9.3, ADR-153); where it sticks is in the kit's stylesheet.
+    expect(header).toMatch(/data-stage-head-pin="" data-stuck=\{stuck \? 'true' : 'false'\} className="u3-pin cc-no-print"/);
+    const kit = read('components/ui393/ui393.css').replace(/\r\n?/g, '\n');
+    expect(kit).toMatch(/\.u3-pin \{\s*position: sticky;\s*top: 56px;\s*z-index: var\(--cc-z-sticky\);/);
     expect(header).toContain("setProperty('--cc-stage-pin'");
     // The slim line of 3.5.4 is gone with it: one head, not two.
     expect(header).not.toContain('data-stage-head-slim');
@@ -52,14 +54,13 @@ async function state(page: Page) {
     };
     const pin = document.querySelector('[data-stage-head-pin]') as HTMLElement | null;
     const row = document.querySelector('[data-stage-toolbar]') as HTMLElement | null;
-    const pinned = pin && getComputedStyle(pin).position === 'sticky' ? pin : row;
+    const pinned = pin && getComputedStyle(pin).position === 'sticky' ? pin : null;
     return {
       pinned: rect(pinned),
       row: rect(row),
       stuck: row?.getAttribute('data-stuck') ?? null,
       viewSwitch: rect(document.querySelector('[data-stage-view-switch]')),
-      viewLabel: rect(document.querySelector('[data-stage-head-view]')),
-      viewLabelText: (document.querySelector('[data-stage-head-view]')?.textContent ?? '').trim(),
+      viewNamed: (document.querySelector('[data-stage-view-switch] [role="radio"][aria-checked="true"]')?.getAttribute('aria-label') ?? '').trim(),
       // The tool row's left edge: what stands first in the scrolled row is whole, not a word cut by the counter.
       // The current tool stands clear of the end fade (48 px) while more tools follow it.
       currentFaded: (() => {
@@ -112,20 +113,24 @@ test.describe('the pinned head, rendered', () => {
 
         await page.evaluate(() => window.scrollTo(0, Math.min(1200, document.documentElement.scrollHeight)));
         await expect(page.locator('[data-stage-toolbar]')).toHaveAttribute('data-stuck', 'true', { timeout: 10_000 });
+        // Stuck, the view switch is lower; the height on the root follows one frame after the resize. A value that never
+        // follows still fails below.
+        await expect
+          .poll(async () => { const now = await state(page); return now.pinned ? Math.abs(now.pinned.bottom - SHELL - parseInt(now.pinVar, 10)) <= 1 : true; }, { timeout: 2_000 })
+          .toBe(true)
+          .catch(() => undefined);
         const s = await state(page);
         if (!s.pinned || Math.abs(s.pinned.top - SHELL) > 1) off.push(`${at}: scrolled, the pinned head is at y=${s.pinned?.top}, not under the shell bar`);
         if (!s.row || s.row.top < SHELL - 1 || s.row.bottom > (width < 600 ? 140 : 200)) off.push(`${at}: scrolled, the tool row is at ${JSON.stringify(s.row)}`);
         if (s.pinned && Math.abs(s.pinned.bottom - SHELL - parseInt(s.pinVar, 10)) > 1) off.push(`${at}: --cc-stage-pin ${s.pinVar} is not the pinned height ${s.pinned.bottom - s.pinned.top}`);
-        if (width >= 640 && tool.startsWith('analyze') && (!s.viewSwitch || s.viewSwitch.top < SHELL - 1)) off.push(`${at}: scrolled, the view switch is out of view`);
-        // On a phone the pinned tool row names the view on the tools that have views; above 640 px the switch does, and
-        // the label is not drawn (never twice).
-        const view = /view=(\w+)/.exec(tool)?.[1];
-        if (width < 640 && tool.startsWith('analyze')) {
-          const want = { business: 'Business', it: 'IT', management: 'Management' }[view ?? 'business'];
-          if (!s.viewLabel || s.viewLabelText !== want) off.push(`${at}: scrolled, the tool row says "${s.viewLabelText}", wants "${want}"`);
-          else if (s.row && (s.viewLabel.top < s.row.top || s.viewLabel.bottom > s.row.bottom)) off.push(`${at}: the view label stands outside the tool row`);
+        if (tool.startsWith('analyze')) {
+          if (!s.viewSwitch || s.viewSwitch.top < SHELL - 1) off.push(`${at}: scrolled, the view switch is out of view`);
+          else if (s.pinned && s.viewSwitch.bottom > s.pinned.bottom + 1) off.push(`${at}: the view switch stands outside the pinned head`);
+          const want = { business: 'Business', it: 'IT', management: 'Management' }[/view=(\w+)/.exec(tool)?.[1] ?? 'business'];
+          if (s.viewNamed !== want) off.push(`${at}: scrolled, the switch names "${s.viewNamed}", wants "${want}"`);
         }
-        if (width >= 640 && s.viewLabel) off.push(`${at}: the phone's view label is drawn beside the pinned switch`);
+        // Pinned, the head takes little: under a fifth of a phone's screen and of a laptop's.
+        if (s.pinned && s.pinned.bottom - s.pinned.top > 130) off.push(`${at}: scrolled, the pinned head is ${Math.round(s.pinned.bottom - s.pinned.top)} px high`);
         if (s.currentFaded) off.push(`${at}: the current tool sits under the end fade of the tool row`);
         if (s.rowCut) off.push(`${at}: the tool row starts in the middle of ${s.rowCut} tool(s)`);
         // Never beneath the pinned rows; once stuck, right under them (a bar that starts further down the page on a phone

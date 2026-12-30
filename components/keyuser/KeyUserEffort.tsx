@@ -6,7 +6,7 @@ import { formatAmount, type CostOption } from '@/lib/cost-assumptions';
 import { formatDays } from '@/lib/format';
 import type { KeyUserStepList } from '@/lib/key-user-steps';
 import { keyUserEffortLine, type KeyUserMode } from '@/lib/key-user-route';
-import { KEY_USER_COST_OPTION } from '@/components/tco/OptionComparison';
+import { KEY_USER_COST_OPTION } from '@/lib/cost-options';
 
 /**
  * Economics for a key-user route (roadmap 3.0.19): configuration effort, not a

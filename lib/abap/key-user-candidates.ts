@@ -57,6 +57,7 @@ import { getSapObjectStates, isSapDatabaseTable, resolveApi } from './catalog-se
 import { isCustomerObject } from './abcd-classification';
 import { APP_VERSION } from '../version';
 import { engineReads390Apply } from './engine-reads-390-gate';
+import { engineReads392Apply } from './engine-reads-392-gate';
 import releasedInterfaceList from './generated/released-interfaces.latest.json';
 import releasedClassList from './generated/released-classes.latest.json';
 
@@ -545,7 +546,7 @@ export function readKeyUserCandidates(input: KeyUserInput, engineVersion: string
     }
     const blockers = [
       ...blockersFromFindings(findingsAt((line) => members.some((m) => within(line, m)))),
-      ...statementBlockers(executable, 'hook', definedClasses(statements), classOf),
+      ...statementBlockers(executable, 'hook', definedClasses(statements), classOf, engineReads392Apply(engineVersion)),
     ];
     const delegated = members.filter((m) => m.delegatedTo);
     for (const m of delegated.filter((d) => !blockers.some((b) => b.code === 'logic-not-in-source' && within(b.line, d)))) blockers.push({ code: 'logic-not-in-source', line: m.lineStart, text: `hands its work to ${m.delegatedTo}, whose logic this source does not contain` });
@@ -796,9 +797,14 @@ function blockersFromFindings(findings: ReadonlyArray<{ kind: string; lineStart:
 }
 
 /** What a statement does that key-user tools do not, beyond what the findings already say. */
-function statementBlockers(executable: readonly AbapStatement[], where: 'hook' | 'list', ownClasses: ReadonlySet<string>, classOf: ReadonlyMap<string, string> | null): KeyUserBlocker[] {
+function statementBlockers(executable: readonly AbapStatement[], where: 'hook' | 'list', ownClasses: ReadonlySet<string>, classOf: ReadonlyMap<string, string> | null, reads392 = false): KeyUserBlocker[] {
   const out: KeyUserBlocker[] = [];
   const classCall = (cls: string, at: number, method?: string) => {
+    // From 3.9.2: the body of an exit's own class stands outside the exit, like a subroutine's.
+    if (reads392 && where === 'hook' && method && ownClasses.has(cls)) {
+      out.push({ code: 'subroutine', line: at, text: `calls the class ${cls} at line ${at}, which custom logic has no place for` });
+      return;
+    }
     if (ownClasses.has(cls) || /^(?:IF_|CX_)/.test(cls) || RELEASED_CLASSES.has(cls) || RELEASED_INTERFACES.has(cls)) return;
     // From 3.9.0: raising an exception class or reading its text is no logic of the program; a method of its own is.
     if (classOf && /^(?:[ZY]|\/\w+\/|L)CX_/.test(cls) && (!method || /^(?:GET_TEXT|GET_LONGTEXT|GET_SOURCE_POSITION)$/.test(method))) return;

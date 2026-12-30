@@ -92,6 +92,14 @@ test.describe('what the program says step by step', () => {
   const output = run('DATA lv_sum TYPE i.', "WRITE: / 'Total:', lv_sum.");
   readsFrom391('an output in one chain is one statement',
     { read: (v) => (texts(output)(v) as string[]).length, before: 2, now: 1 });
+
+  const listed = (...lines: string[]) => run("DATA lv_m TYPE matnr.", "IF sy-batch = 'X'.", " WRITE 'A'.", ...lines);
+  const conditional = 'If the background run is set, A is shown.';
+  readsFrom391('an output behind the ENDIF is not said together with the one inside',
+    { read: texts(listed('ENDIF.', 'WRITE lv_m.')), before: [conditional, 'A and the material are shown.', 'A is shown. The output only proves that this point in the code was reached.'], now: [conditional, 'A is shown. The output only proves that this point in the code was reached.', 'The material is shown.'] });
+  const together = 'If the background run is set, A is shown and the material is shown.';
+  readsFrom391('two outputs inside one block stay one sentence with its condition',
+    { read: texts(listed(' WRITE lv_m.', 'ENDIF.')), before: [together, 'A is shown. The output only proves that this point in the code was reached.'], now: [together] });
 });
 
 test.describe('which routine is called back, and what a call is', () => {

@@ -1652,7 +1652,7 @@ function AnalyzeScorePage() {
 
     if (analysisData) {
       // The business value assessment and the action plan are read on
-      // Economics since 02.10.2026 (components/tco/BusinessValuePlan.tsx).
+      // Economics since 02.10.2026 (lib/economics-plan.ts).
       const checkpoints = analysisData.extensibilityRouting?.decisionTreeCheckpoints;
       const comparative = analysisData.extensibilityRouting?.comparativeAnalysis;
       const shownRoute = project.extensibilityRoute || analysisData.extensibilityRouting?.recommendedRoute || null;
@@ -1770,6 +1770,8 @@ function AnalyzeScorePage() {
 
   /** The run's report is on screen rather than the upload form. */
   const hasResults = hasStoredResults;
+  /** The three-view page (`ItView`) with its own opening card; a stored analysis that is prose only keeps the title block. */
+  const itReport = hasResults && Boolean(project?.analysis ? readStoredAnalysis<AnalysisData>(project.analysis) : project?.activeRunId);
 
   // The report is drawn from the engine's findings; until the server has
   // answered it would draw an empty report for a program that has findings, so
@@ -1794,6 +1796,7 @@ function AnalyzeScorePage() {
         stage="analyze"
         // Analyze is the project's entry in every view (ADR-109; AB-11): its way back is My workspace, never itself.
         backToMyWorkspace
+        opening={itReport}
         actions={
           // The family has no header actions (ADR-140 A11): *Add evidence* and *Export* stand in the answer card. A
           // project without a signed run has no answer card — one analysed before runs existed, or one whose code is

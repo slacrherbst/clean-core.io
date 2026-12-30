@@ -3,7 +3,7 @@
 import React from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-import { LoaderCircle } from 'lucide-react';
+import { LoaderCircle, Lock } from 'lucide-react';
 import { SIGN_IN_EVENT } from './lines';
 
 type Data = { [data: `data-${string}`]: string | undefined };
@@ -19,7 +19,7 @@ export interface UiButtonProps extends Data {
   /** Scrolls to the element with this id (moves the focus there). */
   jump?: string;
   onClick?: (event: React.MouseEvent<HTMLElement>) => void;
-  /** The action writes, signs or calls a model: in the demo the click opens "Sign in to do this" instead. */
+  /** The action writes, signs or calls a model: in the demo it carries a small lock and the click opens "Sign in to do this". */
   account?: boolean;
   disabled?: boolean;
   busy?: boolean;
@@ -40,6 +40,7 @@ export function useIsDemo(): boolean {
 export function jumpTo(id: string): void {
   const el = document.getElementById(id);
   if (!el) return;
+  for (let d = el.closest('details'); d; d = d.parentElement?.closest('details') ?? null) d.open = true;
   const still = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
   el.scrollIntoView({ behavior: still ? 'auto' : 'smooth', block: 'start' });
   if (!el.hasAttribute('tabindex')) el.setAttribute('tabindex', '-1');
@@ -65,18 +66,18 @@ export default function UiButton(props: UiButtonProps) {
     <>
       {busy ? <LoaderCircle size={20} aria-hidden={true} className="animate-spin" /> : icon}
       {children}
-      {iconEnd}
+      {held ? <Lock size={14} strokeWidth={2.2} aria-hidden={true} className="u3-lock" /> : iconEnd}
     </>
   );
   if (href && !held && !disabled) {
     return (
-      <Link {...data} href={href} onClick={onClick} aria-label={label} data-variant={variant} className="u3-btn">
+      <Link {...data} href={href} onClick={onClick} aria-label={label} data-cc-button={variant} data-variant={variant} className="u3-btn">
         {inner}
       </Link>
     );
   }
   return (
-    <button {...data} type={type} form={form} onClick={click} disabled={disabled} aria-busy={busy || undefined} aria-label={label} aria-describedby={describedBy} data-variant={variant} className="u3-btn">
+    <button {...data} type={type} form={form} onClick={click} disabled={disabled && !held} data-u3-held={held ? '' : undefined} aria-busy={busy || undefined} aria-label={label} aria-describedby={describedBy} data-cc-button={variant} data-variant={variant} className="u3-btn">
       {inner}
     </button>
   );

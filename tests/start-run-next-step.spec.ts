@@ -28,9 +28,10 @@ test('Analyze, Business offers nothing that could start a second run while the s
   expect(business).not.toMatch(/businessNextStep|<BusinessNextStep|NextStepCard|nextOpenPoint/);
   expect(fs.existsSync(path.join(ROOT, 'lib/business-next-step.ts'))).toBe(false);
   // The endings and the invitation both wait for a signed source.
-  expect(business).toContain('const invitation = signed !== null && !lookingAround;');
-  expect(business).toMatch(/signed !== null && walked \? \(/);
-  expect(business).toMatch(/\{signed !== null && walked && !touring \? \(/);
+  expect(business).toContain('walk={signed !== null ? {');
+  expect(business).toContain('closing={signed !== null}');
+  expect(business).toContain('shareHref={signed !== null ? handoverHref : null}');
+  expect(read('components/analyze/view/BusinessView.tsx')).toMatch(/p\.closing === false \? null : \(\s*<Closing/);
   // The endings link, they never start a run.
   const endings = read('components/analyze/AnalyzeEndings.tsx');
   expect(endings).not.toMatch(/startRun|useStartRun|runs\/create|onClick/);

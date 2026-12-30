@@ -128,7 +128,7 @@ test.describe('the legal pages are reachable without an account', () => {
     expect(stepFooter).toContain('href="/impressum"');
     expect(stepFooter).toContain('href="/terms"');
     expect(otherFooter).toContain('<footer');
-    expect(otherFooter).toContain('<SiteFooter />');
+    expect(otherFooter).toMatch(/<SiteFooter>|<SiteFooter \/>/);
     const site = read('components/SiteFooter.tsx');
     expect(site).toContain("href: '/datenschutz'");
     expect(site).toContain("href: '/impressum'");

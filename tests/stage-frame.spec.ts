@@ -105,13 +105,13 @@ test.describe('the way back names the view and the layer', () => {
     const href = stageHref({ base: '/demo', path: 'tco', view: 'it', from: WORKSPACE_RETURN.tools, layer: 'costs' });
     expect(href).toBe('/demo/tco?view=it&from=workspace-tools&layer=costs');
     // IT has no Costs section since ADR-086: back to the control it left by.
-    expect(demoWorkspaceBackHref(href.slice(href.indexOf('?')))).toBe('/demo/workspace?view=it#workspace-tools');
+    expect(demoWorkspaceBackHref(href.slice(href.indexOf('?')))).toBe('/demo/analyze?view=it#workspace-tools');
     // Management has no layers since ADR-087; the demo's way back follows the
     // workspace's rule (the demo's costs card carries the Costs row's address).
-    expect(demoWorkspaceBackHref('?view=management&layer=costs')).toBe('/demo/workspace?view=management#decision-rests-on-cost');
-    expect(demoWorkspaceBackHref('?view=it&from=workspace-tools')).toBe('/demo/workspace?view=it#workspace-tools');
-    expect(demoWorkspaceBackHref('')).toBe('/demo/workspace');
-    expect(demoWorkspaceBackHref('?view=admin&layer=%3Cscript%3E')).toBe('/demo/workspace');
+    expect(demoWorkspaceBackHref('?view=management&layer=costs')).toBe('/demo/analyze?view=management#decision-rests-on-cost');
+    expect(demoWorkspaceBackHref('?view=it&from=workspace-tools')).toBe('/demo/analyze?view=it#workspace-tools');
+    expect(demoWorkspaceBackHref('')).toBe('/demo/analyze');
+    expect(demoWorkspaceBackHref('?view=admin&layer=%3Cscript%3E')).toBe('/demo/analyze');
   });
 
   test('no stage draws a stepper, a rail or a linear footer — for any account', () => {
@@ -149,21 +149,22 @@ test.describe('a stage as a tool, rendered', () => {
         waitUntil: 'domcontentloaded',
       });
       await page.waitForSelector('[data-stage-title]', { timeout: 60000 });
-      // The header's way back (the footer draws the same one at the end of the page, `StageFooter`). The separator
-      // is a padded "·" without spaces of its own, so the text reads "My workspace·<program>".
+      // The header's way back (the footer draws the same one at the end of the page, `StageFooter`): the place alone since
+      // 3.9.3; the title and the shell bar's path name the program. Drawn below 640 px, in the page at every width.
       const back = page.locator('[data-stage-header] [data-stage-back]');
       if (st === 'analyze') {
         // ADR-109's one exception: Analyze in the Business view is where a project opens; its way back is My workspace.
-        await expect(back, `${st}: the way back`).toHaveText(/^My workspace\s*·\s*\S.*/, { timeout: 30000 });
+        await expect(back, `${st}: the way back`).toHaveText(/^My workspace$/, { timeout: 30000 });
         await expect(back).toHaveAttribute('href', '/dashboard');
       } else {
         // The family's one way back (ADR-140): the place the address carries, then the program. The workspace page
         // dissolved into Analyze (AB-11), and the old Evidence layer lives in IT's Run & trust now
         // (`lib/workspace-redirect.ts`), so the way back is Analyze, IT view, at that place.
-        await expect(back, `${st}: the way back`).toHaveText(/^Analyze, IT view\s*·\s*\S.*/, { timeout: 30000 });
+        await expect(back, `${st}: the way back`).toHaveText(/^Analyze, IT view$/, { timeout: 30000 });
         await expect(back).toHaveAttribute('href', `/project/${acct.projectId}/analyze?view=it#it-trust`);
       }
-      await expect(page.locator('[data-stage-tool]'), `${st}: the tool eyebrow`).toContainText('Tool ·');
+      // The tool is named by the eyebrow, or on a page of the screen kit (ADR-153) by the bar's current tool (below).
+      if ((await page.locator('[data-u3-opening]').count()) === 0) await expect(page.locator('[data-stage-tool]'), `${st}: the tool eyebrow`).toContainText('Tool ·');
       await expect(page.locator('nav[aria-label="Workflow phases"]'), `${st}: the old stepper`).toHaveCount(0);
       await expect(page.locator('[aria-label^="Workflow progress"], [data-rail-phase]'), `${st}: the rail`).toHaveCount(0);
       await expect(page.locator('body'), `${st}: linear-flow footer`).not.toContainText(/Proceed to |Continue to /);
@@ -221,7 +222,7 @@ test.describe('a stage as a tool, rendered', () => {
     await page.waitForURL(`**/project/${acct.projectId}/analyze?view=business&from=workspace-tools&layer=evidence`, { timeout: 60000 });
     await expect(page.locator('[data-stage-header="analyze"]')).toBeVisible({ timeout: 60000 });
     // ADR-109 (2): Analyze in Business is the project's entry; its way back is My workspace, as in the loop above.
-    await expect(page.locator('[data-stage-header] [data-stage-back]')).toHaveText(/^My workspace\s*·\s*\S.*/, { timeout: 30000 });
+    await expect(page.locator('[data-stage-header] [data-stage-back]')).toHaveText(/^My workspace$/, { timeout: 30000 });
     await expect(page.locator('[data-stage-header] [data-stage-back]')).toHaveAttribute('href', '/dashboard');
     await expect(page.locator('[data-stage-tools="open"] a[aria-current="page"]')).toHaveAttribute('data-workspace-tool', 'analyze');
   });
@@ -237,7 +238,7 @@ test.describe('a stage as a tool, rendered', () => {
     // No workspace place in the address: the family's way back is My workspace (ADR-140, `familyBackLink`).
     await expect(page.locator('[data-stage-back]')).toHaveAttribute('href', '/dashboard', { timeout: 30000 });
     // The eyebrow names the project once it is read; the way back does not wait for it.
-    await expect(page.locator('[data-stage-tool]')).toContainText('Tool ·', { timeout: 60000 });
+    await expect(page.locator('[data-stage-title]').first()).toHaveText(/\S/, { timeout: 60000 });
     const bar = page.locator('[data-stage-tools="open"]');
     await expect(bar).toBeVisible({ timeout: 30000 });
     await expect(bar.locator('a[data-workspace-tool]')).toHaveCount(7);
@@ -256,8 +257,6 @@ test.describe('a stage as a tool, rendered', () => {
     test.setTimeout(240 * 1000);
     await page.setViewportSize({ width: 1440, height: 900 });
     for (const st of STAGES) {
-      // The demo's Analyze opens in Business since v3.1.0 (the map page, which needs an account and leads back
-      // to My workspace, AB-2, O10); its stage page with the way back to the demo workspace is its IT view.
       await page.goto(st === 'analyze' ? '/demo/analyze?view=it' : `/demo/${st}`, { waitUntil: 'domcontentloaded' });
       await expect(page.locator('[data-demo-ready="true"]')).toBeAttached({ timeout: 60000 });
       const bar = page.locator('[data-stage-tools="open"]');
@@ -277,53 +276,15 @@ test.describe('a stage as a tool, rendered', () => {
         await expect(link.locator('[data-workspace-tool-mark="half"]'), `demo ${st}: ${step.key} started`).toHaveCount(want.kind === 'half' ? 1 : 0);
         await expect(link, `demo ${st}: ${step.key} claims proof`).not.toHaveAccessibleName(/prove|proof|verif/i);
       }
-      // The way back, above the tools, as on a project's stage (owner 02.10.2026).
-      const back = page.locator('[data-stage-back]');
-      await expect(back, `demo ${st}: the way back`).toHaveCount(1);
-      // Analyze is opened in IT here, and its way back keeps the view it was read in.
-      await expect(back).toHaveAttribute('href', st === 'analyze' ? '/demo/workspace?view=it' : '/demo/workspace');
-      await expect(back).toHaveText(st === 'analyze' ? /^IT view/ : /^Demo workspace/);
-      const [backTop, barTop] = await Promise.all([
-        back.evaluate((el) => el.getBoundingClientRect().top),
-        bar.evaluate((el) => el.getBoundingClientRect().top),
-      ]);
-      expect(backTop, `demo ${st}: the way back stands above the tools`).toBeLessThan(barTop);
+      // The demo has no list above its tools: the bar is the way across (3.9.3, ADR-154).
+      await expect(page.locator('[data-stage-back]'), `demo ${st}: a way back to nowhere`).toHaveCount(0);
     }
     await page.locator('[data-stage-tools="open"] a[data-workspace-tool="design"]').click();
     await page.waitForURL('**/demo/design', { timeout: 60000 });
     await expect(page.locator('[data-stage-tools="open"] a[aria-current="page"]')).toHaveAttribute('data-workspace-tool', 'design');
 
-    // On a phone the link is there too, above the "Tools" menu.
-    await page.setViewportSize({ width: 390, height: 844 });
-    await page.goto('/demo/tco', { waitUntil: 'domcontentloaded' });
-    await expect(page.locator('[data-demo-ready="true"]')).toBeAttached({ timeout: 60000 });
-    await expect(page.locator('[data-stage-back]')).toBeVisible();
-    await expect(page.locator('[data-stage-back]')).toHaveAttribute('href', '/demo/workspace');
-
-    // Signed out, the demo workspace leads to the public demo showcase, never to sign-in.
-    await page.locator('[data-stage-back]').click();
-    await page.waitForURL((url) => url.pathname === '/demo' && !url.search.includes('auth='), { timeout: 60000 });
   });
 
-  test('from the demo workspace into a demo stage and back, in the same view', async ({ page }) => {
-    test.setTimeout(240 * 1000);
-    const acct = await seedStageProject({ prefix: 'stageframe-demo', acceptTerms: true });
-    await page.setViewportSize({ width: 1440, height: 900 });
-    await signInThroughForm(page, acct);
-    await page.goto('/demo/workspace?view=it', { waitUntil: 'domcontentloaded' });
-    await expect(page.locator('[data-demo-workspace="it"][data-demo-ready="true"]')).toBeAttached({ timeout: 90000 });
-    await page.locator('[data-demo-stages] a', { hasText: 'Economics' }).click();
-    await page.waitForURL(/\/demo\/tco\?view=it&from=workspace-tools/, { timeout: 60000 });
-    const back = page.locator('[data-stage-back]');
-    await expect(back).toHaveCount(1, { timeout: 60000 });
-    // The "·" is drawn between two spans (its spacing is the flex gap and padding, not text) and is aria-hidden, so
-    // the text has no space around it; the name a screen reader says does have one between the place and the project.
-    await expect(back).toHaveText(/^IT view, Tools\s*·\s*.+|^IT view\s*·\s*.+/);
-    await expect(back).toHaveAccessibleName(/^IT view(, Tools)? \S.+/);
-    await back.click();
-    await page.waitForURL(/\/demo\/workspace\?view=it/, { timeout: 60000 });
-    await expect(page.locator('[data-demo-workspace="it"]')).toBeAttached({ timeout: 90000 });
-  });
 });
 
 /**
@@ -361,10 +322,11 @@ test.describe('one frame for every stage, rendered', () => {
       return {
         frame: box(document.querySelector('[data-stage-frame]')),
         // The header is `display: contents` since 3.6.1 (ADR-148; its rows stick for the whole page); its block is the title's.
-        header: box(document.querySelector('[data-stage-header] [data-stage-head-main]')),
+        header: box(document.querySelector('[data-stage-header] [data-stage-head-main], [data-u3-opening]')),
         back: box(document.querySelector('[data-stage-header] [data-stage-back]')),
         bar: box(document.querySelector('[data-stage-toolbar]')),
-        title: box(document.querySelector('[data-stage-title]')?.parentElement),
+        // On a page of the screen kit the title stands inside the opening card; the card is what lines up (ADR-153).
+        title: box(document.querySelector('[data-u3-opening]') ?? document.querySelector('[data-stage-title]')?.parentElement),
       };
     });
   }
@@ -385,11 +347,11 @@ test.describe('one frame for every stage, rendered', () => {
       await page.goto(p.url, { waitUntil: 'domcontentloaded' });
       await page.waitForSelector('[data-stage-title]', { timeout: 60000 });
       if (p.demo) await expect(page.locator('[data-demo-ready="true"]')).toBeAttached({ timeout: 60000 });
-      else await expect(page.locator('[data-stage-header] [data-stage-back]'), `${p.name}: the way back`).toBeVisible({ timeout: 90000 });
+      else await expect(page.locator('[data-stage-header] [data-stage-back]'), `${p.name}: the way back`).toBeAttached({ timeout: 90000 });
       // The page settled: the tools bar drawn and, in the product, the project read
       // (the eyebrow names it) — a stage still loading has a header of its own.
       await expect(page.locator('[data-stage-toolbar]'), `${p.name}: the tools bar`).toBeVisible({ timeout: 90000 });
-      if (!p.demo) await expect(page.locator('[data-stage-tool]'), `${p.name}: the project read`).toContainText('Tool ·', { timeout: 60000 });
+      if (!p.demo) await expect(page.locator('[data-stage-tool], [data-u3-opening]').first(), `${p.name}: the project read`).toBeVisible({ timeout: 60000 });
       for (const w of WIDTHS) {
         await page.setViewportSize({ width: w, height: 900 });
         // Let the layout follow the new width before reading it.

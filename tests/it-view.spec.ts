@@ -355,12 +355,11 @@ test.describe('the IT order, as the source writes it (the page is measured below
     expect(it).not.toMatch(/IT_HEAD|IT_TAIL|BUSINESS_ORDER|<WorkspaceLayerBar|<FirstLook\b|AskThisCase/);
     // The reading the rule register and the main sequence use is computed there, without the first look.
     expect(it).toMatch(/const reading = useSourceReading\(/);
-    // The demo twin follows: no layer bar and no map in its IT view.
-    const demo = read('components/demo/DemoWorkspaceShell.tsx');
-    const itBlock = demo.slice(demo.indexOf("{view === 'it' ? ("), demo.indexOf("{view === 'management' ? ("));
-    expect(itBlock).toContain('<ItAnswers');
-    expect(itBlock).not.toContain('layerBar');
-    expect(itBlock).not.toContain('mapCard');
+    // The demo draws the same view, and no map in it (3.9.3).
+    const demo = read('components/demo/DemoAnalyze.tsx');
+    const itBlock = demo.slice(demo.indexOf('function It('), demo.indexOf('function Management('));
+    expect(itBlock).toContain('<ItView');
+    expect(itBlock).not.toMatch(/<DemoMap|LayerBar/);
     // No catalog in the browser: the panel and its side column fetch, never import the engine.
     for (const file of ['components/workspace/ItAnswers.tsx', 'components/workspace/ItRail.tsx', 'lib/it-view.ts']) {
       // A type-only import is erased at build and reaches nothing.

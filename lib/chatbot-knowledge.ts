@@ -198,7 +198,7 @@ The Business view leads: the process reconstructed from the ABAP code as a BPMN 
 
 ### The seven tools, in the tool bar's order
 ${PHASES.map((p) => `${p.n}. **${p.label}** (/project/{id}/${p.key}): ${PHASE_PURPOSE[p.key]}`).join('\n')}
-The order is orientation, not a waterfall: any tool can be opened at any time from the tool bar. Never name a tool this list does not have, and never reorder them.
+${REDESIGN_LABEL} stands in the tool bar between Analyze and Economics (below). The order is orientation, not a waterfall: any tool can be opened at any time from the tool bar. Never name a tool this list does not have, and never reorder them.
 
 ### ${REDESIGN_LABEL} (/project/{id}/${REDESIGN_SEGMENT})
 The program decision on one page, reached from every "go on" link of Analyze: ${DECISION_OPTIONS_LINE}. It shows what each option costs (on your own Economics figures where they price all four, otherwise as a simulation on typical assumptions), the four options with nothing pre-selected, for a Rebuild the route and the business questions, for the others a reason when you depart from the indication, and one confirmation. The decision is recorded by the signed-in account as a self-declaration, not an organisational approval; a decision that builds nothing ends there, a Rebuild goes on to Design and Transformation. Analyze's Management view shows it read-only.
@@ -346,7 +346,7 @@ Clean-Core.io is a **free, community-built** SAP Clean Core modernization assist
 Individual SAP architects, developers, and modernization decision-makers. It is a community tool, not a multi-user enterprise procurement product (SSO/SAML, org/role management, DPA/TOMs and a commissioned external pentest are deliberately on the backlog).
 
 ### What every user gets (Free Community Edition)
-- All seven tools and every feature — nothing is locked behind a paywall: Analyze, Economics, Design, Transformation, Documentation (BPMN/Confluence), Testing, Delivery (ZIP bundle), and the server-signed audit evidence pack.
+- Every tool and every feature — nothing is locked behind a paywall: Analyze, Decide, Economics, Design, Transformation, Documentation (BPMN/Confluence), Testing, Delivery (ZIP bundle), and the server-signed audit evidence pack.
 - ${COMMUNITY_QUOTA_FALLBACK} free analysis runs on the shared platform Gemini key. Only the analysis is counted; the six tools after it are included.
 
 ### BYOK (Bring Your Own Key) — unlimited, still free

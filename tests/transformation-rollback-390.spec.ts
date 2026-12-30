@@ -100,6 +100,8 @@ function saveBuffer(pool: string) {
     // Each branch of the loop: the method it stands for and the call it makes. One that calls nothing loses the write.
     const loop = flush.slice(flush.findIndex((l) => l.startsWith('LOOP AT')) + 1);
     expect([loop[0], ...loop.slice(-2)]).toEqual(['CASE ls_write-method.', 'ENDCASE.', 'ENDLOOP.']);
+    // Every line of a branch runs: values bound, then the call, no condition around it.
+    for (const l of loop.slice(1, -2)) expect(l).toMatch(/^(?:WHEN '\w+'\.|ASSIGN ls_write-\w+->\* TO <\w+>\.|io_access->\w+\(.*\)\.)$/);
     const calls = new Map(loop.join('\n').split(/^WHEN /m).slice(1).map((w) => [/^'(\w+)'/.exec(w)![1], /^io_access->(\w+)\(/m.exec(w)?.[1]]));
     const out = session.gt_confirmed.filter((what) => calls.get(methodOf.get(what)!) === methodOf.get(what));
     session.gt_confirmed = [];

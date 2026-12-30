@@ -160,9 +160,9 @@ export function MapFrame({ href, label, caption, children, ...data }: { href?: s
 
 /** A link inside a sentence or a row. */
 export function WordLink({ href, onClick, external = false, newTab = false, label, children, ...data }: { href: string; onClick?: () => void; external?: boolean; newTab?: boolean; label?: string; children: React.ReactNode } & Data) {
-  if (external)
+  if (external || /^(https?:|mailto:|#)/.test(href))
     return (
-      <a {...data} href={href} aria-label={label} target={newTab || href.startsWith('http') ? '_blank' : undefined} rel="noopener noreferrer" className="u3-a">
+      <a {...data} href={href} onClick={onClick} aria-label={label} target={newTab || href.startsWith('http') ? '_blank' : undefined} rel="noopener noreferrer" className="u3-a">
         {children}
       </a>
     );

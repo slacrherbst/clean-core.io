@@ -575,14 +575,6 @@ test.describe('the short program summary of 3.9.0', () => {
   });
 });
 
-test('b05727851a25, b5287d56ee8a: no drawing of the showcase holds an element twice', () => {
-  const { planes } = JSON.parse(read('lib/demo-showcase-planes.json')) as { planes: Array<{ id: string; svg: string }> };
-  for (const plane of planes) {
-    const ids = [...plane.svg.matchAll(/data-element-id="([^"]+)"/g)].map((m) => m[1]);
-    expect(ids.filter((id, i) => ids.indexOf(id) !== i), plane.id).toEqual([]);
-  }
-});
-
 test('b9112f608227: the language report ends normally when there is no line to sample', () => {
   const empty = fs.mkdtempSync(path.join(os.tmpdir(), 'no-programs-'));
   const run = spawnSync(process.execPath, ['node_modules/tsx/dist/cli.mjs', 'scripts/engine5/language-quality.ts', '3.9.0', empty, '--samples', '3'], { cwd: root, encoding: 'utf8' });

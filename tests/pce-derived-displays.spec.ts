@@ -214,8 +214,8 @@ test.describe('a PCE project gets the same grade in the core result and each der
     // And the route reads the project's target, as the findings route does.
     expect(read('lib/project-evidence-build.ts')).toContain('const catalog = catalogSnapshotRefForProject(project);');
     expect(read('lib/project-evidence-build.ts')).toContain('const catalog = catalogSnapshotRefFor(input.deployment, release);');
-    // The demo hands the card its own precomputed findings: no server call.
-    expect(read('components/demo/DemoWorkspaceShell.tsx')).toContain('<PublicCloudFitPanel project={project} findings={demo.analyze.findings} />');
+    // The demo is read on the server as a whole (`lib/demo-analyze.ts`): no evidence call from its pages.
+    expect(read('components/demo/DemoAnalyze.tsx')).not.toMatch(/useProjectEvidence\(/);
   });
 
   test('client lookups: every display that asks /api/abcd-classify names the project target', () => {
@@ -231,7 +231,7 @@ test.describe('a PCE project gets the same grade in the core result and each der
       ['components/analyze/UsageRiskMatrix.tsx', /useAbcdCatalogLookup\(lookupObjects, target, engineVersion\)/],
       // Documentation draws no map since ADR-127 (Figure 1 is read-only, without levels): no lookup there.
       // The demo's map stands in its Analyze, Business since v3.1.0 (AB-2, O10).
-      ['components/demo/DemoAnalyzeBusiness.tsx', /catalogTarget=\{catalogLookupTargetOf\(project\)\}/],
+      ['components/demo/DemoAnalyze.tsx', /catalogTarget=\{data\.catalogTarget\}/],
       ['components/workspace/WorkspaceProcess.tsx', /catalogTarget=\{project \? catalogLookupTargetOf\(project\) : null\}/],
       ['app/(app)/project/[projectId]/analyze/page.tsx', /target=\{project \? catalogLookupTargetOf\(project\) : null\}/],
     ];

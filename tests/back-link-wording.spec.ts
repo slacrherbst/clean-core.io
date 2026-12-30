@@ -71,10 +71,12 @@ test('a stage names the project and the view it returns to', () => {
 });
 
 test('the stage header and footer both draw the family way back with the program title', () => {
-  // The header draws the family's one way back (`familyBackLink`, ADR-140): the place, then the program's title.
+  // The header draws the family's one way back (`familyBackLink`, ADR-140): the place. The program is not repeated in
+  // the line (3.9.3, ADR-153): the title right under it and the shell bar's path both name it.
   const header = code('components/StageHeader.tsx');
   expect(header).toContain('familyBackLink(');
-  expect(header).toContain('data-stage-back-project=""');
+  expect(header).toContain('data-stage-back={way.to}');
+  expect(header).toContain('{way.place}');
   expect(header).toContain('useShellProjectName(');
   // The footer draws the same family way back as the header: the place, then the program's title.
   const footer = code('components/StageFooter.tsx');

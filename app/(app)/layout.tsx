@@ -21,7 +21,8 @@ import { cn } from '@/lib/utils';
 import { PHASES } from '@/lib/workflow-steps';
 import { useUserProfile } from '@/hooks/useUserProfile';
 import { useAccountPage, useAuthWanted } from '@/hooks/useAuthWanted';
-import SapTrademarkNotice from '@/components/SapTrademarkNotice';
+import { PublicNav } from '@/components/PublicHeader';
+import { publicButton } from '@/components/landing/public-button';
 import SiteFooter from '@/components/SiteFooter';
 import { GUTTER_CLASS, LIST_WIDTH_CLASS, SHELL_WIDTH_CLASS, TOOL_WIDTH_CLASS } from '@/lib/family-frame';
 import { END_CONTRACT_FOOTER_CLASS, END_CONTRACT_HREF, END_CONTRACT_LABEL, END_CONTRACT_LABEL_DE } from '@/lib/contract-withdrawal';
@@ -33,7 +34,9 @@ import { runsLeftLabel } from '@/lib/run-quota-rule';
 import RunQuotaMarks from '@/components/RunQuotaMarks';
 import { signInLinkFor } from '@/lib/return-path';
 import { Lightbulb } from 'lucide-react';
-import { showTipsAgain } from '@/lib/show-tips-again';
+import { DemoHead } from '@/components/demo/DemoGuide';
+import { demoStepHref } from '@/lib/demo-guide';
+import { DEMO_SUBJECT, isDemoPath } from '@/lib/demo-marks';
 import { forgetShellProject, openProjectSearch, useProjectSearchAvailable, useShellProjectName } from '@/lib/shell-context';
 import { workspaceBackHref } from '@/lib/workspace-back-href';
 import { nav } from '@/lib/messages/navigation';
@@ -75,8 +78,10 @@ export default function AppLayout({children}: {children: React.ReactNode}) {
   // column is `StageFrame`; this picks the column's width.
   const isStagePage =
     /^\/project\/[^/]+\/(analyze(\/handover)?|design(\/requirements)?|transformation|documentation|testing|tco|delivery|redesign)\/?$/.test(pathname ?? '') ||
-    /^\/demo\/(analyze(\/handover)?|design(\/requirements)?|transformation|documentation|testing|tco|delivery|redesign)\/?$/.test(pathname ?? '');
+    /^\/demo(\/(end|analyze(\/handover)?|design(\/requirements)?|transformation|documentation|testing|tco|delivery|redesign))?\/?$/.test(pathname ?? '');
   const isWidePage = isObjectPage || isStagePage;
+  // The demo wears the product's frame, for a visitor without an account too (ADR-154).
+  const isDemo = isDemoPath(pathname);
 
   // Scroll to top on every page navigation
   useEffect(() => {
@@ -341,7 +346,20 @@ export default function AppLayout({children}: {children: React.ReactNode}) {
             </nav>
           )}
 
+          {/* A visitor without an account on a public page (About, Knowledge …) gets the row every other public page
+              has (3.9.3, ADR-155); on a tool of the demo the place stays with the tools. */}
+          {signedIn === false && !isAppPage && !isDemo ? <PublicNav /> : null}
+
+          {isDemo ? (
+            <nav aria-label="Path" data-shell-path="demo" className={cn('min-w-0 items-center gap-1 text-[13px] font-medium text-cc-ink-muted', profile ? 'hidden' : 'hidden min-[1081px]:flex')}>
+              <span className="whitespace-nowrap">Example program</span>
+              <ChevronRight size={14} aria-hidden={true} className="shrink-0" />
+              <span aria-current="page" className="truncate font-semibold text-cc-ink">{DEMO_SUBJECT}</span>
+            </nav>
+          ) : null}
+
           <div className="ml-auto flex items-center gap-2 sm:gap-3">
+            {isDemo ? <DemoHead /> : null}
             {/* The one place the quota is stated.
                 It used to appear three times in three shapes — and with two
                 different numbers: "1 / 5 TRANSFORMATIONS" here, "FREE BALANCE:
@@ -394,15 +412,22 @@ export default function AppLayout({children}: {children: React.ReactNode}) {
             {/* Neither control until Firebase has answered: the first render
                 (and the server's) must not show a signed-out visitor an account menu. */}
             {signedIn === false ? (
+              <>
               <Link
                 // Back to this page after the sign-in, where the page is one a mail or a bookmark leads to
                 // (`lib/return-path.ts`); every other page signs in to My workspace (roadmap 3.0.21 (1)).
                 href={signInLinkFor(pathname ?? '/')}
                 data-shell-sign-in=""
-                className={cn(SHELL_TRIGGER, 'px-3 text-[13px] font-semibold text-cc-ink no-underline')}
+                className={cn(publicButton('ghost', 'sm'), 'no-underline')}
               >
                 Sign in
               </Link>
+              {!isAppPage ? (
+                <Link href="/?auth=signup" data-shell-start="" className={cn(publicButton('primary', 'sm'), 'no-underline max-sm:hidden')}>
+                  Start free
+                </Link>
+              ) : null}
+              </>
             ) : signedIn === true ? (
             <div ref={accountMenuRootRef} className="relative">
               <button
@@ -456,18 +481,9 @@ export default function AppLayout({children}: {children: React.ReactNode}) {
                       <HelpCircle size={16} aria-hidden={true} /> {assistantLabel}
                     </button>
 
-                    {/* Roadmap 3.0.7, DESIGN.md §6.2: brings back the coach marks
-                        and restarts the demo tour — both live in this browser
-                        only. For every account since 3.0.1, like the tips. */}
-                    <button
-                      type="button"
-                      role="menuitem"
-                      tabIndex={-1}
-                      onClick={() => { closeAccountMenu(true); showTipsAgain(); }}
-                      data-show-tips-again=""
-                    >
-                      <Lightbulb size={16} aria-hidden={true} /> Show tips again
-                    </button>
+                    <Link href={demoStepHref(1)} role="menuitem" tabIndex={-1} data-shell-demo-tour="" onClick={() => closeAccountMenu(false)}>
+                      <Lightbulb size={16} aria-hidden={true} /> Tour of the example
+                    </Link>
 
                     <div role="separator" className={SHELL_MENU_SEPARATOR} />
                     {/* The focus goes back to the account button before the box
@@ -541,7 +557,7 @@ export default function AppLayout({children}: {children: React.ReactNode}) {
           footer reads as "page ends here", which is the wrong signal in the
           middle of a seven-stage flow. The legally required links stay, and the
           complete footer keeps its place on every other page. */}
-      {isAppPage ? (
+      {isAppPage || isDemo ? (
         // The slim footer (UX review Q9): one line at the shell's width, 12 px above and below.
         <footer className="cc-no-print border-t border-cc-line bg-cc-surface" data-app-footer="slim">
           <div className={cn('mx-auto flex flex-wrap items-center justify-center gap-x-5 gap-y-1 py-3 text-[12px] font-semibold text-cc-ink-muted', GUTTER_CLASS, SHELL_WIDTH_CLASS)}>
@@ -561,19 +577,17 @@ export default function AppLayout({children}: {children: React.ReactNode}) {
         </footer>
       ) : (
         <footer className="cc-no-print border-t border-cc-line bg-cc-surface">
-          <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-10">
-            <SiteFooter />
-            {/* C13 (Terms section 13): signed in only — it opens the account's own withdrawal form. Highlighted like the step footer's. */}
-            {profile ? (
-              <p className="m-0 mt-8 text-center text-xs font-medium text-cc-ink-muted">
-                <Link href={END_CONTRACT_HREF} className={END_CONTRACT_FOOTER_CLASS} data-footer-end-contract="">
-                  {END_CONTRACT_LABEL} · <span lang="de">{END_CONTRACT_LABEL_DE}</span>
-                </Link>
-              </p>
-            ) : null}
-            <div className="mt-8 pt-6 border-t border-cc-line text-center">
-              <SapTrademarkNotice className="max-w-3xl mx-auto" />
-            </div>
+          <div className="py-8">
+            <SiteFooter>
+              {/* C13 (Terms section 13): signed in only — it opens the account's own withdrawal form. Highlighted like the step footer's. */}
+              {profile ? (
+                <p className="m-0 border-t border-cc-line py-3">
+                  <Link href={END_CONTRACT_HREF} className={END_CONTRACT_FOOTER_CLASS} data-footer-end-contract="">
+                    {END_CONTRACT_LABEL} · <span lang="de">{END_CONTRACT_LABEL_DE}</span>
+                  </Link>
+                </p>
+              ) : null}
+            </SiteFooter>
           </div>
         </footer>
       )}

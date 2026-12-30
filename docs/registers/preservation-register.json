@@ -13,7 +13,7 @@
     "verifiedAgainstCommit": "9edb37f366525a104598be8c0d7168ffe119df44",
     "verifiedAgainstBranch": "origin/dev",
     "verifiedOn": "2026-09-16",
-    "appVersion": "v3.9.0",
+    "appVersion": "v3.9.2",
     "phaseContract": "lib/workflow-steps.ts",
     "hydration": "lib/project-loader.ts",
     "runGuard": "lib/run-guard.ts",
@@ -645,7 +645,7 @@
           {
             "field": "analysis",
             "from": "run",
-            "why": "the model's business value assessment and action plan, folded and marked as a proposal (components/tco/BusinessValuePlan.tsx) — moved here from Analyze on 02.10.2026; read through readStoredAnalysis, which masks every amount"
+            "why": "the model's business value assessment and action plan, folded and marked as a proposal (lib/economics-plan.ts) — moved here from Analyze on 02.10.2026; read through readStoredAnalysis, which masks every amount"
           }
         ]
       },

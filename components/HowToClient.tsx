@@ -24,8 +24,8 @@ import CcIconButton from '@/components/cc/IconButton';
  *     product has since removed ("AI Verified", "Strict Legacy Mode", "SAP
  *     Build-Compatible", "Ready for deployment"). A corrected sentence beside a
  *     picture that contradicts it is still a page that contradicts itself. Each
- *     slide links the step of the public demo showcase that shows the phase
- *     instead (`/demo#step=N`, roadmap 3.5.0 item 8), which needs no account. The hotspots were positioned on those
+ *     slide links the page of the public demo that shows the phase
+ *     instead (`/demo/<tool>`), which needs no account. The hotspots were positioned on those
  *     pictures and went with them; their questions are a list now.
  *   - The narration. A third telling of every phase, for a video that does not
  *     exist, and one more place for a claim to drift.
@@ -78,7 +78,7 @@ export default function HowToClient() {
   return (
     <div className="grid grid-cols-1 lg:grid-cols-4 gap-8">
       <div className="lg:col-span-3">
-        <div className="bg-cc-surface rounded-3xl p-6 sm:p-8 border border-cc-line flex flex-col gap-6">
+        <div className="bg-cc-surface rounded-cc-card p-6 sm:p-8 border border-cc-line flex flex-col gap-6">
           <div className="space-y-1 border-b border-cc-line pb-5">
             <h2 className="text-2xl font-extrabold text-cc-ink flex items-center gap-3">
               <BookOpen className="text-cc-brand-strong" aria-hidden="true" /> Walkthrough
@@ -95,7 +95,7 @@ export default function HowToClient() {
             aria-label="Walkthrough of the phases"
             tabIndex={0}
             onKeyDown={handleKeyDown}
-            className={`border border-cc-line bg-cc-surface flex flex-col justify-between focus:outline-none focus-visible:ring-2 focus-visible:ring-cc-focus ${isFullscreen ? 'w-screen h-screen overflow-y-auto' : 'rounded-3xl'}`}
+            className={`border border-cc-line bg-cc-surface flex flex-col justify-between focus:outline-none focus-visible:ring-2 focus-visible:ring-cc-focus ${isFullscreen ? 'w-screen h-screen overflow-y-auto' : 'rounded-cc-card'}`}
           >
             <div data-how-to-slide={step.key} aria-live="polite" className="flex-grow p-6 sm:p-10 space-y-6">
               <div className="space-y-2">
@@ -137,7 +137,7 @@ export default function HowToClient() {
                 href={step.demoHref}
                 className="inline-flex items-center gap-2 text-sm font-bold text-cc-brand-strong hover:text-cc-brand-deep underline underline-offset-2"
               >
-                See {step.title} in the 4-minute demo <ArrowRight size={14} aria-hidden="true" />
+                See {step.title} in the demo <ArrowRight size={14} aria-hidden="true" />
               </Link>
             </div>
 
@@ -166,7 +166,7 @@ export default function HowToClient() {
         </div>
       </div>
 
-      <nav aria-label="Phases" className="bg-cc-surface rounded-3xl p-6 sm:p-8 border border-cc-line space-y-6 self-start">
+      <nav aria-label="Phases" className="bg-cc-surface rounded-cc-card p-6 sm:p-8 border border-cc-line space-y-6 self-start">
         <h3 className="text-xl font-extrabold text-cc-ink">The phases</h3>
         <ol className="space-y-1">
           {steps.map((s, i) => (

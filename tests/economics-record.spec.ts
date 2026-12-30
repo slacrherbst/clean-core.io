@@ -14,7 +14,7 @@ import {
   type EconomicsRecord,
 } from '../lib/economics-record';
 import { costAssumptionsFingerprint, costAssumptionsRevision, type CostAssumptions } from '../lib/cost-assumptions';
-import { initialCostAssumptions } from '../components/tco/OptionComparison';
+import { initialCostAssumptions } from '../lib/cost-options';
 import { toolOnRecord, workflowSteps } from '../lib/workflow-steps';
 import { toolMark, workspaceLayers } from '../lib/workspace-model';
 import { buildHandoverChain } from '../lib/handover';

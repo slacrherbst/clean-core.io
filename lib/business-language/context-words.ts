@@ -119,6 +119,9 @@ export function variableWordsOrUnknown(identifier: string, ctx: SourceWords, own
   return noted(words, 'unknown', ctx, name);
 }
 
+/** Words of the language and its elementary types: `TYPE TABLE OF string` names no table the reader could look up. */
+const TYPE_WORD = /^(?:c|n|d|t|i|p|f|x|b|s|string|xstring|int[1248]|decfloat(?:16|34)?|utclong|any|data|clike|csequence|numeric|simple|xsequence|table|line|object|ref|abap_bool|boolean|bool|flag|(?:char|numc|text|raw|dec)\d*|string_table|stringtab|string_t)$/i;
+
 /** A database table's object: the library, the words of a customer table's own name, what the program reads it into. */
 export function tableWords(name: string, ctx: SourceWords | undefined): PlainTerm | null {
   const known = libraryTableTerm(name, ctx?.wide);
@@ -142,7 +145,8 @@ export function tableWords(name: string, ctx: SourceWords | undefined): PlainTer
       return { singular: capital(singular), plural: capital(/s$/.test(lower) ? lower : `${lower}s`) };
     }
   }
-  noted('', 'unknown', ctx, name);
+  // From 3.9.1 (`wide`): a type is no unexplained name.
+  noted('', 'unknown', ctx, ctx.wide && TYPE_WORD.test(name) ? undefined : name);
   return null;
 }
 

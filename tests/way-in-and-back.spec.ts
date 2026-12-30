@@ -141,9 +141,12 @@ test.describe('(13) an invited reader sees one strip, on the workspace and on ev
       expect(read(rel), `${rel} still repeats the strip as a note`).not.toContain('<OwnerOnlyNote');
     }
     // Documentation has no input of its own since 3.5.0 (Documentation v2), so its business layer has no owner-only control.
-    for (const rel of ['components/process-map/ProcessMap.tsx', 'components/ArchitectSignOff.tsx', 'components/design/DesignCanvasStage.tsx']) {
+    for (const rel of ['components/process-map/ProcessMap.tsx', 'components/ArchitectSignOff.tsx']) {
       expect(read(rel), `${rel} lost the note beside its control`).toContain('<OwnerOnlyNote');
     }
+    // Design says it in place of the decision's button since 3.9.3.
+    expect(read('app/(app)/project/[projectId]/design/page.tsx')).toContain("readerNote: project && !isOwner ? wt('input.ownerOnly') : null");
+    expect(read('components/design/DesignManagement.tsx')).toContain('{screen.readerNote}');
   });
 });
 

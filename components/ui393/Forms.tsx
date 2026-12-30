@@ -75,22 +75,6 @@ export function TextArea(props: FieldProps & Omit<React.TextareaHTMLAttributes<H
   );
 }
 
-/** A choice from a short fixed list. */
-export function PlainSelect<T extends string>({ label, hint, value, options, onChange }: { label: string; hint?: React.ReactNode; value: T; options: ReadonlyArray<{ value: T; label: string }>; onChange: (value: T) => void }) {
-  const id = useId();
-  return (
-    <Field id={id} label={label} hint={hint}>
-      <select id={id} value={value} aria-describedby={described(id, hint, null)} className="u3-input" onChange={(e) => onChange(e.target.value as T)}>
-        {options.map((o) => (
-          <option key={o.value} value={o.value}>
-            {o.label}
-          </option>
-        ))}
-      </select>
-    </Field>
-  );
-}
-
 /** Two answers as cards with a sentence each; the chosen one is framed in the accent. A native radio group. */
 export function PickCards<T extends string>({ legend, name, value, options, onChange, disabled, ...data }: { legend: React.ReactNode; name: string; value: T; options: ReadonlyArray<{ value: T; title: string; text?: React.ReactNode; disabled?: boolean; data?: Record<`data-${string}`, string> }>; onChange: (value: T) => void; disabled?: boolean } & Data) {
   return (
@@ -273,9 +257,9 @@ export function StartRows({ items, label, ...data }: { label?: string; items: Re
 }
 
 /** What is known about something, side by side. */
-export function KeyValues({ items }: { items: ReadonlyArray<{ label: string; value: React.ReactNode }> }) {
+export function KeyValues({ items, lined = false }: { items: ReadonlyArray<{ label: string; value: React.ReactNode }>; lined?: boolean }) {
   return (
-    <dl className="u3-kv">
+    <dl className="u3-kv" data-lined={lined ? '' : undefined}>
       {items.map((i) => (
         <div key={i.label}>
           <dt>{i.label}</dt>
@@ -311,17 +295,6 @@ export function PointList({ items }: { items: ReadonlyArray<{ key: string; icon:
         </li>
       ))}
     </ul>
-  );
-}
-
-/** Steps in their order. */
-export function Numbered({ items }: { items: readonly React.ReactNode[] }) {
-  return (
-    <ol className="u3-numbered">
-      {items.map((t, i) => (
-        <li key={i}>{t}</li>
-      ))}
-    </ol>
   );
 }
 

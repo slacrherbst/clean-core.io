@@ -1,6 +1,6 @@
 {
   "name": "clean-core-io",
-  "version": "3.9.0",
+  "version": "3.9.2",
   "description": "Free community web app that reads custom SAP ABAP and turns it into an evidence-backed Clean Core decision.",
   "private": true,
   "license": "Apache-2.0",
@@ -22,6 +22,8 @@
     "sync:architecture-center": "tsx scripts/sync-sap-architecture-center.ts",
     "sync:sap-references": "tsx scripts/sync-sap-references.ts",
     "demo:regenerate": "tsx scripts/regenerate-demo.ts",
+    "shots": "tsx scripts/capture-landing-shots.ts",
+    "shots:check": "tsx scripts/capture-landing-shots.ts --check",
     "sync:content-dates": "node scripts/sync-content-dates.mjs",
     "deploy:rules": "tsx scripts/rules-deploy.ts --deploy",
     "rules:check": "tsx scripts/rules-deploy.ts",

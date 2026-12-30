@@ -167,8 +167,11 @@ test.describe('the page wiring (source guards)', () => {
   });
 
   test('the summary steps aside, "you are here" follows the station, and the focus returns to "Walk me through it"', () => {
-    expect(business).toContain('hidden={touring}');
-    expect(business).toMatch(/<AroundTheMap[\s\S]{0,260}here=\{here\}/);
+    // Since 3.9.3 (ADR-153) both reach the pure view: the opening card steps aside, the text marks the step.
+    expect(business).toMatch(/<BusinessView[\s\S]{0,1600}touring=\{touring\}\s*here=\{here\}/);
+    const view = read('components/analyze/view/BusinessView.tsx');
+    expect(view).toMatch(/\{p\.touring \? \(\s*<h1 className="sr-only" data-stage-title="">/);
+    expect(view).toContain("data-around-run-here={at === i ? '' : undefined}");
     expect(business).toContain("return station ? { nodeId: station.id, line: station.anchor?.lineStart ?? null } : null;");
     // In the map's full screen to its own "Walk me through it", never to the page behind it (ADR-119 (d)).
     expect(business).toMatch(/if \(wasTouring\.current && !touring\)[\s\S]{0,700}querySelector<HTMLElement>\('\[data-analyze-walk\]'\);\s*target\?\.focus\(\)/);
@@ -177,15 +180,15 @@ test.describe('the page wiring (source guards)', () => {
     // Moved between full screen and the page, it opens at the station it stood at (ADR-119 (d)).
     expect(process).toContain('const tourFrom = move ? move.at : (pausedAt ?? -1);');
     expect(process).toContain('initialStation={tourFrom}');
-    expect(business).toContain("walkState.pausedAt !== null ? wt('abiz.walkContinue') : wt('abiz.walk')");
+    expect(business).toContain("walkState.pausedAt !== null ? wt('abiz.walkContinue') : walked ? wt('abiz.walkAgain') : wt('abiz.walk')");
   });
 
   test('the demo walks the same way, on its page (O10)', () => {
     const demo = read('components/demo/DemoWalkThrough.tsx');
     expect(demo).toMatch(/<ProcessTour\s+inline/);
-    const page = read('components/demo/DemoAnalyzeBusiness.tsx');
-    expect(page).toContain('hidden={walkOpen}');
-    expect(page).toMatch(/<AroundTheMap[^>]*here=\{here\}/);
+    const page = read('components/demo/DemoAnalyze.tsx');
+    expect(page).toMatch(/\{walking \? \(\s*<DemoWalkThrough[\s\S]*?\) : \(\s*<DemoMap/);
+    expect(page).toMatch(/here=\{move\?\.station \?/);
   });
 });
 
@@ -413,7 +416,7 @@ test.describe('rendered: the walk-through in Analyze, Business (needs the emulat
     await page.setViewportSize({ width: 1280, height: 800 });
     await signInThroughForm(page, seeded);
     await page.goto(`/project/${seeded.po}/analyze`, { waitUntil: 'domcontentloaded' });
-    const walk = page.locator('[data-analyze-walk=""]');
+    const walk = page.locator('[data-analyze-walk]');
     await expect(walk).toBeVisible({ timeout: 120_000 });
     await expect(page.locator('[data-around-the-map="ready"]')).toBeVisible({ timeout: 120_000 });
     await walk.click();
@@ -452,7 +455,7 @@ test.describe('rendered: the walk-through in Analyze, Business (needs the emulat
     await page.setViewportSize({ width: 1024, height: 768 });
     await signInThroughForm(page, seeded);
     await page.goto(`/project/${seeded.po}/analyze`, { waitUntil: 'domcontentloaded' });
-    const walk = page.locator('[data-analyze-walk=""]');
+    const walk = page.locator('[data-analyze-walk]');
     await expect(walk).toBeVisible({ timeout: 120_000 });
     await expect(page.locator('[data-around-the-map="ready"]')).toBeVisible({ timeout: 120_000 });
     await walk.click();

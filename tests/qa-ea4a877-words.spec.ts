@@ -13,7 +13,6 @@ import { parseUsage } from '@/lib/abap/usage-parser';
 import { buildNfrSet } from '@/lib/non-functional-requirements';
 import { readableDate } from '@/lib/business-language/context-words';
 import { BUSINESS_FIELDS, businessFieldOf, businessValueOf, DUPLICATE_FIELD_ROWS } from '@/lib/business-language/fields';
-import planes from '@/lib/demo-showcase-planes.json';
 
 /** Words and requirements of engine 3.9.0 that said more than the code shows. */
 const OLD = '3.8.0';
@@ -145,13 +144,6 @@ test.describe('calls counted for only some rows of an object', () => {
     expect(records.find((r) => r.objectName === 'ZCL_B')).toMatchObject({ callCount: 9 });
     expect(records.find((r) => r.objectName === 'ZCL_B')).not.toHaveProperty('callCountIsMinimum');
   });
-});
-
-test('the showcase draws every flow once', () => {
-  for (const plane of planes.planes) {
-    const ids = [...plane.svg.matchAll(/data-element-id="([^"]+)"/g)].map((m) => m[1]);
-    expect(ids.filter((id, i) => ids.indexOf(id) !== i), plane.label).toEqual([]);
-  }
 });
 
 test('the open non-functional list is built again when only the engine changes', async ({ page }) => {

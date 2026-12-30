@@ -459,7 +459,7 @@ test.describe('a view switch moves nothing (roadmap 6.1, §Phase 6 "Fertig, wenn
     writes.length = 0;
 
     const view = (name: string) =>
-      page.locator('[data-stage-view-switch] [data-cc-segmented][aria-label="View"] button[role="radio"]', { hasText: name });
+      page.locator(`[data-stage-view-switch] [role="radio"][aria-label="${name}"]`);
 
     await view('IT').click();
     await expect(page.locator('[data-stage-view-switch]')).toHaveAttribute('data-stage-view-switch', 'it', { timeout: 30000 });

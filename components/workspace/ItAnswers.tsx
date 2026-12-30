@@ -746,7 +746,7 @@ export default function ItAnswers({
         <div id={IT_SECTION_IDS.standard} data-it-standard="" className="mt-4 scroll-mt-28">
           <StandardTouchCard touch={touch}>
             {touch && source ? (
-              <FitCheckPanel projectId={projectId} project={project} touch={touch} rows={source.rows} demo={demo} />
+              <FitCheckPanel projectId={projectId} project={project} touch={touch} rows={source.rows} standard={source.standard ?? null} demo={demo} />
             ) : null}
           </StandardTouchCard>
         </div>

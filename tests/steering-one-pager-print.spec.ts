@@ -319,7 +319,7 @@ async function openOnePager(page: Page, projectId: string | null) {
   if (projectId) {
     await page.goto(`/project/${projectId}/analyze?view=management#steering-one-pager`, { waitUntil: 'domcontentloaded' });
   } else {
-    await page.goto('/demo/workspace?view=management', { waitUntil: 'domcontentloaded' });
+    await page.goto('/demo/analyze?view=management', { waitUntil: 'domcontentloaded' });
     const button = page.locator('[data-steering-one-pager="closed"] button');
     await expect(button).toBeVisible({ timeout: 120_000 });
     await button.click();

@@ -20,13 +20,13 @@ import {
   demoReleaseDrift,
   measureDemoRelease,
   recordOf,
-  stationsWithoutTarget,
+  stepsWithoutTarget,
   type DemoReleaseRecord,
 } from '@/lib/demo-release';
 
 const file = path.resolve(process.cwd(), DEMO_RELEASE_FILE);
 const measured = measureDemoRelease();
-const orphaned = stationsWithoutTarget(measured.figures);
+const orphaned = stepsWithoutTarget(measured.figures);
 
 if (process.argv.includes('--check')) {
   let recorded: DemoReleaseRecord | null = null;
@@ -37,7 +37,7 @@ if (process.argv.includes('--check')) {
   }
   const drift = recorded ? demoReleaseDrift(recorded, measured) : [`${DEMO_RELEASE_FILE} is missing or unreadable`];
   if (drift.length || orphaned.length) {
-    for (const line of [...drift, ...orphaned.map((o) => `tour: ${o}`)]) console.error(`- ${line}`);
+    for (const line of [...drift, ...orphaned.map((o) => `guide: ${o}`)]) console.error(`- ${line}`);
     console.error('\nRun `npm run demo:regenerate`, review the diff, and commit it with the engine change.');
     process.exit(1);
   }
@@ -49,7 +49,7 @@ fs.writeFileSync(file, `${JSON.stringify(recordOf(measured), null, 2)}\n`, 'utf8
 console.log(`Wrote ${DEMO_RELEASE_FILE}`);
 console.log(JSON.stringify(measured.figures, null, 2));
 if (orphaned.length) {
-  console.error('\nThe tour has stations whose place is empty in this demo:');
+  console.error('\nThe guide has steps whose place is empty in this demo:');
   for (const o of orphaned) console.error(`- ${o}`);
   process.exit(1);
 }

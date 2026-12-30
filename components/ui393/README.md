@@ -64,9 +64,50 @@ out and keeps the title block.
 | `AskList` | `items[{title,text,who \| side,mark}]` | questions only people can answer |
 | `BeforeAfter` | `code`, `after` | today's code and what replaces it |
 | `Fold`, `FoldList` | `title`, `note` | details one click away |
+| `SideVerdict` | `title`, children | the answer beside controls when it is a text, not a figure |
+| `PickList`, `Records` | see `Explore.tsx` | a list at the left, what was picked at the right; the same record as label and value rows |
+| `CodeExplorer` | routines, source, notes | the code one routine at a time, with what was found in it; one per page |
+| `ScoreMoves` | `base`, points | the score and the ticks that would raise it |
+| `Statements`, `MapCard` | see `Explore.tsx` | sentences with their lines; the frame around the process map |
 | `Honest`, `Why` | `title`, `text`, `lines`, `next` / `reasons` | missing, unreadable, not possible: say it, never drop the block |
+| `WayPicker`, `WayDetail` | `ways[{key,icon,title,sub,note}]`, `value`, `onPick` / `groups[{kind,title,items}]` | look at one of several ways and weigh its reasons |
+| `PickRow`, `PickedBox` | `action`, children / `title`, `text`, `actions` | the one button that records a choice; what was chosen and the way back |
+| `NextStations`, `CompareWays` | `items[{title,text,here}]` / `ways`, `rows`, `value`, `onPick` | what follows a choice; the same questions put to every way |
+| `DefList`, `ResultStrip` | `items[{term,text,lines}]` / children | term and text inside a fold; what the answers amount to |
+| `CostChart`, `YearCards`, `DriverBars` | `lines[{from,to,colour}]`, `span`, `year`, `onYear`, `mark` / `items` / `rows[{amount,part}]` | cost over the years as bands; the amounts of one year; an amount taken apart |
+| `LimitTrack`, `ControlNote` | `value`, `limit` / `own` | how far a figure is from its limit; whose figure it is |
+| `FigureRows`, `FigureInput` | `rows[{title,groups,note}]` / `value`, `read`, `onCommit`, `own` | exact figures to type, in rows |
+| `StageStrip` | `label`, `items[{icon,title,text,done}]` | how far something is, right under `Opening` |
+| `PartChain` | `parts`, `beside`, `value`, `onPick`, `cells[{title,body}]` | parts that work one after the other; the picked one explained below |
+| `CodeCompare` | `list`, `title`, `mark`, `words`, `before`, `after` | old and new lines of one routine; one side at a time below 900 px |
+| `Workbench` | `top`, `list`, `children`, `foot` | a list at the left, the picked thing at the right |
+| `GroupedPickList` | `groups[{title,items}]`, `value`, `onPick`, `empty` | the list of a `Workbench` or `CodeCompare`, scrolls by itself |
+| `Meter` | `done`, `bad`, `total`, `what` | how many of a list are done |
+| `CaseCard` | `eyebrow`, `title`, `steps`, `hint`, `note` | one test case with what to enter and what has to happen |
+| `FolderList`, `FolderDetail` | `items` / `files`, `facts` | the folders of a package and what is in one |
+| `SectionRows` | `head`, `columns`, `widths`, `groups[{title,note,rows}]` | `IconRows` with sub-headings inside one table |
+| `FoldTable` | `columns`, `widths`, `groups[{rows,more}]` | a table whose rows open |
+| `Definitions`, `LineList`, `StepList` | `items` | terms with a text, plain lines, numbered steps |
+| `InfoNote`, `ActionNote` | `icon`, `title` / children | a remark beside the content; the line under a button |
+| `Command` | children | a line to copy |
+| `AnsweredMeter`, `Questions`, `Question`, `AnswerField`, `RestHead`, `AnswerRow` | `options[{key,label,text,onPick}]`, `picked`, `effect` | numbered questions with two or three answers; without `onPick` the options are shown to read, not to choose |
+| `WayTabs`, `CompareTable` | `options`, `value`, `onPick` / `heads`, `rows` | today and new side by side, one row per step |
+| `LaneDiagram` | `lanes[{title,parts,ground}]`, `start` | what is built, in layers, one part explained at a time |
+| `CheckList`, `GainLoss` | `groups[{title,items}]` / `gain`, `loss` | what stands before a go-ahead; what is won and what is given up |
+| `SolutionCards`, `NoteRows` | `items`, `rows` | today's statement with its replacement and the open point; terms; notes with an icon |
+| `Reader`, `Chapter`, `Figure`, `StepFolds`, `FoldingTable`, `SapName`, `Appendix` | see `Reader.tsx` | a document with contents, find in page and SAP names on demand |
+| `FormatPicker`, `ContainsFree` | `items` / `contains`, `free` | the formats a document can be taken away in |
 | `Closing`, `FootNotes` | `title`, `text`, `actions` / `items` | end of every page |
-| `ViewSwitch`, `ViewGuide` | drawn by `StageHeader`; the guide by the page | the three views |
+| `ViewSwitch`, `ViewGuide` | drawn by `StageHeader`; the guide by the page (`onPoint`, `onBack`, `headingRef` for a page with its own jumps) | the three views |
+| `TourBar`, `TourButton` | `step`, `of`, `title`, `text`, `onLeave`, `onCopy`, `onBack`, `onNext` / `at`, `of`, `onClick` | the demo's guide at the foot of the window; the way into it. One per page, from `DemoGuide` |
+| `ForReaders`, `ForItFold`, `LinkRow`, `LinkStrip`, `LevelMark`, `MarkRows`, `PublicClosing` | see `Public.tsx` | what only public pages need |
+
+A `Fold` opens by itself when something inside it is jumped to (`jumpTo`, an address with `#id`). `showLines({…})` opens
+the code dialog from an element that is not a chip.
+
+`account` on a `UiButton` marks an action that needs an account: in the demo it keeps its place, shows a lock and opens
+"Sign in to do this" (`SignInToDo`, mounted by `StageFrame`). A part of a view that is a picture on the landing page
+carries `data-shot="…"`; when it changes, `npm run shots` takes the picture again (`lib/landing-shots.ts`).
 
 ### Lists, forms and account pages (`lists.css`)
 
@@ -76,13 +117,13 @@ out and keeps the title block.
 | `OpeningWith`, `MapFrame`, `Progress`, `Waiting` | `level`; `caption`; `steps`; `items` | an opening card with a map, a progress or what else waits at the right |
 | `Placeholder` | `heights` | the page while its data loads |
 | `Strip` | `tone`, `title`, `actions`, `announce` | one message; replaces the message strip on these pages |
-| `CountFilter`, `FilterRow`, `Segmented`, `SearchField`, `SelectField`, `NoneFits` | see `Filters.tsx` | counts that filter, search, order, one of two or three |
+| `CountFilter`, `FilterRow`, `Segmented`, `SearchField`, `SelectField`, `NoneFits` | see `Filters.tsx`; `showLabel` for a select in a form | counts that filter, search, order, one of two to five |
 | `ProgramCards`, `ProgramTable`, `AddCard`, `Stand` | `items` | programs as tiles or as a list |
 | `PlainRows` | `items[{key,name,text,side,action}]` | short rows with one action: invitations, sources |
 | `SplitCard`, `FormCard`, `CardTitle`, `Body`, `Hint`, `PlainText`, `FieldGap`, `FieldGrid`, `WideField` | children, `side` | a card with fields; its explanation at the right |
-| `TextField`, `TextArea`, `PlainSelect`, `PickCards`, `DropField`, `Tick`, `FieldError`, `SavedNote`, `Strength` | `label`, `hint`, `error` | fields with a visible label |
+| `TextField`, `TextArea`, `PickCards`, `DropField`, `Tick`, `FieldError`, `SavedNote`, `Strength` | `label`, `hint`, `error` | fields with a visible label |
 | `Switch`, `SwitchLine`, `SwitchRows` | `checked`, `onChange`; `rows` | a setting saved when flipped |
-| `Counts`, `KeyValues`, `SourceList`, `StartRows`, `PointList`, `Numbered`, `WordList`, `LongList` | `items` | what will be read, facts, examples, points, steps |
+| `Counts`, `KeyValues` (`lined`: one below the other), `SourceList`, `StartRows`, `PointList`, `WordList`, `LongList` | `items` | what will be read, facts, examples, points, steps |
 | `MeterList` | `items` | shares of a whole with their figure |
 | `AnchorChips` | `label`, `items[{target,label}]` | the sections of a long page, in reach while scrolling |
 | `NamedLines`, `LineMark`, `WordLink`, `SafeNote`, `MenuButton`, `MenuPanel`, `MenuItem` | see the files | small text parts and the menu of a program |

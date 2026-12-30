@@ -313,8 +313,8 @@ function ToolsNav({
   useEffect(() => {
     if (current && current !== 'analyze') markLaterToolOpened();
   }, [current, markLaterToolOpened]);
-  // The demo reads the way on as if its reading were signed, as its Re-design page does (`DemoRedesign`): otherwise
-  // the bar said "Analyze · Next" while Re-design said "Start with Economics" (owner 26.11.2026, journey review Q3).
+  // The demo reads the way on as if its reading were signed, as its Decide page does (`DemoDecide`): otherwise
+  // the bar said "Analyze · Next" while Decide said "Start with Economics" (owner 26.11.2026, journey review Q3).
   const wayTools = readKey === 'demo' ? tools.map((t) => (t.key === 'analyze' ? { ...t, state: 'done' as const } : t)) : tools;
   const phaseNext = nextPhaseKey(wayTools);
   // Never on the tool the reader is on: the page itself is that step.
@@ -569,7 +569,7 @@ function FamilyToolStrip({
     };
     // The current tool in view: on a phone the row starts scrolled to it, not to Analyze. The row's left edge lands on a
     // clean boundary — the start of the row or of a tool — the
-    // furthest left that still shows the current tool whole; never in the middle of a word next to "2 of 7". Placed
+    // furthest left that still shows the current tool whole; never in the middle of a word. Placed
     // again while the tools change size (the "Next" tag arrives once the way on is read, the fonts load), until the
     // reader moves the row themselves.
     let touched = false;
@@ -611,7 +611,7 @@ function FamilyToolStrip({
     };
   }, [current]);
   // The fade is a utility of `app/globals.css` (`cc-fade-*`): no colour or gradient literal in a component. Only at the
-  // end where more tools wait: the row starts on a clean boundary and "2 of 7" says where the reader is, and a fade at
+  // end where more tools wait: the row starts on a clean boundary, and a fade at
   // the start greyed out the tool beside the counter until it read as cut off (owner, 16.12.2026).
   const fade = edges.end ? 'cc-fade-end' : undefined;
   return (

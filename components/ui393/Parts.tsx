@@ -1,5 +1,5 @@
 import React from 'react';
-import { ArrowRight, ChevronRight } from 'lucide-react';
+import { ArrowRight } from 'lucide-react';
 import { WithLines } from './LineChip';
 import { Actions } from './Button';
 import type { LineRange } from './lines';
@@ -51,13 +51,14 @@ export function Opening({
   actions,
   factsTitle,
   facts,
+  factsNote,
   linked = false,
   ...data
-}: { eyebrow?: React.ReactNode; title: React.ReactNode; lead?: React.ReactNode; actions?: React.ReactNode; factsTitle: string; facts: readonly Fact[]; linked?: boolean } & Data) {
+}: { eyebrow?: React.ReactNode; title: React.ReactNode; lead?: React.ReactNode; actions?: React.ReactNode; factsTitle: string; facts: readonly Fact[]; /** One quiet sentence under the facts. */ factsNote?: React.ReactNode; linked?: boolean } & Data) {
   return (
     <div {...data} data-u3-opening="" className="u3-card u3-open">
       <div className="u3-say">
-        {eyebrow ? <p className="u3-eyebrow">{eyebrow}</p> : null}
+        {eyebrow ? <div className="u3-eyebrow">{eyebrow}</div> : null}
         <h1 data-stage-title="" className="u3-h1">
           {title}
         </h1>
@@ -85,6 +86,7 @@ export function Opening({
             </li>
           ))}
         </ul>
+        {factsNote ? <p className="u3-factsnote">{factsNote}</p> : null}
       </div>
     </div>
   );
@@ -195,20 +197,7 @@ export function Figures({ items, children }: { items: ReadonlyArray<{ value: str
   );
 }
 
-/** One folded line that opens in place. `note` stands at the right end (a count). Several in one card: `FoldList`. */
-export function Fold({ title, note, open, id, onToggle, children, ...data }: { title: React.ReactNode; note?: React.ReactNode; open?: boolean; id?: string; onToggle?: (open: boolean) => void; children: React.ReactNode } & Data) {
-  return (
-    <details {...data} id={id} open={open} onToggle={onToggle ? (e) => onToggle(e.currentTarget.open) : undefined} className="u3-fold">
-      <summary>
-        <ChevronRight size={16} aria-hidden={true} />
-        <span>{title}</span>
-        {note ? <span>{note}</span> : null}
-      </summary>
-      <div>{children}</div>
-    </details>
-  );
-}
-
+/** Several `Fold`s in one card. */
 export function FoldList({ children }: { children: React.ReactNode }) {
   return <div className="u3-card u3-foldlist">{children}</div>;
 }
@@ -289,7 +278,7 @@ export function GroupedTable({ label, columns, widths, groups, more }: { label: 
           ))}
         </div>
       ))}
-      {more}
+      {more ? <div className="u3-more">{more}</div> : null}
     </div>
   );
 }
@@ -374,7 +363,7 @@ export function AskList({
   items,
   children,
 }: {
-  items: ReadonlyArray<{ title: string; text: React.ReactNode; mark?: React.ReactNode; who?: { icon: React.ReactNode; title: string; text?: string }; side?: React.ReactNode }>;
+  items: ReadonlyArray<{ title: string; text: React.ReactNode; mark?: React.ReactNode; who?: { icon: React.ReactNode; title: string; text?: React.ReactNode }; side?: React.ReactNode }>;
   children?: React.ReactNode;
 }) {
   return (

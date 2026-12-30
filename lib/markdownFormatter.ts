@@ -40,6 +40,8 @@ export interface ModelTextExportOptions {
    * delivered objects is read from them instead of from the source (3.0.18 item 13, QM-07 / FI-F02).
    */
   packageFiles?: readonly string[] | null;
+  /** The engine of the project's run (`engineVersionOfProject`); left out, the current one. */
+  engineVersion?: string | null;
 }
 
 /**
@@ -154,7 +156,7 @@ export function formatDesignToMarkdown(rawJson: string, options?: ModelTextExpor
     if (!parsed || typeof parsed !== 'object') return rawJson;
     // 3.0.13 (SD review CR-D7, A03, A04, 2.5): the route's own words, the scaffold's object names,
     // no consistency promise from MVCC, short SAP marks — `lib/design-post-checks.ts`.
-    const post = postCheckDesign(parsed, options?.code ?? null, options?.packageFiles ?? null);
+    const post = postCheckDesign(parsed, options?.code ?? null, options?.packageFiles ?? null, options?.engineVersion);
     const data = post.design;
     const rap = post.route === 'rap';
     const words = DESIGN_ROUTE_WORDS[post.route];

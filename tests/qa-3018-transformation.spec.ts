@@ -31,7 +31,8 @@ const LEASE: GenerationLease = { projectId: 'project-1', leaseId: 'lease-1', bud
 test.describe('Cancel ends a pending lease request; a lease granted after it is closed (2894d8c8c601, 1e23c846e6a6, 9830e29be8de, ad9aaaace80d)', () => {
   const realFetch = globalThis.fetch;
   test.beforeAll(() => {
-    if (!getApps().length) initializeApp(firebaseConfig);
+    // Another spec of the same worker may have opened a named app; this test needs the default one.
+    if (!getApps().some((app) => app.name === '[DEFAULT]')) initializeApp(firebaseConfig);
   });
   test.afterEach(() => {
     globalThis.fetch = realFetch;
@@ -295,8 +296,14 @@ test.describe('a changed generation context makes Testing stale (eb4c435754b7, c
 test.describe('package rows keep a visible disclosure cue (fb9cd8006c9b, 36725b031fd5, da6b3037fd10, efc35f8aa511, 90c2b0e1fcc1, 88602eecbd4e)', () => {
   test('each row\'s summary hides the native marker only beside a chevron that turns when it opens', () => {
     const src = code('components/transformation/TransformationObjectPage.tsx');
-    const row = src.slice(src.indexOf('<details className="group">'), src.indexOf('</summary>', src.indexOf('<details className="group">')));
-    expect(row).toContain('[&::-webkit-details-marker]:hidden');
-    expect(row).toMatch(/<ChevronRight [^>]*aria-hidden=\{true\}[^>]*group-open:rotate-90[^>]*data-package-disclosure="" \/>/);
+    // Since 3.9.3 every row that opens is the kit's `FoldTable`: one chevron, one turn, one hidden marker.
+    expect(src).not.toMatch(/<details\b/);
+    expect(src.slice(src.indexOf('id="tf-package"'))).toContain('<FoldTable');
+    const kit = code('components/ui393/Work.tsx');
+    const table = kit.slice(kit.indexOf('export function FoldTable('), kit.indexOf('export function SectionRows('));
+    expect(table).toMatch(/<summary[\s\S]*?<ChevronRight [^>]*aria-hidden=\{true\}[\s\S]*?<\/summary>/);
+    const css = code('components/ui393/work.css');
+    expect(css).toMatch(/\.u3-foldtable summary::-webkit-details-marker \{\s*display: none;/);
+    expect(css).toMatch(/\.u3-foldtable [^{]*\[open\][^{]*svg[^{]*\{[^}]*rotate/);
   });
 });

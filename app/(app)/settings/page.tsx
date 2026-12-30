@@ -43,7 +43,7 @@ import CcMessageStrip from '@/components/cc/MessageStrip';
 import CcToast from '@/components/cc/Toast';
 import {
   Actions, AnchorChips, Body, Card, CardTitle, ChipButton, Closing, Columns, FieldError, FieldGap, FieldGrid, FootNotes,
-  FormCard, Hint, KeyValues, Numbered, Opening, Page, Pill, Placeholder, PlainSelect, PointList, Section, SplitCard,
+  FormCard, Hint, KeyValues, Opening, Page, Pill, Placeholder, PointList, Section, SelectField, SplitCard, StepList,
   Strength, Strip, Switch, TextArea, TextButton, TextField, UiButton, WideField, WordLink,
 } from '@/components/ui393';
 import type { SemanticState } from '@/lib/provenance';
@@ -1620,7 +1620,7 @@ export default function SettingsPage() {
           {mayConnect ? null : (
             <Columns of={2}>
               <FormCard title="How it works">
-                <Numbered
+                <StepList
                   items={[
                     <React.Fragment key="1"><b>Request access</b> with the form below.</React.Fragment>,
                     <React.Fragment key="2"><b>Provide an HTTPS address</b> of your S/4HANA sandbox or test system.</React.Fragment>,
@@ -1662,7 +1662,8 @@ export default function SettingsPage() {
                       placeholder="https://my300120-api.s4hana.cloud.sap"
                       hint={<>Must start with <b>https://</b>. Production systems are blocked.</>}
                     />
-                    <PlainSelect
+                    <SelectField
+                      showLabel
                       label="Sign-in method"
                       value={s4AuthType}
                       onChange={setS4AuthType}

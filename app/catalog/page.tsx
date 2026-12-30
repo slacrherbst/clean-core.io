@@ -85,10 +85,10 @@ export default function CatalogIndexPage() {
       </h2>
       <ul className="grid grid-cols-1 sm:grid-cols-2 gap-3 mb-12">
         {areas.map((a) => (
-          <li key={a.code} className="rounded-2xl bg-cc-surface">
+          <li key={a.code} className="rounded-cc-card bg-cc-surface">
             <Link
               href={`/catalog/module/${a.code.toLowerCase()}`}
-              className="group flex h-full items-start gap-3 p-4 rounded-2xl border border-cc-line hover:border-cc-field-border transition-colors"
+              className="group flex h-full items-start gap-3 p-4 rounded-cc-card border border-cc-line hover:border-cc-field-border transition-colors"
             >
               <span className="shrink-0 inline-flex items-center justify-center min-w-[3rem] h-8 px-2 rounded-cc-row bg-cc-surface-muted border border-cc-line font-cc-mono font-bold text-sm text-cc-ink">
                 {a.code}

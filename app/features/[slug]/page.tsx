@@ -60,10 +60,10 @@ export default async function FeaturePage({ params }: { params: Promise<{ slug: 
 
       {/* Hero */}
       <div className="mb-12">
-        <div className="w-16 h-16 rounded-2xl bg-cc-brand-surface border border-cc-line shadow-sm flex items-center justify-center mb-6">
+        <div className="w-16 h-16 rounded-cc-card bg-cc-brand-surface border border-cc-line shadow-sm flex items-center justify-center mb-6">
           <Icon className="w-8 h-8 text-cc-brand-strong" />
         </div>
-        <span className="inline-flex items-center rounded-full border border-cc-brand-strong/25 bg-cc-brand-surface px-3 py-1 text-xs font-bold uppercase tracking-[0.08em] text-cc-brand-strong">{f.eyebrow}</span>
+        <span className="inline-flex items-center gap-2 text-[13px] font-bold text-cc-accent">{f.eyebrow}</span>
         <h1 className="text-3xl md:text-4xl font-extrabold text-cc-ink tracking-[-0.03em] mt-4 mb-4 leading-tight text-balance">{f.title}</h1>
         <p className="text-lg text-cc-ink-muted font-medium leading-relaxed">{f.summary}</p>
         {f.canonicalPath && (
@@ -95,7 +95,7 @@ export default async function FeaturePage({ params }: { params: Promise<{ slug: 
         <h2 className="cc-text-label text-cc-ink-muted mb-4">What’s possible</h2>
         <ul className="space-y-3">
           {f.capabilities.map((c, i) => (
-            <li key={i} className="flex items-start gap-3 bg-cc-surface border border-cc-line rounded-2xl px-5 py-4 shadow-sm">
+            <li key={i} className="flex items-start gap-3 bg-cc-surface border border-cc-line rounded-cc-card px-5 py-4 shadow-sm">
               <Check className="w-5 h-5 text-cc-ink shrink-0 mt-0.5" aria-hidden="true" />
               <span className="text-cc-ink font-medium">{c}</span>
             </li>
@@ -108,7 +108,7 @@ export default async function FeaturePage({ params }: { params: Promise<{ slug: 
         <h2 className="cc-text-label text-cc-ink-muted mb-4">Honest scope &amp; limitations</h2>
         <ul className="space-y-3">
           {f.limitations.map((l, i) => (
-            <li key={i} className="flex items-start gap-3 bg-cc-warning-bg border border-cc-warning-border rounded-2xl px-5 py-4">
+            <li key={i} className="flex items-start gap-3 bg-cc-warning-bg border border-cc-warning-border rounded-cc-card px-5 py-4">
               <Info className="w-5 h-5 text-cc-warning shrink-0 mt-0.5" aria-hidden="true" />
               <span className="text-cc-ink font-medium">{l}</span>
             </li>
@@ -135,7 +135,7 @@ export default async function FeaturePage({ params }: { params: Promise<{ slug: 
       )}
 
       {/* CTA */}
-      <div className="rounded-3xl border border-cc-line bg-cc-surface shadow-sm p-8 text-center">
+      <div className="rounded-cc-card border border-cc-line bg-cc-surface shadow-sm p-8 text-center">
         <p className="text-cc-ink-muted font-medium mb-1">Free · community-built · complementary to your SAP tooling</p>
         <h3 className="text-2xl font-extrabold text-cc-ink tracking-[-0.02em] mb-6">Try it on your own code.</h3>
         <Link

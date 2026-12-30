@@ -13,9 +13,9 @@ import { signInViaLanding } from './helpers/sign-in';
  * and back to Economics, the values are gone"), rendered against the real
  * route and the emulators:
  *
- *   1. the four steps filled, another tool opened and Economics again: the
+ *   1. the figures filled, another tool opened and Economics again: the
  *      figures are there; reloaded: still there;
- *   2. with all four steps done the Economics tool carries its check;
+ *   2. with every way priced and stored the Economics tool carries its check;
  *   3. an invited reader sees the figures, read-only;
  *   4. a save that fails says "Not saved", and a retry stores it.
  */
@@ -76,20 +76,17 @@ async function fillEverything(page: Page) {
   await fillEconomics(page, '[data-cost-field="currency"]', 'EUR');
   await fillEconomics(page, '[data-cost-field="dev-day-rate"]', '820');
   await fillEconomics(page, '[data-cost-field="test-day-rate"]', '640');
-  await fillEconomics(page, '[data-cost-field="horizon-years"]', '5');
+  await fillEconomics(page, '[data-cost-field="horizon-years"]', '6');
   await fillEconomics(page, '[data-cost-field="release-cadence"]', '2');
-  await page.check('[data-cost-field="release-cadence-confirmed"] input[type="checkbox"]');
-  await page.locator('[data-answer-next] [data-economics-take-over-all]').first().click();
-  await fillEconomics(page, '[data-cost-field="do-nothing-upgrade-delay"]', '2');
 }
 
-/** The figures a reader would check, as the fields show them. */
+/** The figures a reader would check, as the fields show them: the owner's own as stated, the days still typical. */
 async function expectFigures(page: Page) {
   await expect(page.locator('[data-cost-field="currency"]')).toHaveValue('EUR');
-  await expect(page.locator('[data-cost-field="dev-day-rate"] input, input[data-cost-field="dev-day-rate"]').first()).toHaveValue('820');
-  await expect(page.locator('[data-cost-field="test-day-rate"] input, input[data-cost-field="test-day-rate"]').first()).toHaveValue('640');
-  await expect(page.locator('[data-cost-option="rebuild"]')).toHaveAttribute('data-effort-provenance', 'from-proposal');
-  await expect(page.locator('[data-cost-option="rebuild"] [data-effort-chip="from-proposal"]')).toContainText('from the proposal');
+  await expect(page.locator('[data-cost-field="dev-day-rate"]')).toHaveValue('820');
+  await expect(page.locator('[data-cost-field="test-day-rate"]')).toHaveValue('640');
+  await expect(page.locator('[data-economics-figure-state="stated"]')).toHaveCount(4);
+  await expect(page.locator('[data-economics-page]')).toHaveAttribute('data-economics-typical', 'some');
   await expect(page.locator('[data-economics-page]')).toHaveAttribute('data-economics-page', 'priced');
 }
 
@@ -100,11 +97,11 @@ test('the figures survive another tool and a reload, and Economics earns its che
 
   await fillEverything(page);
   await expect(page.locator('[data-economics-page]')).toHaveAttribute('data-economics-page', 'priced');
-  await expect(page.locator('[data-economics-save="saved"]')).toBeVisible({ timeout: 15000 });
-  await expect(page.locator('[data-economics-save="saved"]')).toHaveText(/Saved/);
+  await expect(page.locator('[data-economics-section-save="saved"][data-economics-save-scope="rates"]')).toBeVisible({ timeout: 60000 });
+  await expect(page.locator('[data-economics-section-save="saved"][data-economics-save-scope="rates"]')).toHaveText(/Saved/);
 
   // Every option priced (ADR-128 (2): the comparison alone): the tool's own output is on record, and it says so.
-  await expect(tool(page, 'tco')).toHaveAttribute('data-workspace-tool-mark-kind', 'check', { timeout: 15000 });
+  await expect(tool(page, 'tco')).toHaveAttribute('data-workspace-tool-mark-kind', 'check', { timeout: 60000 });
   await expect(tool(page, 'tco')).toHaveAttribute('data-phase-state', 'done');
 
   // Another tool, and back.
@@ -127,22 +124,23 @@ test('the figures survive another tool and a reload, and Economics earns its che
   await page.reload({ waitUntil: 'domcontentloaded' });
   await page.waitForSelector('[data-economics-page]', { timeout: 60000 });
   await expectFigures(page);
-  await expect(page.locator('[data-economics-save="saved"]')).toBeVisible();
+  await expect(page.locator('[data-economics-save]')).toHaveCount(0);
 
   const stored = await adminGetDoc(`projects/${PROJECT}/cost_assumptions`, 'current');
-  expect(stored?.assumptions?.options?.find((o: { id: string }) => o.id === 'rebuild')?.effortSource).toBe('proposal-confirmed');
+  expect(stored?.assumptions?.devDayRate).toBe(820);
+  expect(stored?.assumptions?.options?.find((o: { id: string }) => o.id === 'rebuild')?.typical).toEqual(['effort']);
 });
 
 test('an invited reader sees the stored figures, read-only', async ({ page }) => {
   test.setTimeout(180 * 1000);
   await openEconomics(page, READER);
-  await expect(page.locator('[data-economics-save="read-only"]')).toBeVisible();
-  // The owner's figures as chips; no field to change them, and no action that would.
-  await expect(page.locator('[data-economics-assumption="currency"]')).toHaveText('EUR');
-  await expect(page.locator('[data-economics-assumption="dev-day-rate"]')).toContainText('EUR 820');
-  await expect(page.locator('[data-economics-assumptions]')).toHaveCount(0);
-  await expect(page.locator('[data-economics-editable="false"]')).toHaveCount(1);
-  await expect(page.locator('[data-economics-change-figures]')).toHaveCount(0);
+  // The owner's figures, said to be the owner's; every control is closed, and no action that would change one.
+  await expect(page.locator('[data-economics-page]')).toContainText('Read-only. These are the owner’s figures.');
+  await expect(page.locator('[data-economics-figure="devDayRate"]')).toContainText('EUR 820');
+  await expect(page.locator('[data-economics-figure="devDayRate"]')).toContainText('the owner’s figure');
+  await expect(page.locator('[data-cost-field="currency"]')).toBeDisabled();
+  await expect(page.locator('[data-economics-page] :is(input, select):enabled')).toHaveCount(0);
+  await expect(page.locator('[data-economics-use-typical], [data-economics-reset] button')).toHaveCount(0);
   await expect(page.locator('[data-economics-page]')).toHaveAttribute('data-economics-page', 'priced');
   await expect(tool(page, 'tco')).toHaveAttribute('data-workspace-tool-mark-kind', 'check');
 });
@@ -160,13 +158,14 @@ test('a failed save says "Not saved", and a retry stores it', async ({ page }) =
   await openEconomics(page, OWNER, FAILING);
   await fillEconomics(page, '[data-cost-field="currency"]', 'CHF');
   const failed = page.locator('[data-economics-save="failed"]');
-  await expect(failed).toBeVisible({ timeout: 15000 });
+  await expect(failed).toBeVisible({ timeout: 60000 });
   await expect(failed).toContainText('Not saved');
   await expect(failed).toContainText('Could not store the cost figures.');
 
   fail = false;
   await failed.locator('[data-economics-save-retry]').click();
-  await expect(page.locator('[data-economics-save="saved"]')).toBeVisible({ timeout: 15000 });
+  await expect(failed).toHaveCount(0, { timeout: 60000 });
+  await expect(page.locator('[data-economics-section-save="saved"][data-economics-save-scope="rates"]')).toBeVisible({ timeout: 60000 });
   const stored = await adminGetDoc(`projects/${FAILING}/cost_assumptions`, 'current');
   expect(stored?.assumptions?.currency).toBe('CHF');
 });

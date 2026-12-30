@@ -25,6 +25,8 @@ import { engineReads359Apply } from './engine-reads-359-gate';
 import { engineReads380Apply } from './engine-reads-380-gate';
 import { engineReads390Apply } from './engine-reads-390-gate';
 import { engineReads391Apply } from './engine-reads-391-gate';
+import { engineReads392Apply } from './engine-reads-392-gate';
+import { isCustomerLockModule } from './abcd-classification';
 import { closedNames, OPEN } from './closed-names';
 import { readReachability } from './reachability';
 import { reachedFindings } from './reached-findings';
@@ -47,7 +49,7 @@ import { readSecurityReviewTasksFrom } from './security-review';
 import { readSapCodeCopySignals } from './sap-code-copy';
 import { readLegacyTechnology } from './legacy-technology';
 import { constructFindings, constructNotes, readConstructs } from './construct-findings';
-import { isOwnEnhancementPoint, readAbapProxies, readFormOutput, readHookImplementations, readProgramUnits, readSystemTimeUses } from './engine-rules';
+import { includeNameOf, isOwnEnhancementPoint, readAbapProxies, readFormOutput, readHookImplementations, readOutputControlRoutines, readProgramUnits, readSystemTimeUses } from './engine-rules';
 
 export type EvidenceKind =
   | 'table-access'
@@ -684,8 +686,8 @@ function expressionEnd(text: string, from: number): number {
 const COUNTS_A_CREDENTIAL = /_(?:COUNT|CNT|COUNTER|LEN|LENGTH|SIZE|NUM|NUMBER|NR|IDX|INDEX|POS|LINES|ROWS|MAX|MIN|LIMIT|TTL|AGE)$/i;
 
 /** `the purchase order schedule line (EKET)`, or `EKET` where the glossary has no word for it. */
-function tablePhrase(table: string): string {
-  const term = tableTerm(table);
+function tablePhrase(table: string, reads392: boolean): string {
+  const term = tableTerm(table, reads392);
   return term ? `the ${term.singular} (${table})` : table;
 }
 
@@ -695,9 +697,9 @@ function tablePhrase(table: string): string {
  * (EKET)". A component or table the glossary does not know stands as the
  * source writes it.
  */
-export function batchInputEffect(write: BatchInputWrite): string {
+export function batchInputEffect(write: BatchInputWrite, reads392 = false): string {
   const fields = write.components.map((component) => {
-    const term = termFor(component);
+    const term = termFor(component, reads392);
     return term.singular.toUpperCase() !== component.toUpperCase()
       ? `the ${term.singular} (${write.table}-${component})`
       : `${write.table}-${component}`;
@@ -706,12 +708,12 @@ export function batchInputEffect(write: BatchInputWrite): string {
   // the rest, the detail lists every one of them.
   const shown = fields.length > 3 ? [...fields.slice(0, 3), `${fields.length - 3} more field${fields.length - 3 > 1 ? 's' : ''}`] : fields;
   const list = shown.length <= 1 ? shown.join('') : `${shown.slice(0, -1).join(', ')} and ${shown[shown.length - 1]}`;
-  const term = tableTerm(write.table);
+  const term = tableTerm(write.table, reads392);
   return term ? `${list} of the ${term.singular} (${write.table})` : `${list} in ${write.table}`;
 }
 
 /** The screens and fields of a batch-input call, appended to the BDC finding's detail. */
-function batchInputDetail(call: BatchInputCall | undefined, writes: BatchInputWrite[], tcode: string): string {
+function batchInputDetail(call: BatchInputCall | undefined, writes: BatchInputWrite[], tcode: string, reads392: boolean): string {
   if (!call || (!call.screens.length && !call.fields.length)) return '';
   const programs = [...new Set(call.screens.map((s) => s.program))].join(', ');
   const screens = call.screens.length
@@ -719,7 +721,7 @@ function batchInputDetail(call: BatchInputCall | undefined, writes: BatchInputWr
     : ' It';
   const fields = call.fields.length ? ` and fills ${call.fields.map((f) => f.raw).join(', ')}` : '';
   const changes = writes.length
-    ? ` Through ${tcode} it changes ${writes.map(batchInputEffect).join('; ')}.`
+    ? ` Through ${tcode} it changes ${writes.map((write) => batchInputEffect(write, reads392)).join('; ')}.`
     : ' None of the filled fields names a database table SAP lists, so what it changes is not determined from the code.';
   return `${screens}${fields}.${changes}`;
 }
@@ -835,6 +837,7 @@ function buildAbapEvidenceRead(
   const engine = engineVersion === undefined ? APP_VERSION : engineVersion;
   const reads390 = engineReads390Apply(engine);
   const reads391 = engineReads391Apply(engine);
+  const reads392 = engineReads392Apply(engine);
   // From 3.5.8 (`ENGINE_READS_358_FROM`, owner decisions of 13.12.2026): SAP's clean core skills on deprecated,
   // internal and partner objects, and Note 3578329's wording. The level rule of the run's own engine is passed to
   // every catalog lookup below, so a run of an older engine keeps the findings it signed whatever rule the release
@@ -1055,8 +1058,8 @@ function buildAbapEvidenceRead(
     addFinding({
       kind: 'batch-input',
       title: queued
-        ? `Batch input session queues a change to ${batchInputEffect(write)} via ${tcode}`
-        : `Batch input changes ${batchInputEffect(write)} via ${tcode}`,
+        ? `Batch input session queues a change to ${batchInputEffect(write, reads392)} via ${tcode}`
+        : `Batch input changes ${batchInputEffect(write, reads392)} via ${tcode}`,
       severity: 'High',
       confidence: 'High',
       objectName: write.table,
@@ -1070,8 +1073,8 @@ function buildAbapEvidenceRead(
         ? `The change to ${write.table} rests on the SAP GUI screens of ${tcode}. They carry no stability contract and do not run in ABAP Cloud. ${BATCH_INPUT_LEVEL_358}`
         : `The change to ${write.table} rests on the SAP GUI screens of ${tcode}. They carry no stability contract and do not run in ABAP Cloud.`,
       recommendation: entry
-        ? `Make the change through the released API for ${tablePhrase(write.table)}: SAP names ${entry.view} as the successor of ${write.table}.`
-        : `Make the change through a released SAP API for ${tablePhrase(write.table)}; the catalogue names no successor for ${write.table}.`,
+        ? `Make the change through the released API for ${tablePhrase(write.table, reads392)}: SAP names ${entry.view} as the successor of ${write.table}.`
+        : `Make the change through a released SAP API for ${tablePhrase(write.table, reads392)}; the catalogue names no successor for ${write.table}.`,
       targetOptions: ['Developer Extensibility / RAP', 'Side-by-Side CAP', 'Integration Suite'],
       sapReplacement: entry ? {
         objectName: entry.view,
@@ -1389,7 +1392,7 @@ function buildAbapEvidenceRead(
         objectType: 'Transaction Code',
         lineStart: stmt.line,
         snippet: text,
-        technicalDetail: `CALL TRANSACTION statement to drive SAP screens programmatically.${batchInputDetail(call, writes, tcode)}`,
+        technicalDetail: `CALL TRANSACTION statement to drive SAP screens programmatically.${batchInputDetail(call, writes, tcode, reads392)}`,
         cleanCoreImpact: reads358
           ? `BDC relies on traditional SAP GUI screen flows. These are highly unstable, prone to breaking during upgrades, and do not work in SAP Fiori or Cloud environments. ${BATCH_INPUT_LEVEL_358}`
           : 'BDC relies on traditional SAP GUI screen flows. These are highly unstable, prone to breaking during upgrades, and do not work in SAP Fiori or Cloud environments.',
@@ -1398,7 +1401,7 @@ function buildAbapEvidenceRead(
         // Where the filled fields name the table, the successor SAP lists for
         // it is the domain-specific one, and the sentence names it (3.0.7).
         recommendation: successor
-          ? `Replace this screen automation with the released SAP API for ${tablePhrase(successor)}: SAP names ${successorOf(successor)!.view} as the successor of ${successor}. Change the data through that API or the RAP business object behind it, not through the screens.`
+          ? `Replace this screen automation with the released SAP API for ${tablePhrase(successor, reads392)}: SAP names ${successorOf(successor)!.view} as the successor of ${successor}. Change the data through that API or the RAP business object behind it, not through the screens.`
           : `Replace this screen automation with the released SAP API for the same business object, or wrap it in an OData service via RAP.`,
         targetOptions: ['Developer Extensibility / RAP', 'Side-by-Side CAP', 'Integration Suite'],
         sapReplacement: successor ? {
@@ -2301,12 +2304,12 @@ function buildAbapEvidenceRead(
 
     // (2) Exit, BAdI and VOFM implementations: logic in the hook, or delegated.
     const HOOK_WORDS: Record<string, string> = {
-      'user-exit': 'user exit', 'customer-exit': 'customer exit', badi: 'BAdI implementation', vofm: 'VOFM routine',
+      'user-exit': 'user exit', 'customer-exit': 'customer exit', badi: 'BAdI implementation', vofm: 'VOFM routine', 'field-exit': 'field exit', 'idoc-inbound': 'IDoc inbound function',
     };
     // The methods of one BAdI implementation are one hook: grouped by class and
     // interface, so a BAdI with fourteen methods is one finding, not fourteen.
     const hookGroups: Array<{ kind: string; name: string; block: number; members: ReturnType<typeof readHookImplementations> }> = [];
-    for (const hook of readHookImplementations(read, fileName, { engineReads: reads, reads390 })) {
+    for (const hook of readHookImplementations(read, fileName, { engineReads: reads, reads390, reads392, ...(reads392 ? { includeName: includeNameOf(uploaded) } : {}) })) {
       const name = hook.kind === 'badi' ? `${hook.owner ? `${hook.owner} · ` : ''}${hook.name.split('~')[0]}` : hook.name;
       // One CLASS … IMPLEMENTATION block and one interface make one group.
       const block = hook.ownerBlock ?? 0;
@@ -2356,6 +2359,25 @@ function buildAbapEvidenceRead(
           : `Move the ${plural(ownLogic || inHook)} of logic into a class of your own and leave only the call in the hook. The logic can then be tested on its own, and a move to a released extension point re-points one call instead of rebuilding the hook.`,
         targetOptions: ['Developer Extensibility / RAP'],
       });
+    }
+
+    // From 3.9.2: the routine SAP's output control starts. Nothing in the source calls it, so it is named here.
+    if (reads392) {
+      for (const routine of readOutputControlRoutines(read)) {
+        addFinding({
+          kind: 'form-output',
+          title: `Processing routine of output control (${routine.name})`,
+          severity: 'Info',
+          confidence: 'Medium',
+          lineStart: routine.lineStart,
+          lineEnd: routine.lineEnd,
+          snippet: statements.find((s) => s.line === routine.lineStart)?.text.trim() ?? routine.name,
+          technicalDetail: `The routine ${routine.name} takes a return code and a screen flag: the interface SAP's output control (table NAST) calls a processing routine with. Which output type uses it stands in customizing, not in this source.`,
+          cleanCoreImpact: 'The routine runs only where the classic output control calls it. ABAP for Cloud Development has no subroutines, so on that route the output is started another way.',
+          recommendation: 'Check which output types name this program. On SAP S/4HANA output management the output type takes over the start and the form is an Adobe form; the selection of the data moves into a class.',
+          targetOptions: ['Developer Extensibility / RAP'],
+        });
+      }
     }
 
     // (3) Form output: the level follows the print program's data access.
@@ -2554,12 +2576,13 @@ function buildAbapEvidenceRead(
   const reachability = engineReads390Apply(engine) ? readReachability(code) : null;
   const gates = fixes ? readConstantGates(code, { engineReads: reads }) : null;
   const constructs = engineReads390Apply(engine)
-    ? readConstructs(code, (line) => { const why = reachability?.at(line); return why ? `${why.kind}:${'line' in why ? why.line : ''}` : ''; })
+    ? readConstructs(code, (line) => { const why = reachability?.at(line); return why ? `${why.kind}:${'line' in why ? why.line : ''}` : ''; }, engine)
     : null;
   if (constructs) {
     const before = findings.length;
     const textAt = new Map(statements.map((s) => [s.line, s.text.trim()] as const).reverse());
     const context = {
+      ...(reads392 ? { customerLocks: true } : {}),
       snippetAt: (line: number) => textAt.get(line) ?? rawLines[line - 1]?.trim() ?? '',
       released: (name: string) => getSapObjectStates(name, catalogSnapshot).releaseState === 'released',
       unlistedModule: (name: string) => gradeSapObject(name, catalogSnapshot, catalogOptions).provenance === 'catalog-residual',
@@ -2575,6 +2598,22 @@ function buildAbapEvidenceRead(
     }
     findings.forEach((finding, index) => { finding.id = `CC-${String(index + 1).padStart(3, '0')}`; });
     notes.push(...constructNotes(constructs, context));
+  }
+
+  // From 3.9.2 (`ENGINE_READS_392_FROM`): a finding about one statement marks all of its lines. A read that starts on
+  // line 78 and names its tables, joins and conditions down to line 86 pointed at line 78 alone. A finding with several
+  // places (`lines`) keeps them, a chain (`WRITE: a, b.`) is marked to the end of its first part, and a macro is not guessed.
+  if (reads392) {
+    const plain = (text: string): string => text.replace(/\s+/g, ' ').replace(/\s*\.\s*$/, '').trim();
+    const endOf = new Map<string, number>();
+    const chainEnd = new Map<number, number>();
+    for (const s of fixesRead ?? []) if (s.fromChain && s.chainHeadLine !== undefined && !chainEnd.has(s.chainHeadLine)) chainEnd.set(s.chainHeadLine, s.lineEnd);
+    for (const s of fixesRead ?? []) endOf.set(`${s.lineStart}|${plain(redactCredentials(s.text, engine))}`, s.lineEnd);
+    for (const finding of findings) {
+      if (finding.lineEnd !== undefined || finding.lines) continue;
+      const end = endOf.get(`${finding.lineStart}|${plain(finding.snippet)}`) ?? (/^\s*[\w-]+(?:\s+[\w-]+)?\s*:/.test(finding.snippet) ? chainEnd.get(finding.lineStart) : undefined);
+      if (end !== undefined && end >= finding.lineStart) finding.lineEnd = end;
+    }
   }
 
   // Calculate counts for summary
@@ -2678,7 +2717,7 @@ function buildAbapEvidenceRead(
         macroOrder: engineReads391Apply(engine),
         // A customer's module that was not uploaded stays open, whatever a finding says about the form of its call.
         answersModule: (name: string) => constructs.ownModules.has(name)
-          || (gradeSapObject(name, catalogSnapshot, catalogOptions).provenance !== 'heuristic' && findings.some((f) => f.objectName === name)),
+          || ((gradeSapObject(name, catalogSnapshot, catalogOptions).provenance !== 'heuristic' || (reads392 && isCustomerLockModule(name))) && findings.some((f) => f.objectName === name)),
       },
     } : {}),
   });

@@ -282,7 +282,7 @@ test.describe('the architecture diagram is parsed, not pattern-matched', () => {
     // no model-written label becomes mermaid source there. Should a model-fed
     // diagram come back, its label layer has to come back with it.
     expect(fs.existsSync(path.join(ROOT, 'components/design/TargetArchitectureDiagram.tsx'))).toBe(false);
-    for (const rel of ['app/(app)/project/[projectId]/design/page.tsx', 'components/design/DesignCanvasStage.tsx']) {
+    for (const rel of ['app/(app)/project/[projectId]/design/page.tsx', 'components/design/DesignView.tsx', 'components/design/DesignIt.tsx']) {
       expect(read(rel), `${rel} renders mermaid again; neutralise its labels before they become chart source`).not.toContain('MermaidDiagram');
     }
   });

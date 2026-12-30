@@ -520,7 +520,7 @@ test.describe('SAP naming (roadmap 3.0.15) — rendered', () => {
       // The demo opens like a project since v3.1.0 (O10): its Business view is `/demo/analyze`.
       { url: '/demo/analyze', ready: '[data-analyze-business="ready"][data-demo-ready="true"] h1' },
       ...(['it', 'management'] as const).map((v) => ({
-        url: `/demo/workspace?view=${v}`,
+        url: `/demo/analyze?view=${v}`,
         ready: '[data-demo-ready="true"] h1',
       })),
       ...STAGES.map((s) => ({ url: `/demo/${s}`, ready: 'h1' })),

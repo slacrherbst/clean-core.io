@@ -329,6 +329,16 @@
     justify-items: start;
     gap: 6px;
   }
+  .u3-selectlab > .u3-select {
+    min-height: 44px;
+  }
+  .u3-fieldgrid .u3-selectlab {
+    align-content: start;
+    justify-items: stretch;
+  }
+  .u3-filters .u3-selectlab > .u3-select {
+    min-height: 36px;
+  }
   .u3-filters .u3-selectlab {
     display: inline-flex;
     align-items: center;
@@ -1084,16 +1094,6 @@
     height: 18px;
     margin: 2px 0 0;
     accent-color: var(--cc-accent);
-  }
-  .u3-numbered {
-    margin: 8px 0 0;
-    padding-left: 20px;
-    list-style: decimal;
-    color: var(--cc-ink-body);
-    font-size: 14px;
-  }
-  .u3-numbered > li {
-    padding: 6px 0;
   }
   .u3-safe {
     display: flex;

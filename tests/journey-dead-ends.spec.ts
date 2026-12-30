@@ -14,9 +14,13 @@ const read = (rel: string) => fs.readFileSync(path.resolve(ROOT, rel), 'utf8');
 const code = (rel: string) => read(rel).replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, '');
 
 test.describe('every page has a way on', () => {
-  test('Analyze IT: the card carries "Re-design this program" as its primary, for the owner of an analysed program', () => {
+  test('Analyze IT: the closing card carries "Re-design this program" as its primary, for the owner of an analysed program', () => {
     const src = code('components/analyze/AnalyzeIt.tsx');
-    expect(src).toMatch(/owner && hasRun \? \(\s*<CcLinkButton href=\{redesignPageHref\(projectId\)\} variant="primary" data-analyze-it-redesign="">\s*Re-design this program/);
+    // The page decides who may go on; the view (3.9.3, ADR-153) draws it, and says who can where the reader cannot.
+    expect(src).toContain('redesignHref={owner && hasRun ? redesignPageHref(projectId) : null}');
+    expect(src).toContain("redesignNote={hasRun ? wt('abiz.redesignReader') : null}");
+    const view = code('components/analyze/view/ItView.tsx');
+    expect(view.slice(view.indexOf('<Closing'))).toMatch(/\{p\.redesignHref \? \(\s*<UiButton variant="primary" href=\{p\.redesignHref\}[^\n]*data-analyze-it-redesign="">\s*Re-design this program/);
   });
 
   test('Analyze Business without a map: the owner is led to the re-run, never left on a sentence alone', () => {
@@ -27,11 +31,12 @@ test.describe('every page has a way on', () => {
   test('Design, Management: the decided option and its next action, never "Confirm target", a checklist or a closed button (ADR-145 (4))', () => {
     const src = code('app/(app)/project/[projectId]/design/page.tsx');
     // An older, unstructured design says so and offers the rewrite.
-    expect(src).toContain('const olderForm = !outside && Boolean(design) && !designStructured;');
+    expect(src).toContain('const olderForm = Boolean(design) && !designIsStructured(design);');
     expect(src.indexOf('data-design-rewrite-older')).toBeGreaterThan(0);
     // Undecided: the way to the decision; decided and unwritten: the way to write it; "Change target" only for a route on record.
-    expect(src).toContain('data-design-decide=""');
-    expect(src).toContain('data-design-write-link=""');
+    expect(code('components/design/DesignManagement.tsx')).toContain('data-design-decide=""');
+    expect(code('components/design/DesignBusiness.tsx')).toContain('data-design-write-link=""');
+    expect(src).toContain("writeHref: design || !isOwner || !designAvailable ? null : viewHref('it', '#design-document')");
     expect(src).toMatch(/recorded && isOwner && !outside && optionOfArchitecture\(project\?\.targetArchitecture\) === 'rebuild' \? \(\s*<DesignConfirmTarget[\s\S]*?locked=\{true\}/);
     expect(src).not.toContain("'Ready for your confirmation.'");
     expect(src).not.toContain('designSignOffChecklist(');
@@ -44,7 +49,7 @@ test.describe('every page has a way on', () => {
 
 test.describe('one destination, one label', () => {
   test('the decision is "Open the decision" wherever it is linked', () => {
-    for (const f of ['components/economics/EconomicsGuardRail.tsx', 'components/tco/EconomicsObjectPage.tsx', 'app/(app)/project/[projectId]/design/page.tsx']) {
+    for (const f of ['components/design/DesignManagement.tsx', 'components/economics/EconomicsGuardRail.tsx', 'components/economics/EconomicsView.tsx', 'app/(app)/project/[projectId]/design/page.tsx']) {
       const src = code(f);
       expect(src, f).not.toContain('Take the decision in Re-design');
       expect(src, f).not.toContain('Open the decision in Re-design');
@@ -56,6 +61,9 @@ test.describe('the views are perspectives, not people', () => {
   const FILES = [
     'lib/messages/rule-questions.ts',
     'components/analyze/AnalyzeIt.tsx',
+    'components/analyze/view/BusinessView.tsx',
+    'components/analyze/view/ItView.tsx',
+    'components/analyze/view/ManagementView.tsx',
     'lib/handover.ts',
     'app/(app)/project/[projectId]/design/page.tsx',
     'lib/messages/workspace-decision.ts',
@@ -63,8 +71,8 @@ test.describe('the views are perspectives, not people', () => {
     'lib/family-frame.ts',
     'app/(app)/project/[projectId]/documentation/page.tsx',
     'components/redesign/RedesignPage.tsx',
-    'components/redesign/DecideView.tsx',
-    'components/redesign/DecideResult.tsx',
+    'components/decide/DecideView.tsx',
+    'lib/decide-view.ts',
     'lib/decide.ts',
     'lib/messages/workspace.ts',
     'lib/messages/analyze-business.ts',

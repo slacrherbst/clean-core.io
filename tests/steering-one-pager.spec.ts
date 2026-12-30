@@ -30,7 +30,7 @@ import { decisionManagerView } from '../lib/decision-manager';
 import type { StandardFit } from '../lib/standard-fit';
 import { ECONOMICS_RECORD_FORMAT, ECONOMICS_START_INPUTS, pricedOptions, serializeEconomics, validateEconomicsPayload, type EconomicsRecord } from '../lib/economics-record';
 import { costAssumptionsRevision, type CostAssumptions } from '../lib/cost-assumptions';
-import { initialCostAssumptions } from '../components/tco/OptionComparison';
+import { initialCostAssumptions } from '../lib/cost-options';
 import { signInViaLanding } from './helpers/sign-in';
 import { APP_VERSION } from '../lib/version';
 

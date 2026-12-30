@@ -203,8 +203,8 @@ export default function ProcessDocumentationView({
                       <li key={i} className="grid min-w-0 grid-cols-1 gap-x-3 gap-y-1 rounded-cc-row px-2 py-1 cc-text-cell text-cc-ink odd:bg-cc-surface-muted sm:grid-cols-[minmax(0,1fr)_auto]">
                         <span className="min-w-0 [overflow-wrap:anywhere]">{st.text}</span>
                         <span className="inline-flex flex-wrap items-center gap-1 sm:justify-end">
-                          {st.anchors.slice(0, 3).map((a) => (
-                            <CcAnchor key={`${a.lineStart}-${a.lineEnd}`} label={a.lineEnd > a.lineStart ? `Source lines ${a.lineStart} to ${a.lineEnd}` : `Source line ${a.lineStart}`}>
+                          {st.anchors.slice(0, 3).map((a, j) => (
+                            <CcAnchor key={`${j}-${a.lineStart}`} label={a.lineEnd > a.lineStart ? `Source lines ${a.lineStart} to ${a.lineEnd}` : `Source line ${a.lineStart}`}>
                               {a.lineEnd > a.lineStart ? `L${a.lineStart}–${a.lineEnd}` : `L${a.lineStart}`}
                             </CcAnchor>
                           ))}

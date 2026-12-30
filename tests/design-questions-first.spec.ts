@@ -145,7 +145,7 @@ test.describe('1. questions first, the design on a click', () => {
     const page = read(PAGE);
     expect(page).not.toMatch(/autoStart/);
     expect(page).not.toMatch(/generateDesign(?:Ref\.current)?\([^)]*'open'\)/);
-    expect(page).toContain('onAnswers={setBusinessAnswers}');
+    expect(page).toContain('onAnswers: setBusinessAnswers');
     expect(page).toContain('const writeGate = designWriteGate(businessAnswers);');
     expect(page).toMatch(/disabled=\{!designWriteEnabled\(writeGate\)\}[\s\S]{0,200}data-design-generate=""/);
     expect(page).toMatch(/writeGate\.kind === 'open' \? designOpenQuestions\(writeGate\.open\)/);

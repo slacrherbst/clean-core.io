@@ -7,7 +7,7 @@ import type { UserProfile } from '@/hooks/useUserProfile';
 import type { AnalysisRunStage } from '@/lib/analysis-run';
 import type { AroundSentence } from '@/lib/around-the-map';
 import { DECISION_OPTION_LABELS } from '@/lib/decision-options';
-import { DEMO_WORKSPACE_ROUTE } from '@/lib/demo-marks';
+import { DEMO_ANALYZE_ROUTE } from '@/lib/demo-marks';
 import { exampleCount } from '@/lib/example-catalog';
 import { formatNumber, formatTextDate } from '@/lib/format';
 import type { HomeRow } from '@/lib/home-rows';
@@ -682,7 +682,7 @@ export default function WorkspaceTiles(props: WorkspaceTilesProps) {
         }
         actions={
           <>
-            <UiButton variant="secondary" href={DEMO_WORKSPACE_ROUTE} data-home-door="demo">
+            <UiButton variant="secondary" href={DEMO_ANALYZE_ROUTE} data-home-door="demo">
               {wt('ws.closing.demo')}
             </UiButton>
             <UiButton variant="primary" href={ADD_PROGRAM_HREF} iconEnd={<ArrowRight size={20} aria-hidden={true} />}>

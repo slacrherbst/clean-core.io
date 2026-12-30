@@ -3,7 +3,7 @@ import fs from 'fs';
 import path from 'path';
 import { seedStageProject, signInThroughForm } from './helpers/seed-project';
 import { pageSettled } from './helpers/design-rendered';
-import { TYPE_SCALE_PX } from './helpers/design-rules';
+import { KIT_SCALE_PX, TYPE_SCALE_PX } from './helpers/design-rules';
 import { stageBackLink, stageHref, workspaceBackHref, WORKSPACE_RETURN } from '../lib/workspace-back-href';
 
 /**
@@ -29,10 +29,11 @@ import { stageBackLink, stageHref, workspaceBackHref, WORKSPACE_RETURN } from '.
  *
  * Block D (D.9, E-3, ADR-050) moved the one header from the landing scale
  * (30–36 px / 900) to the workspace's: a stage title stands like the project
- * title — `DESIGN.md` §2.3, 22 px / 800, `-0.02em`, `--cc-ink`, as the `h1` —
- * with "Back to workspace" above it and any icon neutral, without the green
- * bubble. "All seven equal" alone would stay green if all seven drifted
- * together, so the rendered test also pins the values themselves.
+ * title. Since 3.9.3 (ADR-153, DESIGN.md §2.13) it is the kit's page title,
+ * 34 px / 800, `-0.035em`, `--cc-ink`, as the `h1`, whether `StageHeader` or
+ * the page's opening card draws it. "All seven equal" alone would stay green if
+ * all seven drifted together, so the rendered test also pins the values
+ * themselves.
  */
 const ROOT = path.resolve(__dirname, '..');
 const read = (rel: string) => fs.readFileSync(path.resolve(ROOT, rel), 'utf8');
@@ -61,8 +62,9 @@ test.describe('one stage header, defined once', () => {
   test('the scale lives in StageHeader and nowhere else', () => {
     const header = read('components/StageHeader.tsx');
     expect(header).toContain('data-stage-title');
-    // The title role of §1.2 and the ink, on the h1 — not a size of its own.
-    expect(header).toMatch(/<h1\s+data-stage-title\s+className="[^"]*\bcc-text-title\b[^"]*\btext-cc-ink\b/);
+    // The kit's title class and the ink, on the h1 — not a size of its own; the opening card of the kit draws the same.
+    expect(header).toMatch(/<h1\s+data-stage-title\s+className="[^"]*\bu3-h1\b[^"]*\btext-cc-ink\b/);
+    expect(read('components/ui393/Parts.tsx')).toMatch(/<h1\s+data-stage-title=""\s+className="u3-h1">/);
     // Code only: the doc comment keeps the measured history, class names included.
     const code = header.replace(/\/\*[\s\S]*?\*\//g, '');
     expect(code, 'StageHeader writes a size, weight or ink of its own').not.toMatch(
@@ -73,11 +75,11 @@ test.describe('one stage header, defined once', () => {
     expect(read('lib/messages/navigation.ts')).toContain("'nav.myWorkspace': 'My workspace'");
     expect(code.indexOf('data-stage-back')).toBeGreaterThan(-1);
     expect(code.indexOf('data-stage-back')).toBeLessThan(code.indexOf('data-stage-title'));
-    // The view the tool is read in, with the switch where the views differ, on the row of the way back (ADR-105, ADR-126).
-    expect(code.indexOf('<StageViewSwitch')).toBeGreaterThan(code.indexOf('data-stage-back'));
-    expect(code.indexOf('<StageViewSwitch')).toBeLessThan(code.indexOf('data-stage-title'));
+    // The view the tool is read in, with the switch where the views differ, in the pinned head under the tool bar (ADR-153).
+    expect(code.indexOf('<StageViewSwitch')).toBeGreaterThan(code.indexOf('data-stage-toolbar'));
+    expect(code.indexOf('<StageViewSwitch')).toBeLessThan(code.indexOf('data-stage-back='));
     const sw = read('components/StageViewSwitch.tsx').replace(/\/\*[\s\S]*?\*\//g, '');
-    expect(sw, 'the switch is the shared segmented control, no look of its own').toContain('<CcSegmentedControl');
+    expect(sw, 'the switch is the kit\'s, no look of its own').toContain('<ViewSwitch');
     expect(sw).not.toMatch(/\bfont-black\b|\btext-(?:[2-9]xl|gray-\d+|slate-\d+)\b|\bbg-green-/);
   });
 
@@ -88,6 +90,20 @@ test.describe('one stage header, defined once', () => {
     expect(role![1]).toMatch(/font-size:\s*22px/);
     expect(role![1]).toMatch(/font-weight:\s*800/);
     expect(role![1]).toMatch(/letter-spacing:\s*-0\.02em/);
+  });
+
+  test("the kit's page title is 34 px / 800 / -0.035em, and its stylesheet adds only the sizes of DESIGN.md §2.13", () => {
+    const css = read('components/ui393/ui393.css').replace(/\r\n?/g, '\n');
+    const rule = css.match(/\n {2}\.u3-h1 \{([^}]*)\}/);
+    expect(rule, 'ui393.css has no .u3-h1').not.toBeNull();
+    expect(rule![1]).toMatch(/font-size: 34px;/);
+    expect(rule![1]).toMatch(/font-weight: 800;/);
+    expect(rule![1]).toMatch(/letter-spacing: -0\.035em;/);
+    const sizes = [...css.matchAll(/font-size:\s*([^;]+);/g)].map((m) => m[1].trim());
+    expect(sizes.length).toBeGreaterThan(50);
+    const allowed = new Set<string>([...TYPE_SCALE_PX, ...KIT_SCALE_PX].map((v) => `${v}px`));
+    expect(sizes.filter((v) => !allowed.has(v) && v !== 'inherit'), 'a size the kit does not have').toEqual([]);
+    expect([...css.matchAll(/font-weight:\s*(\d+)/g)].filter((m) => Number(m[1]) > 800).map((m) => m[0])).toEqual([]);
   });
 
   test('the documentation stage has one name (UX-169)', () => {
@@ -127,10 +143,10 @@ test.describe('every stage renders its title identically', () => {
     await page.click('button[type="submit"]:has-text("Sign In")');
     await page.waitForTimeout(4000);
 
-    // DESIGN.md §2.3 — the values themselves, not only their agreement.
-    // -0.02em of 22 px is -0.44px; rgb(11, 28, 48) is --cc-ink.
+    // DESIGN.md §2.13 — the values themselves, not only their agreement.
+    // -0.035em of 34 px is -1.19px; rgb(11, 28, 48) is --cc-ink.
     const WANT: Record<string, string> = {
-      tag: 'H1', fontSize: '22px', fontWeight: '800', letterSpacing: '-0.44px', textTransform: 'none', color: 'rgb(11, 28, 48)',
+      tag: 'H1', fontSize: '34px', fontWeight: '800', letterSpacing: '-1.19px', textTransform: 'none', color: 'rgb(11, 28, 48)',
     };
 
     const seen: { stage: string; key: string }[] = [];
@@ -151,7 +167,7 @@ test.describe('every stage renders its title identically', () => {
       });
       seen.push({ stage, key: m.key });
       for (const [prop, value] of Object.entries(WANT)) {
-        if (m.values[prop] !== value) offSpec.push(`${stage}: ${prop} ${m.values[prop]}, §2.3 wants ${value}`);
+        if (m.values[prop] !== value) offSpec.push(`${stage}: ${prop} ${m.values[prop]}, §2.13 wants ${value}`);
       }
 
       // The family's one way back above the title (ADR-140) — a link, not a button. Opened without a workspace
@@ -167,9 +183,11 @@ test.describe('every stage renders its title identically', () => {
       expect(href, `${stage}: "Back to workspace" leads to ${href}`).toBe(
         kind === 'workspace' ? `/project/${encodeURIComponent(PROJECT_ID)}` : '/dashboard',
       );
-      // Both boxes in one read: since roadmap 3.0.1 the way back stands from the
+      // Drawn below 640 px only since 3.9.3 (the shell bar's path is the way back above it, ADR-153), so its place is
+      // measured there. Both boxes in one read: since roadmap 3.0.1 the way back stands from the
       // first render, and a stage that swaps its loading header for the loaded
       // one between two separate reads would compare a detached element.
+      await page.setViewportSize({ width: 390, height: 844 });
       await expect
         .poll(
           () =>
@@ -181,6 +199,7 @@ test.describe('every stage renders its title identically', () => {
           { message: `${stage}: "Back to workspace" is not above the title`, timeout: 15000 },
         )
         .toBe(true);
+      await page.setViewportSize({ width: 1440, height: 1000 });
 
       // An icon, where a stage has one, stands neutral: no surface, --cc-ink-muted. Since 3.5.0 it is the eyebrow's
       // mark before "Tool · …", 16 px (DESIGN.md §2.12, the family frame), no longer a 20 px header icon.
@@ -219,7 +238,8 @@ test.describe('every stage renders its title identically', () => {
  * could carry a 30 px / 800 heading under its 22 px title, or a model's
  * Markdown at browser defaults, and the comparison above would stay green. So
  * on every stage of a used project, every text a reader sees sits on the
- * §1.2 scale — 11, 12, 13, 14, 15 or 22 px, never heavier than 800 — the page
+ * §1.2 scale — 11, 12, 13, 14, 15 or 22 px, and inside a part of the screen kit
+ * the kit's own sizes (§2.13) — never heavier than 800 — the page
  * has one title (the stage's `h1`; generated Markdown in `.cc-prose` keeps its
  * own headings, see CLAUDE.md), and no heading is larger than that title.
  *
@@ -235,10 +255,10 @@ test.describe('every stage stays on the type scale', () => {
     await signInThroughForm(page, { email: seeded.email, password: seeded.password });
 
     const css = read('app/globals.css');
-    const role = css.match(/@utility cc-text-title\s*\{([^}]*)\}/)![1];
-    const titlePx = parseFloat(role.match(/font-size:\s*([\d.]+)px/)![1]);
+    const titlePx = 34; // `.u3-h1`, held above
     const scale = [...TYPE_SCALE_PX] as number[];
-    expect(scale).toContain(titlePx);
+    const kit = [...KIT_SCALE_PX] as number[];
+    expect(kit).toContain(titlePx);
     // The one exception DESIGN.md §1.2 names: Analyze's Clean Core Score at
     // `cc-text-hero` (ADR-093) — once, on Analyze, at the utility's own sizes.
     const heroRole = css.match(/@utility cc-text-hero\s*\{([\s\S]*?)\n\}/)![1];
@@ -253,7 +273,7 @@ test.describe('every stage stays on the type scale', () => {
       await page.locator('[data-stage-title]').first().waitFor({ timeout: 90_000 });
       await page.waitForFunction(pageSettled, 750, { polling: 150, timeout: 60_000 });
       const r = await page.evaluate(
-        ({ scale, titlePx, heroPx, stage }) => {
+        ({ scale, kit, titlePx, heroPx, stage }) => {
           const main = document.querySelector('main') ?? document.body;
           const hidden = (el: Element) => {
             const s = getComputedStyle(el);
@@ -279,7 +299,7 @@ test.describe('every stage stays on the type scale', () => {
             const what = `<${el.tagName.toLowerCase()} class="${(el.getAttribute('class') || '').slice(0, 60)}"> "${own.slice(0, 40)}"`;
             const hero = stage === 'analyze' && el.matches('[data-analyze-score-value]') && heroPx.includes(px);
             if (hero) heroes += 1;
-            else if (!scale.includes(px)) out.push(`${px}px off the scale — ${what}`);
+            else if (!scale.includes(px) && !(kit.includes(px) && el.closest('[class*="u3-"]'))) out.push(`${px}px off the scale — ${what}`);
             if (weight > 800) out.push(`weight ${weight} — ${what}`);
           }
           for (const h of Array.from(main.querySelectorAll('h1, h2, h3, h4, h5, h6'))) {
@@ -291,7 +311,7 @@ test.describe('every stage stays on the type scale', () => {
           if (heroes > 1) out.push(`${heroes} hero figures — the score is the one`);
           return { out, texts };
         },
-        { scale, titlePx, heroPx, stage },
+        { scale, kit, titlePx, heroPx, stage },
       );
       measured += r.texts;
       for (const line of r.out) found.push(`${stage}: ${line}`);
@@ -321,7 +341,8 @@ test.describe('the "On this page" bar stands in the same place on every tool', (
     await page.setViewportSize({ width: 1440, height: 1000 });
     await signInThroughForm(page, { email: seeded.email, password: seeded.password });
 
-    const WITH_BAR = ['analyze', 'design', 'transformation', 'testing', 'tco', 'delivery'];
+    // Analyze carries none since 3.9.3: its three views and its section heads lead (ADR-153).
+    const WITH_BAR = ['design', 'transformation', 'testing', 'tco', 'delivery'];
     const offSpec: string[] = [];
     for (const stage of STAGES) {
       await page.goto(`/project/${seeded.projectId}/${stage}${stage === 'analyze' ? '?view=it' : ''}`, { waitUntil: 'domcontentloaded', timeout: 120_000 });

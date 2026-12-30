@@ -114,7 +114,7 @@ test('a run of the example, started on the Analyze page', async ({ page }) => {
   await page.waitForURL(new RegExp(`/project/${PROJECT_ID}/analyze\\?first=1`), { timeout: 180000 });
   // Since AB-2 the first run continues in Analyze, Business view (the map); the report is IT's, one view switch away.
   await expect(page.locator('[data-analyze-business="ready"]')).toBeVisible({ timeout: 90000 });
-  await page.locator('[data-stage-view-switch] [role="radio"]', { hasText: 'IT' }).click({ timeout: 60000 });
+  await page.locator('[data-stage-view-switch] [role="radio"][aria-label="IT"]').click({ timeout: 60000 });
   await page.waitForURL(new RegExp(`/project/${PROJECT_ID}/analyze\\?.*view=it`), { timeout: 60000 });
 
   const report = page.locator('[data-evidence-only-report]');

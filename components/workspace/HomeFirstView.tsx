@@ -1,12 +1,11 @@
 'use client';
 
-import React, { useMemo, useRef, useState, useSyncExternalStore } from 'react';
+import React, { useMemo, useRef, useState } from 'react';
 import { ArrowRight, PenTool, ScanSearch } from 'lucide-react';
 import type { UserProfile } from '@/hooks/useUserProfile';
 import { COMMUNITY_QUOTA_FALLBACK, starterExampleIsFree } from '@/lib/run-quota-rule';
 import { exampleTiers } from '@/lib/example-catalog';
-import { DEMO_STORAGE_KEY, DEMO_WORKSPACE_ROUTE } from '@/lib/demo-marks';
-import { TOUR_STORAGE_KEY } from '@/lib/demo-tour';
+import { DEMO_ANALYZE_ROUTE } from '@/lib/demo-marks';
 import { useLocationSearch } from '@/lib/location-search';
 import { homeAnalyseGets, homeFromDemoTitle, homeRedesignExampleMeta, homeWelcome, wt } from '@/lib/workspace-messages';
 import StarterExamples, { type HomeExampleStarter } from '@/components/StarterExamples';
@@ -24,22 +23,19 @@ export { OWN_CODE_START_ROUTE } from './HomeStartParts';
  * the intent to open Re-design once its run is signed travels in module memory (`lib/home-start-handoff.ts`), never a
  * stored field.
  *
- * A reader who has opened the demo in this browser (its own keys, already listed in the Privacy Policy, read here and
- * never written) or who arrives from the public showcase (`?from=demo`) sees the notice that continues it (W7). Closing
- * it holds for this visit; nothing is stored.
+ * A reader who arrives from the public demo (`?from=demo`) sees the notice that continues it (W7). Closing it holds for
+ * this visit; nothing is stored.
  *
  * No map is drawn here (ADR-123 (5)). The page stops being this view with the first program (`WorkspaceTiles`).
  */
 export default function HomeFirstView({ userId, profile }: { userId: string; profile: UserProfile | null }) {
   const starter = useRef<HomeExampleStarter>(null);
   const recommended = useMemo(() => exampleTiers().startHere.name, []);
-  // The demo's keys, read hydration-safe: a server render (and its hydration) reads "not seen", every render in the
-  // browser after it reads the storage at once (14.11.2026).
-  const seenInThisBrowser = useSyncExternalStore(noSubscription, seenTheDemo, notSeenOnTheServer);
-  // Arrived from the public demo showcase (`/dashboard?from=demo`, lib/return-path.ts): the address is its only trace.
-  const fromShowcase = new URLSearchParams(useLocationSearch()).get('from') === 'demo';
+  // Arrived from the public demo (`/dashboard?from=demo`, lib/return-path.ts). The demo stores nothing, so the address
+  // is its only trace; read here, never written.
+  const arrived = new URLSearchParams(useLocationSearch()).get('from') === 'demo';
   const [closed, setClosed] = useState(false);
-  const fromDemo = !closed && (seenInThisBrowser || fromShowcase);
+  const fromDemo = arrived && !closed;
   const free = starterExampleIsFree(profile, recommended);
   const limit = typeof profile?.transformationsLimit === 'number' ? profile.transformationsLimit : COMMUNITY_QUOTA_FALLBACK;
 
@@ -113,7 +109,7 @@ export default function HomeFirstView({ userId, profile }: { userId: string; pro
           </>
         }
         actions={
-          <UiButton variant="primary" href={DEMO_WORKSPACE_ROUTE} iconEnd={<ArrowRight size={20} aria-hidden={true} />} data-home-open-demo="">
+          <UiButton variant="primary" href={DEMO_ANALYZE_ROUTE} iconEnd={<ArrowRight size={20} aria-hidden={true} />} data-home-open-demo="">
             {wt('home.openDemo')}
           </UiButton>
         }
@@ -121,16 +117,4 @@ export default function HomeFirstView({ userId, profile }: { userId: string; pro
       <WorkspaceFoot />
     </Page>
   );
-}
-
-const noSubscription = () => () => {};
-const notSeenOnTheServer = () => false;
-
-/** Whether this browser has opened the demo: its own two keys, read only. */
-function seenTheDemo(): boolean {
-  try {
-    return window.localStorage.getItem(DEMO_STORAGE_KEY) !== null || window.localStorage.getItem(TOUR_STORAGE_KEY) !== null;
-  } catch {
-    return false;
-  }
 }

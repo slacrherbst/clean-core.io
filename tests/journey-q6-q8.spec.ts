@@ -3,9 +3,7 @@ import fs from 'fs';
 import path from 'path';
 import { build } from 'esbuild';
 import React from 'react';
-import { renderToStaticMarkup } from 'react-dom/server';
-import { buildDemoWorkspace } from '../lib/demo-workspace';
-import { DEMO_ROUTE, DEMO_SIGNED_OUT_ROUTE } from '../lib/demo-marks';
+import { buildDemoAnalyze } from '../lib/demo-analyze';
 import { stageViewOf } from '../lib/location-search';
 
 /**
@@ -14,9 +12,8 @@ import { stageViewOf } from '../lib/location-search';
  *   Q6  The first-run guide describes the Business view as it is today (the map, not "Decide on n rules" — the rules
  *       are answered in Design since 21.10.2026); the sign-up's last dialog names My workspace and no IT department;
  *       the landing page and the demo showcase share the demo as a link, never "send to your IT colleague / manager".
- *   Q8  The demo's Analyze in the Management view is the management answer, not a copy of the IT view; a visitor
- *       without an account is sent from a demo page that needs one to the public showcase, never to the sign-in
- *       dialog; the demo's tool pages do not depend on the view in the address, so an unknown or Business view cannot
+ *   Q8  The demo's Analyze in the Management view is the management answer, not a copy of the IT view; no page of the
+ *       demo sends a visitor to sign in; the demo's tool pages do not depend on the view in the address, so an unknown or Business view cannot
  *       leave one empty.
  */
 
@@ -41,9 +38,6 @@ async function load(rel: string, name = 'default'): Promise<(props: Record<strin
   });
   return require(out)[name];
 }
-
-const textOf = (html: string) =>
-  html.replace(/<[^>]+>/g, ' ').replace(/&#x27;/g, "'").replace(/&quot;/g, '"').replace(/&amp;/g, '&').replace(/\s+/g, ' ');
 
 /** A line that hands the work to another person: "send … to your IT colleague", "your IT department will …". */
 const HANDOFF = /send (this |the demo )?to (your )?(it|manager)|send the demo to it|it colleague|your manager\b|it department|not your decision alone/i;
@@ -79,55 +73,27 @@ test.describe('Q6 · copy for one user at the screen', () => {
     expect(s).toMatch(/data-landing-share=""[\s\S]{0,200}Share the demo link\.[\s\S]{0,300}<CopyLinkButton url=\{`https:\/\/clean-core\.io\$\{SHOWCASE\}`\}>Copy the demo link<\/CopyLinkButton>/);
   });
 
-  test('the showcase\'s last screen shares the demo as a link, never as a handoff', () => {
-    const s = code('components/demo/showcase/ShowcaseScreens.tsx');
-    expect(s).not.toMatch(HANDOFF);
-    expect(s).toMatch(/data-showcase-share="link" onClick=\{\(\) => onCopy\('all'\)\}>\s*Share the demo link/);
+  test('the guide of the demo copies a link to its step, never a handoff', () => {
+    expect(code('components/ui393/TourBar.tsx')).toContain('Copy link');
+    for (const rel of ['components/ui393/TourBar.tsx', 'components/demo/DemoEnd.tsx', 'lib/demo-guide.ts']) expect(code(rel), rel).not.toMatch(HANDOFF);
   });
 });
 
 test.describe('Q8 · the demo', () => {
   test.beforeAll(() => fs.mkdirSync(OUT, { recursive: true }));
 
-  test('the Management view of the demo\'s Analyze is the management answer, not the IT page again', async () => {
-    const DemoAnalyzeManagement = await load('components/demo/DemoAnalyzeManagement.tsx');
-    const data = buildDemoWorkspace();
-    const html = renderToStaticMarkup(
-      React.createElement(DemoAnalyzeManagement, { demo: data.demo, source: data.source, itFindings: data.itFindings }),
-    );
-    const text = textOf(html);
-    expect(text).toContain('Keep, rebuild or retire: what does this program need?');
-    for (const h of ['The four options', 'Risk if nothing changes', 'What we need from you', 'The way on']) expect(text).toContain(h);
-    // The four options, each with the demo's own reason: nothing indicated, nothing priced, nothing decided.
-    for (const o of ['keep', 'rebuild', 'standard', 'retire']) expect(html).toContain(`data-management-option="${o}"`);
-    expect(text).toContain('A demo is never signed, so no option can be read from evidence here.');
-    expect(text).toContain('No option is indicated in a demo.');
-    // The way on is the demo's Re-design.
-    expect(html).toContain('href="/demo/redesign"');
-    // Not the IT page: no findings table, no score section of the IT view.
-    expect(html).not.toContain('data-demo-analyze=');
-    expect(html).not.toContain('data-analysis-summary');
-    expect(text).not.toMatch(HANDOFF);
+  test('the Management view of the demo is the product\'s own, with the four options and no invented decision', async () => {
+    const DemoAnalyze = await load('components/demo/DemoAnalyze.tsx');
+    const s = code('components/demo/DemoAnalyze.tsx');
+    expect(s).toMatch(/view === 'management' \? <Management data=\{data\} \/>/);
+    expect(s).toContain('<ManagementView');
+    expect(s).toContain('decision={{ decided: false, answer: null, who: null }}');
+    expect(s).toContain("next={{ href: demoRedesignHref('decide')");
+    expect(DemoAnalyze).toBeTruthy();
+    expect(buildDemoAnalyze().management.options.length).toBe(4);
   });
 
-  test('the demo route picks the Management page for ?view=management and the IT page for ?view=it', () => {
-    const s = code('components/demo/DemoAnalyzeRoute.tsx');
-    expect(s).toMatch(/management=\{view === 'management' \? \{ source: data\.source, itFindings: data\.itFindings \} : null\}/);
-    const w = code('components/demo/DemoWorkspace.tsx');
-    expect(w).toMatch(/stage === 'analyze' && !management && <DemoAnalyze demo=\{demo\} \/>/);
-    expect(w).toMatch(/stage === 'analyze' && management && \(\s*<DemoAnalyzeManagement/);
-  });
-
-  test('a visitor without an account goes from a demo page to the public showcase; only a browser that refuses storage goes through sign-in', () => {
-    expect(DEMO_SIGNED_OUT_ROUTE).toBe(DEMO_ROUTE);
-    for (const rel of ['components/demo/DemoAnalyzeBusiness.tsx', 'components/demo/DemoWorkspaceShell.tsx']) {
-      const s = code(rel);
-      expect(s, `${rel} still sends a visitor to sign in`).not.toContain('auth=signin');
-      // Where storage is refused the sign-in hint cannot be read, so a signed-in reader looks signed out: the sign-in
-      // dialog tells them apart and leads them straight back (pre-push run 26.11.2026).
-      expect(s).toContain('if (!profileLoading && !enabled) router.replace(storageReadable() ? DEMO_SIGNED_OUT_ROUTE : signInLinkFor(DEMO_WORKSPACE_ROUTE));');
-    }
-    // No other page under /demo sends anyone to sign in.
+  test('no page of the demo sends a visitor to sign in', () => {
     const files: string[] = [];
     const walk = (dir: string) => {
       for (const e of fs.readdirSync(path.join(ROOT, dir), { withFileTypes: true })) {
@@ -138,12 +104,8 @@ test.describe('Q8 · the demo', () => {
     };
     walk('app/(app)/demo');
     walk('components/demo');
-    for (const rel of files) {
-      const s = code(rel);
-      expect(s, `${rel} sends a visitor to sign in`).not.toMatch(/router\.(replace|push)\(signInLinkFor|redirect\([^)]*auth=signin/);
-      // The one sign-in way: behind storageReadable() only.
-      for (const m of s.matchAll(/signInLinkFor\(/g)) expect(s.slice(Math.max(0, (m.index ?? 0) - 60), m.index), rel).toContain('storageReadable() ?');
-    }
+    expect(files.length).toBeGreaterThan(8);
+    for (const rel of files) expect(code(rel), `${rel} sends a visitor to sign in`).not.toMatch(/router\.(replace|push)\(signInLinkFor|redirect\([^)]*auth=signin/);
   });
 
   test('the demo\'s tool pages do not depend on the view in the address, so no view leaves one empty', () => {

@@ -148,7 +148,7 @@ test.describe('every automatic call path is covered', () => {
       expect(read(rel), rel).toContain('askModeOf(');
     }
     // The text around the map (AB-6, 3.2.0) asks for the plain wording where the first insights did.
-    for (const rel of ['hooks/useAroundTheMap.ts', 'components/workspace/WorkspaceProcess.tsx', 'components/workspace/RuleDecisionFlow.tsx', 'components/design/RuleQuestions.tsx']) {
+    for (const rel of ['hooks/useAroundTheMap.ts', 'components/workspace/WorkspaceProcess.tsx', 'components/workspace/RuleDecisionFlow.tsx', 'hooks/useRuleQuestions.ts']) {
       expect(read(rel), rel).toContain('autoAllowed: availability.autoSteps,');
     }
   });

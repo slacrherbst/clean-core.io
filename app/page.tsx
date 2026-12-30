@@ -3,20 +3,39 @@ import type { Metadata } from 'next';
 import { withTwitterCard } from '@/lib/page-metadata';
 import Link from 'next/link';
 import { Suspense } from 'react';
-import { ArrowRight, Check, ChevronDown, Users } from 'lucide-react';
+import { ArrowRight, Check, Cloud, Layers, PenTool, ShieldCheck, SlidersHorizontal, Users } from 'lucide-react';
 import PublicHeader from '@/components/PublicHeader';
-import SapTrademarkNotice from '@/components/SapTrademarkNotice';
 import LandingModalsLazy from '@/components/landing/LandingModalsLazy';
 import SectionHeader from '@/components/SectionHeader';
-import { SITE_FOOTER_COLUMNS } from '@/components/SiteFooter';
+import { PublicFooter } from '@/components/SiteFooter';
 import AuthLink from '@/components/landing/AuthLink';
 import { publicButton } from '@/components/landing/public-button';
-import HeroMapBuild from '@/components/landing/HeroMapBuild';
+import HeroPictures from '@/components/landing/HeroPictures';
+import ProductPicture from '@/components/landing/ProductPicture';
 import RuleAnswer from '@/components/landing/RuleAnswer';
 import CopyLinkButton from '@/components/landing/CopyLinkButton';
 import CcProvenanceChip from '@/components/cc/ProvenanceChip';
-import { CcCleanCoreLevel } from '@/components/cc/Identifier';
-import { APP_VERSION, APP_RELEASE_DATE, APP_RELEASE_DATE_ISO } from '@/lib/version';
+import {
+  Card,
+  Columns,
+  Definitions,
+  Fold,
+  FoldList,
+  ForItFold,
+  ForReaders,
+  WordLink,
+  LevelMark,
+  LineMark,
+  LinkRow,
+  LinkStrip,
+  MarkRows,
+  Pill,
+  PublicClosing,
+  Tile,
+  Why,
+} from '@/components/ui393';
+import { DECIDE_ICON as DecideIcon, TOOL_ICONS } from '@/components/ui393/tool-icons';
+import { APP_VERSION, APP_RELEASE_DATE_ISO } from '@/lib/version';
 import { getFacts, formatObjectCount } from '@/lib/facts';
 import { getReferenceAnalysis } from '@/lib/reference-analysis';
 import { getAllCatalogObjectNames, objectToSlug } from '@/lib/abap/catalog-index';
@@ -24,44 +43,36 @@ import { CLEAN_CORE_LEVEL } from '@/lib/clean-core-level';
 import { PUBLIC_CLOUD_FIT_BUCKETS, PUBLIC_CLOUD_FIT_BUCKET_LABELS } from '@/lib/abap/public-cloud-fit';
 import { STARTER_EXAMPLES } from '@/lib/starter-examples';
 import { TRUST_CLAIMS, SECURITY_MODEL_URL } from '@/lib/trust-claims';
-import { DEMO_OBJECT_NAME, DEMO_PROJECT_TITLE, DEMO_SOURCE_FILE } from '@/lib/demo-marks';
+import { DEMO_OBJECT_NAME, DEMO_SOURCE_FILE } from '@/lib/demo-marks';
 import { landingHero } from '@/lib/landing-process';
-import { heroBuild, demoLadder, DEMO_FIGURES, RULE_SENTENCES } from '@/lib/landing-35';
+import { demoLadder, DEMO_FIGURES, RULE_SENTENCES } from '@/lib/landing-35';
+import { GUTTER_CLASS, SHELL_WIDTH_CLASS } from '@/lib/family-frame';
 import { PHASES, type PhaseKey } from '@/lib/workflow-steps';
 import { BTP, BTP_FIRST } from '@/lib/sap-naming';
 import { LANDING_FAQ } from '@/lib/landing-faq';
 import { OWN_KEY_PROVIDERS_PHRASE } from '@/lib/model-providers';
-import '@/components/landing/landing-35.css';
+import type { ProvenanceValue } from '@/lib/provenance';
+import { CARD_SHOTS, HERO_SHOTS } from '@/lib/landing-shots';
+import '@/components/landing/landing-393.css';
 
 /**
- * The public start page — landing page 3.5 (roadmap row 3.5.0, item 7), a
- * build of the accepted mockup `docs/roadmap/landing-35-mockup.html` with the
- * owner's decisions of 13.11.2026: the hero picture is the map building up
- * (O1 = B), the story comes before the price (O2), the calls to action are the
- * showcase's own words (O3, made plain by the UX review of 22.11.2026), the
- * catalog lookup lives on its own page (O7),
- * the header offers "Sign in" and "Start free" (O9).
+ * The public start page in the picture language of the tools (release 3.9.3, ADR-155): a build of the accepted mockup of
+ * 30.12.2026, on the story of the landing page 3.5 (ADR-122): one shared story for Business, IT and Management, a plain
+ * headline for everyone, one line per reader in every section, the depth in closed "For IT" folds. No reader gate, no
+ * measurement: a signed-out visit contacts only its own origin.
  *
- * One shared story for Business, IT and Management: a plain headline for
- * everyone, one line per reader in every section, details on demand in the
- * "For IT" folds. No reader gate, no measurement: a signed-out visit contacts
- * only its own origin.
+ * What holds the page together:
  *
- * What holds the page together, as before:
- *
- *   - **Every figure and every claim is read, not typed.** The hero map and its
- *     names from the engine (`lib/landing-35.ts`), the rules from
- *     `pickHeroRules`, levels from the catalog at render time, the demo's
- *     figures from `lib/demo-release.json`, the reference run from
- *     `lib/reference-analysis.ts`, the trust lines from `lib/trust-claims.ts`,
- *     the FAQ from `lib/landing-faq.ts`.
- *   - **No picture of the product.** The hero map is read from the engine at
- *     render time; screenshots go stale with every release, so the page shows
- *     none (UX review 22.11.2026, Q10; ADR-122 as amended 23.11.2026).
- *   - **Eight screens at most at 1440 px** (UX review L3): seven sections, the
- *     depth in closed "For IT" folds.
- *   - **One header.** Every section title comes from `SectionHeader`
- *     (`tests/landing-style-guard.spec.ts`).
+ *   - **Every figure and every claim is read, not typed.** The rules from `pickHeroRules`, their number from the example
+ *     run, levels from the catalog at render time, the demo's figures from `lib/demo-release.json`, the reference run
+ *     from `lib/reference-analysis.ts`, the trust lines from `lib/trust-claims.ts`, the FAQ from `lib/landing-faq.ts`.
+ *   - **The pictures are the product.** `scripts/capture-landing-shots.ts` takes them from the demo, which renders the
+ *     same views as a project; `public/screens/manifest.json` records from which state, and
+ *     `tests/landing-pictures.spec.ts` fails when a release ships older ones (ADR-155, owner 30.12.2026; it replaces
+ *     the rule "no picture of the product" of ADR-122).
+ *   - **One look.** Cards, folds, chips and buttons are the kit's (`components/ui393`); every section title comes from
+ *     `SectionHeader` (`tests/landing-style-guard.spec.ts`); one content width, the shell's.
+ *   - **The tools stand in the order of the tool bar**, here, in the cards and in the `HowTo` node.
  */
 export const revalidate = 300;
 
@@ -102,7 +113,7 @@ export const metadata: Metadata = withTwitterCard({
   },
 });
 
-/** The public showcase (roadmap row 3.5.0, item 8): no account, no third-party request, no model call. */
+/** The public demo (ADR-154), the product's own pages on the example: no account, no third-party request, no model call. */
 const SHOWCASE = '/demo';
 /**
  * The first click (UX review 22.11.2026, L4 and Q10): the showcase, and the button says what it is —
@@ -129,17 +140,16 @@ const BUCKET_RULE: Record<string, string> = {
 const ARROW = <ArrowRight size={18} aria-hidden="true" />;
 
 /**
- * "Analyze, then Re-design" (landing evolution 25.11.2026, ADR-122 amendment):
- * the six steps after the analysis, in the order of the video's chapters. The
- * tool names over each step are read from `PHASES` (`phases`), so the page and
- * the tool bar cannot name the tools differently; the decision is a step of
- * Re-design, not a tool of its own. `howTo` is the step's sentence in the
- * `HowTo` JSON-LD node.
+ * "Analyze, then Re-design": the six steps after the analysis, in the order of the tool bar (Decide, Economics, Design,
+ * Transformation, Documentation, Testing, Delivery; owner 30.12.2026). The tool names over each step are read from
+ * `PHASES` (`phases`), so the page and the tool bar cannot name the tools differently; the decision has a tool of its
+ * own that is no phase. `howTo` is the step's sentence in the `HowTo` JSON-LD node, `shot` the picture of the card.
  */
 const REDESIGN_STEPS: Array<{
   id: string;
   phases: PhaseKey[];
   tool?: string;
+  shot: keyof typeof CARD_SHOTS;
   title: string;
   text: string;
   howTo: string;
@@ -147,24 +157,27 @@ const REDESIGN_STEPS: Array<{
   link?: { href: string; label: string };
 }> = [
   {
+    id: 'decide',
+    phases: [],
+    tool: 'Decide',
+    shot: 'decide',
+    title: 'Decide',
+    text: 'Keep, rebuild, move to SAP standard or retire. The tool indicates an option with its reasons; a person decides, on record.',
+    howTo: 'Keep, rebuild, move to SAP standard or retire. The tool indicates an option with its reasons, and a person decides.',
+  },
+  {
     id: 'redesign-price',
     phases: ['tco'],
+    shot: 'economics',
     title: 'Price it',
     text: 'What keeping it costs, and what a change would cost, calculated on your own figures.',
     howTo: 'What keeping the program costs, and what a change would cost, on your own figures.',
     chip: 'simulation',
   },
   {
-    id: 'decide',
-    phases: [],
-    tool: 'Decision',
-    title: 'Decide',
-    text: 'Keep, rebuild, move to SAP standard or retire. The tool indicates an option with its reasons; a person decides, on record.',
-    howTo: 'Keep, rebuild, move to SAP standard or retire. The tool indicates an option with its reasons, and a person decides.',
-  },
-  {
     id: 'redesign-design',
     phases: ['design'],
+    shot: 'design',
     title: 'Design the target',
     text: 'The decided option, made concrete for this program: the target route and the open business questions, up to sign-off.',
     howTo: 'The decided option, made concrete for this program, up to sign-off.',
@@ -173,6 +186,7 @@ const REDESIGN_STEPS: Array<{
   {
     id: 'redesign-code',
     phases: ['transformation'],
+    shot: 'transformation',
     title: 'Draft the code',
     text: 'A model drafts the RAP or CAP code for the target, every line marked. A draft for review, never a finished product.',
     howTo: 'A model drafts RAP or CAP code for review, every line marked.',
@@ -181,6 +195,7 @@ const REDESIGN_STEPS: Array<{
   {
     id: 'redesign-test',
     phases: ['documentation', 'testing'],
+    shot: 'testing',
     title: 'Document and test it',
     text: 'A document a successor can read. Tests on the side-by-side route run here against mocks; in-app, you run them in your own system and record the result.',
     howTo:
@@ -189,6 +204,7 @@ const REDESIGN_STEPS: Array<{
   {
     id: 'redesign-handover',
     phases: ['delivery'],
+    shot: 'delivery',
     title: 'Hand it over',
     text: 'An abapGit package for ADT and a signed audit pack that anyone can verify, without an account.',
     howTo: 'An abapGit package and a signed audit pack that anyone can verify without an account.',
@@ -208,51 +224,14 @@ const END_USPS = [
 
 const phaseLabel = (key: PhaseKey) => PHASES.find((p) => p.key === key)!.label;
 
-/** What each reader finds in a section: one line each, never a gate. */
-function ForYou({ business, it, management }: { business: React.ReactNode; it: React.ReactNode; management: React.ReactNode }) {
-  return (
-    <ul className="foryou" aria-label="What each reader finds here">
-      <li>
-        <span className="who">Business</span>
-        <span>{business}</span>
-      </li>
-      <li>
-        <span className="who">IT</span>
-        <span>{it}</span>
-      </li>
-      <li>
-        <span className="who">Management</span>
-        <span>{management}</span>
-      </li>
-    </ul>
-  );
-}
-
-/** A "For IT" fold: the dense facts, one click down. */
-function ForIt({ title, children }: { title: string; children: React.ReactNode }) {
-  return (
-    <details className="deep">
-      <summary>
-        <span className="lv">For IT</span>
-        {title}
-        <ChevronDown size={18} className="ch" aria-hidden="true" />
-      </summary>
-      <div className="in">{children}</div>
-    </details>
-  );
-}
-
-function TextLink({ href, children }: { href: string; children: React.ReactNode }) {
-  return href.startsWith('http') ? (
-    <a href={href} className="textlink" rel="noopener noreferrer" target="_blank">
-      {children}
-    </a>
-  ) : (
-    <Link href={href} className="textlink">
-      {children}
-    </Link>
-  );
-}
+/** Where a statement comes from, in the words of the provenance list. */
+const PROVENANCE_ROWS: Array<{ value: ProvenanceValue; text: string }> = [
+  { value: 'reconstructed', text: 'Read from the code by the engine, with its line.' },
+  { value: 'imported', text: 'SAP’s data, or your ATC and usage files.' },
+  { value: 'proposed', text: 'Written by a model; marked until someone confirms it.' },
+  { value: 'not-determined', text: 'The code cannot show it; said, not guessed.' },
+  { value: 'simulation', text: 'Your assumptions, never passed off as fact.' },
+];
 
 export default function Home() {
   const facts = getFacts();
@@ -261,10 +240,10 @@ export default function Home() {
   const withPage = new Set(getAllCatalogObjectNames());
   const lines = (n: number) => n.toLocaleString('en-US');
   const hero = landingHero(DEMO_SOURCE_FILE, DEMO_OBJECT_NAME);
-  const build = heroBuild(DEMO_SOURCE_FILE, DEMO_OBJECT_NAME);
   const ladder = demoLadder();
+  const inApp = DEMO_FIGURES.recommendedRoute.startsWith('In-App');
+  const sideBySide = DEMO_FIGURES.recommendedRoute.startsWith('Side');
   const demoExample = STARTER_EXAMPLES.find((e) => e.name === DEMO_OBJECT_NAME);
-  const holdRule = hero.rules.shown[0];
   const trust = (id: string) => TRUST_CLAIMS.find((c) => c.id === id)!;
   const architectureUrl = SECURITY_MODEL_URL.replace(/SECURITY\.md$/, 'docs/ARCHITECTURE.md');
   const catalogHref = (name: string) => (withPage.has(name) ? `/catalog/${objectToSlug(name)}` : '/sap-clean-core-object-classification');
@@ -373,11 +352,11 @@ export default function Home() {
           'Clean Core Score, 5–100, higher is better, in four bands — published by Clean-Core.io, not an SAP metric',
           'Business, IT and Management views of the same project; an indication for the decision, never the decision',
           'Target design, transformed RAP or CAP code draft and test scenarios — for CAP run against mocks in an isolated runner, for RAP an ABAP Unit class that runs only in your own system',
-          'Re-design walks a program from the evidence of its signed run to a handover. It prices it on your own figures and records the decision; for a rebuild, when you choose to write the design, a model then drafts the target design, RAP or CAP code, documentation and test scenarios.',
+          'Re-design walks a program from the evidence of its signed run to a handover. It records the decision and prices the ways on your own figures; for a rebuild, when you choose to write the design, a model then drafts the target design, RAP or CAP code, documentation and test scenarios.',
           'Every completed analysis sealed as a signed run (HMAC); audit pack for handover signed over the run with HMAC and Ed25519',
           'Read access by invitation, bound to one confirmed e-mail address, until it is withdrawn; an invitation link nobody accepts expires',
           `Own model key: ${OWN_KEY_PROVIDERS_PHRASE}`,
-          'A four-minute demo without an account',
+          'A guided demo without an account',
           'Stored in the EU; no analytics, advertising or tracking cookies',
         ],
         softwareVersion: APP_VERSION,
@@ -417,28 +396,29 @@ export default function Home() {
     ],
   };
 
+  const AnalyzeIcon = TOOL_ICONS.analyze;
+
   return (
-    <div className="lp35 min-h-screen">
+    <div className="lp min-h-screen">
       <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: jsonLdHtml(schemaJson) }} />
 
       <PublicHeader signInHref="?auth=signin" />
 
-      <main id="main">
+      <main id="main" className={`lp-main ${GUTTER_CLASS} ${SHELL_WIDTH_CLASS}`}>
         {/* 0 · hero */}
-        <section className="hero" id="hero" aria-labelledby="hero-title">
-          <div className="wrap">
-            <div className="hero-copy">
-              <p className="kicker">
-                <Users aria-hidden="true" />
+        <section className="lp-top" id="hero" aria-labelledby="hero-title">
+          <div className="lp-hero">
+            <div className="lp-say">
+              <p className="lp-kicker">
+                <Users size={16} aria-hidden="true" />
                 Free for the SAP community
               </p>
               <h1 id="hero-title">
-                <span className="h1k">SAP Clean Core Accelerator</span>
-                <span className="h1m">Know what your custom ABAP does.</span>
+                <span className="lp-h1k">SAP Clean Core Accelerator</span> <span className="lp-h1m">Know what your custom ABAP does.</span>
               </h1>
               {/* The hero says at most 25 words (UX review 22.11.2026, Q10): kicker, headline and this line. */}
-              <p className="hero-lead">Its process, rules and clean core gaps, line by line.</p>
-              <div className="cta-row">
+              <p className="lp-lead">Its process, rules and clean core gaps, line by line.</p>
+              <div className="lp-cta">
                 <Link href={SHOWCASE} className={publicButton('primary')} data-cta-see="">
                   <span className="whitespace-normal">{SHOWCASE_CTA}</span> {ARROW}
                 </Link>
@@ -447,101 +427,56 @@ export default function Home() {
                 </AuthLink>
               </div>
             </div>
-
-            <figure className="shot" aria-labelledby="shot-cap">
-              <figcaption id="shot-cap">
-                Example · {DEMO_OBJECT_NAME}, a fictitious program shipped with the product · the main flow as the engine
-                reads it
-              </figcaption>
-              <div className="win">
-                <div className="wbar">
-                  <span className="dots" aria-hidden="true">
-                    <i />
-                    <i />
-                    <i />
-                  </span>
-                  <span className="path">
-                    My workspace › <b>{DEMO_PROJECT_TITLE}</b> › Analyze
-                  </span>
-                  <span className="seg" aria-hidden="true">
-                    <span className="on">Business</span>
-                    <span>IT</span>
-                    <span>Management</span>
-                  </span>
-                </div>
-                <div className="wbody">
-                  <div className="map" data-hero-map="">
-                    <p className="part">
-                      The main flow · {build.shownSteps} of its {build.totalSteps} steps
-                    </p>
-                    <HeroMapBuild
-                      elements={build.elements}
-                      hiddenOnPhone={build.hiddenOnPhone}
-                      label={`The main flow of ${DEMO_OBJECT_NAME} as a map, every element with its line`}
-                    />
-                    <div className="legend">
-                      <span>
-                        <span className="ln">L{holdRule.line}</span> line of code
-                      </span>
-                      <span>□ step · ◇ decision · ○ start and end</span>
-                    </div>
-                  </div>
-                </div>
-              </div>
-            </figure>
-
-            {/* The chain under the hero (landing evolution 25.11.2026): three jump links, never a gate. The reader
-                lines stay in every section. Everything is free, so no step is marked free on its own. */}
-            <nav className="readers" aria-labelledby="readers-k">
-              <p className="k" id="readers-k">
-                One chain of evidence, from code to handover. Free at every step.
-              </p>
-              <ul>
-                <li>
-                  <a href="#process" data-landing-phase={PHASES[0].key}>
-                    <span className="who">1 · {PHASES[0].label}</span>
-                    <span className="q">What does it do, which rules and which clean core gaps?</span>
-                  </a>
-                </li>
-                <li>
-                  <a href="#decide">
-                    <span className="who">2 · Decide</span>
-                    <span className="q">Keep, rebuild, move to SAP standard or retire?</span>
-                  </a>
-                </li>
-                <li>
-                  <a href="#redesign">
-                    <span className="who">3 · Re-design</span>
-                    <span className="q">Price it, design it, draft code, documentation and tests</span>
-                  </a>
-                </li>
-              </ul>
-            </nav>
+            <HeroPictures shots={HERO_SHOTS} note={`Example · ${DEMO_OBJECT_NAME}, a fictitious program shipped with the product`} />
           </div>
+
+          {/* The chain under the hero (landing evolution 25.11.2026): three jump links, never a gate. Everything is free,
+              so no step is marked free on its own. */}
+          <nav className="lp-chain" aria-labelledby="readers-k">
+            <p id="readers-k">One chain of evidence, from code to handover. Free at every step.</p>
+            <LinkStrip
+              items={[
+                {
+                  href: '#process',
+                  icon: <AnalyzeIcon aria-hidden={true} />,
+                  title: `1 · ${PHASES[0].label}`,
+                  text: 'What does it do, which rules and which clean core gaps?',
+                  data: { 'data-landing-phase': PHASES[0].key },
+                },
+                { href: '#decide', icon: <DecideIcon aria-hidden={true} />, title: '2 · Decide', text: 'Keep, rebuild, move to SAP standard or retire?' },
+                {
+                  href: '#redesign',
+                  icon: <PenTool aria-hidden={true} />,
+                  title: '3 · Re-design',
+                  text: 'Price it, design it, draft code, documentation and tests',
+                },
+              ]}
+            />
+          </nav>
         </section>
 
         {/* 1 · process and the rules in it (one section since 23.11.2026, UX review L3) */}
-        <section className="sec alt" id="process" aria-labelledby="process-title">
-          <div className="wrap">
-            <SectionHeader eyebrow="From code to process" title="What does it do, and which rules are hidden in it?" titleId="process-title">
-              The process the code runs, as a map in plain words, and every limit, plant or tolerance written into it.
-              Each with its line.
-            </SectionHeader>
-            <ForYou
+        <section className="lp-sec" id="process" aria-labelledby="process-title">
+          <SectionHeader eyebrow="From code to process" title="What does it do, and which rules are hidden in it?" titleId="process-title">
+            The process the code runs, as a map in plain words, and every limit, plant or tolerance written into it. Each
+            with its line.
+          </SectionHeader>
+          <div className="lp-stack">
+            <ForReaders
               business="The steps in your words, and each rule to keep, change, drop or clarify."
               it="Every element and every hard-coded literal carries its line, read before any model."
-              management="What the program is for, and which decisions are the business's to make."
+              management="What the program is for, and which decisions are the business’s to make."
             />
-            <div id="rules">
-              <div className="rules" role="list" aria-label="Three rules of the example, read from the code">
+            <Card>
+              <div className="lp-rules" role="list" aria-label="Three rules of the example, read from the code">
                 {hero.rules.shown.map((r, i) => {
                   const sentence = RULE_SENTENCES[r.label];
                   return (
-                    <div key={r.id} className="card rule" role="listitem" data-landing-rule={r.label}>
+                    <div key={r.id} role="listitem" data-landing-rule={r.label}>
                       <div>
-                        <p className="rt">{sentence?.text ?? r.plain}</p>
-                        <p className="rm">
-                          <span className="ln">L{r.line}</span>
+                        <h3>{sentence?.text ?? r.plain}</h3>
+                        <p>
+                          <LineMark>{`L${r.line}`}</LineMark>
                           <code>{r.label}</code>
                           <CcProvenanceChip value="reconstructed" />
                           {sentence && <span>{sentence.effect}</span>}
@@ -552,13 +487,13 @@ export default function Home() {
                   );
                 })}
               </div>
-              <p className="honest">
+              <p className="lp-cardnote">
                 Three of the {hero.rules.total} rules the engine reads from the fictitious demo program. The answers here
                 are only a picture; in the product they are recorded as the signed-in account: a self-declaration, not a
                 mandate.
               </p>
-            </div>
-            <ForIt title="How the map is built, and what leaves as a file">
+            </Card>
+            <ForItFold title="How the map is built, and what leaves as a file">
               <ul>
                 <li>
                   A deterministic ABAP engine parses the program first, with no model. The same file gives the same map.
@@ -582,41 +517,42 @@ export default function Home() {
                   connection to a Signavio workspace.
                 </li>
               </ul>
-            </ForIt>
-            <p className="linkrow">
-              <TextLink href={SHOWCASE}>The map and the rules in the demo →</TextLink>
-              <TextLink href="/features/process-blueprints">Process blueprints</TextLink>
-              <TextLink href="/abap-custom-code-analysis">ABAP code analysis</TextLink>
-              <TextLink href="/features/extensibility-routing">Extensibility routing</TextLink>
-              <TextLink href="/features/cloudification-catalog">Cloudification catalog</TextLink>
-            </p>
+            </ForItFold>
+            <LinkRow>
+              <WordLink href={SHOWCASE}>The map and the rules in the demo →</WordLink>
+              <WordLink href="/features/process-blueprints">Process blueprints</WordLink>
+              <WordLink href="/abap-custom-code-analysis">ABAP code analysis</WordLink>
+              <WordLink href="/features/extensibility-routing">Extensibility routing</WordLink>
+              <WordLink href="/features/cloudification-catalog">Cloudification catalog</WordLink>
+            </LinkRow>
           </div>
         </section>
 
         {/* 2 · clean core */}
-        <section className="sec" id="clean-core" aria-labelledby="cc-title">
-          <div className="wrap">
-            <SectionHeader eyebrow="SAP clean core" title="How far is it from a clean core, and where can it go?" titleId="cc-title">
-              Clean core keeps SAP standard untouched. Clean-Core.io shows, object by object, how far a program is from
-              it, and the route that fits.
-            </SectionHeader>
-            <ForYou
+        <section className="lp-sec" id="clean-core" aria-labelledby="cc-title">
+          <SectionHeader eyebrow="SAP clean core" title="How far is it from a clean core, and where can it go?" titleId="cc-title">
+            Clean core keeps SAP standard untouched. Clean-Core.io shows, object by object, how far a program is from it,
+            and the route that fits.
+          </SectionHeader>
+          <div className="lp-stack">
+            <ForReaders
               business="Why an upgrade can hurt, in one sentence per part."
-              it="Level A–D per SAP object from SAP's published data; the route with its reason."
+              it="Level A–D per SAP object from SAP’s published data; the route with its reason."
               management="How much of it can stay, and what has to be rebuilt."
             />
-            <div className="cc">
-              <div className="card ladder" data-landing-ladder="">
+            <Columns of={2}>
+              <Card pad data-landing-ladder="">
                 <h3>Four levels, the SAP objects of the example</h3>
-                <p className="sub2">A is what SAP releases for extensions; D is what SAP advises against.</p>
-                {ladder.map((step) => (
-                  <div key={step.level} className="lv">
-                    <CcCleanCoreLevel value={step.level} />
-                    <div>
-                      <b>
-                        Level {step.level} · {CLEAN_CORE_LEVEL[step.level].label}
-                      </b>
-                      {step.objects.length === 0 ? (
+                <p className="lp-sub">A is what SAP releases for extensions; D is what SAP advises against.</p>
+                <MarkRows
+                  rows={ladder.map((step) => ({
+                    key: step.level,
+                    mark: (
+                      <LevelMark value={step.level} />
+                    ),
+                    title: `Level ${step.level} · ${CLEAN_CORE_LEVEL[step.level].label}`,
+                    children:
+                      step.objects.length === 0 ? (
                         <p>
                           {step.level === 'A'
                             ? 'Upgrade-stable. What a rebuild aims for. No object of the example is on A yet.'
@@ -624,44 +560,53 @@ export default function Home() {
                         </p>
                       ) : (
                         step.objects.map((o) => (
-                          <div key={o.code} className="obj">
+                          <p key={o.code} className="lp-obj">
                             {o.label && <span>{o.label}</span>}
                             {withPage.has(o.code) ? (
-                              <Link href={catalogHref(o.code)}>
+                              <WordLink href={catalogHref(o.code)}>
                                 <code>{o.code}</code>
-                              </Link>
+                              </WordLink>
                             ) : (
                               <code>{o.code}</code>
                             )}
-                            <span className="ln">L{o.line}</span>
+                            <LineMark>{`L${o.line}`}</LineMark>
                             {o.source === 'catalog' ? <CcProvenanceChip value="imported" note="SAP release data" /> : <CcProvenanceChip value="reconstructed" />}
-                          </div>
+                          </p>
                         ))
-                      )}
-                    </div>
-                  </div>
-                ))}
-              </div>
-              <div className="card routes">
+                      ),
+                  }))}
+                />
+              </Card>
+              <Card pad>
                 <h3>Where it can go</h3>
-                <p className="sub2">The route follows the evidence. You choose; ATC stays the authority.</p>
-                <div className="route">
-                  <b>Key user tools</b>
-                  <p>Small changes SAP&apos;s key user tools cover: custom fields, custom logic, custom CDS views. Each candidate with its limit.</p>
-                </div>
-                <div className={`route${DEMO_FIGURES.recommendedRoute.startsWith('In-App') ? ' ind' : ''}`}>
-                  {DEMO_FIGURES.recommendedRoute.startsWith('In-App') && <span className="tag">indicated for the example</span>}
-                  <b>In-app with ABAP Cloud</b>
-                  <p>On the stack, with released APIs; a RAP draft as an abapGit package.</p>
-                </div>
-                <div className={`route${DEMO_FIGURES.recommendedRoute.startsWith('Side') ? ' ind' : ''}`}>
-                  {DEMO_FIGURES.recommendedRoute.startsWith('Side') && <span className="tag">indicated for the example</span>}
-                  <b>Side-by-side on {BTP}</b>
-                  <p>Beside the core, on {BTP_FIRST}; a CAP draft.</p>
-                </div>
-              </div>
-            </div>
-            <ForIt title="Where the levels come from, and the free SAP object catalog">
+                <p className="lp-sub">The route follows the evidence. You choose; ATC stays the authority.</p>
+                <MarkRows
+                  rows={[
+                    {
+                      key: 'key-user',
+                      mark: <Tile><SlidersHorizontal size={20} aria-hidden={true} /></Tile>,
+                      title: 'Key user tools',
+                      children: <p>Small changes SAP&apos;s key user tools cover: custom fields, custom logic, custom CDS views. Each candidate with its limit.</p>,
+                    },
+                    {
+                      key: 'in-app',
+                      mark: <Tile><Layers size={20} aria-hidden={true} /></Tile>,
+                      title: <>In-app with ABAP Cloud {inApp ? <Pill tone="info">indicated for the example</Pill> : null}</>,
+                      children: <p>On the stack, with released APIs; a RAP draft as an abapGit package.</p>,
+                      strong: inApp,
+                    },
+                    {
+                      key: 'side-by-side',
+                      mark: <Tile><Cloud size={20} aria-hidden={true} /></Tile>,
+                      title: <>Side-by-side on {BTP} {sideBySide ? <Pill tone="info">indicated for the example</Pill> : null}</>,
+                      children: <p>Beside the core, on {BTP_FIRST}; a CAP draft.</p>,
+                      strong: sideBySide,
+                    },
+                  ]}
+                />
+              </Card>
+            </Columns>
+            <ForItFold title="Where the levels come from, and the free SAP object catalog">
               <ul>
                 <li>
                   Levels are Clean-Core.io&apos;s versioned reading of the states SAP publishes in its Cloudification
@@ -671,45 +616,46 @@ export default function Home() {
                 <li>
                   The free SAP object catalog shows each object&apos;s release state, level and successor, without an
                   account: {catalogObjects} classified, synced {facts.catalogSyncDate}.{' '}
-                  <TextLink href="/catalog">Open the SAP object catalog →</TextLink>
+                  <WordLink href="/catalog">Open the SAP object catalog →</WordLink>
                 </li>
                 <li>
                   Target platforms: SAP S/4HANA Cloud Public Edition (part of SAP Cloud ERP) keeps level A only; SAP Cloud
                   ERP Private keeps level A or B. Change the target and the page says what moved.
                 </li>
               </ul>
-            </ForIt>
-            <p className="linkrow">
-              <TextLink href="/clean-core-explained">Clean core, explained without the jargon →</TextLink>
-              <TextLink href="/method/levels">How levels are assigned</TextLink>
-              <TextLink href="/sap-clean-core-object-classification">Object classification A–D</TextLink>
-              <TextLink href="/clean-core-score">Clean Core Score</TextLink>
-              <TextLink href="/knowledge">Knowledge base</TextLink>
-            </p>
+            </ForItFold>
+            <LinkRow>
+              <WordLink href="/clean-core-explained">Clean core, explained without the jargon →</WordLink>
+              <WordLink href="/method/levels">How levels are assigned</WordLink>
+              <WordLink href="/sap-clean-core-object-classification">Object classification A–D</WordLink>
+              <WordLink href="/clean-core-score">Clean Core Score</WordLink>
+              <WordLink href="/knowledge">Knowledge base</WordLink>
+            </LinkRow>
           </div>
         </section>
 
-        {/* 3 · Analyze, then Re-design: the six steps after the analysis (landing evolution 25.11.2026, ADR-122 amendment).
-            The decision is step 2, so the `#decide` anchor stays on its card. */}
-        <section className="sec alt" id="redesign" aria-labelledby="redesign-title">
-          <div className="wrap">
-            <SectionHeader eyebrow="Analyze, then Re-design" title="How do you get from analysis to a rebuild draft?" titleId="redesign-title">
-              Re-design walks the rest on the same evidence: price it, decide, design the target, let a model draft the
-              code, documentation and tests, then hand over a signed pack. All of it is free, like the analysis.
-            </SectionHeader>
-            <ForYou
+        {/* 3 · Analyze, then Re-design: the six steps after the analysis. The decision is step 1, so the `#decide`
+            anchor stays on its card. */}
+        <section className="lp-sec" id="redesign" aria-labelledby="redesign-title">
+          <SectionHeader eyebrow="Analyze, then Re-design" title="How do you get from analysis to a rebuild draft?" titleId="redesign-title">
+            Re-design walks the rest on the same evidence: decide, price it, design the target, let a model draft the
+            code, documentation and tests, then hand over a signed pack. All of it is free, like the analysis.
+          </SectionHeader>
+          <div className="lp-stack">
+            <ForReaders
               business="The open questions before the decision, then a document your successor can read."
               it="A RAP or CAP draft as an abapGit package, with test scenarios, every line marked."
               management="Costs on your own figures, an indication with its reasons, and your decision on record."
             />
-            <ol id="after" className="rd-steps" aria-label="The six steps of Re-design">
+            <ol id="after" className="lp-six" aria-label="The six steps of Re-design">
               {REDESIGN_STEPS.map((s, i) => (
-                <li key={s.id} id={s.id} className="card">
-                  <p className="t">
-                    <span className="no" aria-hidden="true">
+                <li key={s.id} id={s.id}>
+                  <ProductPicture shot={CARD_SHOTS[s.shot]} />
+                  <p className="lp-tool">
+                    <span className="lp-no" aria-hidden="true">
                       {i + 1}
                     </span>
-                    <span className="tool">
+                    <span>
                       {s.tool ??
                         s.phases.map((k, j) => (
                           <span key={k}>
@@ -721,147 +667,112 @@ export default function Home() {
                         ))}
                     </span>
                     {s.chip && (
-                      <span className="c">
+                      <span className="lp-end">
                         <CcProvenanceChip value={s.chip} />
                       </span>
                     )}
                   </p>
                   <h3>{s.title}</h3>
-                  <p>{s.text}</p>
-                  {s.link && (
-                    <p className="lk">
-                      <TextLink href={s.link.href}>{s.link.label}</TextLink>
+                  <p className="lp-text">{s.text}</p>
+                  {s.link ? (
+                    <p className="lp-more">
+                      <WordLink href={s.link.href}>{s.link.label}</WordLink>
                     </p>
-                  )}
+                  ) : null}
                 </li>
               ))}
             </ol>
-            <p className="honest rd-honest">
-              <b>Your system stays as it is.</b> Clean-Core.io deploys nothing to it. A person reviews every draft, and
-              ABAP Test Cockpit stays the authority.
-            </p>
-            <ForIt title="Four buckets, one rule per object">
-              <div className="buckets">
-                {PUBLIC_CLOUD_FIT_BUCKETS.map((b) => (
-                  <div key={b} className="card bucket">
-                    <b>{PUBLIC_CLOUD_FIT_BUCKET_LABELS[b]}</b>
-                    <p>{BUCKET_RULE[b]}</p>
-                  </div>
-                ))}
-              </div>
+            <Why
+              icon={<ShieldCheck size={26} aria-hidden={true} />}
+              title="Your system stays as it is."
+              reasons={[{ text: 'Clean-Core.io deploys nothing to it.' }, { text: 'A person reviews every draft, and ABAP Test Cockpit stays the authority.' }]}
+            />
+            <ForItFold title="Four buckets, one rule per object">
+              <Definitions lined wide items={PUBLIC_CLOUD_FIT_BUCKETS.map((b) => ({ title: PUBLIC_CLOUD_FIT_BUCKET_LABELS[b], text: BUCKET_RULE[b] }))} />
               <p>The first rule that applies wins. Why 13 months: period-end and year-end programs run once a year.</p>
-            </ForIt>
-            <p className="linkrow">
-              <TextLink href={`${SHOWCASE}#step=9`}>See every tool in the demo →</TextLink>
-              <TextLink href="/how-it-works">How it works, and its limits</TextLink>
-              <TextLink href="/features/rap-cap-engine">RAP and CAP drafts</TextLink>
-              <TextLink href="/features/modernization-assessment">Modernization assessment</TextLink>
-              <TextLink href="/features/audit-evidence">Audit evidence</TextLink>
-              <TextLink href="/whitepaper">Whitepaper</TextLink>
-            </p>
+            </ForItFold>
+            <LinkRow>
+              <WordLink href={`${SHOWCASE}/transformation`}>See every tool in the demo →</WordLink>
+              <WordLink href="/how-it-works">How it works, and its limits</WordLink>
+              <WordLink href="/features/rap-cap-engine">RAP and CAP drafts</WordLink>
+              <WordLink href="/features/modernization-assessment">Modernization assessment</WordLink>
+              <WordLink href="/features/audit-evidence">Audit evidence</WordLink>
+              <WordLink href="/whitepaper">Whitepaper</WordLink>
+            </LinkRow>
           </div>
         </section>
 
         {/* 4 · evidence, and what happens to your code (one section since 23.11.2026, UX review L3) */}
-        <section className="sec" id="evidence" aria-labelledby="evidence-title">
-          <div className="wrap">
-            <SectionHeader eyebrow="Evidence and your code" title="Can you check what it says, and is your code safe?" titleId="evidence-title">
-              Every statement says where it comes from; every analysis is a signed run. Your code is stored in the EU,
-              open only to you and whom you invite.
-            </SectionHeader>
-            <ForYou
+        <section className="lp-sec" id="evidence" aria-labelledby="evidence-title">
+          <SectionHeader eyebrow="Evidence and your code" title="Can you check what it says, and is your code safe?" titleId="evidence-title">
+            Every statement says where it comes from; every analysis is a signed run. Your code is stored in the EU, open
+            only to you and whom you invite.
+          </SectionHeader>
+          <div className="lp-stack">
+            <ForReaders
               business="What is read from the code, what AI wrote, and who will see the program."
               it="Signed runs, an offline verifier, and what leaves your system."
               management="A decision you can defend in an audit, and where the data lives."
             />
-            <div className="ev">
-              <div className="card prov">
+            <Columns of={2}>
+              <Card pad>
                 <h3>Where a statement comes from</h3>
-                <div className="prow">
-                  <span>
-                    <CcProvenanceChip value="reconstructed" />
-                  </span>
-                  <span>Read from the code by the engine, with its line.</span>
-                </div>
-                <div className="prow">
-                  <span>
-                    <CcProvenanceChip value="imported" />
-                  </span>
-                  <span>SAP&apos;s data, or your ATC and usage files.</span>
-                </div>
-                <div className="prow">
-                  <span>
-                    <CcProvenanceChip value="proposed" />
-                  </span>
-                  <span>Written by a model; marked until someone confirms it.</span>
-                </div>
-                <div className="prow">
-                  <span>
-                    <CcProvenanceChip value="not-determined" />
-                  </span>
-                  <span>The code cannot show it; said, not guessed.</span>
-                </div>
-                <div className="prow">
-                  <span>
-                    <CcProvenanceChip value="simulation" />
-                  </span>
-                  <span>Your assumptions, never passed off as fact.</span>
-                </div>
-              </div>
-              <div className="card receipt" data-landing-reference="">
-                <h3>
+                <Definitions lined items={PROVENANCE_ROWS.map((r) => ({ title: <CcProvenanceChip value={r.value} />, text: r.text }))} />
+              </Card>
+              <Card pad data-landing-reference="">
+                <h3 className="lp-h3chip">
                   The reference run <CcProvenanceChip value="reconstructed" />
                 </h3>
-                <dl>
-                  <dt>Program</dt>
-                  <dd>
-                    <code>{reference.fileName}</code> · {lines(reference.linesOfCode)} lines of code
-                  </dd>
-                  <dt>Findings</dt>
-                  <dd>{reference.totalFindings} findings</dd>
-                  <dt>Engine</dt>
-                  <dd>deterministic · the same file gives the same result, computed when the page is built</dd>
-                  <dt>In the product</dt>
-                  <dd>every completed analysis is a signed run (HMAC); its audit pack is signed with HMAC and Ed25519 and verifies offline</dd>
-                </dl>
-                <p className="note">
+                <Definitions lined
+                  items={[
+                    { title: 'Program', text: <><code>{reference.fileName}</code> · {lines(reference.linesOfCode)} lines of code</> },
+                    { title: 'Findings', text: `${reference.totalFindings} findings` },
+                    { title: 'Engine', text: 'deterministic · the same file gives the same result, computed when the page is built' },
+                    {
+                      title: 'In the product',
+                      text: 'every completed analysis is a signed run (HMAC); its audit pack is signed with HMAC and Ed25519 and verifies offline',
+                    },
+                  ]}
+                />
+                <p className="lp-small">
                   A signature proves where a run came from and that it is unchanged, not that it is right. A demo run is
                   never signed.
                 </p>
-              </div>
-            </div>
-            <div id="for-it" className="forit">
-            {/* One line of trust: each title with the document that says so, read from lib/trust-claims.ts.
-                The full sentences stand in the FAQ and on /trust (landing evolution 25.11.2026). */}
-            <ul className="trust-row" data-landing-trust="">
-              {[
-                { title: 'Stored in the EU', claim: trust('residency') },
-                { title: 'Only you, and whom you invite', claim: trust('access') },
-                { title: 'Never sold; training under your key’s terms', claim: trust('training') },
-              ].map((item) => {
-                const source = item.claim.sources[0];
-                return (
-                  <li key={item.title}>
-                    <Check className="ok" size={16} aria-hidden="true" />
-                    <b>{item.title}</b>
-                    <Link href={source.href}>{source.label}</Link>
-                  </li>
-                );
-              })}
-            </ul>
+              </Card>
+            </Columns>
+            {/* One line of trust: each title with the document that says so, read from lib/trust-claims.ts. The full
+                sentences stand in the FAQ and on /trust. */}
+            <Card>
+              <ul className="lp-trust" data-landing-trust="">
+                {[
+                  { title: 'Stored in the EU', claim: trust('residency') },
+                  { title: 'Only you, and whom you invite', claim: trust('access') },
+                  { title: 'Never sold; training under your key’s terms', claim: trust('training') },
+                ].map((item) => {
+                  const source = item.claim.sources[0];
+                  return (
+                    <li key={item.title}>
+                      <Check size={18} aria-hidden="true" />
+                      <span>
+                        <b>{item.title}</b>
+                        <WordLink href={source.href}>{source.label}</WordLink>
+                      </span>
+                    </li>
+                  );
+                })}
+              </ul>
+            </Card>
             {/* One "For IT" fold since 3.5.2: the reference run, the facts and SAP's own tools. */}
-            <ForIt title="The reference run, the facts, and SAP's own tools">
-              <h4 className="fk4">The reference run in detail: the SAP objects it touched</h4>
+            <ForItFold title="The reference run, the facts, and SAP's own tools">
+              <h4>The reference run in detail: the SAP objects it touched</h4>
               <div data-landing-rollcall-card="">
-                <ul className="bucket3">
+                <ul className="lp-buckets">
                   {[reference.resolved, reference.decision, reference.handedBack].map((b) => (
                     <li key={b.label}>
-                      <span className="c">{b.count}</span>
-                      <div>
-                        <b>{b.label}</b>
-                        <p>{b.meaning}</p>
-                        {b.uncalled > 0 && <p>{b.uncalled} of them in routines the program never calls.</p>}
-                      </div>
+                      <strong>{b.count}</strong>
+                      <b>{b.label}</b>
+                      <p>{b.meaning}</p>
+                      {b.uncalled > 0 && <p>{b.uncalled} of them in routines the program never calls.</p>}
                     </li>
                   ))}
                 </ul>
@@ -869,308 +780,257 @@ export default function Home() {
                   With the successor from SAP&apos;s own release data. Where the engine uses a curated field-level mapping
                   instead, the finding says so.
                 </p>
-                <ul className="roll" data-landing-rollcall="">
+                <ul className="lp-roll" data-landing-rollcall="">
                   {reference.rollCall
                     .filter((o) => o.fromSapData && o.successor)
                     .slice(0, 8)
                     .map((o) => (
                       <li key={o.name}>
-                        {withPage.has(o.name) ? <Link href={`/catalog/${objectToSlug(o.name)}`}>{o.name}</Link> : <span>{o.name}</span>}
-                        <ArrowRight aria-hidden="true" />
+                        {withPage.has(o.name) ? <WordLink href={`/catalog/${objectToSlug(o.name)}`}>{o.name}</WordLink> : <span>{o.name}</span>}
+                        <ArrowRight size={15} aria-hidden="true" />
                         <code>{o.successor}</code>
                       </li>
                     ))}
                 </ul>
                 {reference.businessDecisions[0] && (
-                  <p className="honest">
+                  <p data-landing-quote="">
                     One finding lands on the business: {reference.businessDecisions[0].title} (L
                     {reference.businessDecisions[0].lineStart}). The engine&apos;s recommendation, quoted unedited: &ldquo;
                     {reference.businessDecisions[0].recommendation}&rdquo;
                   </p>
                 )}
               </div>
-              <h4 className="fk4">The facts, precisely</h4>
+              <h4>The facts, precisely</h4>
               <p>Everything here is in the code, the Privacy Policy or SECURITY.md; follow the links.</p>
-              <dl className="facts2">
-                <div className="fx">
-                  <dt>Engine first</dt>
-                  <dd>
-                    A deterministic ABAP engine reads the program before any model: findings at their line, the route, the
-                    score. The engine itself calls no model.
-                  </dd>
-                </div>
-                <div className="fx">
-                  <dt>What a model writes</dt>
-                  <dd>
-                    Business names, text, designs and code drafts, marked <CcProvenanceChip value="proposed" />, and in
-                    every exported artefact as a header comment and a metadata field.
-                  </dd>
-                </div>
-                <div className="fx">
-                  <dt>Line anchors</dt>
-                  <dd>Every element of the map, every finding and every sentence of the text points to program, include and line, or says why it cannot.</dd>
-                </div>
-                <div className="fx">
-                  <dt>Levels A–D</dt>
-                  <dd>From SAP&apos;s Cloudification Repository and object classification, by a versioned rule. ATC stays the authority; import ATC results to compare.</dd>
-                </div>
-                <div className="fx">
-                  <dt>Routes</dt>
-                  <dd>Key user candidates, in-app with ABAP Cloud (RAP), side-by-side on {BTP} (CAP), each with its reasons and limits.</dd>
-                </div>
-                <div className="fx">
-                  <dt>Signed runs</dt>
-                  <dd>Every completed analysis is an immutable run, signed by the server with HMAC. The audit pack exported from it is signed with HMAC and Ed25519 and verifies offline.</dd>
-                </div>
-                <div className="fx">
-                  <dt>abapGit</dt>
-                  <dd>Upload an abapGit package (your dictionary texts stay with the project); drafts leave as an abapGit package for ADT.</dd>
-                </div>
-                <div className="fx">
-                  <dt>Model calls</dt>
-                  <dd>Only through our server; keys never reach the browser. Platform model: Google Gemini.</dd>
-                </div>
-                <div className="fx">
-                  <dt>Own key (BYOK)</dt>
-                  <dd>
-                    Your own key, stored encrypted: {OWN_KEY_PROVIDERS_PHRASE}. The provider bills you under your own
-                    agreement.
-                  </dd>
-                </div>
-                <div className="fx">
-                  <dt>What is kept</dt>
-                  <dd>Your code and the generated artefacts, in the EU, until you delete them; backup copies age out within 30 days. Access logs as the Privacy Policy §9 says.</dd>
-                </div>
-                <div className="fx">
-                  <dt>Open by design</dt>
-                  <dd>
-                    The source code is public, including the security rules (firestore.rules) and the security model in
-                    SECURITY.md: <TextLink href={REPO}>github.com/sonnyfrenzel-rgb/clean-core.io</TextLink>.
-                  </dd>
-                </div>
-                <div className="fx">
-                  <dt>Not an SAP product</dt>
-                  <dd>Independent, not affiliated with or endorsed by SAP SE.</dd>
-                </div>
-              </dl>
-              <h4 className="fk4">Next to SAP&apos;s own tools</h4>
-              <div className="toolt" role="table" aria-label="SAP tools and how Clean-Core.io relates to them" data-landing-tools="">
-                <div className="tr head" role="row">
+              <Definitions lined
+                wide
+                items={[
+                  {
+                    title: 'Engine first',
+                    text: 'A deterministic ABAP engine reads the program before any model: findings at their line, the route, the score. The engine itself calls no model.',
+                  },
+                  {
+                    title: 'What a model writes',
+                    text: (
+                      <>
+                        Business names, text, designs and code drafts, marked <CcProvenanceChip value="proposed" />, and in
+                        every exported artefact as a header comment and a metadata field.
+                      </>
+                    ),
+                  },
+                  {
+                    title: 'Line anchors',
+                    text: 'Every element of the map, every finding and every sentence of the text points to program, include and line, or says why it cannot.',
+                  },
+                  {
+                    title: 'Levels A–D',
+                    text: 'From SAP’s Cloudification Repository and object classification, by a versioned rule. ATC stays the authority; import ATC results to compare.',
+                  },
+                  { title: 'Routes', text: `Key user candidates, in-app with ABAP Cloud (RAP), side-by-side on ${BTP} (CAP), each with its reasons and limits.` },
+                  {
+                    title: 'Signed runs',
+                    text: 'Every completed analysis is an immutable run, signed by the server with HMAC. The audit pack exported from it is signed with HMAC and Ed25519 and verifies offline.',
+                  },
+                  {
+                    title: 'abapGit',
+                    text: 'Upload an abapGit package (your dictionary texts stay with the project); drafts leave as an abapGit package for ADT.',
+                  },
+                  { title: 'Model calls', text: 'Only through our server; keys never reach the browser. Platform model: Google Gemini.' },
+                  {
+                    title: 'Own key (BYOK)',
+                    text: `Your own key, stored encrypted: ${OWN_KEY_PROVIDERS_PHRASE}. The provider bills you under your own agreement.`,
+                  },
+                  {
+                    title: 'What is kept',
+                    text: 'Your code and the generated artefacts, in the EU, until you delete them; backup copies age out within 30 days. Access logs as the Privacy Policy §9 says.',
+                  },
+                  {
+                    title: 'Open by design',
+                    text: (
+                      <>
+                        The source code is public, including the security rules (firestore.rules) and the security model in
+                        SECURITY.md: <WordLink href={REPO}>github.com/sonnyfrenzel-rgb/clean-core.io</WordLink>.
+                      </>
+                    ),
+                  },
+                  { title: 'Not an SAP product', text: 'Independent, not affiliated with or endorsed by SAP SE.' },
+                ]}
+              />
+              <h4>Next to SAP&apos;s own tools</h4>
+              <div className="lp-tools" role="table" aria-label="SAP tools and how Clean-Core.io relates to them" data-landing-tools="">
+                <div role="row" data-head="">
                   <span role="columnheader">SAP tool</span>
                   <span role="columnheader">How Clean-Core.io relates</span>
                 </div>
                 {toolchainRows.map((row) => (
-                  <div key={row.tool} className="tr" role="row">
+                  <div key={row.tool} role="row">
                     <span role="rowheader">
                       <b>{row.tool}</b>
-                      <small>{row.purpose}</small>
+                      {row.purpose}
                     </span>
                     <span role="cell">{row.relation}</span>
                   </div>
                 ))}
               </div>
-            </ForIt>
-            </div>
-            <p className="linkrow">
-              <TextLink href="/verify-pack">Verify an audit pack →</TextLink>
-              <TextLink href="/reference-analysis">Open the reference run</TextLink>
-              <TextLink href={SECURITY_MODEL_URL}>SECURITY.md on GitHub</TextLink>
-              <TextLink href={architectureUrl}>Architecture</TextLink>
-              <TextLink href="/trust">Trust and privacy</TextLink>
-            </p>
+            </ForItFold>
+            <LinkRow>
+              <WordLink href="/verify-pack">Verify an audit pack →</WordLink>
+              <WordLink href="/reference-analysis">Open the reference run</WordLink>
+              <WordLink href={SECURITY_MODEL_URL}>SECURITY.md on GitHub</WordLink>
+              <WordLink href={architectureUrl}>Architecture</WordLink>
+              <WordLink href="/trust">Trust and privacy</WordLink>
+            </LinkRow>
           </div>
         </section>
 
-        {/* 6 · start */}
-        <section className="sec alt" id="start" aria-labelledby="start-title">
-          <div className="wrap">
-            <SectionHeader eyebrow="Start · free" title="What does it cost, and how do we start?" titleId="start-title">
-              Nothing. The demo needs no account, your own code a free one.
-            </SectionHeader>
-            <ForYou
+        {/* 5 · start */}
+        <section className="lp-sec" id="start" aria-labelledby="start-title">
+          <SectionHeader eyebrow="Start · free" title="What does it cost, and how do we start?" titleId="start-title">
+            Nothing. The demo needs no account, your own code a free one.
+          </SectionHeader>
+          <div className="lp-stack">
+            <ForReaders
               business="Bring the Z program nobody can explain any more."
               it="A file, pasted code or an abapGit package; your own key after five runs."
               management="No contract, no payment and no sales call."
             />
-            <div className="start">
-              <ol className="card steps">
-                <li>
-                  <span className="no" aria-hidden="true">
-                    1
-                  </span>
-                  <div>
-                    <h3>{SHOWCASE_CTA}</h3>
-                    <p>
-                      One fictitious program, {DEMO_OBJECT_NAME}
-                      {demoExample ? ` (${lines(demoExample.lines)} lines)` : ''}, read end to end. No account, nothing
-                      saved, no AI call.
-                    </p>
+            <Columns of={2}>
+              <Card pad>
+                <h3>Three steps</h3>
+                <MarkRows
+                  ordered
+                  rows={[
+                    {
+                      key: 'demo',
+                      mark: <span className="lp-no">1</span>,
+                      title: SHOWCASE_CTA,
+                      children: (
+                        <p>
+                          One fictitious program, {DEMO_OBJECT_NAME}
+                          {demoExample ? ` (${lines(demoExample.lines)} lines)` : ''}, read end to end. No account, nothing
+                          saved, no AI call.
+                        </p>
+                      ),
+                    },
+                    {
+                      key: 'account',
+                      mark: <span className="lp-no">2</span>,
+                      title: 'Create a free account',
+                      children: <p>With Google, or with e-mail and password. No payment, no card.</p>,
+                    },
+                    {
+                      key: 'own',
+                      mark: <span className="lp-no">3</span>,
+                      title: 'Bring your own Z program',
+                      children: (
+                        <>
+                          <p>Upload a file or an abapGit package, or paste the code. The process map appears first.</p>
+                          <div className="lp-act" data-landing-it-path="">
+                            <AuthLink to="/admin/new-project/upload" variant="secondary" size="sm" testId="it-own-code">
+                              See it with your own code
+                            </AuthLink>
+                          </div>
+                        </>
+                      ),
+                    },
+                  ]}
+                />
+              </Card>
+              <Card pad data-testid="card-price">
+                <div className="lp-price">
+                  <h3>Free Community Edition</h3>
+                  <ul className="lp-checks">
+                    <li>
+                      <Check size={18} aria-hidden="true" />
+                      <span>
+                        <b>Five free analysis runs</b> per account, once, not per month.
+                      </span>
+                    </li>
+                    <li>
+                      <Check size={18} aria-hidden="true" />
+                      <span>
+                        Each of the <b>{STARTER_EXAMPLES.length} examples</b> free the first time.
+                      </span>
+                    </li>
+                    <li>
+                      <Check size={18} aria-hidden="true" />
+                      <span>Every tool and every view included.</span>
+                    </li>
+                    <li>
+                      <Check size={18} aria-hidden="true" />
+                      <span>
+                        <b>No quota with your own key</b>: {OWN_KEY_PROVIDERS_PHRASE}. The provider bills it under your own
+                        agreement; we take no payment.
+                      </span>
+                    </li>
+                  </ul>
+                  <div className="lp-cta lp-full">
+                    <AuthLink to="/dashboard" variant="primary" testId="start-own-code">
+                      <span className="whitespace-normal">{DO_CTA}</span>
+                    </AuthLink>
+                    <Link href={SHOWCASE} className={publicButton('secondary')} data-cta-see="">
+                      {SHOWCASE_CTA}
+                    </Link>
                   </div>
-                </li>
-                <li>
-                  <span className="no" aria-hidden="true">
-                    2
-                  </span>
-                  <div>
-                    <h3>Create a free account</h3>
-                    <p>With Google, or with e-mail and password. No payment, no card.</p>
-                  </div>
-                </li>
-                <li>
-                  <span className="no" aria-hidden="true">
-                    3
-                  </span>
-                  <div>
-                    <h3>Bring your own Z program</h3>
-                    <p>Upload a file or an abapGit package, or paste the code. The process map appears first.</p>
-                    <p className="step-act" data-landing-it-path="">
-                      <AuthLink to="/admin/new-project/upload" variant="secondary" size="sm" testId="it-own-code">
-                        See it with your own code
-                      </AuthLink>
-                    </p>
-                  </div>
-                </li>
-              </ol>
-              <div className="card price" data-testid="card-price">
-                <h3>Free Community Edition</h3>
-                <ul>
-                  <li>
-                    <Check aria-hidden="true" />
-                    <span>
-                      <b>Five free analysis runs</b> per account, once, not per month.
-                    </span>
-                  </li>
-                  <li>
-                    <Check aria-hidden="true" />
-                    <span>
-                      Each of the <b>{STARTER_EXAMPLES.length} examples</b> free the first time.
-                    </span>
-                  </li>
-                  <li>
-                    <Check aria-hidden="true" />
-                    <span>Every tool and every view included.</span>
-                  </li>
-                  <li>
-                    <Check aria-hidden="true" />
-                    <span>
-                      <b>No quota with your own key</b>: {OWN_KEY_PROVIDERS_PHRASE}. The provider bills it under your
-                      own agreement; we take no payment.
-                    </span>
-                  </li>
-                </ul>
-                <div className="full">
-                  <AuthLink to="/dashboard" variant="primary" testId="start-own-code">
-                    <span className="whitespace-normal">{DO_CTA}</span>
-                  </AuthLink>
-                  <Link href={SHOWCASE} className={publicButton('secondary')} data-cta-see="">
-                    {SHOWCASE_CTA}
-                  </Link>
                 </div>
-              </div>
-            </div>
-            {/* A copy button: nothing goes to our server. One user at the screen (owner go 26.11.2026, Q6): the demo
-                link is shared as a link, never as a handoff to a colleague or a manager. */}
-            <div className="share" data-landing-share="">
-              <p>
-                <b>Share the demo link.</b> It needs no account.
-              </p>
-              <div className="acts">
+              </Card>
+            </Columns>
+            {/* A copy button: nothing goes to our server. The demo link is shared as a link, never as a handoff to a
+                colleague or a manager (owner go 26.11.2026, Q6). */}
+            <Card>
+              <div className="lp-share" data-landing-share="">
+                <p>
+                  <b>Share the demo link.</b> It needs no account.
+                </p>
                 <CopyLinkButton url={`https://clean-core.io${SHOWCASE}`}>Copy the demo link</CopyLinkButton>
               </div>
-            </div>
+            </Card>
           </div>
         </section>
 
-        {/* 7 · FAQ — the same list as the JSON-LD FAQPage above. */}
-        <section className="sec" id="faq" aria-labelledby="faq-title">
-          <div className="wrap">
-            <SectionHeader eyebrow="FAQ" title="Questions people ask before they start" titleId="faq-title" />
-            <div className="acc" data-landing-faq="">
+        {/* 6 · FAQ — the same list as the JSON-LD FAQPage above. */}
+        <section className="lp-sec" id="faq" aria-labelledby="faq-title">
+          <SectionHeader eyebrow="FAQ" title="Questions people ask before they start" titleId="faq-title" />
+          <div data-landing-faq="">
+            <FoldList>
               {LANDING_FAQ.map((f) => (
-                <details key={f.q} lang={f.lang}>
-                  <summary>
-                    <h3 data-faq-question="">{f.q}</h3>
-                    <ChevronDown size={18} className="ch" aria-hidden="true" />
-                  </summary>
-                  <div className="a">
+                <Fold key={f.q} title={<h3 data-faq-question="">{f.q}</h3>}>
+                  <div className="lp-answer" lang={f.lang}>
                     <p data-faq-answer="">{f.a}</p>
                     {f.more && (
                       <p>
-                        <Link href={f.more.href}>{f.more.label}</Link>
+                        <WordLink href={f.more.href}>{f.more.label}</WordLink>
                       </p>
                     )}
                   </div>
-                </details>
+                </Fold>
               ))}
-            </div>
+            </FoldList>
           </div>
+        </section>
+
+        {/* The closing card, as the video ends (landing evolution 25.11.2026): the claim and the five USPs. */}
+        <section className="lp-sec" aria-label="Where to start">
+          <PublicClosing
+            title={END_CLAIM}
+            label="What Clean-Core.io does"
+            points={END_USPS}
+            actions={
+              <>
+                <AuthLink to="/dashboard" variant="secondary" testId="footer-start">
+                  Start free
+                </AuthLink>
+                <Link href={SHOWCASE} className={publicButton('primary')} data-cta-see="">
+                  {SHOWCASE_CTA} {ARROW}
+                </Link>
+              </>
+            }
+          />
         </section>
       </main>
 
-      {/* Footer — every page with search reach, the legal pages, the version. */}
-      <footer id="site-footer" className="foot">
-        <div className="wrap">
-          {/* The closing card, as the video ends (landing evolution 25.11.2026): the claim and the five USPs. */}
-          <div className="foot-top">
-            <div className="foot-end">
-              <p className="foot-claim">{END_CLAIM}</p>
-              <ul className="foot-usp" aria-label="What Clean-Core.io does">
-                {END_USPS.map((u) => (
-                  <li key={u}>{u}</li>
-                ))}
-              </ul>
-            </div>
-            <div className="cta-row">
-              <Link href={SHOWCASE} className={publicButton('primary')} data-cta-see="">
-                {SHOWCASE_CTA}
-              </Link>
-              <AuthLink to="/dashboard" variant="ghost" testId="footer-start">
-                Start free
-              </AuthLink>
-            </div>
-          </div>
-          <nav className="foot-grid" aria-label="Footer">
-            <div>
-              <p className="brand">
-                Clean-Core<em>.io</em>
-              </p>
-              <p className="blurb">
-                A free community project for the SAP community: from a custom ABAP program nobody can explain to a
-                decision with evidence.
-              </p>
-            </div>
-            {SITE_FOOTER_COLUMNS.map((col) => (
-              <div key={col.heading}>
-                <p className="fk">{col.heading}</p>
-                <ul>
-                  {col.links.map((l) => (
-                    <li key={l.href}>
-                      <Link href={l.href}>{l.label}</Link>
-                    </li>
-                  ))}
-                  {col.heading === 'Legal' && (
-                    <li>
-                      <a href={SECURITY_MODEL_URL} rel="noopener noreferrer" target="_blank">
-                        SECURITY.md on GitHub
-                      </a>
-                    </li>
-                  )}
-                </ul>
-              </div>
-            ))}
-          </nav>
-          <p className="disc">
-            Generated output is a draft that you review, test and approve before any productive use (
-            <Link href="/terms">Terms of Service</Link>). The platform is provided free of charge and without warranty.
-          </p>
-          <div className="disc">
-            <SapTrademarkNotice tone="dark" />
-          </div>
-          <p className="copy">
-            © 2026 Clean-Core.io · Version {APP_VERSION} · {APP_RELEASE_DATE}
-          </p>
-        </div>
-      </footer>
+      {/* Every page with search reach, the legal pages, the version. */}
+      <PublicFooter />
 
       <Suspense fallback={null}>
         <LandingModalsLazy />

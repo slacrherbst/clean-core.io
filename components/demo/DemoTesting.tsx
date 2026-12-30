@@ -1,164 +1,125 @@
 'use client';
 
-import React, { useState } from 'react';
-import CcLinkButton from '@/components/cc/LinkButton';
-import AnswerCard from '@/components/family/AnswerCard';
-import FamilyChip from '@/components/family/FamilyChip';
-import PageAnchorBar from '@/components/PageAnchorBar';
-import { PAGE_ANCHOR_LABELS, testingAnchors } from '@/lib/page-anchors';
-import ToolSection from '@/components/testing/ToolSection';
-import HandChecks, { type HandCheckGap } from '@/components/testing/HandChecks';
+import React, { useMemo } from 'react';
+import { ArrowRight, FileUp, ListChecks } from 'lucide-react';
+import { ActionNote, Actions, Fold, WordLink, SourceDialog, StepList, UiButton } from '@/components/ui393';
 import CounterChecks from '@/components/testing/CounterChecks';
-import RuleResults from '@/components/testing/RuleResults';
-import NotProvenList from '@/components/testing/NotProvenList';
-import { useMaterialRules } from '@/hooks/useMaterialRules';
-import { notProvenItems, TESTING_SECTION_IDS } from '@/lib/testing-answer';
+import HandChecks, { type HandCheckGap } from '@/components/testing/HandChecks';
+import TestingView from '@/components/testing/TestingView';
+import { buildTestingScreen } from '@/lib/testing-screen';
 import { normaliseSeverity } from '@/lib/severity';
 import { APP_VERSION } from '@/lib/version';
 import type { DemoProject } from '@/lib/demo-project';
 
 /**
- * The demo's Testing tool in the tool's own layout (ADR-131, mock-up S12): the demo tests nothing and says so in the
- * answer, then shows what is real — the engine's business rules, the acceptance checks a business tester can run for
- * each, and the places no generated test would cover. One action: upload your own program.
- *
- * Everything is the demo's engine reading of the shipped example (`lib/demo-project.ts`). What a project would add —
- * scenarios a model wrote, a run against mocks, a result from your SAP system — the demo has none of, and nothing here
- * shows a figure for it. There is no run button: the demo has no model and no runner.
+ * The demo's Testing tool: the product's own view (`TestingView`) over the engine's reading of the shipped example
+ * (`lib/demo-project.ts`). The cases, the rules and the open places are real. The demo has no model, no runner and no
+ * account, so there is no new code, no small check and no result, and the page says so instead of showing a figure.
  */
 export default function DemoTesting({ demo }: { demo: DemoProject }) {
-  const coverage = demo.analyze.coverage;
+  const { coverage, source, findings } = demo.analyze;
+  const screen = useMemo(() => buildTestingScreen(source, APP_VERSION, coverage), [source, coverage]);
   const gaps: HandCheckGap[] = coverage.gaps.map((g) => ({
     label: g.label,
     count: g.count,
     firstLine: g.firstLine,
     why: coverage.unassessed.find((u) => u.gap === g.gap)?.why,
   }));
-  const ticks = demo.analyze.findings.flatMap((f) => {
+  const ticks = findings.flatMap((f) => {
     const severity = normaliseSeverity(f.severity);
     return severity ? [{ id: f.id, line: f.lineStart, severity, title: f.title }] : [];
   });
-  const rules = useMaterialRules(demo.analyze.source, APP_VERSION);
-  const [acceptance, setAcceptance] = useState<number | null>(null);
-  const notProven = notProvenItems({
-    abap: false,
-    cases: 1, // the demo lists what no test would cover, not "nothing has run": it has nothing to run
-    modelCases: 0,
-    missingRules: [],
-    places: gaps,
-    onlyYourSystem: [],
-    ranHere: false,
-  });
-  const placeCount = gaps.reduce((sum, g) => sum + g.count, 0);
-  const ruleCount = rules.rules ? rules.rules.length : null;
 
   return (
     <div data-demo-testing="">
-      <AnswerCard
-        id="testing-answer"
-        question="Is the example program tested?"
-        chips={<FamilyChip kind="not-determined" note="demo" />}
-        answer={
-          <span data-testing-answer="demo">
-            The demo tests nothing. What it shows is real: the business rules, a tester&apos;s check for each, and what no
-            test would cover.
-          </span>
+      <TestingView
+        eyebrow="Demo · Z_MM_PO_APPROVAL: does the new version do what it should?"
+        screen={screen}
+        program="Z_MM_PO_APPROVAL"
+        code="none"
+        here={{
+          tells: 'The text of the new code has no mistake these checks can see.',
+          not: 'Whether SAP accepts it, or whether it does the right thing.',
+          today: (
+            <>
+              <b>Nothing to check.</b> The demo has no new code.
+            </>
+          ),
+        }}
+        draftToday={
+          <>
+            <b>Not in the demo.</b> It is written in a project of your own.
+          </>
         }
-        condition="In your own project the scenarios run against SAP mocks or in your SAP system. A made-up result is never shown."
-        action={
-          <CcLinkButton href="/dashboard" variant="primary">
-            Upload your own program
-          </CcLinkButton>
+        folds={
+          <>
+            <Fold id="testing-developers" title="Get the test code and run it in SAP" note="not in the demo" data-testing-console="">
+              <p>
+                <b data-testing-answer="demo">The demo tests nothing: it calls no language model and runs no code.</b>
+              </p>
+              <p>In your own project a language model writes a test class with small checks for the new code. SAP has not activated or run them.</p>
+              <StepList items={['Copy the class into your development tools, next to the class it tests.', 'Run the unit tests there, or in your build pipeline.', 'Save the result as a file (JUnit XML) and bring it back here.']} />
+              <Actions>
+                <UiButton account icon={<ListChecks size={20} aria-hidden={true} />}>
+                  Write the scenarios
+                </UiButton>
+              </Actions>
+            </Fold>
+            <Fold id="testing-ran" title="Bring back a result file" note="nothing recorded" data-testing-ran="">
+              <p>The results of the small checks are shown next to your own, and never mixed with them. The file name and its fingerprint are kept. The result reads “from your file”, never “proven”.</p>
+              <Actions>
+                <UiButton account icon={<FileUp size={20} aria-hidden={true} />}>
+                  Choose a result file
+                </UiButton>
+              </Actions>
+            </Fold>
+            <Fold title="Check by hand, place by place" note={`${screen.places} ${screen.places === 1 ? 'place' : 'places'}`} data-testing-byhand="">
+              <p>Every place in the code nobody could judge, with the line it starts on. A test cannot stand in for a person here.</p>
+              <div id="testing-hand" data-testid="demo-manual-areas" className="scroll-mt-32">
+                <HandChecks
+                  noSource={false}
+                  gaps={gaps}
+                  strip={{
+                    lines: demo.totalLines,
+                    bands: demo.testing.routines,
+                    ticks,
+                    marks: gaps.map((g) => ({ line: g.firstLine, label: `${g.count} × ${g.label.toLowerCase()}` })),
+                  }}
+                />
+              </div>
+            </Fold>
+          </>
         }
-        actionNote="Starts a project in My workspace. Free; your code stays in your project."
-        facets={[
-          { id: 'scenarios', label: 'Scenarios', value: 'None in a demo', note: 'The demo makes no model call.' },
-          {
-            id: 'rules',
-            label: 'Business rules',
-            value: ruleCount === null ? 'Being read' : `${ruleCount} read from the code`,
-            note: 'By the engine. The demo writes no case for them.',
-            chip: <FamilyChip kind="engine" />,
-            href: `#${TESTING_SECTION_IDS.tested}`,
-          },
-          { id: 'result', label: 'Result', value: 'None in a demo', note: 'Nothing ran: there is nothing to run.' },
-          {
-            id: 'open',
-            label: 'Not proven',
-            value: `${placeCount} ${placeCount === 1 ? 'place' : 'places'}`,
-            note: 'No generated test would cover them.',
-            href: `#${TESTING_SECTION_IDS.open}`,
-          },
-        ]}
+        coverage={
+          <>
+            <p>
+              <b>In the words of the code.</b> This list also holds the conditions nobody can prepare a record for.
+            </p>
+            <CounterChecks source={source} engineVersion={APP_VERSION} />
+          </>
+        }
+        goOn={{
+          children: (
+            <>
+              <p>That is possible. The first page of the package then says that nothing is tested.</p>
+              <Actions>
+                <UiButton href="/demo/delivery">Continue without a result</UiButton>
+              </Actions>
+              <ActionNote>
+                Your own program is tested in a project. <WordLink href="/dashboard">Upload your own program</WordLink>
+              </ActionNote>
+            </>
+          ),
+        }}
+        closing={{
+          actions: (
+            <UiButton href="/demo/delivery" variant="primary" iconEnd={<ArrowRight size={20} aria-hidden={true} />}>
+              Continue to Delivery
+            </UiButton>
+          ),
+        }}
       />
-
-      {/* The shared bar, as on a project (ADR-126 (3)): no "Where it ran" and no developer depth in a demo. */}
-      <PageAnchorBar
-        anchors={testingAnchors({ rules: ruleCount, ran: false, notProven: notProven.length, acceptance, developers: false })}
-        label={PAGE_ANCHOR_LABELS.testing}
-        name="testing-anchor"
-        plural="testing-anchors"
-      />
-
-      <div data-testing-flow="" className="grid grid-cols-1 items-start gap-6">
-        <ToolSection
-          id="testing-tested"
-          data-testing-tested=""
-          title="What was tested"
-          titleExtra={<FamilyChip kind="engine" note="rules" />}
-          lead="The business rules the engine read from the code. In your own project each gets its scenarios here, with the result and where it ran."
-        >
-          {rules.rules ? (
-            <RuleResults
-              rules={rules.rules.map((r) => ({
-                id: r.id,
-                text: r.text || r.label,
-                decision: null,
-                lines: r.ranges.length > 0 ? r.ranges.map((x) => (x.lineStart === x.lineEnd ? `L${x.lineStart}` : `L${x.lineStart}–L${x.lineEnd}`)).join(', ') : null,
-                cases: [],
-              }))}
-              untraced={[]}
-              placeNote={null}
-              emptyNote="The demo writes no scenarios: it calls no model. The acceptance checks below are the engine's, and real."
-            />
-          ) : (
-            <p className="m-0 cc-text-cell text-cc-ink-muted">The rules of the example are being read.</p>
-          )}
-        </ToolSection>
-
-        <ToolSection
-          id="testing-open"
-          data-testing-open=""
-          title="Not proven"
-          aside={notProven.length > 0 ? notProven.length : undefined}
-          lead="What no generated test would cover in this program, read from the code by the engine."
-        >
-          <NotProvenList items={notProven}>
-            <div id="testing-hand" data-testing-hand="" data-testid="demo-manual-areas" className="mt-5 scroll-mt-32 border-t border-cc-line pt-4">
-              <HandChecks
-                noSource={false}
-                gaps={gaps}
-                strip={{
-                  lines: demo.totalLines,
-                  bands: demo.testing.routines,
-                  ticks,
-                  marks: gaps.map((g) => ({ line: g.firstLine, label: `${g.count} × ${g.label.toLowerCase()}` })),
-                }}
-              />
-            </div>
-          </NotProvenList>
-        </ToolSection>
-
-        <ToolSection
-          id="testing-acceptance"
-          data-testing-acceptance=""
-          title="Acceptance checks for a business tester"
-          titleExtra={<FamilyChip kind="engine" />}
-          lead="How someone in the business department checks each rule in a test system, without ABAP: one case where the rule applies, and its counter-check where it must not. A check is a question, not a result: nothing here has run."
-        >
-          <CounterChecks source={demo.analyze.source} engineVersion={APP_VERSION} onCount={setAcceptance} />
-        </ToolSection>
-      </div>
+      <SourceDialog source={source} fileName="Z_MM_PO_APPROVAL" />
     </div>
   );
 }

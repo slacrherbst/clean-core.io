@@ -20,6 +20,7 @@ import { escapeHtml } from '@/lib/utils';
 import { sapApiHubLink } from '@/lib/export-safety';
 import { cleanAndParseJSON } from '@/lib/design-response';
 import { CERTIFIED_SNAPSHOT_NOTE, CUSTOM_ENTITY_AUTH_NOTE, MVCC_REFUSAL, RAP_VARIANT_WORDS, postCheckDesign, prePostingDecisionWords, type DesignPostCheck } from '@/lib/design-post-checks';
+import { engineVersionOfProject } from '@/lib/run-engine-version';
 import { formatIsoDate } from '@/lib/format';
 import { renderMarkdownSafe } from '@/lib/sanitize-html';
 import { EXPORT_CSS } from '@/lib/export-style';
@@ -143,7 +144,7 @@ export function buildDesignExportHtml(currentProject: Project): string | null {
     try {
       // The scaffold's object names, no MVCC consistency promise (3.0.13, `lib/design-post-checks.ts`) —
       // the same checks as the package's solution-design.md.
-      post = postCheckDesign(cleanAndParseJSON(currentProject.solutionDesign) as DesignData, currentProject.legacyCode ?? null);
+      post = postCheckDesign(cleanAndParseJSON(currentProject.solutionDesign) as DesignData, currentProject.legacyCode ?? null, null, engineVersionOfProject(currentProject));
       data = post.design;
       isJson = true;
     } catch {}

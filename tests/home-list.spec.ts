@@ -244,6 +244,6 @@ test('an account without a reason for attention hears of none, and finds the dem
   await expect(page.locator('[data-ws-tiles], [data-ws-list]')).not.toContainText(/Not analyzed yet|Code changed/);
   // Below three programs there are no counts and no search, below ten no status filter.
   await expect(page.locator('[data-kpi], [data-ws-search], [data-home-filter]')).toHaveCount(0);
-  await expect(page.locator('[data-home-door="demo"]')).toHaveAttribute('href', '/demo/workspace');
+  await expect(page.locator('[data-home-door="demo"]')).toHaveAttribute('href', '/demo/analyze');
   await expect(page.locator('[data-ws-analyse-another]')).toHaveAttribute('href', '/admin/new-project');
 });
