@@ -66,5 +66,8 @@ test('the caller is told which methods stand for the object, and a body that cal
 });
 
 test('a selection the source types instead of FOR is a range of the run', () => {
-  expect(logic).toMatch(/s_bukrs TYPE (?:RANGE OF|\w+)/);
+  // The range type, an attribute of it, and the whole range handed over: SIGN, OPTION, LOW and HIGH, not one value.
+  expect(logic).toMatch(/^ {4}TYPES s_bukrs TYPE RANGE OF \w+\.$/m);
+  expect(logic).toMatch(/^ {4}DATA s_bukrs TYPE RANGE OF \w+\.$/m);
+  expect(logic).toContain('s_bukrs = is_selection-s_bukrs.');
 });

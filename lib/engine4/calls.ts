@@ -76,8 +76,6 @@ function classOf(b: Block | null): Block | null {
   return null;
 }
 
-const OWN_PROGRAM = /^SY-(?:REPID|CPROG)$/;
-
 /**
  * The call graph of a read source. From engine 3.9.0 `chains` also resolves the later links of a method chain
  * (`chains.ts`), and `limit` bounds how many names computed at run time are listed.
@@ -132,9 +130,11 @@ export function callGraph(list: readonly Statement[], tree: BlockTree, options: 
         for (const n of names) if (has.has(`FORM ${n}`)) push(s, 'perform', a.name ? 'static' : 'dynamic', `FORM ${n}`);
         // A name the value reading fixes but this source does not define is as open as `PERFORM f` without a FORM f.
         if (a.name && !has.has(`FORM ${a.name}`)) push(s, 'perform', 'unresolved', null, `FORM ${a.name}`);
-      } else if (options.chains && pi > 0 && u[pi + 1] !== '(' && OWN_PROGRAM.test(prog) && has.has(`FORM ${u[1]}`)) {
-        // From engine 3.9.0: `PERFORM f IN PROGRAM sy-repid` is a call of this program's own FORM.
-        push(s, 'perform', 'static', `FORM ${u[1]}`);
+      } else if (options.chains && pi > 0 && u[pi + 1] !== '(' && (prog === 'SY-REPID' || prog === 'SY-CPROG') && has.has(`FORM ${u[1]}`)) {
+        // From engine 3.9.0: `PERFORM f IN PROGRAM sy-repid` is a call of this program's own FORM. SY-CPROG is this
+        // program unless another one entered the routine from outside: the call can reach the FORM, and stays open.
+        if (prog === 'SY-CPROG') push(s, 'perform', 'dynamic', null, `PROGRAM ${prog} FORM ${u[1]}`);
+        push(s, 'perform', prog === 'SY-REPID' ? 'static' : 'dynamic', `FORM ${u[1]}`);
       } else if (u.includes('PROGRAM') || (u[2] === '(' && !s.tokens[2]?.spaceBefore)) {
         push(s, 'perform', 'external', null, `PROGRAM ${u.includes('PROGRAM') ? u[u.indexOf('PROGRAM') + 1] : u[3]} FORM ${u[1]}`);
       } else if (has.has(`FORM ${u[1]}`)) push(s, 'perform', 'static', `FORM ${u[1]}`);

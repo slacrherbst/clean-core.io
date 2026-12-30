@@ -918,7 +918,7 @@ function ProjectDeliverables({
       isExport: false,
     },
     { id: 'test_report', title: '6. Test Status', content: testReport, type: 'markdown', ext: '.md', isExport: false },
-    { id: 'docs', title: `7. ${documentationLabel}`, content: formatDocumentationToMarkdown(project.documentation), type: 'markdown', ext: '.md', isExport: false },
+    { id: 'docs', title: `7. ${documentationLabel}`, content: formatDocumentationToMarkdown(project.documentation, { code: project.legacyCode }), type: 'markdown', ext: '.md', isExport: false },
     { id: 'presentation', title: '8. Executive Summary Deck', content: formatPresentationToMarkdown(project.presentation), type: 'markdown', ext: '.md', isExport: false },
   ].filter(d => d.content);
 

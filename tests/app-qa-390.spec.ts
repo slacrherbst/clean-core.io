@@ -72,8 +72,8 @@ test.describe('texts say what was read', () => {
 
   test('the board deck says the sandbox test was not run', () => {
     const text = JSON.stringify(buildBoardDeck({ project: { name: 'X', cleanCoreScore: 28, complexityScore: 1 } as never, findings: [] }));
-    expect(text).toContain('Sandbox smoke test passed (not run yet)');
-    expect(text).not.toContain('Sandbox Smoke Test Pass');
+    expect(text).toContain('Sandbox smoke test — not run yet');
+    expect(text).not.toMatch(/smoke test pass/i);
   });
 
   test('a program that names neither input nor call is said as read, not as invisible', () => {
@@ -206,12 +206,9 @@ test.describe('the routes answer what happened', () => {
     expect(keyTest).toMatch(/The key passed the test, but the result could not be stored\. Test it again\.[\s\S]{0,80}\{ status: 503 \}/);
   });
 
-  test('no server failure of a test run or a repair draft goes unlogged', () => {
-    for (const rel of ['app/api/run-tests/route.ts', 'app/api/projects/[projectId]/repair-drafts/route.ts']) {
-      const src = read(rel);
-      expect(src, rel).not.toMatch(/catch \{/);
-      expect(src, rel).toContain("import { logger, errMessage } from '@/lib/logger';");
-    }
+  // Every catch block one by one: `tests/qa-ea4a877-app.spec.ts` (88d16cea4a5b).
+  test('no failure of a test run or a repair draft is caught without its error', () => {
+    for (const rel of ['app/api/run-tests/route.ts', 'app/api/projects/[projectId]/repair-drafts/route.ts']) expect(read(rel), rel).not.toMatch(/catch \{/);
   });
 
   test('a lease whose charge cannot be confirmed is taken back', () => {
@@ -238,9 +235,10 @@ test.describe('the routes answer what happened', () => {
   });
 
   test('the open invitations are read over all projects, page by page', () => {
-    const src = read('app/api/invitations/route.ts');
-    expect(src).toContain('owned.startAfter(page.docs[page.docs.length - 1]).get()');
-    expect(src).toContain('if (page.docs.length < PROJECTS_PER_PAGE) break;');
+    expect(read('app/api/invitations/route.ts')).toContain('await readAccountInvitations(db, decodedToken.uid)');
+    const src = read('lib/account-invitations.ts');
+    expect(src).toContain('(last ? owned.startAfter(last) : owned).limit(perPage).get()');
+    expect(src).toContain('complete = page.docs.length < perPage;');
   });
 
   test('the Jira callback claims no connection while none is stored', () => {

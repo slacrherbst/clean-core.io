@@ -41,6 +41,10 @@ const LEAVES = /^(?:RETURN|EXIT|STOP|LEAVE)\b|^MESSAGE\b[\s\S]*\bTYPE\s+'?[EAX]'
 const SELECTION = /(?<![\w-])(?:p|s|so|pa)_\w+/i;
 const NOT_FOUND = /\bsy-subrc\s*(?:<>|NE|>)\s*0\b|\b0\s*(?:<>|NE|<)\s*sy-subrc\b|\bIS\s+INITIAL\b|\blines\s*\([^)]*\)\s*(?:=|EQ)\s*0\b|\bNOT\s+line_exists\b/i;
 const FOUND = /\bsy-subrc\s*(?:=|EQ)\s*0\b|\b0\s*(?:=|EQ)\s*sy-subrc\b|\bIS\s+NOT\s+INITIAL\b|\bNOT\s+[^\s(]+\s+IS\s+INITIAL\b|\blines\s*\([^)]*\)\s*(?:<>|NE|>|GT)\s*0\b|(?<!\bNOT\s)\bline_exists\s*\(/i;
+/** `sy-subrc IS INITIAL` asks what `sy-subrc = 0` asks (read from engine 3.9.0). */
+const codeAsNumber = (text: string) => text
+  .replace(/\bNOT\s+sy-subrc\s+IS\s+INITIAL\b|\bsy-subrc\s+IS\s+NOT\s+INITIAL\b/gi, 'sy-subrc <> 0')
+  .replace(/\bsy-subrc\s+IS\s+INITIAL\b/gi, 'sy-subrc = 0');
 const short = (s: string) => (s.length > 120 ? `${s.slice(0, 117)}...` : s);
 
 export function readNoResultStates(source: string, engineVersion: string | null = APP_VERSION): NoResultState[] {
@@ -64,22 +68,23 @@ export function readNoResultStates(source: string, engineVersion: string | null 
     const inLoop = around.some((b) => b.kind === 'loop' || b.kind === 'do' || b.kind === 'while' || b.kind === 'select');
     const ifAround = [...around].reverse().find((b) => b.kind === 'if');
     const ifHead = ifAround ? statements[ifAround.openIndex] : undefined;
+    const asked = (text: string) => (reads390 ? codeAsNumber(text) : text);
     // A statement that leaves: under which condition?
     if (LEAVES.test(s.text)) {
-      if (event?.startsWith('AT SELECTION-SCREEN') || (ifHead && SELECTION.test(ifHead.text) && !NOT_FOUND.test(ifHead.text))) {
+      if (event?.startsWith('AT SELECTION-SCREEN') || (ifHead && SELECTION.test(ifHead.text) && !NOT_FOUND.test(asked(ifHead.text)))) {
         push('input-rejected', ifHead ?? s);
         return;
       }
-      if (ifHead && NOT_FOUND.test(ifHead.text) && !inLoop) {
+      if (ifHead && NOT_FOUND.test(asked(ifHead.text)) && !inLoop) {
         push('no-candidate', ifHead);
         return;
       }
     }
     if (keyword === 'CHECK') {
       if (inLoop) push('excluded', s);
-      else if (SELECTION.test(s.text) && !NOT_FOUND.test(s.text)) push('input-rejected', s);
+      else if (SELECTION.test(s.text) && !NOT_FOUND.test(asked(s.text))) push('input-rejected', s);
       // A CHECK ends the run when its condition is false: only one that asks for a hit says "nothing found".
-      else if (reads390) { if (FOUND.test(s.text)) push('no-candidate', s); }
+      else if (reads390) { if (FOUND.test(asked(s.text))) push('no-candidate', s); }
       else if (NOT_FOUND.test(s.text.replace(/\bsy-subrc\s*(?:=|EQ)\s*0\b/i, 'sy-subrc <> 0')) || /\bIS\s+NOT\s+INITIAL\b/i.test(s.text)) push('no-candidate', s);
       return;
     }

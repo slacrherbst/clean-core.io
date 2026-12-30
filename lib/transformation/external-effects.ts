@@ -34,7 +34,7 @@ import { maskLiterals, type AbapStatement } from '../abap/statement-reader';
 import { readBatchInputFrom } from '../abap/batch-input';
 import { closedNameAt, resolveDynamicCalls } from '../abap/dynamic-call-resolution';
 import { databaseWriteIn, isDatasetDeletion, isEntityManipulation, writesDatabaseOnly } from '../abap/open-sql-discrimination';
-import { containerAt, readBlocks } from '../abap/block-structure';
+import { containerAt, readBlocks, type Container } from '../abap/block-structure';
 import { localDataObjectsOf, readTableDependencies } from '../abap/table-dependencies';
 import { readChange, readQuery, type AccessQuery } from './access-queries';
 
@@ -541,19 +541,51 @@ function slotOf(s: AbapStatement): Slot | null {
   return { line: s.lineStart, stored: /^EXPORT$/i.test(m[1]), store: m[3].toUpperCase().replace(/\s+/g, ' '), id, values };
 }
 
+/** The order in which a run first comes to each line: the events in turn, a routine where it is first called. Lines no call here leads to are left out. */
+function firstTurns(live: readonly AbapStatement[], containers: Container[]): Map<number, number> {
+  const routine = (c: Container | null) => (c && (c.kind === 'form' || c.kind === 'method') ? c : null);
+  const lines = new Map<Container | null, AbapStatement[]>();
+  for (const s of live) {
+    const c = routine(containerAt(containers, s.lineStart));
+    (lines.get(c) ?? lines.set(c, []).get(c)!).push(s);
+  }
+  const named = new Map<string, Container[]>();
+  for (const c of lines.keys()) if (c) {
+    const key = `${c.kind} ${c.name.toUpperCase().replace(/^.*(?:~|=>)/, '')}`;
+    named.set(key, [...(named.get(key) ?? []), c]);
+  }
+  const turn = new Map<number, number>();
+  const entered = new Set<Container | null>([null]);
+  const stack = [(lines.get(null) ?? []).values()];
+  while (stack.length > 0) {
+    const next = stack[stack.length - 1].next();
+    if (next.done) { stack.pop(); continue; }
+    const s = next.value;
+    if (!turn.has(s.lineStart)) turn.set(s.lineStart, turn.size);
+    const form = /^PERFORM\s+([\w/-]+)/i.exec(s.text)?.[1];
+    const methods = form ? [] : [...s.text.matchAll(/(?:->|=>|~|^|[\s(])([a-z_]\w*)\s*\(|^CALL\s+METHOD\s+(?:[\w/]+(?:->|=>))?(?:\w+~)?(\w+)/gi)].map((m) => m[1] ?? m[2]);
+    const inside = [...(form ? named.get(`form ${form.toUpperCase()}`) ?? [] : []), ...methods.flatMap((m) => named.get(`method ${m.toUpperCase()}`) ?? [])];
+    for (const c of [...new Set(inside)].reverse()) if (!entered.has(c)) { entered.add(c); stack.push(lines.get(c)!.values()); }
+  }
+  return turn;
+}
+
 /** The effects with no method: the end of the transaction, the state of the user's session, screens. In source order. */
 function notesOf(live: readonly AbapStatement[], resolved: ReadonlyMap<number, string>, all: readonly AbapStatement[], undoes: boolean): { notes: EffectNote[]; kept: KeptValue[] } {
   const out: EffectNote[] = [];
   const kept: KeptValue[] = [];
   const { containers } = readBlocks([...all]);
   const slots = live.flatMap((s) => slotOf(s) ?? []);
-  /** The other end in the same run; a value read before the same routine stores it was left by somebody else. */
+  const turn = slots.length > 1 ? firstTurns(live, containers) : new Map<number, number>();
+  /** The other end in the same run; a value read before the run stores it was left by somebody else. */
   const partner = (slot: Slot) =>
     slots.find((x) => {
       if (x.stored === slot.stored || x.store !== slot.store || x.id.toUpperCase() !== slot.id.toUpperCase()) return false;
       if (!x.values.some((v) => slot.values.some((w) => w.name.toUpperCase() === v.name.toUpperCase()))) return false;
       const [out0, back] = slot.stored ? [slot, x] : [x, slot];
-      return containerAt(containers, out0.line) !== containerAt(containers, back.line) || out0.line < back.line;
+      if (containerAt(containers, out0.line) === containerAt(containers, back.line)) return out0.line < back.line;
+      // Another routine: only where the calls show that the run comes to the store first.
+      return (turn.get(out0.line) ?? Infinity) < (turn.get(back.line) ?? -1);
     });
   const attribute = (slot: Slot, name: string) => formalName(`mem_${slot.store === 'PARAMETER' ? 'par_' : ''}${name}`);
   for (const s of live) {

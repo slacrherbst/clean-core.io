@@ -61,6 +61,81 @@ test('the access layer takes the writes back, and a COMMIT before it keeps its o
   activatable(p);
 });
 
+/**
+ * Runs the generated methods of `lcl_save_buffer` as they stand: the few statement forms they are made of, any other
+ * is an error. There is no ABAP system here; what reaches the access layer in the save phase is what this observes.
+ */
+function saveBuffer(pool: string) {
+  const session = { gt_confirmed: [] as string[] };
+  const own = { mt_writes: [] as string[], mt_records: [] as string[], mv_kept_writes: 0, mv_kept_records: 0 } as Record<string, string[] | number>;
+  const lists = (name: string) => (name === 'gt_confirmed' ? session.gt_confirmed : (own[name] as string[]));
+  const set = (name: string, value: string[]) => { if (name === 'gt_confirmed') session.gt_confirmed = value; else own[name] = value; };
+  const body = (name: string) => {
+    const found = new RegExp(`METHOD (?:zif_\\w+~)?${name}\\.\\n([\\s\\S]*?)\\n  ENDMETHOD\\.`).exec(pool.slice(pool.indexOf('CLASS lcl_save_buffer IMPLEMENTATION')));
+    if (!found) throw new Error(`no method ${name}`);
+    return found[1].split('\n').map((l) => l.trim()).filter((l) => l && !l.startsWith('"'));
+  };
+  const run = (name: string) => {
+    for (const line of body(name)) {
+      let m: RegExpExecArray | null;
+      if ((m = /^DELETE (\w+) FROM (\w+) \+ 1\.$/.exec(line))) set(m[1], lists(m[1]).slice(0, own[m[2]] as number));
+      else if ((m = /^(mv_\w+) = lines\( (\w+) \)\.$/.exec(line))) own[m[1]] = lists(m[2]).length;
+      else if ((m = /^APPEND LINES OF (\w+) TO (\w+)\.$/.exec(line))) set(m[2], [...lists(m[2]), ...lists(m[1])]);
+      else if ((m = /^CLEAR (\w+)\.$/.exec(line))) set(m[1], []);
+      else throw new Error(`not read: ${line}`);
+    }
+  };
+  /** An access method that waits for the save: what it appends, under the name of the write. */
+  const write = (method: string, what: string) => {
+    const lines = body(method);
+    if (!lines.includes('APPEND ls_write TO mt_writes.') || lines.some((l) => l.startsWith('mo_access->'))) throw new Error(`${method} does not wait for the save`);
+    set('mt_writes', [...lists('mt_writes'), what]);
+  };
+  /** The save phase: `save_modified` flushes, the framework cleans up. Returns what reached the access layer. */
+  const save = () => {
+    const flush = body('flush');
+    expect(flush.slice(flush.findIndex((l) => l.startsWith('DATA(lt_writes)'))).slice(0, 3)).toEqual(['DATA(lt_writes) = gt_confirmed.', 'CLEAR gt_confirmed.', 'LOOP AT lt_writes INTO DATA(ls_write).']);
+    const out = session.gt_confirmed;
+    session.gt_confirmed = [];
+    return out;
+  };
+  return { run, write, save, cleanup: () => run('forget') };
+}
+
+test('what a run writes after its last COMMIT and takes back does not reach the save; what it committed does', () => {
+  const p = prepared(UNDO);
+  const pool = ending(p, '.locals_imp.abap');
+  const update = methodsOf(p).find((m) => m.startsWith('update_bseg'))!;
+  const b = saveBuffer(pool);
+  b.write(update, 'committed');
+  b.run('keep_writes');
+  b.write(update, 'taken back');
+  b.run('discard_writes');
+  b.write(update, 'after the rollback');
+  b.run('confirm');
+  expect(b.save()).toEqual(['committed', 'after the rollback']);
+  expect(b.save()).toEqual([]);
+});
+
+test('a transaction the framework rolls back leaves nothing for the next save of the session', () => {
+  const p = prepared(UNDO);
+  const pool = ending(p, '.locals_imp.abap');
+  const update = methodsOf(p).find((m) => m.startsWith('update_bseg'))!;
+  expect(pool).toMatch(/CLASS lsc_rec DEFINITION INHERITING FROM cl_abap_behavior_saver\.\n {2}PROTECTED SECTION\.\n {4}METHODS save_modified REDEFINITION\.\n {4}METHODS cleanup REDEFINITION\./);
+  // A managed business object lets the saver redefine `cleanup` only with the addition `and cleanup`.
+  const bdef = ending(p, '_r.bdef.asbdef');
+  expect(bdef.split('\n')[0]).toMatch(/^managed with (?:unmanaged|additional) save and cleanup implementation in class \w+ unique;$/);
+  expect(/CLASS lsc_rec IMPLEMENTATION[\s\S]*?METHOD cleanup\.([\s\S]*?)ENDMETHOD/.exec(pool)![1]).toContain('lcl_save_buffer=>forget( ).');
+  const b = saveBuffer(pool);
+  b.write(update, 'abandoned');
+  b.run('confirm');
+  b.cleanup();
+  b.write(update, 'next transaction');
+  b.run('confirm');
+  expect(b.save()).toEqual(['next transaction']);
+  activatable(p);
+});
+
 test('a body that leaves the ROLLBACK out is refused, one that calls the method is not', () => {
   const p = prepared(UNDO);
   const unit = unitAt(p, UNDO, 'ROLLBACK WORK');

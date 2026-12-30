@@ -24,11 +24,13 @@ Engine 5: every ABAP statement has an answer, the rule register holds the condit
 - The number of statements not determined is one number: the Business view, the documentation, the review tasks and the Testing page count what the engine of the run counted.
 - *The program writes X into what it creates* is said only where the value reaches a write or a call.
 - Very large or deeply nested sources are read up to a limit (20,000 macro statements, 200,000 names computed at run time); past it the map says so.
+- Statements that share a line are read one by one. A table in a schema of another database is that schema's, also when its name starts with Z. A `PERFORM` into a program named at run time is said as that, not as a call of another program.
 
 ### Changed — the rule register names what decides (engine 5, ADR-151)
 
 - The register now lists the conditions that decide without a fixed number, not only those compared with a value. A constant is shown inside the rule that uses it. Button and function codes are no longer business rules.
 - Each rule states its condition and its consequence; the other branch names every condition it stands for.
+- A `CASE` over data (`WHEN lv_b`) is a rule like the `IF` that compares the same fields. A requirement names only what surely runs under its condition; a change that depends on a further check has that check in its own sentence.
 
 ### Changed — the process speaks business language (engine 5, ADR-152)
 
@@ -48,6 +50,7 @@ Engine 5: every ABAP statement has an answer, the rule register holds the condit
 - RAP: every `SELECT`, `UPDATE` and `DELETE` has its own access method, named by its key, with the values of its `WHERE` as parameters and the statement quoted. A generated body that leaves them out is refused. `MESSAGE … INTO` is accepted; routines that only show a list are written by the engine, without a model call; a value kept in the ABAP memory and read back in the same run is kept.
 - RAP: where the source rolls back and goes on, the writes waiting for the save are dropped as in the original; a commit before it keeps its own. A `CLEAR` the source does not make is refused.
 - RAP: a generated body that calls a method `CL_ABAP_CONTEXT_INFO` does not have is refused; the syntax check of the package cannot see that.
+- RAP: a transaction the framework rolls back leaves nothing for the next save of the session: the saver clears what waits in `cleanup`, and the behavior definition says `and cleanup`. Where a generated method makes a call once that the original makes at several places, the method names those places as an open point.
 - RAP: selection options declared with `TYPE` or `LIKE`, the parameters of methods that come from an interface of the program, and the fields read through a parameter typed by a table are part of the generated class. A method that chooses between several implementations is given all of them, and its checklist asks for the choice.
 - Code of a carried routine that no run reaches, for example behind a switch that is off, is not built. `TRACE.md` names it with its lines, its statements and the reason.
 
@@ -63,6 +66,8 @@ Engine 5: every ABAP statement has an answer, the rule register holds the condit
 
 - The executive summary of the analysis handover stays on one page: the three largest deductions by name, the smaller ones in one row with their sum.
 - The IT view reloads its findings for the run it shows. The canvas, the contract, the board deck, the exports and the mail warnings of the admin page were corrected in detail after reviews.
+- A usage export in which some records carry no count shows the sum as "at least"; it no longer makes an object look little used.
+- The delivery package takes the reason why a test case has no verdict from the run's receipt. A survey answer, a list of open invitations and a mail delivery say only what was stored, read and sent.
 - Attempts on the platform key that are repeated count against the daily budget.
 
 ### Changed — SAP data

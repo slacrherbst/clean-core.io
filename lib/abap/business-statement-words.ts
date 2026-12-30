@@ -1,5 +1,5 @@
 import {
-  businessTableTerm, humaniseField, messageWordsAt, ruleConditionText, stepWords, UNKNOWN_STEP, type PlainContext,
+  businessTableTerm, humaniseField, messageWordsAt, ruleConditionText, stepWords, UNKNOWN_STEP, unknownTableWords, type PlainContext,
 } from './plain-language';
 import { authorizationWords, limitWords, readableDate, reportWords, valueWords, variableWordsOrUnknown } from '../business-language/context-words';
 import { isEnglish, isThing, libraryFieldTerm, libraryTableTerm, pluralPhrase, singularPhrase, UNKNOWN_FLAG, UNKNOWN_VALUE, wordsOfVariable } from '../business-language/resolver';
@@ -34,11 +34,16 @@ function eachName(list: string, word: (name: string) => string): string {
 
 const joined = (parts: string[]): string => (parts.length < 2 ? parts.join('') : `${parts.slice(0, -1).join(', ')} and ${parts[parts.length - 1]}`);
 
+/** What follows a literal without adding to it: the next addition of the statement or its next parameter. */
+const NO_OPERAND = /^,?\s*(?:(?:TYPE|DISPLAY|INTO|RAISING|WITH|SEPARATED|COLOR|UNDER|NO-GAP|NO-ZERO|CENTERED|LEFT-JUSTIFIED|RIGHT-JUSTIFIED|HOTSPOT|INTENSIFIED|INVERSE|QUICKINFO|AS|TO|IN|AND|OR|THEN|ELSE|IS|ID|FIELD|EXCEPTIONS|EXPORTING|IMPORTING|TABLES|CHANGING)\b|\w[\w-]*\s*=)/i;
+
 class StatementWords {
   /** Every name of the source that no English sentence contains by itself. */
   private readonly names: Set<string>;
   /** The literals of the source, as written: `'U100'` is a value even where a routine is called the same. */
   private readonly literals: Set<string>;
+  /** The literals a value follows in their statement: `MESSAGE w004 WITH 'No exchange rate for' iv_waers`. */
+  private readonly continued: Set<string>;
 
   constructor(private readonly ctx: PlainContext, source: string) {
     const names = new Set<string>();
@@ -48,7 +53,10 @@ class StatementWords {
     }
     for (const name of [...(ctx.words?.types.keys() ?? []), ...(ctx.words?.sources.keys() ?? [])]) names.add(name);
     this.names = names;
-    this.literals = new Set([...source.matchAll(/'([^'\n]*)'/g)].map((m) => m[1]));
+    this.literals = new Set([...source.matchAll(/'([^'\n]*)'|`([^`\n]*)`/g)].map((m) => m[1] ?? m[2]));
+    this.continued = new Set(ctx.statements.flatMap((s) => [...s.text.matchAll(/(?:'([^']*)'|`([^`]*)`)(?=(.*))/g)]
+      .filter((m) => (/^WRITE\b/i.test(s.text) ? /^\s*(?:&&|,?\s*[\w<@|])/ : /^\s*(?:&&|[\w<@|])/).test(m[3]) && !NO_OPERAND.test(m[3]))
+      .map((m) => m[1] ?? m[2])));
   }
 
   private isTable(name: string): boolean {
@@ -113,7 +121,7 @@ class StatementWords {
   private tables(name: string): string {
     const term = businessTableTerm(name, { engineVersion: ENGINE_READS_390_FROM });
     if (term) return lc(term.plural);
-    return /^[zy/]/i.test(name) ? 'company-specific data' : 'further SAP data';
+    return unknownTableWords(name);
   }
 
   /** The entries of an internal table: "open items", or null when its name says nothing. */
@@ -324,8 +332,8 @@ class StatementWords {
     text = text
       .replace(/\b(the [\w /()-]+?) is not \1(?=[,;:.]| and | or | \()/gi, (_, a: string) => `${a} differs from the other ${a.slice(4)}`)
       .replace(/\b(the [\w /()-]+?) is \1(?=[,;:.]| and | or | \()/gi, (_, a: string) => `${a} is the same as the other ${a.slice(4)}`)
-      // A message text that goes on with a value the text does not hold.
-      .replace(/"([^"]*\b(?:than|is|of|for|from|with|at|von|bis|für|mit|ist))"/g, '"$1 …"')
+      // A text that goes on with a value it does not hold. One the source writes exactly so, with nothing behind, is whole.
+      .replace(/"([^"]*\b(?:than|is|of|for|from|with|at|von|bis|für|mit|ist))"/g, (all, words: string) => (this.literals.has(words) && !this.continued.has(words) ? all : `"${words} …"`))
       .replace(/\breturn code\b/g, 'result');
     return uc(text.replace(/\b([Tt]he) the\b/g, '$1').replace(/\bIf\s+and\b/g, 'If').replace(/\s+([.,;])/g, '$1').replace(/ {2,}/g, ' ').trim())
       .replace(/([.;] )([a-z])/g, (all, stop: string, first: string) => (stop === '. ' ? stop + first.toUpperCase() : all));

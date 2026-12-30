@@ -375,6 +375,8 @@ export function saveBufferClass(n: BufferNames, methods: readonly PersistMethod[
           '    METHODS confirm.',
           "    \"! Calls the access layer's writing methods with what the confirmed runs handed over, in their order.",
           `    CLASS-METHODS flush IMPORTING io_access TYPE REF TO ${n.accessIf} RAISING ${n.accessCx}.`,
+          '    "! Drops what waits for the save: the transaction ended, saved or rolled back.',
+          '    CLASS-METHODS forget.',
         ]
       : []),
     '  PRIVATE SECTION.',
@@ -495,7 +497,7 @@ export function saveBufferClass(n: BufferNames, methods: readonly PersistMethod[
         `          io_access->${m.point.method}( ${chg.length ? [...(imp.length ? ['EXPORTING', ...imp] : []), 'CHANGING', ...chg].join(' ') : imp.join(' ')} ).`.replace('(  )', '( )'),
       );
     });
-    impls.push('      ENDCASE.', '    ENDLOOP.', '  ENDMETHOD.', '');
+    impls.push('      ENDCASE.', '    ENDLOOP.', '  ENDMETHOD.', '', '  METHOD forget.', '    CLEAR gt_confirmed.', '  ENDMETHOD.', '');
   }
   impls.push('ENDCLASS.', '');
   return { defs, impls };
@@ -548,6 +550,15 @@ export function saverClass(n: BufferNames, save: RapSave, saved: readonly Persis
     ...(direct.length > 0 ? [`    " Called during the run, because the original reads the answer: ${direct.map((m) => m.point.method).join(', ')}.`] : []),
     '  ENDMETHOD.',
     '',
+    ...(saved.length > 0
+      ? [
+          '  METHOD cleanup.',
+          '    " The transaction ended without this save, or after it: nothing of it may reach a later one in the same session.',
+          '    lcl_save_buffer=>forget( ).',
+          '  ENDMETHOD.',
+          '',
+        ]
+      : []),
     'ENDCLASS.',
   ];
 }

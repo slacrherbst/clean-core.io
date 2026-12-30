@@ -11,6 +11,8 @@
  * and the winner counted, which a page component cannot be (roadmap 0.17,
  */
 
+import { isLiveAccount } from './store';
+
 /** The bits of the Admin SDK this needs — untyped, because `getAdminDb` hands back an untyped handle. */
 export interface FirestoreLike {
   runTransaction: <T>(fn: (tx: TransactionLike) => Promise<T>) => Promise<T>;
@@ -36,8 +38,11 @@ export async function claimLinkFetch(
   db: FirestoreLike,
   ref: unknown,
   fields: { campaign: string; uid: string; stamp: unknown },
+  /** The account's profile document: when given, nothing is stamped once it is gone. */
+  account?: unknown,
 ): Promise<ClaimResult> {
   return db.runTransaction(async (tx) => {
+    if (account && !isLiveAccount(await tx.get(account))) return { claimed: false, previous: undefined };
     const snap = await tx.get(ref);
     const previous = snap.exists ? snap.data() : undefined;
     if (previous?.linkFetchedAt) return { claimed: false, previous };

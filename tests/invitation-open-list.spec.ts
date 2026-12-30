@@ -130,7 +130,8 @@ test('the owner sees exactly the open invitations of the project, with address a
 test('the account-wide list carries the same invitations, each naming its project', async ({ request }) => {
   const res = await request.get('/api/invitations', { headers: auth(OWNER) });
   expect(res.status()).toBe(200);
-  const { open } = (await res.json()) as { open: Array<{ id: string; projectId: string; projectName: string }> };
+  const { open, complete } = (await res.json()) as { open: Array<{ id: string; projectId: string; projectName: string }>; complete: boolean };
+  expect(complete, 'every project of the account was read').toBe(true);
   const mine = open.filter((e) => e.projectId === PROJECT);
   expect(mine.map((e) => e.id).sort()).toEqual([PENDING, PENDING_READER].sort());
   expect(mine.every((e) => e.projectName === 'Open invitations')).toBe(true);

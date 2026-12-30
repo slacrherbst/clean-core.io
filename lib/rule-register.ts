@@ -285,7 +285,7 @@ export interface RuleTestInput {
   verdicts: Readonly<Record<string, string>> | null;
   /** Engine 3.9.0: the rules the engine derives no case for, with the reason (`EngineCaseDerivation.rulesWithoutCase`). Absent on an older engine. */
   withoutCase?: Readonly<Record<string, string>>;
-  /** What the last run said about a case it gave no verdict for, by case id. */
+  /** What the covering run's receipt says about a case it gave no verdict for, by case id. */
   notRun?: Readonly<Record<string, string>>;
   /** The cases whose verdict the call contract gave in the covering run. */
   viaContract?: readonly string[];
@@ -339,7 +339,7 @@ function whyNotTested(ruleId: string, answer: RuleAnswer | null, cases: readonly
   if (!input.verdicts) return 'no run covers the current code and cases';
   return engine
     .slice(0, 4)
-    .map((t) => (t.verdict === 'Failed' ? `${t.id} failed` : `${t.id} gave no verdict (${input.notRun?.[t.id] ?? 'the run gave no reason'})`))
+    .map((t) => (t.verdict === 'Failed' ? `${t.id} failed` : `${t.id} gave no verdict (${input.notRun?.[t.id] ?? 'no reason is recorded with the run'})`))
     .join('; ');
 }
 

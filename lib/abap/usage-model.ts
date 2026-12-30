@@ -58,6 +58,8 @@ export interface UsageRecord {
    * "delete this code" for every object in the export.
    */
   callCount: number | null;
+  /** The export has further rows of this object without a count: `callCount` is the least it was called, not the total. */
+  callCountIsMinimum?: true;
   /** ISO date of last execution (if provided by the source) */
   lastUsed?: string;
   /** Which SAP tool exported this data */
@@ -141,6 +143,8 @@ export interface UsageJoinRow {
   usage: UsageBucket;
   /** null = no usage record for this object → 'unknown' bucket */
   callCount: number | null;
+  /** See `UsageRecord.callCountIsMinimum`. */
+  callCountIsMinimum?: true;
   lastUsed?: string;
   /** Severity derived from static findings */
   riskLevel: RiskLevel;

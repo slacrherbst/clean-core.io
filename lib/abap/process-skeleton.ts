@@ -797,6 +797,7 @@ class SkeletonBuilder {
       localData: this.localData,
       callsIn: (statement) => this.dispatch.methodCallsIn(statement),
       handlersRaisedBy: (statement) => (this.boundHandlers.length ? this.dispatch.handlersRaisedBy(statement) : []),
+      ringsEnd: this.reads390,
     }, this.readings());
     this.effects = routineEffects.effects;
     this.performedFrom = routineEffects.performedFrom;

@@ -23,7 +23,7 @@ import { closureSentence, testingClosureReading } from './testing-closure';
 import { AI_MARKING_BASIS, aiMarkingField, UNRECORDED_AI, type AiAuthorship } from './ai-marking';
 import { aiAuthorshipFactsOf } from './ai-authorship';
 import { providerLabelOfReceiptId } from './model-providers';
-import { readStoredDocumentation } from './process-documentation';
+import { isLegacyBlueprint, readStoredDocumentation } from './process-documentation';
 import type { AuditPackAiGeneration } from './audit-pack-canonical';
 import { APP_VERSION } from './version';
 import type { Project } from './types';
@@ -230,7 +230,9 @@ export function projectAuthorship(projectData: Record<string, unknown>): Array<{
     if (named) model('Process documentation', { ...UNRECORDED_AI, ...stored.doc.naming.origin }, 'Clean-Core.io engine; business names and lanes by a language model');
     else rows.push({ part: 'Process documentation', writtenBy: 'Clean-Core.io engine, without a language model' });
   } else if (stored.kind === 'other') {
-    model('Process documentation', UNRECORDED_AI);
+    // The blueprint of the versions before 3.0.5 was a model's answer; any other text names no author.
+    if (isLegacyBlueprint(stored.raw)) model('Process documentation', UNRECORDED_AI);
+    else rows.push({ part: 'Process documentation', writtenBy: 'Not recorded: the stored text is not in a format Clean-Core.io writes' });
   }
   model('Business documentation (SOP)', ai.sop);
   model('Solution design', ai.design);

@@ -5,7 +5,7 @@ import { initializeApp as initAdmin, getApps as adminApps } from 'firebase-admin
 import { getFirestore as adminFirestore, FieldValue } from 'firebase-admin/firestore';
 import firebaseConfig from '../firebase-config.json';
 import { FIRESTORE_DB_ID } from '../lib/constants';
-import { recordAnswer, summarise, type SurveyResponse } from '../lib/survey/store';
+import { recordAnswer, summarise, writeWhileAccountExists, type SurveyResponse } from '../lib/survey/store';
 
 /**
  * An answer is only recorded if a reader can find it again.
@@ -126,4 +126,24 @@ test('the vote route uses this write rather than its own set()', () => {
   expect(src, 'a dotted key in a set() payload is the bug, in any spelling').not.toMatch(
     /\[`answers\.|\[`answeredAt\./,
   );
+});
+
+test('an answer that meets the deletion of its account is swept or refused, never left behind', async () => {
+  for (let i = 0; i < 5; i += 1) {
+    const { uid, ref } = freshRef();
+    const profile = db().collection('users').doc(uid);
+    await profile.set({ status: 'approved' });
+    const vote = () =>
+      writeWhileAccountExists(db() as never, uid, ref, (target) =>
+        recordAnswer(target, { campaign: CAMPAIGN, uid, questionId: 'ran', value: 'yes', stamp: FieldValue.serverTimestamp() }));
+    // The erasure's order: the profile, then the answers once more.
+    const erase = async () => {
+      await profile.delete();
+      await ref.delete();
+    };
+    await Promise.all([vote(), erase()]);
+    expect((await ref.get()).exists, `round ${i + 1}`).toBe(false);
+    expect(await vote()).toBe(false);
+    expect((await ref.get()).exists).toBe(false);
+  }
 });

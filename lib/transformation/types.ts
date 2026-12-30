@@ -293,7 +293,9 @@ export const PLAN_VERSION = 2;
  * and read back in the same run is kept in an attribute; a routine that only shows a list is written by the engine
  * (`display-units.ts`); a check on the return code of a statement that no longer exists is answered by the frame
  * (`return-codes.ts`); a ROLLBACK the run goes on after drops the writes that wait for the save (`discard_writes`,
- * `keep_writes`); a CLEAR the original does not make is refused; MESSAGE … INTO is allowed, and a refused MESSAGE names what to write instead. CAP and Node change
+ * `keep_writes`); a CLEAR the original does not make is refused; MESSAGE … INTO is allowed, and a refused MESSAGE names what to write instead; the saver's `cleanup` drops the writes of a
+ * transaction that was rolled back; a value counts as read back in the same run only where the calls show that the run
+ * stores it first; a call that stands for several effects is an open decision (`stateMergedEffects`). CAP and Node change
  * in one thing both tracks share: a check compared with a constant is raw where that constant is declared, also when
  * another routine writes a variable of the same name (from engine 3.9.0). Nothing signed changes (§12.3).
  */
@@ -803,6 +805,8 @@ export interface ChecklistItem {
   call?: string;
   /** The table of FOR ALL ENTRIES the original does not ask first: a body that does says so at the place. */
   driver?: string;
+  /** The method does in one call what the original writes as several statements: a file, a background job, a mail or a request. */
+  whole?: true;
 }
 
 /**

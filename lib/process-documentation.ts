@@ -301,6 +301,16 @@ export function checkProcessDocumentationShape(parsed: unknown): { ok: boolean; 
   return { ok: problems.length === 0, problems };
 }
 
+/** The L1–L4 blueprint a language model wrote before 3.0.5, told by its first level (`l1_domain`). */
+export function isLegacyBlueprint(raw: string): boolean {
+  try {
+    const parsed: unknown = JSON.parse(raw);
+    return isObject(parsed) && isObject(parsed.l1_domain);
+  } catch {
+    return false;
+  }
+}
+
 /** What is stored in `project.documentation`, sorted into the three cases a reader handles. */
 export function readStoredDocumentation(raw: unknown): StoredDocumentation {
   if (typeof raw !== 'string' || raw.trim() === '') return { kind: 'none' };

@@ -105,7 +105,8 @@ export default async function SurveyPage({
   if (!identity) return <LinkNoLongerValid />;
 
   // The link outlives the account it was mailed to: for a deleted account nothing is
-  // stamped and nothing is offered. A check that fails leaves the page as it was.
+  // stamped and nothing is offered. A check that fails leaves the page as it was: the stamp and
+  // the answers read below ask for the account again, in their own transaction.
   let accountExists = true;
   try {
     const { db } = await getAdminDb();
@@ -143,7 +144,7 @@ export default async function SurveyPage({
       campaign: identity.campaign,
       uid: identity.uid,
       stamp: FieldValue.serverTimestamp(),
-    });
+    }, db.collection('users').doc(identity.uid));
     const data = current;
     existingAnswers = (data?.answers as Record<string, SurveyAnswer>) || {};
     existingComment = (data?.comment as string) || '';

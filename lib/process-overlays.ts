@@ -372,7 +372,7 @@ function usageMark(record: UsageRecord): string {
   // A count that is not finite or is negative is no count (roadmap 3.0.6).
   const calls = measuredCount(record.callCount);
   if (calls === null) return `${record.objectName} · no count in the export · ${last}`;
-  return `${record.objectName} · ${calls} ${calls === 1 ? 'call' : 'calls'} · ${last}`;
+  return `${record.objectName} · ${record.callCountIsMinimum ? 'at least ' : ''}${calls} ${calls === 1 ? 'call' : 'calls'} · ${last}`;
 }
 
 /**

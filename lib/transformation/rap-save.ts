@@ -81,10 +81,14 @@ export function rapSaveOf(facts: { statements: readonly AbapStatement[]; graph: 
 /** The tag of the reason in the behavior definition, read back by the trace (`rapSaveIn`). */
 export const RAP_SAVE_TAG = '@cc-save';
 
-/** The behavior definition's header line for the kind. */
-export function rapSaveHeader(kind: RapSaveKind, pool: string): string {
-  if (kind === 'unmanaged-save') return `managed with unmanaged save implementation in class ${pool} unique;`;
-  if (kind === 'additional-save') return `managed with additional save implementation in class ${pool} unique;`;
+/**
+ * The behavior definition's header line for the kind. `cleanup`: the saver redefines `cleanup`, which a managed
+ * business object allows only with the addition `and cleanup`.
+ */
+export function rapSaveHeader(kind: RapSaveKind, pool: string, cleanup = false): string {
+  const and = cleanup ? ' and cleanup' : '';
+  if (kind === 'unmanaged-save') return `managed with unmanaged save${and} implementation in class ${pool} unique;`;
+  if (kind === 'additional-save') return `managed with additional save${and} implementation in class ${pool} unique;`;
   return `managed implementation in class ${pool} unique;`;
 }
 

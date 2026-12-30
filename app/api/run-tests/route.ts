@@ -14,7 +14,7 @@ import {
   type HeldTestRunLock,
 } from '@/lib/test-run-lock';
 import { parseTapOutput, applyRunnerVerdicts } from '@/lib/test-verdicts';
-import { testRunSubject, sameTestRunInputs, coveringTestRunReceipt, suiteOriginOf, TEST_RUN_RECEIPT_VERSION, TEST_SUITE_ORIGIN_FIELD, type TestRunReceipt } from '@/lib/test-receipt';
+import { testRunSubject, sameTestRunInputs, coveringTestRunReceipt, reasonsWithoutVerdict, suiteOriginOf, TEST_RUN_RECEIPT_VERSION, TEST_SUITE_ORIGIN_FIELD, type TestRunReceipt } from '@/lib/test-receipt';
 import type { DocumentReference, Transaction } from 'firebase-admin/firestore';
 import { loadDraftForRun, recordDraftExecution } from '@/lib/repair-draft-store';
 import type { RepairDraft } from '@/lib/repair-draft';
@@ -784,6 +784,7 @@ ${execution.buildError}`, exitCode: 1, testResults: [], buildError: true, runner
     // case is. A case keeps no verdict from an earlier run: the receipt beside
     // it only covers this one, and the two have to describe the same run.
     const executedCases = applyRunnerVerdicts(storedCases, testResults, exitCode);
+    const withoutVerdict = reasonsWithoutVerdict(executedCases);
     // `environment: 'mock'` below is a constant, and a constant is only honest
     // while nothing else can reach this line. A live run can reach it once the
     // lock is lifted, and a receipt that then says "mock" about a run against a
@@ -834,6 +835,7 @@ ${execution.buildError}`, exitCode: 1, testResults: [], buildError: true, runner
       // CA-INT-01: the suite that ran, held to the server's record of the suite
       // it stored — generation or verified model answer — or owner-edited.
       suiteOrigin: suiteOriginOf(projectData[TEST_SUITE_ORIGIN_FIELD], testCode),
+      ...(withoutVerdict.length > 0 ? { withoutVerdict } : {}),
     };
     let recorded = false;
     // A draft run is recorded on the draft and nowhere else: no verdicts and no

@@ -1,4 +1,5 @@
 import { SURVEY_QUESTIONS, getOption } from './definition';
+import type { FirestoreLike } from './link-fetch';
 
 /** One answer: a single choice, or several where the question allows it. */
 export type SurveyAnswer = string | string[];
@@ -89,8 +90,28 @@ export async function surveyAccountExists(
   db: { collection(name: string): { doc(id: string): { get(): Promise<{ exists: boolean; data(): Record<string, unknown> | undefined }> } } },
   uid: string,
 ): Promise<boolean> {
-  const profile = await db.collection('users').doc(uid).get();
-  return profile.exists && profile.data()?.status !== 'deleted';
+  return isLiveAccount(await db.collection('users').doc(uid).get());
+}
+
+export const isLiveAccount = (profile: { exists: boolean; data(): Record<string, unknown> | undefined }): boolean =>
+  profile.exists && profile.data()?.status !== 'deleted';
+
+/**
+ * Runs `write` in one transaction with a read of the account's profile, and answers false without writing when the
+ * account is gone. An erasure deletes the profile: a write that committed before that is swept after it, and one that
+ * did not conflicts with the deletion, reads again and is refused.
+ */
+export async function writeWhileAccountExists(
+  db: FirestoreLike & { collection(name: string): { doc(id: string): unknown } },
+  uid: string,
+  ref: unknown,
+  write: (target: AnswerDocRef) => Promise<unknown>,
+): Promise<boolean> {
+  return db.runTransaction(async (tx) => {
+    if (!isLiveAccount(await tx.get(db.collection('users').doc(uid)))) return false;
+    await write({ set: async (data, options) => tx.set(ref, data, options ?? {}) });
+    return true;
+  });
 }
 
 /** The one method of the Admin SDK document reference this needs. `getAdminDb` hands back an untyped handle. */

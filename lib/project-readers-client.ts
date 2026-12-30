@@ -90,13 +90,18 @@ export async function loadOpenInvitations(projectId: string): Promise<OpenInvita
   return asOpenList(await res.json().catch(() => null));
 }
 
-/** Every invitation still waiting on a project this account owns. `null` when the read failed. */
-export async function loadAccountOpenInvitations(): Promise<OpenInvitationEntry[] | null> {
+/**
+ * Every invitation still waiting on a project this account owns; `complete` is false when the account owns more
+ * projects than the route reads at once. `null` when the read failed.
+ */
+export async function loadAccountOpenInvitations(): Promise<{ open: OpenInvitationEntry[]; complete: boolean } | null> {
   const headers = await bearer();
   if (!headers) return null;
   const res = await fetch('/api/invitations', { headers }).catch(() => null);
   if (!res || !res.ok) return null;
-  return asOpenList(await res.json().catch(() => null));
+  const json: unknown = await res.json().catch(() => null);
+  const open = asOpenList(json);
+  return open && { open, complete: (json as { complete?: unknown }).complete !== false };
 }
 
 /** Withdraw one open invitation. Its link stops working when this returns. */

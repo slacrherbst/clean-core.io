@@ -14,7 +14,7 @@ import { isUrlSafe } from '../lib/url-validation';
 const code = (rel: string) => readFileSync(rel, 'utf8').replace(/\r\n/g, '\n');
 
 test.describe('the links a mail carries', () => {
-  const SECRET = 'a-secret-for-this-spec-0123456789abcdef';
+  const SECRET = 'spec'.repeat(10);
   let before: string | undefined;
   test.beforeAll(() => { before = process.env.PILOT_APPROVAL_SECRET; process.env.PILOT_APPROVAL_SECRET = SECRET; });
   test.afterAll(() => {

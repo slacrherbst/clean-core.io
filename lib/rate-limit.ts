@@ -57,13 +57,26 @@ export async function assertRateLimit(
   windowMs: number,
   refusal?: (retryAfterSeconds: number) => string,
 ): Promise<void> {
+  await takeRateLimitSlot(key, maxRequests, windowMs, refusal);
+}
+
+/**
+ * `assertRateLimit` for a caller that may give the request back: answers the time it was counted at, for
+ * `returnRateLimitSlot`, and `null` when nothing was counted (emulator).
+ */
+export async function takeRateLimitSlot(
+  key: string,
+  maxRequests: number,
+  windowMs: number,
+  refusal?: (retryAfterSeconds: number) => string,
+): Promise<number | null> {
   // Skip rate limiting in emulator/test mode
-  if (process.env.NEXT_PUBLIC_USE_FIREBASE_EMULATOR === 'true') return;
+  if (process.env.NEXT_PUBLIC_USE_FIREBASE_EMULATOR === 'true') return null;
 
   const { db, FieldValue } = await getAdminDb();
   const ref = db.collection('rate_limits').doc(rateLimitDocId(key));
 
-  await db.runTransaction(async (tx: any) => {
+  return db.runTransaction(async (tx: any): Promise<number> => {
     const snap = await tx.get(ref);
     const now = Date.now();
     // F-10: expiresAt drives a Firestore TTL policy on `rate_limits` so windows
@@ -75,7 +88,7 @@ export async function assertRateLimit(
 
     if (!snap.exists) {
       tx.set(ref, { timestamps: [now], updatedAt: FieldValue.serverTimestamp(), expiresAt });
-      return;
+      return now;
     }
 
     const decision = admitToWindow(snap.data()!.timestamps, now, maxRequests, windowMs);
@@ -90,6 +103,28 @@ export async function assertRateLimit(
     }
 
     tx.set(ref, { timestamps: decision.timestamps, updatedAt: FieldValue.serverTimestamp(), expiresAt });
+    return now;
+  });
+}
+
+/**
+ * Give back one request `takeRateLimitSlot` counted at `countedAt`, when what it was counted for never happened. Takes
+ * exactly one entry of that time out of the window, in a transaction, so requests counted beside it stay counted; an
+ * entry that is gone already takes nothing else with it.
+ */
+export async function returnRateLimitSlot(
+  key: string,
+  countedAt: number,
+  open: () => Promise<{ db: any }> = getAdminDb,
+): Promise<void> {
+  const { db } = await open();
+  const ref = db.collection('rate_limits').doc(rateLimitDocId(key));
+  await db.runTransaction(async (tx: any) => {
+    const snap = await tx.get(ref);
+    const stored: unknown = snap.exists ? snap.data()?.timestamps : null;
+    const at = Array.isArray(stored) ? stored.indexOf(countedAt) : -1;
+    if (at < 0) return;
+    tx.update(ref, { timestamps: (stored as unknown[]).filter((_, i) => i !== at) });
   });
 }
 

@@ -100,6 +100,12 @@ const RECORDING = /\b(?:persist(?:s|ed|ence|ing)?|record(?:s|ed|ing)?|log(?:s|ge
 const SAVES_THROUGH_API =
   /\b(?:save_modified|save sequence|saver|(?:un)?managed save|additional save)\b|\b(?:posts?|posted|posting|updates?|updated|changes?|changed|creates?|created|writes?|written)\b[^.;]{0,80}\b(?:released|EML|BAPI|I_\w+TP(?:_\d+)?|APIs?)\b/i;
 
+/** A change of data promised through a released API — a write, never a read, and the API named as one. */
+const POSTS_THROUGH_RELEASED_API =
+  /\b(?:sav(?:es?|ed|ing)|post(?:s|ed|ing)?|updat(?:es?|ed|ing)|chang(?:es?|ed|ing)|creat(?:es?|ed|ing)|writ(?:es?|ten|ing))\b(?:(?!\b(?:read|not?|without)\b)[^.;]){0,80}\b(?:released\s+(?:[\w-]+\s+){0,3}(?:APIs?|interfaces?|business objects?)|BAPI\w*|I_\w+TP(?:_\d+)?)\b/i;
+/** A statement that posts through one: EML on an SAP business object, or a function module of SAP's own. */
+const POSTS_TO_SAP = /\bMODIFY\s+ENTIT(?:Y|IES)\s+(?:OF\s+)?I_\w+|\bCALL\s+FUNCTION\s+'(?![YZ])/i;
+
 /** The record table's field names, or null when the package has no table. */
 function tableOf(files: readonly PackageFile[]): { name: string; fields: string[] } | null {
   const f = files.find((x) => /\.tabl\.xml$/i.test(x.path));
@@ -165,19 +171,26 @@ export function readDesignAgainstPackage(design: string | null | undefined, file
   }
 
   const saves = promiseOf(sentences, SAVES_THROUGH_API);
-  if (saves) {
+  const posts = promiseOf(sentences, POSTS_THROUGH_RELEASED_API);
+  if (saves || posts) {
     const access = src.filter((f) => /_access\.clas\.abap$/i.test(f.path));
     const open = access.reduce((n, f) => n + (f.content.match(/@cc-open ACCESS:/g)?.length ?? 0), 0);
     const decisions = rapOpenDecisionsIn(access).length;
     if (src.some((f) => rapSaverUnwired(f.content))) {
-      gaps.push({ key: 'saving', design: quoted(saves), delivered: 'a saver that is not wired: SAVE_MODIFIED writes nothing yet' });
+      gaps.push({ key: 'saving', design: quoted((saves ?? posts)!), delivered: 'a saver that is not wired: SAVE_MODIFIED writes nothing yet' });
     } else if (open > 0) {
       gaps.push({
         key: 'saving',
-        design: quoted(saves),
+        design: quoted((saves ?? posts)!),
         delivered:
           `an access layer in which ${open} method${open === 1 ? '' : 's'} still raise${open === 1 ? 's' : ''} until connected`
           + (decisions ? `, ${decisions} of them waiting for a decision because no released API is known (TRACE.md lists them)` : ''),
+      });
+    } else if (posts && !POSTS_TO_SAP.test(abap)) {
+      gaps.push({
+        key: 'saving',
+        design: quoted(posts),
+        delivered: 'no statement that posts through one: no MODIFY ENTITIES on an SAP business object and no call of an SAP function module',
       });
     }
   }

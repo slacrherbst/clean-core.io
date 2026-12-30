@@ -210,6 +210,8 @@ export interface SummaryLine {
   aim?: true;
   /** 3.9.0: names the business process the program works in. */
   area?: true;
+  /** 3.9.0: names a fixed list of the code; absent in a summary of an earlier engine. */
+  list?: true;
   /** 3.1.0 (H5b): "Customer text: CODE “text”" when the line says a customer text; absent otherwise. */
   customerText?: string;
 }
@@ -257,8 +259,15 @@ function wordedCalls(calls: NonNullable<ProgramSummaryFacts['changes']['unworded
     const how = c.kind === 'batch-input' ? ' by prepared entries' : '';
     if (c.word) out.add(`${actionPhrase(c.word)}${how}`);
   }
-  if (!out.size) out.add(calls.some((c) => c.kind === 'batch-input') ? 'enters data through prepared entries in an SAP transaction' : 'posts data through a company-specific function');
-  return [...out].slice(0, 3);
+  if (!out.size) return [calls.some((c) => c.kind === 'batch-input') ? 'enters data through prepared entries in an SAP transaction' : 'posts data through a company-specific function'];
+  // Beside the named ones, a change without a word is said as one more. A call that only opens or fills a batch
+  // input session (`BDC_…`) is none of its own once a transaction is named.
+  const more = calls.filter((c) => !c.word && !(/^BDC_/i.test(c.object) && calls.some((n) => n.word && n.kind === 'batch-input')));
+  const rest = [
+    ...(more.some((c) => c.kind === 'batch-input') ? ['enters further data by prepared entries'] : []),
+    ...(more.some((c) => c.kind !== 'batch-input') ? ['posts further data through another function'] : []),
+  ];
+  return [...[...out].slice(0, 3), ...rest];
 }
 
 /** "Change sales order" → "change sales orders" — the form after "can" (SD review, 12.10.2026). */
@@ -751,7 +760,7 @@ export function programSummary(f: ProgramSummaryFacts, options: ProgramSummaryOp
   const list = bestFixedList(f.fixedLists);
   if (list) {
     const sentence = fixedListSentence(list);
-    if (sentence) lines.push({ key: 'purpose', text: sentence, anchors: [{ lineStart: list.lineStart, lineEnd: list.lineEnd }], basis: 'reconstructed' });
+    if (sentence) lines.push({ key: 'purpose', text: sentence, anchors: [{ lineStart: list.lineStart, lineEnd: list.lineEnd }], basis: 'reconstructed', ...(f.worded ? { list: true as const } : {}) });
   }
   if (f.area) {
     lines.push({ key: 'purpose', text: `Business process: ${f.area.name}.`, anchors: anchorsOf(f.area.lines), basis: 'reconstructed', area: true });
@@ -804,8 +813,9 @@ export function businessInShort(summary: ProgramSummary, options: { codes?: bool
   const main = summary.lines.find((l) => !l.aim);
   const changesSaid = !!main?.text && !/^An? /.test(main.text) && changes[0]?.basis !== 'not-determined';
   const all = [...purpose, ...(changesSaid ? [] : changes), ...pick('result'), ...pick('trigger')];
-  // Five sentences at most: the business process gives way first, it also stands in the full summary.
-  const lines = all.length > MAX_SHORT_FORM ? all.filter((l) => !l.area) : all;
+  // Five sentences at most: the business process gives way first, then the fixed list; both stand in the full summary.
+  const withoutArea = all.length > MAX_SHORT_FORM ? all.filter((l) => !l.area) : all;
+  const lines = withoutArea.length > MAX_SHORT_FORM ? withoutArea.filter((l) => !l.list) : withoutArea;
   return options.codes === false ? lines.map((l) => ({ ...l, text: withoutCodes(l.text) })) : lines;
 }
 

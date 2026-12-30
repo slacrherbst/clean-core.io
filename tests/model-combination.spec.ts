@@ -233,9 +233,9 @@ test.describe('the route', () => {
   test('the fallback is a second platform-key call: the day budget counts it before it is asked, and a refusal skips it', () => {
     const counted = route.slice(route.indexOf('const fallbackCounted = async (): Promise<boolean> => {'), route.indexOf("if (!completion.ok && completion.reason !== 'filtered'"));
     expect(counted).toContain('if (!platformDay) return true;');
-    expect(counted).toContain('return (await reservePlatformModelCall(db, (n) => FieldValue.increment(n))).ok;');
+    expect(counted).toContain('if ((await reservePlatformModelCall(db, (n) => FieldValue.increment(n))).ok) return true;');
     // A budget that cannot be read refuses the fallback rather than letting it through uncounted.
-    expect(counted).toMatch(/catch \(budgetErr: unknown\) \{[\s\S]*return false;/);
+    expect(counted).toMatch(/catch \(budgetErr: unknown\) \{[\s\S]*\}\s+await giveShareBack\(countedAt\);\s+return false;\s+\};/);
     // Checked last in the condition, so it counts only a fallback that would otherwise be asked.
     expect(route).toMatch(/plan\.fallback && ai && !stubbed && \(await fallbackCounted\(\)\)\) \{/);
     expect(route.indexOf('let platformDay: string | null = null;')).toBeLessThan(route.indexOf('const fallbackCounted = async'));

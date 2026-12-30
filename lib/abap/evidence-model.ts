@@ -1136,7 +1136,8 @@ function buildAbapEvidenceRead(
     const partnerSentence = partnerOf
       ? ` ${partnerWho(partnerOf)} classifies ${table} as ${partnerState} in ${partnerFileAt(partnerOf)}; SAP merged that file into its Cloudification Repository, and the classification is the partner's, not SAP's.`
       : '';
-    if (!knownToSap && schema !== undefined && !/^[ZY/]/.test(table)) {
+    // The schema says whose table it is, not the first letter: a Z name there is no table of this ABAP system either.
+    if (!knownToSap && schema !== undefined) {
       addFinding({
         kind: isWrite ? 'custom-table-write' : 'table-access',
         title: `${isWrite ? 'Direct Write to' : 'Direct Read from'} Table ${table} of Database Schema ${schema}`,
@@ -1146,7 +1147,7 @@ function buildAbapEvidenceRead(
         objectType: 'Database Table',
         lineStart: line,
         snippet: text,
-        technicalDetail: `Native SQL ${isWrite ? 'changes' : 'reads'} ${table} in the database schema ${schema}. The table is not in SAP's dictionary, so it is no SAP standard table.`,
+        technicalDetail: `Native SQL ${isWrite ? 'changes' : 'reads'} ${table} in the database schema ${schema}. ${/^[ZY/]/.test(table) ? 'The schema is not one of SAP\'s, so it is no custom table of the ABAP dictionary.' : 'The table is not in SAP\'s dictionary, so it is no SAP standard table.'}`,
         cleanCoreImpact: 'The program depends on a database schema outside SAP S/4HANA: no dictionary, no authorization check and no lock of the ABAP system covers it, and ABAP Cloud cannot reach it this way.',
         recommendation: `Exchange the data with the system that owns ${schema} through a released interface (an OData service or SAP Integration Suite) instead of its database tables.`,
         targetOptions: ['Side-by-Side CAP', 'Integration Suite'],
@@ -2578,7 +2579,9 @@ function buildAbapEvidenceRead(
   // reached calls. The two readings below are those of earlier runs.
   if (reachability) {
     for (const finding of findings) {
-      const why = reachability.at(finding.lineStart);
+      // The quoted statement is the finding's own only where it names the finding's object.
+      const own = finding.objectName && finding.snippet.toUpperCase().includes(finding.objectName.toUpperCase()) ? finding.snippet : undefined;
+      const why = reachability.at(finding.lineStart, own);
       if (why?.kind === 'routine') finding.uncalled = { routine: why.routine };
       else if (why) finding.unreachable = { gateLine: why.line, constant: why.kind === 'gate' ? why.constants.join(' and ') : '' };
     }

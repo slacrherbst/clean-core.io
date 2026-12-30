@@ -772,7 +772,9 @@ class RuleSetBuilder {
       if (candidate.branchId) {
         const branch = this.index.branchById.get(candidate.branchId);
         const armIndex = branch?.arms.findIndex(
-          (arm) => arm.header.lineStart === candidate.lineStart && arm.condition === candidate.conditionText,
+          // 3.9.0: an arm of a CASE that compares with data is written as the test it makes (`gs-status = lv_expected`).
+          (arm) => arm.header.lineStart === candidate.lineStart
+            && (arm.condition === candidate.conditionText || (candidate.origin === 'if' && candidate.deciding === true && arm.kind === 'when')),
         ) ?? -1;
         if (branch && armIndex >= 0) {
           occurrence.branch = branch;
@@ -784,7 +786,11 @@ class RuleSetBuilder {
           guardKey(keyword, candidate.lineStart, candidate.conditionText),
         );
       } else if (candidate.origin === 'where') {
-        occurrence.statement = filters.get(candidate.lineStart);
+        // 3.9.0: two statements with a WHERE on one line — the one that has this condition.
+        const bare = (t: string) => t.replace(/\s+/g, '').toUpperCase();
+        occurrence.statement = (this.unreachedAt
+          ? this.facts.statements.find((st) => st.lineStart === candidate.lineStart && /\bWHERE\b/i.test(st.text) && bare(st.text).includes(bare(candidate.conditionText)))
+          : undefined) ?? filters.get(candidate.lineStart);
       }
 
       if (candidate.origin !== 'constant') {

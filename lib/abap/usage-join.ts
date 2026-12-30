@@ -74,7 +74,7 @@ export function joinUsageWithEvidence(
   const uncounted = new Set<string>();
   for (const r of usage.records) {
     const key = r.objectName.toUpperCase();
-    if (r.callCount === null) uncounted.add(key);
+    if (r.callCount === null || r.callCountIsMinimum) uncounted.add(key);
     const existing = usageMap.get(key);
     if (existing) {
       // Merge: sum call counts, keep latest lastUsed. Two records that both
@@ -92,7 +92,12 @@ export function joinUsageWithEvidence(
   }
 
   // A zero beside a record without a count is no measured zero: the unread part may hold every call.
-  for (const [key, record] of usageMap) if (record.callCount === 0 && uncounted.has(key)) record.callCount = null;
+  // Calls that were counted beside it are the least the object was called, and no total.
+  for (const key of uncounted) {
+    const record = usageMap.get(key)!;
+    if (record.callCount === 0) record.callCount = null;
+    if (record.callCount !== null) record.callCountIsMinimum = true;
+  }
 
   // Compute percentile thresholds for bucketing — over the per-object totals
   // the buckets are then read against, not over the raw rows: ten rows of 1 for
@@ -150,6 +155,7 @@ export function joinUsageWithEvidence(
       objectName: objName,
       usage: bucket,
       callCount: usageRecord?.callCount ?? null,
+      ...(usageRecord?.callCountIsMinimum ? { callCountIsMinimum: true as const } : {}),
       lastUsed: usageRecord?.lastUsed,
       riskLevel,
       feasibility,
@@ -196,6 +202,9 @@ function classifyUsageBucket(
   // measured zero, not a missing one — but a zero over six weeks says nothing
   // about a year-end program, and it used to make one a retirement candidate.
   if (record.callCount === 0) return zeroMeansDormant ? 'dormant' : 'unobserved';
+
+  // At least this many calls: enough to call it heavy, never to call it moderate, low or dormant.
+  if (record.callCountIsMinimum) return record.callCount >= p75 ? 'heavy' : 'unknown';
 
   // Last used too long ago → dormant (regardless of call count)
   if (dormancyThreshold && record.lastUsed && record.lastUsed < dormancyThreshold) {

@@ -57,6 +57,8 @@ export interface EffectsInput {
   callsIn: (statement: AbapStatement) => ReadonlyArray<{ key: string | null; standalone: boolean }>;
   /** The bound handlers a `RAISE EVENT` runs. */
   handlersRaisedBy: (statement: AbapStatement) => string[];
+  /** Engine 3.9.0: macros that name each other in a ring are read up to a limit (`RING_READS`, `RING_DEPTH`). */
+  ringsEnd: boolean;
 }
 
 export interface RoutineEffects {
@@ -96,6 +98,7 @@ export function isInternalWrite(localData: ReadonlySet<string>, write: SqlWrite)
 export function readEffects(input: EffectsInput, readings: SkeletonReadings): RoutineEffects {
   const out: RoutineEffects = { effects: new Map(), performedFrom: new Map(), helpers: new Set() };
   const expansion: MacroExpansion = { active: new Set(), read: new Map(), last: new Map(), skips: 0, rings: 0 };
+  readMacrosInnermostFirst(input, readings, expansion);
   for (const [name, block] of input.routineBlocks) {
     out.effects.set(name, directEffects(input, readings, block, expansion));
     out.performedFrom.set(name, []);
@@ -149,9 +152,39 @@ interface MacroExpansion {
 }
 
 const RING_READS = 5_000;
+/** How many macros of a ring are read inside one another (engine 3.9.0); such a source does not compile. */
+const RING_DEPTH = 500;
+
+/**
+ * Reads every macro after the macros its body calls, so a chain of them, however long, is read one body at a time
+ * instead of one inside the other. Each reading is the one the call would give; macros of a ring wait for their call.
+ */
+function readMacrosInnermostFirst(input: EffectsInput, readings: SkeletonReadings, expansion: MacroExpansion): void {
+  const open = new Map<string, number>();
+  const callers = new Map<string, string[]>();
+  for (const [name, { block }] of input.macros) {
+    const [from, to] = bodyRange(block);
+    const calls = new Set<string>();
+    for (let i = from; i <= to; i++) if (!input.statements[i].nativeSql && input.macros.has(input.statements[i].keyword)) calls.add(input.statements[i].keyword);
+    open.set(name, calls.size);
+    for (const call of calls) {
+      const known = callers.get(call);
+      if (known) known.push(name);
+      else callers.set(call, [name]);
+    }
+  }
+  const ready = [...open.keys()].filter((name) => open.get(name) === 0);
+  for (let i = 0; i < ready.length; i++) {
+    macroEffects(input, readings, ready[i], input.macros.get(ready[i])!.block, expansion);
+    for (const caller of callers.get(ready[i]) ?? []) {
+      open.set(caller, open.get(caller)! - 1);
+      if (open.get(caller) === 0) ready.push(caller);
+    }
+  }
+}
 
 function macroEffects(input: EffectsInput, readings: SkeletonReadings, name: string, block: Block, expansion: MacroExpansion): ReadonlySet<FormEffect> {
-  const known = expansion.read.get(name) ?? (readings.reads390 && expansion.rings >= RING_READS ? expansion.last.get(name) : undefined);
+  const known = expansion.read.get(name) ?? (input.ringsEnd && expansion.rings >= RING_READS ? expansion.last.get(name) : undefined);
   if (known) return known;
   const skips = expansion.skips;
   expansion.active.add(name);
@@ -188,7 +221,7 @@ function directEffects(input: EffectsInput, readings: SkeletonReadings, block: B
       // the recursion ran until the stack gave out, which made one crafted
       // DEFINE the end of the whole analysis.
       // A macro already being expanded is read once.
-      if (expansion.active.has(statement.keyword)) expansion.skips += 1;
+      if (expansion.active.has(statement.keyword) || (input.ringsEnd && expansion.active.size >= RING_DEPTH)) expansion.skips += 1;
       else for (const effect of macroEffects(input, readings, statement.keyword, macro.block, expansion)) out.add(effect);
       continue;
     }

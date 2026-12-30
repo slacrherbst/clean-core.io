@@ -217,6 +217,10 @@ export function extractDataCoupling(
     programs: Set<string>;
     /** Named in a database schema that is not SAP's (`TableDependency.schema`). */
     foreign: boolean;
+    /** Accesses to a table of the ABAP system under this name: all, the writes, and the established writes. */
+    here: number;
+    hereWrites: number;
+    hereKnownWrites: number;
     lineNumbers: number[];
     snippets: string[];
   }
@@ -246,6 +250,9 @@ export function extractDataCoupling(
         routes: new Set(),
         programs: new Set(),
         foreign: false,
+        here: 0,
+        hereWrites: 0,
+        hereKnownWrites: 0,
         lineNumbers: [],
         snippets: [],
       };
@@ -265,6 +272,11 @@ export function extractDataCoupling(
     }
     stats.routes.add(dependency.route);
     if (dependency.schema) stats.foreign = true;
+    else {
+      stats.here++;
+      if (dependency.access === 'write') stats.hereWrites++;
+      if (dependency.access === 'write' && !dependency.possibleTargetOf) stats.hereKnownWrites++;
+    }
     if (dependency.program) stats.programs.add(dependency.program);
     if (!stats.lineNumbers.includes(dependency.line)) {
       stats.lineNumbers.push(dependency.line);
@@ -289,7 +301,10 @@ export function extractDataCoupling(
     const hasWrite = splitPossible ? stats.knownWrites > 0 : stats.writes > 0;
     const possibleWriteOf = splitPossible && stats.knownWrites === 0 ? [...stats.possibleWriteOf].sort() : [];
     const possibleReadOf = splitPossible && stats.knownReads === 0 ? [...stats.possibleReadOf].sort() : [];
-    const isCustom = tableName.startsWith('Z') || tableName.startsWith('Y');
+    // From 3.9.0 a table native SQL names in a database schema that is not SAP's is no table of this ABAP system: not
+    // SAP's and not the customer's. One access to the ABAP system's own table of that name, and it is what the name says.
+    const foreignOnly = stats.foreign && stats.here === 0;
+    const isCustom = !foreignOnly && (tableName.startsWith('Z') || tableName.startsWith('Y'));
     /**
      * Who owns the table, asked separately from whether this file happens to
      * carry replacement guidance for it.
@@ -311,8 +326,9 @@ export function extractDataCoupling(
      * `catalog-service.ts` carries four megabytes of generated JSON.
      */
     const isNamespaced = /^\/[^/]+\//.test(tableName);
-    // From 3.9.0 a table native SQL names in a database schema that is not SAP's is no SAP table either.
-    const isStandard = !isCustom && !isNamespaced && !stats.foreign;
+    const isStandard = !isCustom && !isNamespaced && !foreignOnly;
+    // A write to the other schema's table is no write to the ABAP system's.
+    const writesHere = (splitPossible ? stats.hereKnownWrites : stats.hereWrites) > 0;
     const hasReplacement = STANDARD_TABLE_MAP[tableName] !== undefined;
     const referenceOnly = !hasRead && !hasWrite;
 
@@ -322,8 +338,8 @@ export function extractDataCoupling(
     else if (hasRead) accessType = 'Read';
 
     let riskLevel: 'High' | 'Medium' | 'Low' = 'Low';
-    if (hasWrite && isStandard) riskLevel = 'High';
-    else if (hasWrite && isCustom) riskLevel = 'High';
+    if (writesHere && isStandard) riskLevel = 'High';
+    else if (writesHere && isCustom) riskLevel = 'High';
     else if (hasWrite) riskLevel = 'Medium';
     else if (hasRead && isStandard) riskLevel = 'Medium';
     // A write that is only possible is not a write, and not a reason for Low either: Medium until it is settled.
@@ -333,6 +349,8 @@ export function extractDataCoupling(
     let replacementConfidence: 'Catalog Match' | 'Verified' | 'Candidate' | 'Needs Validation' = 'Needs Validation';
     if (referenceOnly) {
       recommendation = referenceRecommendation(tableName, stats.routes, stats.programs);
+    } else if (foreignOnly) {
+      recommendation = 'Table of a database schema outside SAP: exchange the data with the system that owns it through a released interface';
     } else if (isStandard && hasReplacement) {
       const inContext = contextual ? successorInContext(tableName, tablesHere, { precisionFixes }) : null;
       recommendation = inContext
