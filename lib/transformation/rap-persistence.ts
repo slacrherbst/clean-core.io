@@ -149,8 +149,8 @@ export function rangeInputsOf(contract: Pick<RapContract, 'selection' | 'types' 
   return contract.selection
     .filter((f) => f.kind === 'range' && f.name.length <= 25)
     .flatMap((f) => {
-      const st = statements.find((s) => new RegExp(`^(?:SELECT-OPTIONS|RANGES)\\s*:?\\s*${escapeRe(f.name)}\\s+FOR\\s`, 'i').test(s.text));
-      const of = /\bFOR\s+([\w/]+(?:-[\w/]+)?)/i.exec(st?.text ?? '')?.[1]?.toLowerCase();
+      const st = statements.find((s) => new RegExp(`^(?:SELECT-OPTIONS|RANGES)\\s*:?\\s*${escapeRe(f.name)}\\s+(?:FOR|TYPE|LIKE)\\s`, 'i').test(s.text));
+      const of = /\b(?:FOR|TYPE|LIKE)\s+([\w/]+(?:-[\w/]+)?)/i.exec(st?.text ?? '')?.[1]?.toLowerCase();
       if (!of) return [];
       if (of.includes('-') && DATE_FIELD.test(of.split('-')[1])) return [{ name: f.name, field: { name: f.name, builtin: 'DATS' as const } }];
       const declared = contract.globalScope.get(of) ?? (f.rangeOf && f.rangeOf !== 'string' ? `TYPE ${f.rangeOf}` : `TYPE ${of}`);

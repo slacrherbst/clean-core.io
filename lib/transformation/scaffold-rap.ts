@@ -84,7 +84,7 @@ import { programArchitecture } from './architecture';
 import { sliceFor } from './abap-slice';
 import { attributeCollisionReason, localObjectTypes, ooTypesPhrase, readRapContract, simpleTypeName, structureComponents, tableLineOf, typeDefinition, type RapContract, type RapParam } from './rap-contract';
 import type { AuthorityCheck } from '../abap/call-graph';
-import type { AbapStatement } from '../abap/statement-reader';
+import { maskLiterals, type AbapStatement } from '../abap/statement-reader';
 import { rapShortName, rapTableName } from './rap-names';
 import { abapGitRepoSettingsXml, bdefXml, clasXml, dclsXml, ddlsXml, devcXml, intfXml, srvbXml, srvdXml, tablXml, type TableField } from './abapgit-files';
 import { ddicFieldName, isDdicReserved } from './ddic-reserved';
@@ -1217,7 +1217,33 @@ export function buildRapScaffold(plan: UnitPlan, facts: EngineFacts, options: Ra
 
   // Scaffold version 27: every effect of the original in a unit's lines, called or marked - none gone without a word.
   const listOutput = readListOutput(facts, effects, contract, writes);
+  const dispatchTargets = (qualified: string): Array<{ id: string; cls: string; method: string }> =>
+    plan.units.flatMap((t) => {
+      if (t.kind !== 'method' || t.part || t.routine?.toUpperCase() !== qualified.toUpperCase()) return [];
+      const cls = facts.blocks.containers.find((c) => c.kind === 'class' && t.abap[0].lineStart >= c.lineStart && t.abap[0].lineEnd <= c.lineEnd)?.name;
+      const method = methodOf.get(t.id);
+      return cls && method ? [{ id: t.id, cls: cls.toUpperCase(), method }] : [];
+    });
   const checklists = new Map<string, UnitChecklist>(unitsWithBody.map((u) => [u.id, checklistOf(u, plan, facts, access.points, effects, listOutput, keptValues)]));
+
+  // Scaffold version 28: a call through an interface the program declares itself. Its implementations are methods of
+  // this class, and which one runs is the object the original created: the body is told both.
+  for (const u of unitsWithBody) {
+    const list = checklists.get(u.id)!;
+    for (const st of effects.live) {
+      if (!u.abap.some((a) => st.lineStart >= a.lineStart && st.lineStart <= a.lineEnd)) continue;
+      const m = /(?<![\w/>-])([a-z_][\w/]*)->([\w/]+~[\w/]+)\s*(?:\(|$|\s)/i.exec(maskLiterals(st.text));
+      const targets = m ? dispatchTargets(m[2]) : [];
+      if (!m || targets.length === 0) continue;
+      const created = (cls: string) => facts.statements.filter((s) => new RegExp(`(?:^CREATE\\s+OBJECT\\s+${escapeRe(m[1])}\\s+TYPE\\s+|^${escapeRe(m[1])}\\s*=\\s*NEW\\s+)${escapeRe(cls)}(?![\\w/])`, 'i').test(s.text)).map((s) => `L${s.lineStart}`);
+      list.items.push({
+        line: st.lineStart, what: docText(st.text.replace(/\s+/g, ' ')).slice(0, 60), routine: null, by: 'dispatch', method: null,
+        object: targets.map((t) => t.method).join(' '),
+        call: targets.map((t) => { const at = created(t.cls); return `${t.method}( ... ) for ${t.cls}${at.length > 0 ? ` (the original creates it at ${at.join(', ')})` : ''}`; }).join(' or ') + '. Keep in a variable which class it is',
+      });
+    }
+    list.items.sort((a, b) => a.line - b.line);
+  }
 
   // Scaffold version 28: a routine that only shows a table of the run is the engine's to write (display-units.ts).
   const displayOf = new Map<string, string[]>();
@@ -1445,7 +1471,8 @@ export function buildRapScaffold(plan: UnitPlan, facts: EngineFacts, options: Ra
     const rowLines = rows.flatMap((r) =>
       r.components.length > 0 ? [`TYPES BEGIN OF ${r.rowType}.`, ...r.components.map((c) => `TYPES ${c.name} ${ooTypesPhrase(c.phrase)}.`), `TYPES END OF ${r.rowType}.`] : [`TYPES ${r.rowType} TYPE string.`],
     );
-    const callees = u.callees.map((id) => signatures[id]).filter(Boolean);
+    const dispatched = (checklists.get(u.id)?.items ?? []).filter((i) => i.by === 'dispatch').flatMap((i) => i.object.split(' ')).flatMap((m) => [...methodOf].filter(([, name]) => name === m).map(([id]) => id));
+    const callees = [...new Set([...u.callees, ...dispatched])].map((id) => signatures[id]).filter(Boolean);
     const preds = u.guards
       .filter((id) => predicates.has(id))
       .map((id) => {

@@ -1,4 +1,4 @@
-import { assessCoverage } from '@/lib/abap/coverage';
+import { gapsOfRun } from '@/lib/abap/gaps-of-run';
 import { readCallGraph } from '@/lib/abap/call-graph';
 import type { HandCheckGap } from './HandChecks';
 import type { StripBand, StripMark } from './ProgramStrip';
@@ -17,10 +17,10 @@ export interface ProgramReading {
   bands: StripBand[];
 }
 
-export function readProgram(source: string | null | undefined): ProgramReading | null {
+export function readProgram(source: string | null | undefined, engineVersion?: string | null): ProgramReading | null {
   const code = typeof source === 'string' ? source : '';
   if (!code.trim()) return null;
-  const coverage = assessCoverage(code);
+  const coverage = gapsOfRun(code, engineVersion);
   const whyOf = (gap: string) => coverage.unassessed.find((u) => u.gap === gap)?.why;
   let bands: StripBand[] = [];
   try {

@@ -360,8 +360,8 @@ function AnalyzeScorePage() {
   // here, in the browser, from the same source the evidence engine reads;
   // the panel only paints. lib/abap/review-tasks.ts imports no catalog.
   const reviewTasks = useMemo(
-    () => deriveReviewTasks(project?.legacyCode || legacyCode || '', { usage: (usageReport || project?.usageReport) ?? undefined }),
-    [project?.legacyCode, legacyCode, usageReport, project?.usageReport],
+    () => deriveReviewTasks(project?.legacyCode || legacyCode || '', { usage: (usageReport || project?.usageReport) ?? undefined, engineVersion: engineVersionOfProject(project) }),
+    [project, legacyCode, usageReport],
   );
   // Declarations SAP would not activate as written (a LENGTH or DECIMALS that is no number and no constant the
   // source defines): said with their lines, never repaired.

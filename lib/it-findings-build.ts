@@ -19,6 +19,7 @@ import {
 } from '@/lib/abap/abcd-classification';
 import type { TableDependencyReport } from '@/lib/abap/table-dependencies';
 import { callsOfRun, tablesOfRun } from '@/lib/abap/run-reading';
+import { gapsOfRun } from '@/lib/abap/gaps-of-run';
 import { engineReads390Apply } from '@/lib/abap/engine-reads-390-gate';
 import type { CallGraphReport } from '@/lib/abap/call-graph';
 import type { ItFindingRow, ItFindingsSource, ItTypeGroup, ItUseRow } from './it-findings';
@@ -205,7 +206,10 @@ export function findingsOf(
       gaps: evidence.coverage.gaps.map((g) => ({ label: g.label, count: g.count, firstLine: g.firstLine })),
       // Local calls SAP's catalog answered (3.0.6): the browser's own reading of
       // the source cannot see them, so it subtracts this many from its count.
-      answered: evidence.coverage.answered?.length ?? 0,
+      // From 3.9.0 a finding on SAP's word answers one as well: the figure is what the page counts beyond the engine.
+      answered: engineReads390Apply(engine)
+        ? Math.max(0, gapsOfRun(source, engine).unassessed.length - evidence.coverage.unassessed.length)
+        : evidence.coverage.answered?.length ?? 0,
     },
   };
 }
@@ -322,7 +326,7 @@ function usesOf(
       use: d.use,
       lines,
       remote: d.remote,
-      custom: isCustomerObject(d.object),
+      custom: isCustomerObject(d.object) || graded.provenance === 'own-object',
       level: fromFindings ?? graded.grade,
       // The finding's own answer where one stands here — said as such.
       levelBasis: fromFindings ? 'finding' : graded.provenance,

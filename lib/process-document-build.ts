@@ -7,7 +7,7 @@ import { reachedSource } from '@/lib/abap/reachability';
 import { callsOfRun, reachedLineOf, tablesOfRun } from '@/lib/abap/run-reading';
 import { deriveBusinessRules, type BusinessRuleSet } from '@/lib/abap/business-rule-set';
 import { readDemoSwitches } from '@/lib/abap/demo-switches';
-import { assessCoverage } from '@/lib/abap/coverage';
+import { gapsOfRun } from '@/lib/abap/gaps-of-run';
 import { buildProcessSkeleton, type LaneEvidence, type ProcessSkeleton } from '@/lib/abap/process-skeleton';
 import { readDataScope, type DataScopeReport } from '@/lib/abap/data-scope';
 import { readInputUse, type InputIssue } from '@/lib/abap/input-use';
@@ -18,7 +18,7 @@ import { anchorNarrative, engineLineAnchors } from '@/lib/abap/narrative-anchors
 import { TABLE_TERMS_EN, TRANSACTION_TERMS_EN } from '@/lib/abap/plain-glossary';
 import { businessTableTerm, humaniseField, plainContext, wordingEngine } from '@/lib/abap/plain-language';
 import { callWord, plainOf, plainStepLine, readerQuestions, tablesPhrase, tableWord, thirdPerson, type RawQuestion } from '@/lib/process-document-words';
-import { isCustomerObject } from '@/lib/abap/abcd-classification';
+import { isCustomerLockModule, isCustomerObject } from '@/lib/abap/abcd-classification';
 import { buildRequirementSet, type RequirementSet } from '@/lib/functional-requirements';
 import { buildNfrSet, type NfrSet, NFR_OWNER_LABEL } from '@/lib/non-functional-requirements';
 import { buildProcessDocumentation } from '@/lib/process-documentation-build';
@@ -381,7 +381,7 @@ export function buildProcessDocument(input: ProcessDocumentInput): ProcessDocume
   }
   const coverage = (() => {
     try {
-      return assessCoverage(source).unassessed;
+      return gapsOfRun(source, input.engineVersion).unassessed;
     } catch {
       return [];
     }
@@ -1436,7 +1436,7 @@ export function buildProcessDocument(input: ProcessDocumentInput): ProcessDocume
       }
     : { text: 'Customizing and master data in the tables it reads.', anchors: [] });
   outOfScope.push({ text: 'Jobs, variants and schedules that start it, and manual steps around a run.', anchors: [] });
-  const sapCalls = integrations.filter((i) => !/^\(/.test(i.name) && !isCustomerObject(i.name));
+  const sapCalls = integrations.filter((i) => !/^\(/.test(i.name) && !isCustomerObject(i.name) && !(inWords && isCustomerLockModule(i.name)));
   if (sapCalls.length) {
     outOfScope.push({
       text: sapCalls.length === 1 ? 'What the SAP function it calls does inside SAP.' : `What the ${sapCalls.length} SAP functions and transactions it calls do inside SAP.`,

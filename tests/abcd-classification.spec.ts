@@ -20,6 +20,7 @@ import {
   ALL_GRADES,
 } from '../lib/abap/abcd-classification';
 import {
+  getSapObjectStates,
   gradeSapObject,
   gradeSapObjectUse,
   gradeSapObjectUses,
@@ -499,4 +500,12 @@ test.describe('the level of a use: read, write, type reference, own table', () =
     expect(comparison).not.toMatch(/\bgradeSapObject\(/);
     expect(route).not.toMatch(/\bgradeSapObject\(/);
   });
+});
+
+test("a customer's lock module is the customer's from engine 3.9.0, and SAP's stays SAP's", () => {
+  expect(getSapObjectStates('ENQUEUE_EZSD_ORDER', undefined, { engineVersion: '3.9.0' })).toMatchObject({ isCustomerObject: true, isSapObject: false });
+  expect(getSapObjectStates('DEQUEUE_EYPLANT', undefined, { engineVersion: '3.9.0' }).isCustomerObject).toBe(true);
+  expect(getSapObjectStates('ENQUEUE_EVVBAKE', undefined, { engineVersion: '3.9.0' })).toMatchObject({ isCustomerObject: false, isSapObject: true });
+  // A run of an older engine keeps the answer it signed.
+  expect(getSapObjectStates('ENQUEUE_EZSD_ORDER', undefined, { engineVersion: '3.8.0' })).toMatchObject({ isCustomerObject: false, isSapObject: true });
 });

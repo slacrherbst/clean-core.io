@@ -217,6 +217,7 @@ export function unaccounted(body: string, items: readonly ChecklistItem[], state
       return (rest.match(/[a-z]{2,}/g) ?? []).length >= 3;
     });
   const done = (i: ChecklistItem) =>
+    i.by === 'dispatch' ? i.object.split(' ').some((m) => new RegExp(`(?<![\\w>])(?:me->)?${m}\\s*\\(`, 'i').test(code)) :
     i.by === 'memory' ? new RegExp(i.call!.startsWith(`${i.object} =`) ? `(?:^|\\n)${i.object}\\s*=(?!=)` : `(?:=|\\bIN|\\bOF|\\()\\s*${i.object}(?![\\w])`, 'i').test(code) :
     i.by === 'method' ? new RegExp(`\\bmo_access->${i.method}\\s*\\(`, 'i').test(code) : i.by === 'transformation' ? /^CALL\s+TRANSFORMATION\s+id\b/im.test(code) : /\bTO\s+mt_messages\b|\bmt_messages\s*=/i.test(code);
   return items.filter((i) => !done(i) && !marked(i));

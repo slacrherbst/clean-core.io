@@ -1,5 +1,6 @@
 import { buildProcessFacts, type ProcessFacts } from './process-facts';
-import { assessCoverage, type CoverageReport, type UnassessedConstruct } from './coverage';
+import { gapsOfRun } from './gaps-of-run';
+import { type CoverageReport, type UnassessedConstruct } from './coverage';
 import { RETIREMENT_WINDOW_DAYS, type UsageReport } from './usage-model';
 import type { AbapStatement } from './statement-reader';
 
@@ -128,6 +129,8 @@ export interface ReviewTasks {
 export interface ReviewTaskOptions {
   /** The usage import, when one was made. */
   usage?: UsageReport | null;
+  /** The engine of the project's signed run (`engineVersionOfProject`); this release when absent. */
+  engineVersion?: string | null;
 }
 
 /* ------------------------------------------------------------ entry points */
@@ -138,7 +141,7 @@ export function deriveReviewTasks(source: string, options: ReviewTaskOptions = {
   if (!hasSource) {
     return assemble([], usageTask(options.usage ?? null), true, Boolean(options.usage));
   }
-  return deriveReviewTasksFrom(buildProcessFacts(source), assessCoverage(source), options);
+  return deriveReviewTasksFrom(buildProcessFacts(source), gapsOfRun(source, options.engineVersion), options);
 }
 
 /**

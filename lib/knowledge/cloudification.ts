@@ -69,7 +69,8 @@ export function sapFacts(name: string): SapFacts {
   const release = RELEASE.entries[key];
   const classification = CLASSIFICATION.entries[key];
   const listed = Boolean(release || classification);
-  const customer = isCustomerName(key);
+  // `ENQUEUE_EZ…`/`DEQUEUE_EY…`: generated for a customer's lock object, so the customer's (engine 3.9.0).
+  const customer = isCustomerName(key) || (!listed && /^(?:EN|DE)QUEUE_E[ZY]/.test(key));
   return {
     name: key,
     listed,

@@ -554,7 +554,7 @@ export default function TestingSandboxPage() {
   };
 
   /** The engine's coverage report and the program's routines, read from the source on the project. */
-  const program = useMemo(() => readProgram(project?.legacyCode), [project?.legacyCode]);
+  const program = useMemo(() => readProgram(project?.legacyCode, engineVersionOfProject(project)), [project]);
   /**
    * The findings for the strip's ticks. The evidence engine carries the SAP
    * catalog, so it is loaded after the page rather than in its bundle; until it

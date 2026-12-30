@@ -20,6 +20,8 @@ Engine 5: every ABAP statement has an answer, the rule register holds the condit
 - Code after a statement that always leaves, behind a condition constants close, or in a method nothing creates is no longer described as something the program does — not on the map, in the summary, the requirements, the documentation or the target. It is named once, with its reason. The Transformation page can therefore count fewer findings than Analyze.
 - A program started by `cl=>get_instance( )->run( )` has a full map; it was empty.
 - New findings: tables of another database schema, and data clusters.
+- The lock modules of a customer's own lock object (`ENQUEUE_EZ…`, `DEQUEUE_EZ…`) are the customer's; they no longer count as SAP's.
+- The number of statements not determined is one number: the Business view, the documentation, the review tasks and the Testing page count what the engine of the run counted.
 - *The program writes X into what it creates* is said only where the value reaches a write or a call.
 - Very large or deeply nested sources are read up to a limit (20,000 macro statements, 200,000 names computed at run time); past it the map says so.
 
@@ -45,6 +47,7 @@ Engine 5: every ABAP statement has an answer, the rule register holds the condit
 
 - RAP: every `SELECT`, `UPDATE` and `DELETE` has its own access method, named by its key, with the values of its `WHERE` as parameters and the statement quoted. A generated body that leaves them out is refused. `MESSAGE … INTO` is accepted; routines that only show a list are written by the engine, without a model call; a value kept in the ABAP memory and read back in the same run is kept.
 - RAP: where the source rolls back and goes on, the writes waiting for the save are dropped as in the original; a commit before it keeps its own. A `CLEAR` the source does not make is refused.
+- RAP: selection options declared with `TYPE` or `LIKE`, the parameters of methods that come from an interface of the program, and the fields read through a parameter typed by a table are part of the generated class. A method that chooses between several implementations is given all of them, and its checklist asks for the choice.
 - Code of a carried routine that no run reaches, for example behind a switch that is off, is not built. `TRACE.md` names it with its lines, its statements and the reason.
 
 ### Changed — the delivery package says who wrote what

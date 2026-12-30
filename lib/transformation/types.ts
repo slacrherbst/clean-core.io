@@ -794,8 +794,8 @@ export interface ChecklistItem {
   what: string;
   /** The routine folded into the unit it stands in; null in the unit's own lines. */
   routine: string | null;
-  /** How a body does it: a method of the access layer, `CALL TRANSFORMATION id`, a line in mt_messages, or an attribute that keeps a value of the session. */
-  by: 'method' | 'transformation' | 'message' | 'memory';
+  /** How a body does it: a method of the access layer, `CALL TRANSFORMATION id`, a line in mt_messages, an attribute that keeps a value of the session, or a method of this class that stands for the object's (`object`: their names). */
+  by: 'method' | 'transformation' | 'message' | 'memory' | 'dispatch';
   method: string | null;
   /** The object it touches, as the original names it. */
   object: string;

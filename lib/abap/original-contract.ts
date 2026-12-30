@@ -145,7 +145,7 @@ function inputOf(statement: AbapStatement): SelectionInput | null {
   const tail = m[3];
   const kind: SelectionInputKind = /^SELECT-OPTIONS$/i.test(m[1]) ? 'select-option' : 'parameter';
   const typed = kind === 'select-option'
-    ? /\bFOR\s+([\w/@-]+)/i.exec(tail)
+    ? /\b(?:FOR|TYPE|LIKE)\s+([\w/@-]+)/i.exec(tail)
     : /\b(?:TYPE|LIKE)\s+((?:[\w/]+)(?:-[\w/]+)*)/i.exec(tail);
   const deflt = /\bDEFAULT\s+('(?:[^']|'')*'|[\w/-]+)/i.exec(tail);
   const restrictions: string[] = [];

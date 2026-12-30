@@ -382,6 +382,8 @@ export interface SapObjectStates {
  */
 export interface LevelRuleOptions {
   rule358?: boolean;
+  /** From engine 3.9.0: the lock modules SAP generates for a customer's lock object are the customer's (`isCustomerLockModule`). */
+  ownLocks?: boolean;
 }
 
 /**
@@ -668,6 +670,14 @@ export function isCustomerObject(name: string): boolean {
   const n = (name || '').toUpperCase().trim();
   if (!n) return false;
   return /^[ZY]/.test(n);
+}
+
+/**
+ * A lock module of a customer's lock object. SAP generates `ENQUEUE_<object>` and `DEQUEUE_<object>` for every lock
+ * object, and a customer's is named `EZ…` or `EY…` — so the module is the customer's although its name starts like SAP's.
+ */
+export function isCustomerLockModule(name: string): boolean {
+  return /^(?:EN|DE)QUEUE_E[ZY]/.test((name || '').toUpperCase().trim());
 }
 
 /**

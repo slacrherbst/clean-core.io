@@ -838,7 +838,7 @@ function buildAbapEvidenceRead(
   // every catalog lookup below, so a run of an older engine keeps the findings it signed whatever rule the release
   // defaults to; the partner classifications are read from this engine on and never before.
   const reads358 = engineReads358Apply(engine);
-  const levelRule = reads358 ? { rule358: true } : {};
+  const levelRule = { ...(reads358 ? { rule358: true } : {}), ...(reads390 ? { ownLocks: true } : {}) };
   const catalogOptions = { rule: levelRule, partner: reads358 };
   /** 3.5.8: the deprecated SAP objects the source uses, one entry per object, said once at the end. */
   const deprecatedUses = new Map<string, { name: string; objectType: string; what: string; lines: number[]; snippet: string }>();

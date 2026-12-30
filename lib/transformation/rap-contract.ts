@@ -461,6 +461,20 @@ function readClassDefinitions(statements: readonly AbapStatement[], containers: 
     }
     if (!out.has(def.name)) out.set(def.name, def);
   }
+  // The interfaces the program declares: their methods only, under `INTERFACE <name>`.
+  let intf: ClassDefinition | null = null;
+  for (const st of statements) {
+    if (st.keyword === 'INTERFACE') {
+      const m = /^INTERFACE\s+([\w/]+)([\s\S]*)$/i.exec(st.text);
+      intf = m && !/\b(?:DEFERRED|LOAD)\b/i.test(m[2]) ? { name: m[1].toUpperCase(), parent: null, attributes: [], methods: new Map() } : null;
+      if (intf) out.set(`INTERFACE ${intf.name}`, intf);
+    } else if (st.keyword === 'ENDINTERFACE') intf = null;
+    else if (intf && (st.keyword === 'METHODS' || st.keyword === 'CLASS-METHODS')) {
+      const text = st.text.slice(st.keyword.length).replace(/^\s*:?\s*/, '');
+      const name = /^([\w/]+)/.exec(text)?.[1].toUpperCase();
+      if (name) intf.methods.set(name, { text, line: st.lineStart });
+    }
+  }
   return out;
 }
 
@@ -503,7 +517,9 @@ function methodDeclarationOf(classes: ReadonlyMap<string, ClassDefinition>, owne
     if (d && !/\bREDEFINITION\b/i.test(d.text)) return d;
     cls = cls.parent ? classes.get(cls.parent) : undefined;
   }
-  return null;
+  // `zif_partner~determine`: a method of an interface the program declares itself has its signature there.
+  const [intf, name] = method.split('~');
+  return name ? classes.get(`INTERFACE ${intf}`)?.methods.get(name) ?? null : null;
 }
 
 type MethodSection = 'importing' | 'exporting' | 'changing' | 'returning';
@@ -717,7 +733,8 @@ export function readRapContract(
       continue;
     }
     if (kw === 'SELECT-OPTIONS' || kw === 'RANGES') {
-      const m = /^([\w/]+)\s+FOR\s+([\w/]+(?:-[\w/]+)*)/i.exec(rest);
+      // `s_bukrs TYPE bseg-bukrs`: not what the statement takes, but the program names the field, and the run needs the range.
+      const m = /^([\w/]+)\s+(?:FOR|TYPE|LIKE)\s+([\w/]+(?:-[\w/]+)*)/i.exec(rest);
       if (!m) continue;
       const name = m[1].toLowerCase();
       const of = globalScope.get(m[2].toLowerCase());
@@ -1122,6 +1139,14 @@ function tableFieldsOf(
     const m = declRe.exec(st.text);
     if (!m || !tables.has(m[3].toLowerCase())) continue;
     (m[2] ? tabOf : rowOf).set(m[1].toLowerCase(), m[3].toLowerCase());
+  }
+  // A parameter typed by the table is a row of it as well (`CHANGING cs_header TYPE vbak`).
+  for (const st of statements) {
+    if (!/^(?:FORM|METHODS|CLASS-METHODS)$/i.test(st.keyword)) continue;
+    for (const m of st.text.matchAll(/([a-z_][\w/]*)\s*\)?\s+(?:TYPE|LIKE|STRUCTURE)\s+(\/?[a-z][\w/]*)(?![\w/-])/gi)) {
+      const [name, table] = [m[1].toLowerCase(), m[2].toLowerCase()];
+      if (tables.has(table) && !rowOf.has(name) && !tabOf.has(name)) rowOf.set(name, table);
+    }
   }
   for (const st of statements) {
     const m = /^(?:LOOP\s+AT|READ\s+TABLE)\s+([\w/]+)\b[\s\S]*?\b(?:INTO\s+(?:DATA\(\s*)?|ASSIGNING\s+(?:FIELD-SYMBOL\(\s*)?)(<?[\w/]+>?)/i.exec(st.text);
