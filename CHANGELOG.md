@@ -16,6 +16,9 @@ New screens. Only the interface changes: runs, signatures, scores and the engine
 - **Management** starts with *Could SAP standard do this?*, then what the four ways cost, what happens if nothing changes, and what is needed from the reader. No code.
 - The view switch stands under the tools, as large as they are, and says what each view answers. The tools and the switch stay visible while scrolling.
 - *Decide* stands in the tool row between Analyze and Economics.
+- The IT view opens the code at the first routine, with no line chosen; only a line you click opens another place. The list of all findings has its own card with a button, right under what to solve first.
+- Under the process map one closed line, *About this map*, holds the counts and where the names come from.
+- The same figure on every page: findings are counted once, with the places they stand at (31 findings at 39 places). Amounts from the code read 50,000 everywhere; the code quote stays as written. A routine has one plain name in every tool.
 
 ### Changed — the opening screen before Analyze (ADR-146, ADR-153)
 
