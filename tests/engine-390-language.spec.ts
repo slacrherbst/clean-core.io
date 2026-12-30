@@ -171,6 +171,7 @@ START-OF-SELECTION.
   test('a check that is a method says what it answers, not that it is good', () => {
     const ctx = plainContext('REPORT z.', { engineVersion: NEW });
     expect(conditionToPhrase('check_open_orders( ls_header ) = abap_true', ctx)).toBe('“Check open orders” says yes');
+    expect(conditionToPhrase('1 = 2', ctx)).toBe('Never the case');
   });
 
   test('a list declared with the program\'s own row type is not the messages of SAP', () => {

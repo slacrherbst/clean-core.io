@@ -1773,6 +1773,12 @@ function atomText(c: Extract<Cond, { k: 'cmp' }>, env: Env): AtomText {
       return { key, subject: field, full: `${field} ${pred}`, pred, arm: sentenceCase(pred) };
     }
   }
+  // 3.9.0: `IF 1 = 2` — two fixed numbers, a branch kept for the where-used list: it asks nothing of the case.
+  if (env.ctx.words && (c.op === '=' || c.op === '<>') && /^\d+$/.test(left) && /^\d+$/.test(c.right.trim())) {
+    const holds = (Number(left) === Number(c.right)) === (c.op === '=');
+    const full = holds ? 'Always the case' : 'Never the case';
+    return { key, subject: full, full, pred: holds ? 'always' : 'never', arm: full };
+  }
   // 3.9.0: a constant asked for (`c_active = 'X'`) is a switch the code fixes: its name, not its value.
   let subject = env.ctx.words && env.ctx.constants.has(leftLower) ? variableWordsOrUnknown(leftLower, env.ctx.words) : humaniseOperand(left, env.ctx, env.short);
   const rightLower = cleanIdentifier(c.right);
