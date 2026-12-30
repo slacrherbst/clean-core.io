@@ -191,19 +191,19 @@
   }
 
   /* ---- a list to pick from ---- */
-  .u3-pick ul {
+  .u3-plist ul {
     margin: 0;
     padding: 0;
     list-style: none;
   }
-  .u3-card .u3-pick h3 {
+  .u3-card .u3-plist h3 {
     margin: 12px 10px 4px;
     color: var(--cc-ink-muted);
     font-size: 13px;
     font-weight: 700;
     letter-spacing: 0;
   }
-  .u3-pick button {
+  .u3-plist button {
     display: flex;
     gap: 8px;
     align-items: center;
@@ -220,45 +220,45 @@
     text-align: left;
     cursor: pointer;
   }
-  .u3-pick button:hover {
+  .u3-plist button:hover {
     background: var(--cc-surface-muted);
   }
-  .u3-pick button > i {
+  .u3-plist button > i {
     flex: 0 0 26px;
     color: var(--cc-ink-muted);
     font-size: 13px;
     font-style: normal;
     font-variant-numeric: tabular-nums;
   }
-  .u3-pick button > span {
+  .u3-plist button > span {
     flex: 1;
     min-width: 0;
     overflow-wrap: anywhere;
   }
-  .u3-pick button > em {
+  .u3-plist button > em {
     flex: none;
     color: var(--cc-ink-muted);
     font-size: 12px;
     font-style: normal;
   }
-  .u3-pick em > svg {
+  .u3-plist em > svg {
     width: 18px;
     height: 18px;
   }
-  .u3-pick em[data-tone='ok'] {
+  .u3-plist em[data-tone='ok'] {
     color: var(--cc-accent);
   }
-  .u3-pick em[data-tone='bad'] {
+  .u3-plist em[data-tone='bad'] {
     color: var(--cc-error);
   }
-  .u3-pick button[aria-current='true'] {
+  .u3-plist button[aria-current='true'] {
     background: var(--cc-ink);
     color: var(--cc-on-dark);
   }
-  .u3-pick button[aria-current='true'] > :is(i, em) {
+  .u3-plist button[aria-current='true'] > :is(i, em) {
     color: var(--cc-line);
   }
-  .u3-pick-none {
+  .u3-plist-none {
     margin: 0;
     padding: 14px 10px;
     color: var(--cc-ink-muted);
@@ -386,6 +386,12 @@
   .u3-bench-body > div:first-child {
     border-right: 1px solid var(--cc-line);
     padding: 12px;
+  }
+  /* Hundreds of cases stay beside the one that is open. */
+  .u3-bench-body > div:first-child:has(.u3-plist) {
+    max-height: 720px;
+    overflow: auto;
+    scrollbar-width: thin;
   }
   .u3-bench-foot {
     display: flex;
@@ -529,7 +535,14 @@
     border-top: 1px solid var(--cc-line);
     padding-top: 18px;
   }
-  .u3-case-end > p {
+  .u3-case-end h4 {
+    margin: 0;
+    color: var(--cc-ink);
+    font-size: 16px;
+    font-weight: 700;
+    line-height: 24px;
+  }
+  .u3-case-end p {
     margin: 0;
     color: var(--cc-ink-muted);
     font-size: 13px;
@@ -983,7 +996,7 @@
       border-right: 0;
       border-bottom: 1px solid var(--cc-line);
     }
-    .u3-bench-body > div:first-child:has(.u3-pick) {
+    .u3-bench-body > div:first-child:has(.u3-plist) {
       max-height: 330px;
       overflow: auto;
     }
@@ -1075,7 +1088,7 @@
       margin-left: 0;
     }
     .u3-segs > button,
-    .u3-pick button {
+    .u3-plist button {
       min-height: 44px;
     }
     .u3-meter {

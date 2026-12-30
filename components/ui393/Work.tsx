@@ -91,10 +91,10 @@ export interface PickItem {
 }
 
 /** A list to pick one entry from, under small headings. */
-export function PickList({ label, groups, value, onPick, empty }: { label: string; groups: ReadonlyArray<{ key: string; title?: string; items: readonly PickItem[] }>; value: string | null; onPick: (key: string) => void; empty?: string }) {
-  if (!groups.some((g) => g.items.length)) return <p className="u3-pick-none">{empty ?? 'Nothing to show.'}</p>;
+export function GroupedPickList({ label, groups, value, onPick, empty }: { label: string; groups: ReadonlyArray<{ key: string; title?: string; items: readonly PickItem[] }>; value: string | null; onPick: (key: string) => void; empty?: string }) {
+  if (!groups.some((g) => g.items.length)) return <p className="u3-plist-none">{empty ?? 'Nothing to show.'}</p>;
   return (
-    <div role="group" aria-label={label} className="u3-pick">
+    <div role="group" aria-label={label} className="u3-plist">
       {groups.map((g) =>
         g.items.length ? (
           <div key={g.key}>

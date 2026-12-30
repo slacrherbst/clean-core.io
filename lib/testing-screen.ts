@@ -16,6 +16,7 @@ import { buildProcessFactsFor } from './abap/process-facts';
 import { conditionToPhrase, humaniseField, plainContext, type PlainContext } from './abap/plain-language';
 import type { CoverageReport } from './abap/coverage';
 import { gapsOfRun } from './abap/gaps-of-run';
+import { csvCell } from './csv-formula';
 import { APP_VERSION } from './version';
 
 export interface LineSpan {
@@ -83,7 +84,8 @@ const spans = (anchors: ReadonlyArray<{ lineStart: number; lineEnd: number }>, m
 const sentence = (s: string) => {
   const t = s.trim();
   if (!t) return t;
-  const up = t.charAt(0).toUpperCase() + t.slice(1);
+  // A name from the code keeps its own spelling.
+  const up = /^\S*_/.test(t) ? t : t.charAt(0).toUpperCase() + t.slice(1);
   return /[.!?…”"]$/.test(up) ? up : `${up}.`;
 };
 const lower = (s: string) => (/^[A-Z][a-z]/.test(s) ? s.charAt(0).toLowerCase() + s.slice(1) : s);
@@ -217,4 +219,33 @@ export function buildTestingScreen(source: string | null | undefined, engineVers
     notProven: groups.filter((g) => g.rows.length > 0),
     places: places.length,
   };
+}
+
+/** What the reader saw with a case, and when. Kept on the open page only. */
+export type CaseMarks = Readonly<Record<string, { ok: boolean; at: string }>>;
+
+/** The page's title: how many cases there are, and how far the reader is with them. */
+export function casesTitle(n: number, done: number, bad: number, fromSap: boolean): string {
+  if (n === 0) return 'No case could be read from this program.';
+  const cases = n === 1 ? '1 case' : `${n} cases`;
+  if (done === 0) return `${cases} to try. ${fromSap ? 'The small checks have a result from SAP.' : 'No result from SAP yet.'}`;
+  if (bad > 0) return `${done} of ${cases} tried. ${bad} ended differently.`;
+  return done === n ? `${n === 1 ? 'The case' : `All ${cases}`} worked, as you saw it.` : `${done} of ${cases} tried. ${n - done} to go.`;
+}
+
+/** The cases are a list of their own: the package holds what was written, so the page never says they travel in it. */
+export function casesClosing(n: number, done: number): string {
+  if (n === 0) return 'The package says by name what nobody has proven.';
+  return done > 0 ? 'The package holds what was analyzed and written. Your marks are not in it: take the list with you and add it.' : 'The package holds what was analyzed and written, and says that nothing is tested. The list of cases is a file of its own.';
+}
+
+/** The list to take along: one line per case, with the marks made so far. */
+export function caseListCsv(cases: readonly TestCase[], marks: CaseMarks): string {
+  const lines = (c: TestCase) => c.lines.map((l) => (l.lineStart === l.lineEnd ? `L${l.lineStart}` : `L${l.lineStart}-${l.lineEnd}`)).join(' ');
+  return [
+    ['Case', 'About', 'What is tried', 'Take this', 'This should happen', 'Lines in the code', 'Ask the department', 'What happened', 'Marked at'],
+    ...cases.map((c, i) => [i + 1, c.group, c.title, c.take, c.expect, lines(c), c.question ?? '', marks[c.id] ? (marks[c.id].ok ? 'It worked like this' : 'Something else happened') : '', marks[c.id]?.at ?? '']),
+  ]
+    .map((row) => row.map(csvCell).join(','))
+    .join('\r\n');
 }
