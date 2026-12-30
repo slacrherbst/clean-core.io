@@ -32,6 +32,7 @@ import {
   compareRows,
   compareSub,
   howItPoints,
+  weighsOnly,
   knownFunctions,
   measuredUse,
   notRead,
@@ -131,6 +132,7 @@ export default function DecideView(p: DecideViewProps) {
   const { at, onLook, facts } = p;
   const [given, setGiven] = React.useState<Answers>({ standard: '?', used: '?', called: '?' });
   const reading = readingOf(facts.findings);
+  const weighs = weighsOnly(facts);
   const say = saysDecide(facts, given, reading);
   const reasons = reasonsOf(at, facts, say.answers, reading);
   const measured = measuredUse(facts.cards);
@@ -392,8 +394,8 @@ export default function DecideView(p: DecideViewProps) {
             />
             {p.kept.record}
           </Fold>
-          <Fold title="How the evidence points to one way">
-            <DefList items={howItPoints(facts, reading)} note="If no way or more than one way stands out, this page says so and points to none." />
+          <Fold title={weighs ? 'How the reasons are found' : 'How the evidence points to one way'}>
+            <DefList items={howItPoints(facts, reading)} note={weighs ? 'The code alone puts no way first. Only your answers can do that on this page, and they are not kept.' : 'If no way or more than one way stands out, this page says so and points to none.'} />
           </Fold>
           <Fold title="What could not be read">
             <DefList items={notRead(facts)} />

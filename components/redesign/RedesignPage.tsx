@@ -23,7 +23,7 @@ import { useWorkspaceRevision } from '@/hooks/useWorkspaceRevision';
 import { missingFilesOf, openCallsOf } from '@/lib/abap/missing-files';
 import { proposeEffort, proposeMaintenanceBaseline } from '@/lib/cost-assumptions';
 import { ROUTE_WORDS, codeOfChoice, decideCostLine, decisionBasisOf, followedIndicationReason, reasonRequired, rebuildRoutes } from '@/lib/decide';
-import type { DecideFacts } from '@/lib/decide-view';
+import { openingWay, type DecideFacts } from '@/lib/decide-view';
 import { decisionCardView } from '@/lib/decision-card';
 import { optionCodeOf, withoutSourcePaths } from '@/lib/decision-manager';
 import { DECISION_OPTION_LABELS, optionOfArchitecture, type DecisionOption } from '@/lib/decision-options';
@@ -203,7 +203,7 @@ export default function RedesignPage({ projectId }: { projectId: string }) {
   const recordedRoute = chosen === 'rebuild' && isTargetArchitecture(recordedCode) ? recordedCode : null;
   const outdated = record !== null && program.state.stage === 'outdated';
 
-  const at: DecisionOption = look ?? chosen ?? indicated ?? 'rebuild';
+  const at: DecisionOption = look ?? chosen ?? indicated ?? openingWay(cards);
   // No route the reader chose and none the analysis names: a Rebuild waits for one, never a silent default.
   const rebuildRoute = route ?? engineRoute;
   const shownRoute = recordedRoute ?? rebuildRoute;

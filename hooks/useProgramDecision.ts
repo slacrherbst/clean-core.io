@@ -5,6 +5,8 @@ import { getAuth } from '@/lib/firebase';
 import { useFitByPlatform } from '@/hooks/useFitByPlatform';
 import { useProcessStates } from '@/hooks/useProcessStates';
 import { decisionOptionsView, type DecisionOptionsView } from '@/lib/decision-option-signals';
+import { criteriaOfRun } from '@/lib/decision-criteria';
+import { engineVersionOfProject } from '@/lib/run-engine-version';
 import { outdatedReasonsOfAnswer } from '@/lib/decision-cost';
 import { executiveSubject } from '@/lib/management-executive';
 import { heldRead, programReadKey, type DecisionRead, type Loaded } from '@/lib/management-overview';
@@ -151,6 +153,7 @@ export function useProgramDecision(project: Project | null, projectId: string, r
   }, [findingsNow, ruleStates.outcome]);
 
   const subject = executiveSubject(project?.legacyCode, project?.name?.trim() || 'this program');
+  const criteria = useMemo(() => criteriaOfRun(engineVersionOfProject(project), findingsNow.state === 'ready' ? findingsNow.value : null), [project, findingsNow]);
   const options = useMemo(() => {
     const read = decision.state === 'ready' ? decision.value : null;
     const confirmed = read?.stored && read.stored.status === 'confirmed' ? read.stored : null;
@@ -168,8 +171,10 @@ export function useProgramDecision(project: Project | null, projectId: string, r
       engineRoute: read?.engineRoute ?? null,
       usage: project?.usageReport ?? null,
       economics: project?._economics ?? null,
+      // Engine 6b (3.9.4): the reasons for and against each option, no option put first.
+      ...(criteria !== undefined ? { criteria } : {}),
     });
-  }, [decision, subject, hasRun, fit, project]);
+  }, [decision, subject, hasRun, fit, project, criteria]);
 
   const read = decision.state === 'ready' ? decision.value : null;
   const choice = useMemo(

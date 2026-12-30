@@ -11,6 +11,7 @@ import { gradeKey, type ObjectUse } from '@/lib/abap/abcd-classification';
 import type { EvidenceFinding } from '@/lib/abap/evidence-model';
 import { publicCloudFitLookupObjects, resolvePublicCloudFit } from '@/lib/abap/public-cloud-fit-resolver';
 import type { DecideFacts } from '@/lib/decide-view';
+import { criteriaOfRun } from '@/lib/decision-criteria';
 import { decisionOptionsView } from '@/lib/decision-option-signals';
 import { DEMO_OBJECT_NAME } from '@/lib/demo-marks';
 import type { DemoWorkspaceData } from '@/lib/demo-workspace';
@@ -44,6 +45,7 @@ export function demoDecideFacts({ demo, source, itFindings }: Pick<DemoWorkspace
     },
   });
   const route = demo.design.recommendedRoute ? recommendationOfRoute({ recommendedRoute: demo.design.recommendedRoute }) : null;
+  const criteria = criteriaOfRun(APP_VERSION, itFindings);
   const options = decisionOptionsView({
     subject: DEMO_OBJECT_NAME,
     mode: 'demo',
@@ -57,6 +59,7 @@ export function demoDecideFacts({ demo, source, itFindings }: Pick<DemoWorkspace
     engineRoute: route,
     usage: null,
     economics: null,
+    ...(criteria !== undefined ? { criteria } : {}),
   });
   return {
     cards: options.cards,

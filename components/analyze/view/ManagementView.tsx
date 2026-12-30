@@ -52,6 +52,8 @@ export interface ManagementViewProps {
   standard: { rows: readonly StandardRow[]; sentence: string | null; limit?: string | null };
   cost: { basis: 'stored' | 'typical' | 'none'; assumptions: CostAssumptions | null };
   options: readonly ManagementOption[];
+  /** From engine 6b on: reasons per way, and no way the evidence points to. */
+  weighs?: boolean;
   decision: { decided: boolean; answer: string | null; who: string | null };
   consequences: readonly Consequence[];
   risks: ManagementRisks | null;
@@ -184,7 +186,7 @@ export default function ManagementView(p: ManagementViewProps) {
             p.decision.decided ? (
               <span data-decision-who="">{p.decision.who ?? 'Recorded by the signed-in account: a self-declaration, not a mandate.'}</span>
             ) : (
-              <span data-analyze-indication="">{indicated ? `The evidence points to ${indicated.label}. An indication, not a decision.` : 'The evidence does not point to one way yet.'}</span>
+              <span data-analyze-indication="">{indicated ? `The evidence points to ${indicated.label}. An indication, not a decision.` : p.weighs ? 'There are reasons for and against each way. Nobody has decided yet.' : 'The evidence does not point to one way yet.'}</span>
             )
           }
         />

@@ -89,6 +89,7 @@ import { engineVersionOfProject } from '@/lib/run-engine-version';
 import { packedDecimalFields } from '@/lib/generated-code-lints';
 import { developerGuidelinesMarkdown, type GuidelineFinding } from '@/lib/developer-guidelines';
 import type { StandardAnswer } from '@/lib/abap/standard-answer';
+import type { OptionCriterion } from '@/lib/decision-criteria';
 import { deliveryFactsOf, ruleFactsFromSource, ruleFactsOf, ruleTestInputOf, scoreFactsOf, type ScoreEvidence } from '@/lib/delivery-facts';
 import { readProcessStatesOutcome, type StatesReadRefusal } from '@/lib/process-states-client';
 import { auditPackSealState, type AuditPackSealState } from '@/lib/audit-pack-seal';
@@ -135,16 +136,24 @@ async function readScoreEvidence(projectId: string): Promise<{ evidence: (ScoreE
   }
 }
 
-/** The SAP standard functions known for this program (3.9.2). Not read: the package leaves the section out. */
-async function readStandardAnswer(projectId: string): Promise<StandardAnswer | null> {
+/**
+ * The SAP standard functions known for this program (3.9.2) and what the code says for and against each option (3.9.4).
+ * Not read: the package leaves the section out, and the weighing says that its reasons are not at hand.
+ */
+async function readStandardAnswer(projectId: string): Promise<{ standard: StandardAnswer | null; optionCriteria: OptionCriterion[] | null }> {
+  const unread = { standard: null, optionCriteria: null };
   try {
     const token = await getAuth().currentUser?.getIdToken();
-    if (!token) return null;
+    if (!token) return unread;
     const res = await fetch(`/api/projects/${encodeURIComponent(projectId)}/findings`, { headers: { Authorization: `Bearer ${token}` } });
-    const body = (await res.json().catch(() => null)) as { standard?: StandardAnswer } | null;
-    return res.ok && body?.standard && Array.isArray(body.standard.matches) ? body.standard : null;
+    const body = (await res.json().catch(() => null)) as { standard?: StandardAnswer; optionCriteria?: OptionCriterion[] } | null;
+    if (!res.ok || !body) return unread;
+    return {
+      standard: body.standard && Array.isArray(body.standard.matches) ? body.standard : null,
+      optionCriteria: Array.isArray(body.optionCriteria) ? body.optionCriteria : null,
+    };
   } catch {
-    return null;
+    return unread;
   }
 }
 
@@ -536,7 +545,7 @@ export default function DeliveryPage() {
       // What STATUS.md and docs/decision.md say comes from records: the
       // confirmed business rules and the findings behind the score are read
       // from their routes now; a read that fails is said, never filled in.
-      const [statesRead, evidenceRead, standard] = await Promise.all([
+      const [statesRead, evidenceRead, { standard, optionCriteria }] = await Promise.all([
         readProcessStatesOutcome(projectId as string),
         readScoreEvidence(projectId as string),
         readStandardAnswer(projectId as string),
@@ -569,6 +578,7 @@ export default function DeliveryPage() {
         ...(keyUserGateOpen(project)
           ? { keyUser: evidenceRead.evidence?.keyUser ?? null }
           : {}),
+        optionCriteria,
       });
       // Roadmap 3.0.19: the engine's key-user step list, from the same evidence read, as docs/key-user-steps.md.
       const keyUserList = keyUserStepsOf(evidenceRead.evidence, project);

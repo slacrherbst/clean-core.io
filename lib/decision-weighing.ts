@@ -24,10 +24,14 @@
  * No amount and no effort is filled in (missing Economics figures stay missing),
  * and a reading the evidence does not give stays "not determined" with why.
  *
+ * From engine 6b (3.9.4) no option is put first: the rows carry the reasons for and against each one, the engine's route
+ * says where a rebuild would run, and the sentence names no option the evidence speaks for.
+ *
  * Pure. A view: derived when the record is written, never stored or signed.
  */
 
 import { decisionOptionsView, OPTION_SIGNAL_WORDS, type OptionSignal } from './decision-option-signals';
+import type { OptionCriterion } from './decision-criteria';
 import { circularReason, readOptionComparison, type ComparedOption } from './design-option-comparison';
 import type { DecisionStatus, ProjectDecision } from './project-decision';
 import type { StandardFit } from './standard-fit';
@@ -85,6 +89,8 @@ export interface DecisionWeighingSource {
    * before 3.0.19) — the row says it is not determined.
    */
   keyUser?: Pick<KeyUserRouteBasis, 'scope' | 'sentence' | 'parts'> | null;
+  /** The criteria of a run of engine 6b or later (`criteriaOfRun`); absent for a run of an earlier engine. */
+  criteria?: readonly OptionCriterion[] | null;
 }
 
 /** Said for Keep when the caller holds no fit to SAP standard (the delivery package reads none). */
@@ -121,7 +127,9 @@ export function decisionWeighing(src: DecisionWeighingSource): DecisionWeighing 
     engineRoute: src.engineRoute,
     usage: src.usage,
     economics: null,
+    ...(src.criteria !== undefined ? { criteria: src.criteria } : {}),
   });
+  const weighs = src.criteria !== undefined;
   const card = (o: 'keep' | 'standard' | 'rebuild' | 'retire') => view.cards.find((c) => c.option === o)!;
 
   const comparison = readOptionComparison(designObject(src.design));
@@ -142,6 +150,12 @@ export function decisionWeighing(src: DecisionWeighingSource): DecisionWeighing 
       return {
         signal: 'against',
         why: `The engine reads the whole program as key-user extensibility, so building it ${key === 'rap' ? 'in-app (RAP)' : 'side by side (CAP)'} departs from the recommendation and needs a reason. It stays the route for any part whose key-user candidate does not hold.`,
+      };
+    }
+    if (src.engineRoute === key && weighs) {
+      return {
+        signal: 'weighed',
+        why: [`If it is rebuilt, this is the route the engine reads from the code.`, reasoning ? `The router: ${sentence(reasoning)}` : '', sentence(rebuild.reason)].filter(Boolean).join(' '),
       };
     }
     if (src.engineRoute === key) {
@@ -166,7 +180,7 @@ export function decisionWeighing(src: DecisionWeighingSource): DecisionWeighing 
     const ku = src.keyUser;
     if (!src.hasRun) return { signal: 'not-determined', why: rebuild.reason };
     if (!ku) return { signal: 'not-determined', why: 'The key-user reading of the signed run is not at hand here — an engine before 3.0.19, or the engine’s evidence could not be read — so whether key-user tools cover a part is not determined.' };
-    if (ku.scope === 'whole-program') return { signal: 'for', why: ku.sentence };
+    if (ku.scope === 'whole-program') return { signal: weighs ? 'weighed' : 'for', why: weighs ? `If it is rebuilt, this is the route the engine reads from the code. ${ku.sentence}` : ku.sentence };
     if (ku.scope === 'partial') return { signal: 'not-determined', why: `In part only: ${ku.sentence}` };
     return { signal: 'against', why: ku.sentence };
   };
@@ -187,7 +201,14 @@ export function decisionWeighing(src: DecisionWeighingSource): DecisionWeighing 
     by('against').length ? `against ${list(by('against'))}` : '',
     by('not-determined').length ? `and does not determine ${list(by('not-determined'))}` : '',
   ].filter(Boolean);
-  const reason = `Weighed on the engine's readings of the signed run: ${parts.join('; ')}.`;
+  const weighed = [
+    by('weighed').length ? `there are reasons listed for ${list(by('weighed'))}` : '',
+    by('against').length ? `a route the engine does not read from the code is ${list(by('against'))}` : '',
+    by('not-determined').length ? `not determined is ${list(by('not-determined'))}` : '',
+  ].filter(Boolean);
+  const reason = weighs
+    ? `Weighed on the engine's readings of the signed run: ${weighed.join('; ')}. The code puts no option first.`
+    : `Weighed on the engine's readings of the signed run: ${parts.join('; ')}.`;
   // The weighing names its readings, never the choice as its own reason.
   return { rows, reason: circularReason(reason) ? 'The weighing could not be stated without restating the choice.' : reason };
 }

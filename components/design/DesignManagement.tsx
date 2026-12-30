@@ -131,7 +131,7 @@ export default function DesignManagement({ ctx, board, decisions }: { ctx: Desig
         facts={
           build
             ? [
-                { icon: <Hammer aria-hidden={true} />, title: !r?.route ? 'A rebuild, place not determined' : cap ? 'A rebuild beside your SAP system' : 'A rebuild on your SAP system', text: decided ? (decision.case === 'rebuild' ? 'This way is chosen.' : `Decided is something else: ${decision.label}.`) : 'The code points there. Nobody has chosen it yet.' },
+                { icon: <Hammer aria-hidden={true} />, title: !r?.route ? 'A rebuild, place not determined' : cap ? 'A rebuild beside your SAP system' : 'A rebuild on your SAP system', text: decided ? (decision.case === 'rebuild' ? 'This way is chosen.' : `Decided is something else: ${decision.label}.`) : 'The draft on this page. Nobody has chosen this way yet.' },
                 { icon: <CalendarDays aria-hidden={true} />, title: money.rebuildDays ? `About ${money.rebuildDays} of work` : 'No estimate of the work yet', text: money.rebuildDays ? 'From Economics. A typical range, not a quote.' : 'Economics works it out from the size of the program.' },
                 { icon: <Coins aria-hidden={true} />, title: money.rebuild ? `${money.rebuild} over ${money.years}` : 'No cost figures yet', text: money.rebuild ? (money.keep ? `Keeping it costs ${money.keep}. Also from Economics.` : 'From Economics. Keeping it is not priced yet.') : 'They are entered in Economics.' },
                 { icon: <Puzzle aria-hidden={true} />, title: 'SAP standard may do it for less', text: 'The code cannot tell. That check comes first.' },

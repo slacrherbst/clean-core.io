@@ -27,6 +27,8 @@ import { readSapTypeReferences } from '@/lib/abap/sap-class-references';
 import { engineReads340Apply } from '@/lib/abap/engine-reads-340-gate';
 import { engineReads392Apply } from '@/lib/abap/engine-reads-392-gate';
 import { standardAnswerOf } from '@/lib/standard-library';
+import { codeCriteria } from './decision-criteria';
+import { engineReads394Apply } from './abap/engine-reads-394-gate';
 import { cleanSource } from '@/lib/abap/input-hygiene';
 import { APP_VERSION } from '@/lib/version';
 import { countSourceLines } from '@/lib/source-lines';
@@ -187,6 +189,7 @@ export function findingsOf(
     return rowOf(finding, routine, covering, inRoutine, catalogSnapshot);
   });
 
+  const standard = engineReads392Apply(engine) ? standardAnswerOf(source, engine) : null;
   return {
     rows,
     uses: usesOf(
@@ -201,7 +204,9 @@ export function findingsOf(
       ? { ddicTypes: ddicTypeGroups(cleanSource(source), catalogSnapshot) }
       : {}),
     // From 3.9.2: the standard functions known for this task, display only.
-    ...(engineReads392Apply(engine) ? { standard: standardAnswerOf(source, engine) } : {}),
+    ...(standard ? { standard } : {}),
+    // From 3.9.4: what the code says for and against each option, display only.
+    ...(engineReads394Apply(engine) ? { optionCriteria: codeCriteria({ findings: rows, standard, source }) } : {}),
     sourceSha256: sha256Hex(source),
     rulesDerived: rules.rules.length,
     catalog: getCatalogSnapshotRef(catalogSnapshot),

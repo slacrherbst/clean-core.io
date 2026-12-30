@@ -347,6 +347,7 @@ const LABEL = 'm-0 text-[11px] font-semibold tracking-[0.08em] text-cc-ink-muted
 const SIGNAL_STATE: Record<OptionSignal, 'information' | 'warning' | 'neutral'> = {
   for: 'information',
   against: 'warning',
+  weighed: 'neutral',
   'not-determined': 'neutral',
 };
 

@@ -6,9 +6,13 @@
  * It measures nothing itself. The evidence for a way is `decisionOptionsView` (ADR-079), the parts and lines are the
  * findings of the run, the amounts are `decideCostLine`. Three answers only a person can give change the reasons on the
  * page at once; they are never stored and never change what the server reads as indicated.
+ *
+ * For a run of engine 6b (3.9.4) the cards carry reasons and no verdict (`lib/decision-criteria.ts`): the page then points
+ * to a way only after a person has answered, never from the code or the usage figures alone.
  */
 import type { DecideCostLine } from './decide';
 import { DECISION_OPTIONS, DECISION_OPTION_LABELS, type DecisionOption } from './decision-options';
+import type { CriterionKey, OptionCriterion } from './decision-criteria';
 import type { OptionCard } from './decision-option-signals';
 import type { ItFindingRow, ItFindingsSource } from './it-findings';
 import type { TargetArchitectureCode } from './project-commands';
@@ -135,6 +139,7 @@ export function readingOf(source: ItFindingsSource | null): DecideReading {
 export function measuredUse(cards: readonly OptionCard[]): Exclude<Answer, '?'> | null {
   const retire = cards.find((c) => c.option === 'retire');
   if (!retire || retire.provenance !== 'imported') return null;
+  if (retire.criteria) return retire.criteria.some((c) => c.key === 'usage-zero') ? 'n' : retire.criteria.some((c) => c.key === 'usage-runs') ? 'y' : null;
   return retire.signal === 'for' ? 'n' : retire.signal === 'against' ? 'y' : null;
 }
 
@@ -144,6 +149,12 @@ export function pointsTo(f: DecideFacts, a: Answers): DecisionOption | null {
   if (a.standard === 'y') return 'standard';
   return f.indicated;
 }
+
+/** Whether the cards carry reasons and no verdict: a run of engine 6b or later. */
+export const weighsOnly = (f: Pick<DecideFacts, 'cards'>): boolean => f.cards.some((c) => c.criteria !== undefined);
+
+/** The way the page opens on when none is chosen or indicated: the first of the list from engine 6b on, so none is put forward. */
+export const openingWay = (cards: DecideFacts['cards']): DecisionOption => (weighsOnly({ cards }) ? DECISION_OPTIONS[0] : 'rebuild');
 
 /* -------------------------------------------------------------- the reasons */
 
@@ -159,10 +170,14 @@ export function reasonsOf(way: DecisionOption, f: DecideFacts, a: Answers, r: De
   const rules = r.rules > 0 ? r.rules : null;
   const measured = measuredUse(f.cards);
   const range = f.cost.range[way];
+  // Engine 6b: the criteria of the card that this page does not say in its own words already.
+  const criterion = (...keys: CriterionKey[]): Reason[] =>
+    (card?.criteria ?? []).filter((c) => keys.includes(c.key)).map((c: OptionCriterion) => ({ title: c.title, ...(c.text ? { text: c.text } : {}), ...(c.lines.length > 0 ? { lines: c.lines } : {}) }));
 
   if (way === 'keep') {
     out.for.push({ title: 'No project', text: 'Nothing to design, build or test now.' });
     if (card?.signal === 'for') out.for.push({ title: 'Nothing in the code stands in the way of a clean SAP core', text: plain(card.reason) });
+    out.for.push(...criterion('no-hard'));
     if (rules) out.for.push({ title: rules === 1 ? 'Its one rule stays as it is' : `All ${rules} rules stay as they are`, text: 'The work goes on tomorrow the way it does today.' });
     if (r.modified.length > 0) out.against.push({ title: 'It changes SAP’s own code', text: 'Every upgrade can overwrite the change.', lines: linesOf(r.modified) });
     if (r.sapWrites.length > 0)
@@ -172,19 +187,28 @@ export function reasonsOf(way: DecisionOption, f: DecideFacts, a: Answers, r: De
         lines: linesOf(r.sapWrites),
       });
     if (r.screens.length > 0) out.against.push({ title: 'It can break with an SAP upgrade', text: 'It fills in an SAP screen by itself. A changed screen stops it.', lines: linesOf(r.screens) });
+    const native = card?.criteria ? (f.findings?.rows ?? []).filter((x) => !x.notReached && x.kind === 'native-sql') : [];
+    if (native.length > 0) out.against.push({ title: 'It uses native SQL', text: 'It reads or writes the database past ABAP. A change in the database can stop it.', lines: linesOf(native) });
+    // A user exit, a recorded session: named by the criterion where no line above says it.
+    if (out.against.length === 0) out.against.push(...criterion('hard'));
+    out.against.push(...criterion('blocking'));
     if (card?.signal === 'against' && out.against.length === 0) out.against.push({ title: 'It stands in the way of a clean SAP core', text: first(card.reason) });
     if (range && DECISION_OPTIONS.every((x) => x === 'keep' || (f.cost.range[x] !== null && f.cost.range[x]![1] < range[0])))
       out.against.push({ title: `It costs the most${over(f)}`, text: `${upper(f.cost.cost.keep!)}, for upgrades and yearly care.` });
     if (card?.signal === 'not-determined') out.open.push({ title: 'Whether it stands in the way of a clean SAP core', text: plain(card.reason) });
+    out.open.push(...criterion('open-write', 'fit-unread', 'code-unread'));
     out.open.push({ title: 'How far it holds back your next SAP upgrade', text: 'The code does not say. Your IT can judge it.' });
   }
 
   if (way === 'rebuild') {
+    out.for.push(...criterion('built-form'));
     if (f.route) out.for.push({ title: 'There is a route', text: ROUTE_TEXT[f.route] ?? 'The analysis names one.' });
     if (r.successors.count > 0)
       out.for.push({ title: r.successors.count === 1 ? 'SAP names a supported interface for data it uses' : `SAP names supported interfaces for ${count(r.successors.count)} kinds of data it uses`, lines: r.successors.lines });
     if (rules) out.for.push({ title: 'You keep your own rules', text: rules === 1 ? 'Its one rule moves over, or is dropped on purpose.' : `All ${rules} move over one by one, or are dropped on purpose.` });
     if (card?.signal === 'against') out.against.push({ title: 'Something has to be cleared first', text: plain(card.reason) });
+    for (const c of criterion('contract')) out.against.push({ title: 'Something has to be cleared first', text: `${plain(c.title)}.` });
+    out.against.push(...criterion('adapt'));
     if (r.open.count > 0)
       out.against.push({ title: `For ${many(r.open.count, `${r.successors.count > 0 ? 'other ' : ''}SAP part`, `${r.successors.count > 0 ? 'other ' : ''}SAP parts`)} we found no named replacement`, text: r.open.count === 1 ? 'The new design has to solve it.' : 'The new design has to solve them.', lines: r.open.lines });
     out.against.push({
@@ -203,7 +227,8 @@ export function reasonsOf(way: DecisionOption, f: DecideFacts, a: Answers, r: De
     if (lowest(f, 'standard', ['keep', 'rebuild'])) out.for.push({ title: 'The lowest cost that keeps the work done', text: `${upper(f.cost.cost.standard!)}${over(f)}. Licences are not in it.` });
     out.for.push({ title: 'SAP looks after it', text: 'Upgrades still need a short test, but no repair of your own code.' });
     if (f.touch?.gate.outcome === 'offered') {
-      const signs = f.touch.gate.signals.filter((s) => s.cls !== 'D');
+      // From engine 6b an own rule inside an SAP function is a reason against, not a closeness to the standard.
+      const signs = f.touch.gate.signals.filter((s) => s.cls !== 'D' && !(card?.criteria && s.cls === 'A'));
       if (signs.length > 0)
         out.for.push({
           title: 'It works close to SAP standard already',
@@ -211,6 +236,7 @@ export function reasonsOf(way: DecisionOption, f: DecideFacts, a: Answers, r: De
           lines: linesOf(signs.flatMap((s) => s.anchors)),
         });
     }
+    out.against.push(...criterion('hook', 'own-data'));
     if (a.standard === 'n') out.against.push({ title: 'SAP standard does not do the work', text: 'Your answer. This way needs it.' });
     if (a.used === 'n') out.against.push({ title: 'Nobody needs the work any more', text: 'Then switching it off is enough.' });
     out.against.push({ title: 'People have to change how they work', text: 'The standard has its own steps and messages.' });
@@ -370,8 +396,9 @@ const label = (o: DecisionOption) => DECISION_OPTION_LABELS[o];
 export function saysDecide(f: DecideFacts, given: Answers, r: DecideReading = readingOf(f.findings)): DecideSays & { answers: Answers } {
   const measured = measuredUse(f.cards);
   const a: Answers = given.used === '?' && measured ? { ...given, used: measured } : given;
-  const points = pointsTo(f, a);
   const said = Object.values(given).some((v) => v !== '?');
+  // From engine 6b only what a person answered points to a way; a measured figure stays a reason.
+  const points = pointsTo(f, weighsOnly(f) ? given : a);
   const missing = Object.values(a).filter((v) => v === '?').length;
   const by = (yours: string, evidence: string) => (said ? yours : evidence);
   const hint = familiar(f);
@@ -433,6 +460,15 @@ export function saysDecide(f: DecideFacts, given: Answers, r: DecideReading = re
 /** What the evidence can say for each way, and what it says here. */
 export function howItPoints(f: DecideFacts, r: DecideReading): Array<{ term: string; text: string; lines?: DecideLines }> {
   const card = (o: DecisionOption) => f.cards.find((c) => c.option === o);
+  if (weighsOnly(f)) {
+    const said = (o: DecisionOption) => (card(o)?.reason ? ` Here: ${card(o)!.reason[0].toLowerCase()}${card(o)!.reason.slice(1)}` : '');
+    return [
+      { term: label('keep'), text: `Counts whether the program writes to SAP tables, fills in SAP screens, uses native SQL or changes SAP code.${said('keep')}`, lines: linesOf(r.sapWrites.length > 0 ? r.sapWrites : r.screens, 4) },
+      { term: label('rebuild'), text: `Counts whether what stands in the way is how the program is built. A released successor of SAP says that a rebuild is possible, not that it is better.${said('rebuild')}` },
+      { term: label('standard'), text: `Counts whether it adds to an SAP function already and whether it keeps its own data. Whether the standard does the work is your answer.${said('standard')}` },
+      { term: label('retire'), text: `Only usage figures from SAP count, never the code.${said('retire')}` },
+    ];
+  }
   const here = (o: DecisionOption) => {
     const c = card(o);
     return c ? ` Here: ${first(c.reason)}` : '';

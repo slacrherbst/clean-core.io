@@ -1,4 +1,5 @@
 import type { StandardAnswer } from '@/lib/abap/standard-answer';
+import type { OptionCriterion } from './decision-criteria';
 import { coverage, type Coverage, type CoverageExclusion } from './management-answers';
 import { ALL_GRADES, type CloudReadinessGrade } from './abap/abcd-classification';
 import { LEVEL_OVERLAY_NOTE } from './process-overlays';
@@ -177,6 +178,11 @@ export interface ItFindingsSource {
    * level: never stored and never signed. Absent for a run of an engine before 3.9.2.
    */
   standard?: StandardAnswer;
+  /**
+   * Release 3.9.4 (engine 6b): what the code says for and against each of the four options (`lib/decision-criteria.ts`).
+   * A view, never stored and never signed. Absent for a run of an engine before it.
+   */
+  optionCriteria?: OptionCriterion[];
 }
 
 /** One level of `ItFindingsSource.ddicTypes`: every type graded at it, by name, with its lines. */

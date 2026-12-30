@@ -44,7 +44,7 @@ export const HERO_SHOTS: readonly HeroShot[] = [
     id: 'hero-decide',
     tool: 'decide',
     name: 'Decide',
-    alt: 'Four ways side by side, each with its cost: keep, rebuild, move to SAP standard, retire. One is marked as the way the evidence points to.',
+    alt: 'Four ways side by side, each with its cost: keep, rebuild, move to SAP standard, retire. Each has its reasons for and against.',
     caption: 'Four ways, with their reasons and their cost.',
   },
   {

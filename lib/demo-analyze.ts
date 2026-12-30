@@ -15,6 +15,7 @@ import { readBusinessView } from '@/lib/analyze-business-view';
 import { proposeEffort, proposeMaintenanceBaseline } from '@/lib/cost-assumptions';
 import { initialCostAssumptions } from '@/lib/cost-options';
 import { costBasisOf } from '@/lib/decide';
+import { weighsOnly } from '@/lib/decide-view';
 import { OPTION_SIGNAL_WORDS } from '@/lib/decision-option-signals';
 import { demoDecideFacts } from '@/lib/demo-decide';
 import { DEMO_SUBJECT } from '@/lib/demo-marks';
@@ -78,6 +79,7 @@ export function buildDemoAnalyze() {
     standard: { rows: standardRows, sentence: standard?.sentence ?? null, limit: standard ? STANDARD_ANSWER_LIMIT : null },
     cost: costBasisOf({ stored: null, seed: initialCostAssumptions(), proposals: { effort: proposeEffort(loc), baseline: proposeMaintenanceBaseline(loc, score) } }),
     options: facts.cards.map((c) => ({ option: c.option, label: c.label, meaning: c.meaning, signal: OPTION_SIGNAL_WORDS[c.signal], reason: c.reason, indicated: c.option === facts.indicated, chosen: false })),
+    weighs: weighsOnly(facts),
     consequences: consequencesOf({ findings: itFindings.rows, reading: full }),
     risks,
     distance: distanceOf(score, managementLevelMix(itFindings.rows)),

@@ -45,7 +45,7 @@ export default function DemoDelivery({ demo }: { demo: DemoProject }) {
     { key: 'tco', done: false, detail: 'Typical figures only. Nobody has entered their own.' },
     { key: 'transformation', done: false, detail: 'A language model writes it in a real project. The demo has none.' },
     { key: 'decision', done: false, detail: 'Nobody has chosen.' },
-    { key: 'design', done: false, detail: `The evidence points to ${route}. Pending sign-off.` },
+    { key: 'design', done: false, detail: `If it is rebuilt: ${route}. Pending sign-off.` },
     { key: 'testing', done: false, detail: 'None of the cases has been tried.' },
     { key: 'audit-pack', done: false, detail: 'Sealed only for a signed analysis, and a demo has none.' },
   ];

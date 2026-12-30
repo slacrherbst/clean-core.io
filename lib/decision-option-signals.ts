@@ -35,6 +35,10 @@
  * reading of evidence (`proposed`, never green), not a recommendation of a model
  * and never a mandate.
  *
+ * **From engine 6b (3.9.4) there is no proposal.** A source that carries `criteria` gets the reasons for and against each
+ * option (`lib/decision-criteria.ts`) as its card: the signal is *weighed*, or *not determined* where nothing speaks
+ * for or against it, and `proposed` is always `null`. The rules above stay for the runs of earlier engines.
+ *
  * **Effort and money.** Days come only from the Economics options the account
  * entered or took over (provenance *Confirmed* — the account's own figures; a
  * size proposal nobody took over is *Not determined*). An amount comes only
@@ -70,6 +74,7 @@ import { noContractBasis, type DecisionStatus, type ProjectDecision } from './pr
 import { RETIREMENT_WINDOW_DAYS, type UsageReport } from './abap/usage-model';
 import type { StandardFit } from './standard-fit';
 import type { ProvenanceValue } from './provenance';
+import { criteriaSentence, type OptionCriterion } from './decision-criteria';
 import { formatDays } from './format';
 import { measuredCount } from './usage-count';
 import type { TargetArchitectureCode } from './project-commands';
@@ -81,11 +86,13 @@ function referenceOf(code: TargetArchitectureCode): { text: string; ras: SapRaId
   return { text: line.text, ras: line.ras };
 }
 
-export type OptionSignal = 'for' | 'against' | 'not-determined';
+/** `weighed`: from engine 6b, reasons are listed and no side is taken. */
+export type OptionSignal = 'for' | 'against' | 'weighed' | 'not-determined';
 
 export const OPTION_SIGNAL_WORDS: Readonly<Record<OptionSignal, string>> = Object.freeze({
   for: 'Speaks for it',
   against: 'Speaks against it',
+  weighed: 'Reasons, no verdict',
   'not-determined': 'Not determined',
 });
 
@@ -111,6 +118,8 @@ export interface OptionCard {
   provenance: ProvenanceValue;
   /** Where the reason can be checked or changed. */
   place: OptionPlace;
+  /** The reasons one by one, from engine 6b (3.9.4) on; absent for a run of an engine before it. */
+  criteria?: OptionCriterion[];
   /** The one option the evidence proposes, when exactly one has *for*. */
   proposed: boolean;
   chosen: boolean;
@@ -165,6 +174,11 @@ export interface DecisionOptionsSource {
   engineRoute: string | null;
   usage: UsageReport | null;
   economics: EconomicsRecord | null;
+  /**
+   * For a run of engine 6b (3.9.4) or later: the criteria of its code (`ItFindingsSource.optionCriteria`), or `null` while
+   * they are not read. Absent: a run of an earlier engine, which keeps its reading.
+   */
+  criteria?: readonly OptionCriterion[] | null;
 }
 
 const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
@@ -326,6 +340,54 @@ function retireSignal(subject: string, usage: UsageReport | null): Pick<OptionCa
   };
 }
 
+/* ------------------------------------------------ reasons, from engine 6b */
+
+type Reading = Pick<OptionCard, 'signal' | 'reason' | 'provenance' | 'place' | 'criteria'>;
+
+/** The usage figures as reasons: only a measured use or a measured zero over 13 months is one. */
+function usageCriterion(subject: string, usage: UsageReport | null): OptionCriterion {
+  const read = retireSignal(subject, usage);
+  const title = read.reason.replace(/\.$/, '');
+  if (read.signal === 'for') return { option: 'retire', side: 'for', key: 'usage-zero', title, text: 'Whether someone still needs it is for the business to say.', lines: [] };
+  if (read.signal === 'against') return { option: 'retire', side: 'against', key: 'usage-runs', title, lines: [] };
+  if (read.provenance === 'imported') return { option: 'retire', side: 'unknown', key: 'usage-short', title, lines: [] };
+  return { option: 'retire', side: 'unknown', key: 'usage-none', title: usage ? title : 'Whether anybody still runs it', ...(usage ? {} : { text: 'The code does not say. Usage figures from SAP do.' }), lines: [] };
+}
+
+/** The reasons for and against each option: the code's, and what fit, contract and usage add. No option comes first. */
+function weighedReadings(src: DecisionOptionsSource, code: readonly OptionCriterion[] | null): Record<DecisionOption, Reading> {
+  const criteria: OptionCriterion[] = [...(code ?? [])];
+  const put = (option: DecisionOption, side: OptionCriterion['side'], key: OptionCriterion['key'], title: string, text?: string) =>
+    criteria.push({ option, side, key, title, ...(text ? { text } : {}), lines: [] });
+  if (!code)
+    for (const option of ['keep', 'rebuild', 'standard'] as const) put(option, 'unknown', 'code-unread', 'What the code says about it', 'The findings of the run are not read yet, or could not be read.');
+  const { fit } = src;
+  if (fit.state === 'ready' && fit.blocking > 0)
+    put('keep', 'against', 'blocking', `${plural(fit.blocking, 'SAP object it uses has', 'SAP objects it uses have')} no path to SAP standard on ${fit.platformLabel}`);
+  if (fit.state === 'not-determined' && fit.why !== 'unread') put('keep', 'unknown', 'fit-unread', 'How it fits SAP standard', fit.reason);
+  if (fit.state === 'ready' && fit.successor > 0) put('rebuild', 'for', 'successors', `SAP names a released successor for ${plural(fit.successor, 'object', 'objects')} it uses`);
+  const before = rebuildSignal(fit, src.decision, src.engineRoute);
+  if (before.signal === 'against') put('rebuild', 'against', 'contract', before.reason.replace(/\.$/, ''));
+  criteria.push(usageCriterion(src.subject, src.usage));
+
+  const place: Record<DecisionOption, OptionPlace> = { keep: 'it', rebuild: 'design', standard: 'standard-check', retire: 'it' };
+  return Object.fromEntries(
+    DECISION_OPTIONS.map((option) => {
+      const own = criteria.filter((c) => c.option === option);
+      const weighed = own.some((c) => c.side !== 'unknown');
+      const measured = own.some((c) => c.key === 'usage-zero' || c.key === 'usage-runs' || c.key === 'usage-short');
+      const reading: Reading = {
+        signal: weighed ? 'weighed' : 'not-determined',
+        reason: criteriaSentence(own),
+        provenance: measured ? 'imported' : weighed ? 'reconstructed' : 'not-determined',
+        place: place[option],
+        criteria: own,
+      };
+      return [option, reading];
+    }),
+  ) as Record<DecisionOption, Reading>;
+}
+
 /* ------------------------------------------------------- effort, money */
 
 function sumDays(d: { devDays: number; testDays: number } | null | undefined): number | null {
@@ -410,7 +472,8 @@ export function decisionOptionsView(src: DecisionOptionsSource): DecisionOptions
   const chosenCode = optionRev === null ? null : optionRev.split(' · ')[0];
   const chosen = optionOfArchitecture(chosenCode);
 
-  const signals: Record<DecisionOption, Pick<OptionCard, 'signal' | 'reason' | 'provenance' | 'place'>> = {
+  const weighs = src.criteria !== undefined;
+  const signals: Record<DecisionOption, Reading> = src.criteria !== undefined ? weighedReadings(src, src.criteria) : {
     keep: keepSignal(src.fit),
     rebuild: rebuildSignal(src.fit, src.decision, src.engineRoute),
     standard: standardSignal(),
@@ -430,7 +493,7 @@ export function decisionOptionsView(src: DecisionOptionsSource): DecisionOptions
     }
   }
   const fors = DECISION_OPTIONS.filter((o) => signals[o].signal === 'for');
-  const proposed = fors.length === 1 ? fors[0] : null;
+  const proposed = !weighs && fors.length === 1 ? fors[0] : null;
 
   const assumptions = src.economics ? restoreAssumptions(src.economics.assumptions) : null;
   const cards: OptionCard[] = DECISION_OPTIONS.map((option) => {
@@ -450,6 +513,8 @@ export function decisionOptionsView(src: DecisionOptionsSource): DecisionOptions
 
   const proposal = !src.hasRun
     ? 'No proposal without a signed run.'
+    : weighs
+      ? 'There are reasons for and against each way. The code alone does not settle it — that is your call.'
     : proposed
       ? `The evidence points to ${DECISION_OPTION_LABELS[proposed]} — a reading of the evidence, not a decision.`
       : fors.length > 1

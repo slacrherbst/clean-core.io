@@ -20,6 +20,8 @@ import {
 import type { DecisionOption } from './decision-options';
 import type { ChartSegment } from './management-overview';
 import { recommendedArchitecture } from './project-commands';
+import { criteriaOfRun } from './decision-criteria';
+import { engineVersionOfProject } from './run-engine-version';
 import { formatTextDate } from './format';
 import type { DecisionCostCheck, OutdatedReason } from './decision-cost';
 
@@ -367,6 +369,7 @@ export function steeringOnePager(src: SteeringSource): SteeringOnePager {
   const manager = src.decision
     ? decisionManagerView(src.decision, storedScenario, { check: src.decisionCost ?? null, now: null })
     : null;
+  const criteria = criteriaOfRun(engineVersionOfProject(src.project), src.findings);
   const optionsView = decisionOptionsView({
     subject: src.subject ?? src.program,
     mode: src.mode,
@@ -381,6 +384,7 @@ export function steeringOnePager(src: SteeringSource): SteeringOnePager {
     engineRoute: recommendedArchitecture(src.project ?? {}),
     usage: src.project?.usageReport ?? null,
     economics: src.project?._economics ?? null,
+    ...(criteria !== undefined ? { criteria } : {}),
   });
   const nameOf = (account: string): string => src.accountNames?.[account.trim().toLowerCase()]?.trim() || account;
   const decidedBy =

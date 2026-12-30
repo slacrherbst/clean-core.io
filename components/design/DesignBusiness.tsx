@@ -244,7 +244,7 @@ export default function DesignBusiness({ ctx, board }: { ctx: DesignViewContext;
     .join(' ');
 
   const facts = [
-    { icon: <Route aria-hidden={true} />, title: place, text: decided ? `Decided: ${decision.label}.` : 'The code points there, nobody has decided yet.' },
+    { icon: <Route aria-hidden={true} />, title: place, text: decided ? `Decided: ${decision.label}.` : 'If it is rebuilt. Nobody has decided yet.' },
     ...(board.total > 0
       ? [
           {
@@ -405,7 +405,7 @@ export default function DesignBusiness({ ctx, board }: { ctx: DesignViewContext;
             options={(['rebuild', 'standard', 'keep', 'retire'] as const).map((w) => ({
               value: w,
               title: WAY_WORDS[w].title,
-              text: decision.case === w ? 'Decided' : w === 'rebuild' ? (decided ? 'Not chosen' : 'The code points here') : w === 'standard' ? 'Not checked yet' : w === 'keep' ? 'Nothing is built' : 'If nobody needs it',
+              text: decision.case === w ? 'Decided' : w === 'rebuild' ? (decided ? 'Not chosen' : 'Drafted on this page') : w === 'standard' ? 'Not checked yet' : w === 'keep' ? 'Nothing is built' : 'If nobody needs it',
             }))}
           />
         </div>

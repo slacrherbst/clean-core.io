@@ -34,6 +34,7 @@ import {
 import { ARCHITECTURE_OPTION } from './decision-draft';
 import type { DecisionWeighingSource } from './decision-weighing';
 import { decisionWeighing } from './decision-weighing';
+import { criteriaOfRun, type OptionCriterion } from './decision-criteria';
 import { circularReason } from './design-option-comparison';
 import { decisionCardView } from './decision-card';
 import { decisionHeadline, needOpenOf } from './decision-manager';
@@ -190,8 +191,10 @@ const optionIdOf = (revision: string | null): string | null => {
  * `docs/decision.md`. Passed only for a run whose engine reads key user
  * (`keyUserGateOpen`); absent, the weighing has no key-user row — a run of an
  * earlier engine reads as it did.
+ *
+ * `criteria` (3.9.4): the reasons for and against each option, for a run of engine 6b or later (`criteriaOfRun`).
  */
-export function decisionFactsOf(project: HandoverProject, keyUser?: DecisionWeighingSource['keyUser']): DecisionFacts {
+export function decisionFactsOf(project: HandoverProject, keyUser?: DecisionWeighingSource['keyUser'], criteria?: DecisionWeighingSource['criteria']): DecisionFacts {
   const stored = storedDecisionOf(project);
   const recCode = recommendedArchitecture(project);
   const recommendation = recCode
@@ -220,6 +223,7 @@ export function decisionFactsOf(project: HandoverProject, keyUser?: DecisionWeig
       usage: (project.usageReport as Parameters<typeof decisionWeighing>[0]['usage']) ?? null,
       design: project.solutionDesign ?? null,
       ...(keyUser !== undefined ? { keyUser } : {}),
+      ...(criteria !== undefined ? { criteria } : {}),
     });
 
   if (stored) {
@@ -615,6 +619,8 @@ export function deliveryFactsOf(
     documentationFromEngine: boolean;
     /** Roadmap 3.0.19: the key-user reading for the weighing — only for a run whose engine reads key user. */
     keyUser?: DecisionWeighingSource['keyUser'];
+    /** Release 3.9.4: the findings of the run, for the reasons of a run of engine 6b or later; the gate is held here. */
+    optionCriteria?: readonly OptionCriterion[] | null;
   },
 ): DeliveryFacts {
   const fp =
@@ -644,7 +650,7 @@ export function deliveryFactsOf(
       auditPackExportedAt: isoString(project.auditMetadata?.auditPackExportedAt),
       model: analysisModelFactsOf(project),
     },
-    decision: decisionFactsOf(project, opts.keyUser),
+    decision: decisionFactsOf(project, opts.keyUser, criteriaOfRun(engineVersionOfProject(project), { optionCriteria: opts.optionCriteria ?? undefined })),
     rules: opts.rules,
     tests: testFactsOf(project, opts.phases),
     score: opts.score,

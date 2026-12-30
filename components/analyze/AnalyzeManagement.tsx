@@ -14,6 +14,7 @@ import { loadProjectAndHydrate } from '@/lib/project-loader';
 import { workflowSteps } from '@/lib/workflow-steps';
 import { engineVersionOfProject } from '@/lib/run-engine-version';
 import { OPTION_SIGNAL_WORDS } from '@/lib/decision-option-signals';
+import { weighsOnly } from '@/lib/decide-view';
 import { redesignHref } from '@/lib/redesign';
 import { DECIDE_NOTE, oneNextStep } from '@/lib/next-step-rule';
 import { initialCostAssumptions } from '@/lib/cost-options';
@@ -163,6 +164,7 @@ export default function AnalyzeManagement({ projectId, fallback }: { projectId: 
         standard={{ rows: standardRows, sentence: standard?.sentence ?? (program.findings.state === 'ready' ? 'This analysis was made before we compared programs with SAP functions. Run the analysis again to see the answer here.' : null), limit: standard ? STANDARD_ANSWER_LIMIT : null }}
         cost={cost}
         options={options.cards.map((c) => ({ option: c.option, label: c.label, meaning: c.meaning, signal: OPTION_SIGNAL_WORDS[c.signal], reason: c.reason, indicated: !decided && c.option === options.proposed, chosen: c.chosen }))}
+        weighs={weighsOnly(options)}
         decision={{ decided, answer: decided ? options.answer : null, who: options.who }}
         consequences={consequencesOf({ findings: findingRows ?? [], reading })}
         risks={risks}

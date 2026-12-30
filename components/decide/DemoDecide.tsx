@@ -9,7 +9,7 @@ import { initialCostAssumptions } from '@/lib/cost-options';
 import { SourceDialog } from '@/components/ui393';
 import { proposeEffort, proposeMaintenanceBaseline } from '@/lib/cost-assumptions';
 import { decideCostLine } from '@/lib/decide';
-import type { DecideFacts } from '@/lib/decide-view';
+import { openingWay, type DecideFacts } from '@/lib/decide-view';
 import type { DecisionOption } from '@/lib/decision-options';
 import { DEMO_ROUTE } from '@/lib/demo-marks';
 import type { RailStep } from '@/lib/workflow-steps';
@@ -20,7 +20,7 @@ import type { RailStep } from '@/lib/workflow-steps';
  * demo has no signed run and no decision on record.
  */
 export default function DemoDecide({ title, programName, rail, source, loc, score, edition, facts }: { title: string; programName: string; rail: RailStep[]; source: string; loc: number; score: number | null; edition: string; facts: Omit<DecideFacts, 'cost' | 'chosen'> }) {
-  const [at, setAt] = useState<DecisionOption>(facts.indicated ?? 'rebuild');
+  const [at, setAt] = useState<DecisionOption>(facts.indicated ?? openingWay(facts.cards));
   const ready = useBrowserReady();
   const cost = useMemo(
     () => decideCostLine({ stored: null, seed: initialCostAssumptions(), proposals: { effort: proposeEffort(loc), baseline: proposeMaintenanceBaseline(loc, score) } }),
