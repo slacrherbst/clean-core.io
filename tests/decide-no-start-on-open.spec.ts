@@ -51,10 +51,10 @@ test('a direct visit to Design and a reload of it send nothing to a model', asyn
   await signInThroughForm(page, seeded);
   const seen = watchModelWork(page);
   await page.goto(`/project/${seeded.projectId}/design?view=business`, { waitUntil: 'domcontentloaded' });
-  await expect(page.locator('#design-answer')).toBeVisible({ timeout: 120_000 });
+  await expect(page.locator('[data-design-opening="business"]')).toBeVisible({ timeout: 120_000 });
   await page.waitForTimeout(6000);
   await page.reload({ waitUntil: 'domcontentloaded' });
-  await expect(page.locator('#design-answer')).toBeVisible({ timeout: 120_000 });
+  await expect(page.locator('[data-design-opening="business"]')).toBeVisible({ timeout: 120_000 });
   await page.waitForTimeout(6000);
   expect(seen).toEqual([]);
 });

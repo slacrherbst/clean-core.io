@@ -270,8 +270,9 @@ async function seedOrigin(prefix: string): Promise<{ account: SeededProject; pro
 async function openTesting(page: Page, projectId: string) {
   await page.goto(`/project/${projectId}/testing`, { waitUntil: 'domcontentloaded' });
   await expect(page.locator('[data-testing-flow]')).toBeVisible({ timeout: 90000 });
-  // Every scenario, one row each, stands in "For developers", folded (ADR-131 S8).
-  await page.locator('#testing-developers [data-cc-disclosure-trigger]').click();
+  // Every scenario, one row each, stands in the fold of the test code (3.9.3).
+  const fold = page.locator('details#testing-developers');
+  if (!(await fold.evaluate((el) => (el as HTMLDetailsElement).open))) await fold.locator('> summary').click();
 }
 
 async function noSidewaysScroll(page: Page, what: string) {

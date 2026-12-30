@@ -230,6 +230,17 @@ export default function DecideView(p: DecideViewProps) {
                         <li key={k.name}>
                           <b>{k.name}.</b> <WithLines text={k.does} lines={k.lines} />
                           {k.check ? <span className="block">To check: {k.check}</span> : null}
+                          {k.sources.length > 0 ? (
+                            <span className="block" data-decide-source="">
+                              Known from:{' '}
+                              {k.sources.map((s, i) => (
+                                <React.Fragment key={`${s.label}${s.url}`}>
+                                  {i > 0 ? ', ' : ''}
+                                  {s.url ? <a href={s.url} target="_blank" rel="noopener noreferrer" className="underline underline-offset-2">{s.label}</a> : s.label}
+                                </React.Fragment>
+                              ))}
+                            </span>
+                          ) : null}
                         </li>
                       ))}
                     </ul>

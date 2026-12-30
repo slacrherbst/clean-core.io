@@ -33,8 +33,10 @@ test('undecided: Management leads to the decision, with no "Confirm target", no 
 
   await signInThroughForm(page, seeded);
   await page.goto(`/project/${seeded.projectId}/design?view=management`, { waitUntil: 'domcontentloaded' });
-  await expect(page.locator('[data-design-view="management"] #design-answer')).toBeVisible({ timeout: 120_000 });
-  await expect(page.locator('#design-answer [data-answer]')).toHaveText('Not decided yet. The decision is taken on the Decide page.', { timeout: 60_000 });
+  const opening = page.locator('[data-design-view="management"] [data-design-opening="management"]');
+  await expect(opening).toBeVisible({ timeout: 120_000 });
+  await expect(opening.locator('h1, h2').first()).toHaveText(/^Not yet\. .+ open\.$/, { timeout: 60_000 });
+  await expect(page.locator('#design-check')).toContainText('Not chosen');
   // Straight to the choice on the Decide page, not to its top.
   await expect(page.locator('[data-design-decide]')).toHaveAttribute('href', `/project/${seeded.projectId}/redesign#decide`);
   await expect(page.locator('[data-design-confirm]')).toHaveCount(0);

@@ -192,7 +192,9 @@ test.describe('what counts as a move (CR-15)', () => {
     expect(read('hooks/useWorkspaceRevision.ts')).toContain('onOwnRevision((id, revision) => {');
     const page = read('components/redesign/RedesignPage.tsx');
     const checks = page.match(/if \(!\(await stand\.checkBeforeWrite\(\)\)\)[^;]*;/g) ?? [];
-    expect(checks).toHaveLength(2);
+    // One function writes the choice and takes it back (3.9.3), so one check stands before both, ahead of the first command.
+    expect(checks).toHaveLength(1);
+    expect(page.indexOf('stand.checkBeforeWrite()'), 'a decision is sent before the Stand is checked').toBeLessThan(page.indexOf('await runProjectCommand('));
     for (const c of checks) expect(c, 'a write held back ends in silence').toContain('setRefusal(STAND_MOVED(');
   });
 

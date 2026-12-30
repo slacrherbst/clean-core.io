@@ -65,7 +65,7 @@ test('an analysis that moved on after the design: Management leads to the decisi
   const seeded = await analysedProject(request, ['private', 'public']);
   await signInThroughForm(page, seeded);
   await page.goto(`/project/${seeded.projectId}/design?view=management`, { waitUntil: 'domcontentloaded' });
-  await expect(page.locator('#design-answer [data-answer]')).toHaveText('Not decided yet. The decision is taken on the Decide page.', { timeout: 120_000 });
+  await expect(page.locator('[data-design-opening="management"] [data-design-decide]')).toHaveText('Take the decision', { timeout: 120_000 });
   await expect(page.locator('[data-design-confirm]')).toHaveCount(0);
   expect((await adminGetDoc('projects', seeded.projectId))?.approvedByArchitect ?? false).toBe(false);
   // The design document is still named as written for the earlier run.
@@ -90,11 +90,11 @@ test('a Rebuild recorded on the Decide page on a real run: Design shows it decid
   expect(stored?.approvedBy).toBe(seeded.email);
 
   await page.goto(`/project/${seeded.projectId}/design?view=management`, { waitUntil: 'domcontentloaded' });
-  await expect(page.locator('#design-answer [data-answer]')).toContainText('Decided: Rebuild as', { timeout: 120_000 });
+  await expect(page.locator('[data-design-opening="management"]')).toContainText(/Recorded: Rebuild (on|beside) your SAP system/, { timeout: 120_000 });
   await expect(page.locator('[data-design-confirm]')).toHaveText(/Change target/);
   await page.reload({ waitUntil: 'domcontentloaded' });
-  await expect(page.locator('#design-answer [data-answer]')).toContainText('Decided: Rebuild as', { timeout: 120_000 });
+  await expect(page.locator('[data-design-opening="management"]')).toContainText(/Recorded: Rebuild (on|beside) your SAP system/, { timeout: 120_000 });
   // The IT view says where the target was recorded.
   await page.goto(`/project/${seeded.projectId}/design?view=it`, { waitUntil: 'domcontentloaded' });
-  await expect(page.locator('#design-answer [data-answer-condition]')).toContainText('The target is recorded with the decision.', { timeout: 120_000 });
+  await expect(page.locator('[data-design-opening="it"]')).toContainText('Recorded on Decide.', { timeout: 120_000 });
 });

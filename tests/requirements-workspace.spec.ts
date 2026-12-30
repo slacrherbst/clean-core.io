@@ -117,6 +117,7 @@ test('Design shows one card; the workspace opens on its own address and starts o
   await page.goto(`/project/${PROJECT}/design?view=it`, { waitUntil: 'domcontentloaded' });
   const card = page.locator('[data-spec-card]');
   await expect(card).toBeVisible({ timeout: 120_000 });
+  await card.locator('summary').click();
   await expect(card).toHaveAttribute('data-spec-card', 'not-started');
   await expect(card.locator('[data-spec-card-cost]')).toContainText('not counted against analysis runs');
   await card.scrollIntoViewIfNeeded();
@@ -442,6 +443,7 @@ test('the demo shows the engine’s draft read-only and stores nothing', async (
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto('/demo/design?view=it', { waitUntil: 'domcontentloaded' });
   await expect(page.locator('[data-demo-ready="true"]')).toBeAttached({ timeout: 90_000 });
+  await page.locator('[data-spec-card] summary').click();
   await page.locator('[data-spec-card] [data-spec-open]').click();
   // The App Router changes the address only once the new route's payload has
   // arrived; on a loaded CI runner that took longer than the default 5 s

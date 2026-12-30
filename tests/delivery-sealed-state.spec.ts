@@ -112,13 +112,17 @@ test('downloading the pack seals it on the page at once: chain, card, list and n
   await expect(here).toHaveAttribute('href', '#audit-pack');
   await expect(next).toHaveAttribute('data-handover-next', 'seal');
   await expect(next).toContainText('Download the signed audit pack');
-  await expect(next).not.toContainText('Nothing open');
-  await expect(chainDelivery).toContainText('Not sealed');
-  await expect(card).toContainText('Never');
+  await expect(next).not.toContainText('Nothing blocks');
+  await expect(chainDelivery).toHaveAttribute('data-handover-step-mark', 'open');
+  await expect(chainDelivery).toContainText('not sealed yet');
+  // The card stands in the folder "Signed analysis"; the link on the first page opens it (3.9.3).
+  await here.click();
+  await expect(card).toBeVisible();
+  await expect(card.locator('[data-audit-pack-state]')).toHaveText('Not sealed yet');
   await expect(card).toContainText('The first download of this run seals it.');
 
   const download = page.waitForEvent('download');
-  await next.locator('[data-handover-next-download]').click();
+  await page.locator('[data-handover-answer] [data-handover-next-download]').click();
   await download;
 
   // After, without a reload: sealed everywhere the page says it.
@@ -127,7 +131,7 @@ test('downloading the pack seals it on the page at once: chain, card, list and n
   await expect(next).toContainText(/Audit pack sealed on \d{4}-\d{2}-\d{2}/);
   await expect(needed).toHaveCount(0);
   await expect(chainDelivery).toHaveAttribute('data-handover-step-mark', 'done');
-  await expect(card).not.toContainText('Never');
+  await expect(card.locator('[data-audit-pack-state]')).toContainText('Sealed on');
   await expect(card).toContainText(/\d{4}-\d{2}-\d{2}/);
   await expect(page.locator('[data-audit-pack-seal-missing]')).toHaveCount(0);
 

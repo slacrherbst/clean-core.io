@@ -22,6 +22,27 @@ New screens. Only the interface changes: runs, signatures, scores and the engine
 - Every line of the program is read, flies to the step of the process it belongs to, and the rules are counted where they stand. The run's fingerprint closes it.
 - The page loads behind it from the first second. At the end there is one short handover; when a piece of the page still takes longer, the screen says which one.
 
+### Changed — Decide and Economics
+
+- **Decide** shows the four ways side by side: what speaks for each, what speaks against it, what is not known yet and what it costs. Looking changes nothing; one click records the choice, and it can be taken back. Three answers the code cannot give change the reasons at once.
+- Decide names the SAP standard functions that look like the program's work, what to check and where each one is known from.
+- **Economics** draws the cost of the four ways year by year. Sliders move the figures to your own situation, and the page says at which figure the order of the ways would change. Typical figures are marked as such and are stored only after you change or keep them.
+
+### Changed — Design and Documentation
+
+- **Design** has three views. Business asks which rules to keep, change or drop, and shows every step today and new. IT shows the target architecture, every object with its successor and the decisions an architect has to take. Management shows what stands before a go-ahead.
+- **Documentation** is one document to read, search and take along, with contents beside it and SAP names on demand. There is nothing to fill in.
+
+### Changed — Transformation, Testing and Delivery
+
+- **Transformation** shows what is written, part by part, the old code beside the draft, what was checked here and what only your SAP system can check, and what is still open and for whom.
+- **Testing** leads through the cases one by one: what to take, what should happen, and what did happen in your test system.
+- **Delivery** opens with the first page of the package: done, open, to decide or to test. The folders can be read by who needs them, and the page says what a signature proves and what it does not.
+
+### Changed — My workspace, Add a program and Profile settings
+
+- They have the look of the tools: the same cards, buttons, icons and spacing, on a phone as well. First run, portfolio and invitation follow.
+
 ### Changed — the demo is the product itself (ADR-154)
 
 - `/demo` opens the real pages on the example, without an account: Analyze in its three views, Decide, Economics and every other tool. The drawn screens and the separate demo workspace are gone.
@@ -48,6 +69,9 @@ Engine 6. It finds more of the problems and rules a program holds, says why a de
 ### Fixed
 
 - The solution design no longer describes a business object with its own table for a program whose only write no run reaches. It names the objects the package delivers.
+- `DELETE bseg WHERE …` without FROM is read as a deletion in the SAP table where the program declares no internal table of that name. The finding says that ABAP does not accept the statement like that.
+- A reference to a type of the program (`TYPE REF TO ty_item`) is no longer reported as an SAP class.
+- A routine that only prints its list, with group headings and totals, is written by the engine. A package no longer calls its generation complete and incomplete at the same time.
 
 ### Changed — what the engine reads
 

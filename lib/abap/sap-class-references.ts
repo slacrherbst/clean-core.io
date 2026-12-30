@@ -1,5 +1,6 @@
 import { references, type Reference, type ReferenceKind } from '../engine4/references';
-import { gradeSapObject } from './catalog-service';
+import { gradeSapObject, sapObjectTypeOf } from './catalog-service';
+import { isListedSapTable } from './delete-without-from';
 import type { LevelRuleOptions } from './abcd-classification';
 import type { PartnerClassificationRef } from './partner-classification';
 import { parsedSourceOf } from './statement-reader';
@@ -67,6 +68,33 @@ export function staticExternalReferences(code: string): Reference[] {
   return references(parsed.statements, parsed.tree).references.filter((r) => !r.defined && r.name !== null && r.resolution === 'static');
 }
 
+/** What `TYPE REF TO x`, `NEW x( )` and `CAST x( )` may name beside a class: a type, so the reference is one to data. */
+const REFERENCE_USES: ReadonlySet<string> = new Set(['typeRef', 'instantiation', 'cast']);
+/** SAP's own names of classes, interfaces and exception classes (`CL_`, `CX_`, `IF_`, and the older frameworks). */
+const CLASS_NAME = /^(?:\/\w+\/)?(?:CL|CX|IF|CE|CI|CB|CA|CO|II|I|C|BI|CNTL)_|^(?:\/\w+\/)?CL\d/;
+
+/**
+ * From 3.9.2: a reference to data. `TYPE REF TO ty_item` names a class only where the source declares no type of that name
+ * and SAP's files do not list it as a table, a structure or another type. A name neither file lists is taken for a class
+ * where it is written like one, or where the statement takes nothing else (`CREATE OBJECT o TYPE x`).
+ */
+function dataReferences(code: string): (ref: Reference) => boolean {
+  const { statements } = parsedSourceOf(code);
+  const created = new Set(statements.filter((s) => s.kind === 'CreateObject').map((s) => s.index));
+  const types = new Set(statements.flatMap((s) => {
+    if (s.kind !== 'Types') return [];
+    const own = s.tokens.slice(s.headCount).map((t) => t.text.toUpperCase()).filter((t) => t !== 'TYPES' && t !== ':');
+    return own[0] === 'BEGIN' ? [own[2]] : own[0] === 'END' ? [] : [own[0]];
+  }));
+  return (ref) => {
+    if (!REFERENCE_USES.has(ref.use) || created.has(ref.statement)) return false;
+    const name = ref.name!;
+    if (types.has(name)) return true;
+    const listed = sapObjectTypeOf(name);
+    return listed ? listed !== 'CLAS' && listed !== 'INTF' : isListedSapTable(name) || !CLASS_NAME.test(name);
+  };
+}
+
 /** The most specific kind seen for one name: an explicit `class`, `interface` or `exception` wins over `classOrInterface`. */
 function narrower(a: SapClassKind, b: SapClassKind): SapClassKind {
   if (a === b) return a;
@@ -82,18 +110,20 @@ function narrower(a: SapClassKind, b: SapClassKind): SapClassKind {
  * (`buildAbapEvidence`'s own argument); omitted, the default file. `options.rule` is the edition of the level rule
  * the run's engine reads — the engine always passes it, so a run of an older engine keeps the references it signed
  * whatever rule the release defaults to. From engine 3.5.8 (`rule358`) the classic, deprecated and partner entries
- * described at `SapClassReference` join, and `options.partner` reads the partner classifications.
+ * described at `SapClassReference` join, and `options.partner` reads the partner classifications. From 3.9.2
+ * (`options.dataReferences`) a reference to data names no class.
  */
 export function readSapClassReferences(
   code: string,
   catalogSnapshot?: string,
-  options: { rule?: LevelRuleOptions; partner?: boolean } = {},
+  options: { rule?: LevelRuleOptions; partner?: boolean; dataReferences?: boolean } = {},
 ): SapClassReference[] {
   const rule = options.rule ?? {};
   const byName = new Map<string, SapClassReference>();
   const graded = new Map<string, ReturnType<typeof gradeSapObject>>();
+  const toData = options.dataReferences ? dataReferences(code) : () => false;
   for (const ref of staticExternalReferences(code)) {
-    if (!CLASS_KINDS.has(ref.kind)) continue;
+    if (!CLASS_KINDS.has(ref.kind) || toData(ref)) continue;
     const name = ref.name!;
     let g = graded.get(name);
     if (!g) {

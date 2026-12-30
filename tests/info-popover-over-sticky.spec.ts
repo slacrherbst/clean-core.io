@@ -11,23 +11,8 @@ import { createGalleryAdmin, openGallery, type GalleryAdmin } from './helpers/cc
  * tier, as ExportMenu does. Measured where a reader looks: the topmost element
  * at points spread over the panel must belong to the panel.
  */
-// The tools whose "On this page" bar starts right under the tool bar (Analyze's starts under its hero).
-// Since 3.5.0 the family's tool row (ADR-140) carries no "What the tools do" panel any more — what each tool is for
-// is each link's accessible description — so the panel that the bar once cut through is not on a tool page; what is
-// left to hold is that the sticky bar never stands over the tool row at rest.
-for (const stage of ['documentation', 'testing']) {
-  test(`${stage}: the "On this page" bar stands under the tool row, and the row has no panel to cover`, async ({ page }) => {
-    test.setTimeout(180_000);
-    await page.setViewportSize({ width: 1440, height: 900 });
-    await page.goto(`/demo/${stage}`, { waitUntil: 'domcontentloaded' });
-    await expect(page.locator('[data-page-anchors]').first()).toBeVisible({ timeout: 120_000 });
-    await expect(page.locator('[data-demo-ready="true"]').first()).toBeAttached({ timeout: 120_000 });
-    await expect(page.locator('[data-stage-toolbar] button[data-info-popover="tools-guide"]')).toHaveCount(0);
-    const row = (await page.locator('[data-stage-toolbar]').first().boundingBox())!;
-    const bar = (await page.locator('[data-page-anchors]').first().boundingBox())!;
-    expect(bar.y, 'the anchor bar starts below the tool row').toBeGreaterThanOrEqual(row.y + row.height);
-  });
-}
+// The tools carried that bar until 3.9.2; since 3.9.3 none does (`tests/workflow-style-guard.spec.ts`), so what is left
+// to hold here are the panels below.
 
 /**
  * The other four popover types the fix lifted (QA review of ef3678e998a4,

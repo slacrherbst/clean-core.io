@@ -25,7 +25,7 @@ function factsOf(engineVersion: string, over: Partial<DeliveryFacts> = {}): Deli
     { id: 'p', name: 'PO approval', legacyCode: SOURCE, activeRunId: 'run', inputFingerprint: { sha256: sha256Hex(SOURCE), fileName: 'Z_MM_PO_APPROVAL.abap', lineCount: SOURCE.split('\n').length } } as unknown as HandoverProject,
     {
       phases: [],
-      rules: ruleFactsFromSource(SOURCE, undefined, '3.9.1'),
+      rules: ruleFactsFromSource(SOURCE, undefined, engineVersion.slice(1)),
       score: { signed: null, edition: null, rule: 'custom-writes-charged', engineVersion: null, model: null, unread: null },
       generatedAt: '2026-12-30T00:00:00Z',
       appVersion: 'v3.9.2',
@@ -80,7 +80,8 @@ test.describe('the first page of the package', () => {
       expect(old).not.toContain('## The record');
       // The answer on SAP standard is no part of an older run, handed in or not.
       expect(statusOf(factsOf('v3.9.1', { standard: null }), entries)).toBe(old);
-      const now = statusOf(factsOf('v3.9.2'), entries);
+      // The register of 3.9.2 reads more rules: the same facts, so only the page can differ.
+      const now = statusOf(factsOf('v3.9.2', { rules: factsOf('v3.9.1').rules }), entries);
       const withoutPage = now.slice(0, now.indexOf('## At a glance')) + now.slice(now.indexOf('## The record') + '## The record\n\n'.length);
       expect(withoutPage.replace('(engine v3.9.2)', '(engine v3.9.1)')).toBe(old);
     }
@@ -151,6 +152,10 @@ test.describe('every line comes from the facts', () => {
     const changed = listsOf(statusOf({ ...base, source: { ...base.source, matchesSignedRun: false } }));
     expect(changed.Open).toContain('The program was changed after the signed analysis.');
     expect(changed.Done.join()).not.toContain('signed');
+    // Without a digest nothing shows a change.
+    const unknown = listsOf(statusOf({ ...base, source: { ...base.source, sha256: null, matchesSignedRun: false } }));
+    expect(unknown.Open).toContain('The program could not be compared with the signed analysis.');
+    expect(unknown.Open.join()).not.toContain('was changed');
     const decided = listsOf(statusOf({ ...base, decision: { ...base.decision, state: 'confirmed', option: 'Keep', optionKey: null } }));
     expect(decided.Done).toContain('The target is decided and confirmed.');
     expect([...decided.Open, ...decided['For you to test or decide']].join()).not.toMatch(/target/);

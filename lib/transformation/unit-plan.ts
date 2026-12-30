@@ -33,6 +33,8 @@ import { abapDeliveryOf } from './abap-delivery';
 import { deriveBusinessRules, type BusinessRule, type BusinessRuleSet } from '../abap/business-rule-set';
 import { APP_VERSION } from '../version';
 import { engineReads390Apply } from '../abap/engine-reads-390-gate';
+import { engineReads392Apply } from '../abap/engine-reads-392-gate';
+import { withFromInDeletes } from '../abap/delete-without-from';
 import { readReachability, unreachedInRoutine } from '../abap/reachability';
 import { callsOfRun } from '../abap/run-reading';
 import { readCallGraphFrom, type CallGraphReport } from '../abap/call-graph';
@@ -113,9 +115,11 @@ export function reachedEffects(text: string, read: AbapStatement[], blocks: Bloc
 /** `engineVersion`: the engine the rules are read for (3.0.20 demo switches) — the project's run's. */
 export function readEngineFacts(source: string, engineVersion: string | null = APP_VERSION): EngineFacts {
   const text = source.replace(/\r\n?/g, '\n');
-  const read = readStatements(text);
+  // From 3.9.2 `DELETE dbtab WHERE …` is read as the write it means; the source shown and sent stays as it is written.
+  const effects = engineReads392Apply(engineVersion) ? withFromInDeletes(text) : text;
+  const read = readStatements(effects);
   const blocks = readBlocks(read);
-  const { statements, graph } = reachedEffects(text, read, blocks, engineVersion);
+  const { statements, graph } = reachedEffects(effects, read, blocks, engineVersion);
   const contract = readOriginalContract(text);
   const ruleSet = deriveBusinessRules(text, engineVersion);
   return { source: text, lines: text.split('\n'), statements, blocks, graph, contract, ruleSet, material: materialRules(ruleSet), engineVersion };

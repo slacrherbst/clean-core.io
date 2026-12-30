@@ -303,17 +303,18 @@ test.describe('the card, as the reader sees it', () => {
   // The "Next step" card is gone with the workspace page (AB-11). Since ADR-145 the decision is the next step of a
   // signed program, taken on the Decide page; every tool says it in its "Next step" bar, read from the record by the
   // one rule (`journeyNext`), with the reason under it. No model wrote any of it, so no AI-generated chip.
-  const economics = async (page: Page, id: string) => {
-    await page.goto(`/project/${id}/tco`, { waitUntil: 'domcontentloaded' });
+  // Every page with an opening leads with one main button of its own since 3.9.3; the bar is read on Documentation.
+  const tool = async (page: Page, id: string) => {
+    await page.goto(`/project/${id}/documentation`, { waitUntil: 'domcontentloaded' });
     await page.waitForSelector('[data-next-step-bar]', { timeout: 60000 });
   };
 
   test('an open point arrives with its reason, never as a model sentence: the decision, from every tool', async ({ page }) => {
     test.setTimeout(180 * 1000);
     await signIn(page, ADMIN);
-    await economics(page, OPEN_ID);
+    await tool(page, OPEN_ID);
 
-    // A signed run and nothing decided: the decision is next, never Economics itself (ADR-145 (5)).
+    // A signed run and nothing decided: the decision is next, never the tool itself (ADR-145 (5)).
     const target = page.locator('[data-next-step-bar] [data-next-step-target]');
     await expect(target).toContainText('Decide: keep, rebuild, move or retire');
     await expect(target).toHaveAttribute('href', new RegExp(`/project/${OPEN_ID}/redesign#decide$`));

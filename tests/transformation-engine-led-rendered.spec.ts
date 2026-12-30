@@ -131,6 +131,8 @@ for (const width of [1280, 390] as const) {
     const elapsed = Date.now() - t0;
     console.log(`[step E] PO demo engine-led generation at ${width}px with the stub: ${(elapsed / 1000).toFixed(1)} s (click to stored)`);
 
+    // How the draft was made stands in the part for developers, folded (3.9.3).
+    await page.locator('#tf-made > summary').click();
     const built = page.locator('[data-built-on="engine-led"]');
     await expect(built).toBeVisible({ timeout: 30_000 });
     // ADR-129 (T4): the checks are one table on the page, not a sentence inside "Built on".
@@ -220,10 +222,10 @@ test('a function the model declines stays a stub: the generation is partial, wit
   await openAndGenerate(page, account);
   await expect(page.locator('[data-transformation-answer="generated"]')).toBeAttached({ timeout: 360_000 });
   // ADR-129 (T4): a function left empty is a failed row of Checks, and the answer says the code is not ready.
-  const row = page.locator('[data-checks-table] tr', { has: page.locator('[data-check-row="written"]') });
+  const row = page.locator('[data-checks-table] [data-check-row="written"]');
   await expect(row).toBeVisible({ timeout: 30_000 });
-  await expect(row.locator('[data-check-row="written"]')).toHaveAttribute('data-check-outcome', 'failed');
-  await expect(page.locator('[data-answer]')).toContainText('not ready');
+  await expect(row).toHaveAttribute('data-check-outcome', 'failed');
+  await expect(page.locator('[data-transformation-opening]')).toContainText('not ready');
   const stored = (await adminGetDoc('projects', account.projectId)) as Stored;
   expect(stored.generationBinding!.engine!.status).toBe('partial');
   expect(stored.generationBinding!.engine!.notWritten.length).toBe(1);

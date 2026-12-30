@@ -1680,7 +1680,10 @@ function generationStatusWords(g: NonNullable<DeliveryFacts['generation']>): str
   if (g.typeCheck && !g.typeCheck.runnable) return typeCheckStatusPhrase(g.typeCheck);
   if (e.status === 'not-runnable') return 'generated — not runnable';
   if (e.status === 'not-verified') return notVerifiedPhrase(e.unverified?.length ? e.unverified : ['the checks did not run in full']);
-  return e.status;
+  // A body the model left empty, or one a check still fails on, is no complete generation, whatever the record says:
+  // the first line of the package counts the same units (`incompleteGenerationOf`).
+  const open = e.status === 'complete' ? incompleteGenerationOf(g, []) : null;
+  return open ? `incomplete - ${open.failing} of ${open.units} units failing` : e.status;
 }
 
 /** The server's type check in STATUS.md (Node route, 3.0.13), with the first errors by file and line. */
@@ -2549,7 +2552,7 @@ export function finishDeliveryPackage(input: {
     { path: 'manifest.json', content: '', origin: 'engine' },
   ];
   const incomplete = incompleteGenerationOf(facts.generation, entries);
-  const designGap = input.design && !keyUserWhole ? readDesignAgainstPackage(input.design.text, entries, input.design.code) : null;
+  const designGap = input.design && !keyUserWhole ? readDesignAgainstPackage(input.design.text, entries, input.design.code, facts.run.engineVersion) : null;
   const readme: BundleEntry = { path: 'README.md', content: buildReadme(finalPaths, reading, facts, ai.field, incomplete), origin: 'engine' };
 
   const describeFile = (e: BundleEntry): ManifestFile => {
