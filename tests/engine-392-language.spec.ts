@@ -7,6 +7,7 @@ import { plainLabels } from '../lib/abap/plain-language';
 import { buildProcessSkeleton } from '../lib/abap/process-skeleton';
 import { additionFor, textsOfArm, withAddition } from '../lib/abap/step-context';
 import { glossaryGermanIn } from '../lib/business-language/glossary';
+import { kindLabel } from '../lib/findings-view';
 import { phraseOfText } from '../lib/business-language/resolver';
 
 /** The step names of engine 3.9.2, each reading against 3.9.1, which keeps its own words. */
@@ -204,6 +205,11 @@ START-OF-SELECTION.
 });
 
 test.describe('One run speaks one language', () => {
+  test('the group of code SAP calls names every kind it holds, an IDoc function too', () => {
+    expect(kindLabel('hook-implementation', 1)).toBe('Exit, BAdI, VOFM or IDoc implementation');
+    expect(kindLabel('hook-implementation', 2)).toBe('Exit, BAdI, VOFM and IDoc implementations');
+  });
+
   test('what a batch input changes is worded for the engine of the run', () => {
     const write = { table: 'EKET', components: ['EINDT', 'TITLE'] } as unknown as Parameters<typeof batchInputEffect>[0];
     expect(batchInputEffect(write)).toContain('list title');
