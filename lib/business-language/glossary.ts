@@ -108,8 +108,12 @@ export function glossaryGerman(word: string): GermanTerm | null {
   return null;
 }
 
+/** The glossary as one program reads it; `reads392`: with the vocabulary of engine 3.9.2 behind it. */
+export type GermanReader = ((word: string) => GermanTerm | null) & { readonly reads392?: boolean };
+
 /** `glossaryGerman` for a program of a known process area: a word with two meanings is read where one of them is at home. */
-export function glossaryGermanIn(area: ProcessAreaId | null | undefined): (word: string) => GermanTerm | null {
+export function glossaryGermanIn(area: ProcessAreaId | null | undefined, reads392 = false): GermanReader {
+  if (reads392) return Object.assign((word: string) => glossaryGermanIn(area)(word), { reads392 });
   if (!area) return glossaryGerman;
   return (word) => {
     const known = glossaryGerman(word);

@@ -2,7 +2,7 @@ import { hasGermanWord, isUntranslatable, translateGermanText, translateGermanWo
 import { ACRONYMS, FIELD_TERMS_EN, TABLE_TERMS_EN, type PlainTerm } from '../abap/plain-glossary';
 import { SAP_FIELDS, SAP_TABLES } from '../abap/sap-dictionary';
 import { BUSINESS_FIELDS, businessFieldOf, businessFieldOf391 } from './fields';
-import { glossaryGerman, glossaryWords, type GermanTerm } from './glossary';
+import { glossaryGerman, glossaryWords, type GermanReader } from './glossary';
 import { BUSINESS_OBJECTS, businessObjectOf, businessObjectOf391 } from './objects';
 import {
   ENGLISH_NAME_WORDS, ENGLISH_NAME_WORDS_391, ENGLISH_VERBS, MODULE_PREFIXES, NAME_STEMS, NAME_STEMS_391, ROUTINE_STEMS, ROUTINE_STEMS_391, TECHNICAL_PREFIXES,
@@ -29,7 +29,10 @@ export type WordOrigin = 'text' | 'library' | 'value' | 'name' | 'comment' | 'un
  * Whether the vocabulary of engine 3.9.1 is read — the added stems, fields and tables and the business glossary. A
  * function instead of `true` is the glossary read for one program's process area (`glossaryGermanIn`).
  */
-export type Wide = boolean | ((word: string) => GermanTerm | null);
+export type Wide = boolean | GermanReader;
+
+/** Whether the vocabulary of engine 3.9.2 is read too (`glossaryGermanIn(…, true)`). */
+const reads392Of = (wide: Wide): boolean => typeof wide === 'function' && wide.reads392 === true;
 
 const own = <T,>(table: Readonly<Record<string, T>>, key: string): T | undefined =>
   (Object.prototype.hasOwnProperty.call(table, key) ? table[key] : undefined);
@@ -80,13 +83,13 @@ export function businessWords(wide: Wide = false): ReadonlySet<string> {
 }
 
 /** How a German word is read: with the vocabulary of 3.1.0, from 3.9.1 with the glossary behind it. */
-export const germanSources = (wide: Wide): Pick<WordSources, 'reads310' | 'glossary'> =>
-  (wide ? { reads310: true, glossary: typeof wide === 'function' ? wide : glossaryGerman } : { reads310: true });
+export const germanSources = (wide: Wide): Pick<WordSources, 'reads310' | 'glossary' | 'reads392'> =>
+  (wide ? { reads310: true, glossary: typeof wide === 'function' ? wide : glossaryGerman, ...(reads392Of(wide) ? { reads392: true } : {}) } : { reads310: true });
 
 /** The same for a comment or a text: an abbreviation of up to three letters with a second meaning is read in names only. */
-const textSources = (wide: Wide): Pick<WordSources, 'reads310' | 'glossary'> => {
-  const { reads310, glossary } = germanSources(wide);
-  return glossary ? { reads310, glossary: (word) => (word.length > 3 ? glossary(word) : glossaryGerman(word)) } : { reads310 };
+const textSources = (wide: Wide): Pick<WordSources, 'reads310' | 'glossary' | 'reads392'> => {
+  const { reads310, glossary, reads392 } = germanSources(wide);
+  return glossary ? { reads310, glossary: (word) => (word.length > 3 ? glossary(word) : glossaryGerman(word)), ...(reads392 ? { reads392 } : {}) } : { reads310 };
 };
 
 const abbreviations = new Map<string, Readonly<Record<string, string>>>();
@@ -345,7 +348,7 @@ export function phraseOfComment(comment: string | null | undefined, wide: Wide =
   if (hasGermanWord(text, sources) || /[äöüß]/i.test(text)) return translateGermanText(text, sources)?.english ?? null;
   const known = list.filter((w) => {
     const bare = w.toLowerCase().replace(/[^a-z]/g, '');
-    return !bare || isEnglish(bare, wide);
+    return !bare || isEnglish(bare, wide) || (reads392Of(wide) && (TEXT_WORDS.has(bare) || SENTENCE_WORDS.has(bare)));
   }).length;
   // Every word but one: a comment may carry a name ("Contoso rebate limit"); more unknown words are no English.
   return known >= list.length - (list.length > 3 ? 1 : 0) ? capital(text.replace(/^(?:the|a|an) /i, '')) : null;
@@ -357,6 +360,13 @@ const TEXT_WORDS: ReadonlySet<string> = new Set((
   + 'its his her their your our they them who which what when where why how will would can could may might must shall should does did done only '
   + 'also too very just yet still again both either neither one two three four five six ten count counter field record file line user name number '
   + 'first last next new old same other some none row list table test result error message please until while because per via'
+).split(' '));
+
+/** From 3.9.2: more small words of an English comment. */
+const SENTENCE_WORDS: ReadonlySet<string> = new Set((
+  'may into every always already never ever most more less least such own few many much each all any each once twice every when while after before '
+  + 'between within during against above below outside inside also otherwise else there here now later earlier today tomorrow january february march april '
+  + 'june july august september october november december monday tuesday wednesday thursday friday saturday sunday six seven eight nine twelve'
 ).split(' '));
 
 /** A text the program goes on with a value ends in the air: "Below minimum order value of", "Not more than". */

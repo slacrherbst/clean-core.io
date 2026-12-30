@@ -21,6 +21,7 @@ import {
 import { engineReads310Apply } from './engine-reads-310-gate';
 import { ENGINE_READS_390_FROM, engineReads390Apply } from './engine-reads-390-gate';
 import { engineReads391Apply } from './engine-reads-391-gate';
+import { engineReads392Apply } from './engine-reads-392-gate';
 import {
   authorizationWords, callOutcome, constantMeaning, exceptionWords, functionWords, limitWords, newTrace, readableDate, reportWords, routineWordsOf,
   tableWords, transactionWords, valueWords, variableWords, variableWordsOrUnknown, type SourceWords, type WordTrace,
@@ -131,6 +132,8 @@ export interface PlainContext {
   /** From 3.9.1: a constant named after its value has no meaning beside it, and every rule asks its own question. A step
    * says what it works on (`step-detail.ts`), and two steps of one name are told apart. */
   readonly reads391?: boolean;
+  /** From 3.9.2: a step reads its own statement where several stand on one line, and says what it is about (`step-context.ts`). */
+  readonly reads392?: boolean;
   /**
    * Where an internal table's rows come from, by lower-case table name → lower-case database table: the table a
    * `SELECT … INTO TABLE` fills it from, or the row type of `TYPE [STANDARD] TABLE OF <dbtab>`. Read for 3.1.0.
@@ -310,6 +313,7 @@ export function plainContext(source: string, options: PlainOptions = {}): PlainC
     const reads390 = engineReads390Apply(options.engineVersion === undefined ? APP_VERSION : options.engineVersion);
     // The words of 3.9.1 go to a reader that says which engine it reads for, like those of 3.9.0 (`wordingEngine`).
     const reads391 = engineReads391Apply(wordingEngine(options.engineVersion));
+    const reads392 = engineReads392Apply(wordingEngine(options.engineVersion));
     const sources = new Map<string, string>();
     const selected = new Set<string>();
     /** Tables whose `sources` entry is only their declared row type: a `SELECT` that fills them says more. */
@@ -362,9 +366,9 @@ export function plainContext(source: string, options: PlainOptions = {}): PlainC
     let machine: StateMachine | null | undefined;
     const stateMachine = () => (machine === undefined ? (machine = readStateMachine(lines.join('\n'), undefined, { reads391 })) : machine);
     const words = wordingEngine(options.engineVersion)
-      ? { words: sourceWords(lines, statements, { constants, types, flags, sources }, reads391 ? [...selected] : null) } : {};
+      ? { words: sourceWords(lines, statements, { constants, types, flags, sources }, reads391 ? [...selected] : null, reads392) } : {};
     return reads310
-      ? { lines, statements, selections, constants, types, tables, flags, reads310, ...(reads390 ? { reads390 } : {}), ...(reads391 ? { reads391 } : {}), sources, selected, stateMachine, ...words, ...(customer ? { customer, customerUsed: new Map<string, string>() } : {}) }
+      ? { lines, statements, selections, constants, types, tables, flags, reads310, ...(reads390 ? { reads390 } : {}), ...(reads391 ? { reads391 } : {}), ...(reads392 ? { reads392 } : {}), sources, selected, stateMachine, ...words, ...(customer ? { customer, customerUsed: new Map<string, string>() } : {}) }
       : { lines, statements, selections, constants, types, tables, flags };
   } catch {
     return EMPTY_CONTEXT;
@@ -376,8 +380,9 @@ function sourceWords(
   lines: readonly string[], statements: readonly PlainStatement[], declared: Pick<SourceWords, 'constants' | 'types' | 'flags' | 'sources'>,
   /** From 3.9.1: the tables the program reads, which tell its process area. Null for an older engine. */
   tables: readonly string[] | null = null,
+  reads392 = false,
 ): SourceWords {
-  const wide = tables ? glossaryGermanIn(processAreaOf(tables, [])?.id) : undefined;
+  const wide = tables ? glossaryGermanIn(processAreaOf(tables, [])?.id, reads392) : undefined;
   let at: Map<string, PlainStatement> | null = null;
   let comments: ReturnType<typeof authorCommentsOf> | null = null;
   const declarations = (): Map<string, PlainStatement> => {
@@ -470,6 +475,35 @@ function statementAt(ctx: PlainContext, line: number | undefined): PlainStatemen
   if (!line) return undefined;
   return ctx.statements.find((s) => s.line === line)
     ?? ctx.statements.find((s) => s.line <= line && s.endLine >= line);
+}
+
+/** The statements a node of the map is drawn from, by its kind. */
+const CONSTRUCT_OF: Readonly<Record<string, RegExp>> = Object.freeze({
+  gateway: /^(?:IF|ELSEIF|CASE|WHEN|CHECK|WHILE)\b/i,
+  loop: /^(?:LOOP|DO|WHILE|SELECT|PROVIDE)\b/i,
+  read: /^(?:SELECT|READ|FETCH|OPEN\s+CURSOR|WITH|GET|IMPORT)\b/i,
+  write: /^(?:INSERT|UPDATE|MODIFY|DELETE|EXEC)\b/i,
+  'end-error': /^(?:MESSAGE|RAISE|LEAVE|STOP|CALL|THROW)\b/i,
+  'service-task': /^CALL\b/i,
+  'send-task': /^CALL\b/i,
+  'user-task': /^(?:CALL|MESSAGE)\b/i,
+  transaction: /^CALL\s+TRANSACTION\b/i,
+  output: /^(?:WRITE|OPEN|CLOSE|READ|DELETE|TRANSFER|CALL)\b/i,
+});
+
+/** From 3.9.2: the statement of a construct on a line that holds several (`IF sy-subrc <> 0. MESSAGE e001. ENDIF.`); the first one otherwise. */
+function constructAt(ctx: PlainContext, line: number | undefined, construct: RegExp | undefined, names?: string): PlainStatement | undefined {
+  const first = statementAt(ctx, line);
+  if (!ctx.reads392 || !construct || !first) return first;
+  const here = ctx.statements.filter((s) => s.line === line && construct.test(s.text));
+  // Two reads on one line: the one that names the table or the module of the step.
+  const named = names && here.length > 1 ? here.find((s) => s.text.toLowerCase().includes(names.toLowerCase())) : undefined;
+  return named ?? here[0] ?? first;
+}
+
+/** The statement a step of the map stands for. */
+function statementOf(ctx: PlainContext, node: SkeletonNode | undefined): PlainStatement | undefined {
+  return constructAt(ctx, node?.anchor?.lineStart, node ? (isCallSite(node) ? /^(?:PERFORM|CALL|\S+\s*=|\S+\()/i : own(CONSTRUCT_OF, node.kind)) : undefined, node?.label);
 }
 
 /* ------------------------------------------------------------------ *
@@ -1403,7 +1437,14 @@ function callsMethod(text: string): boolean {
 /** Looks backwards from a line for the statement whose `sy-subrc` the condition reads. */
 function setterBefore(ctx: PlainContext, line: number | undefined): Setter {
   if (!line) return { kind: 'unknown' };
-  const before = ctx.statements.filter((s) => s.line < line);
+  let before = ctx.statements.filter((s) => s.line < line);
+  if (ctx.reads392) {
+    // `SELECT SINGLE … . IF sy-subrc = 0.` on one line: what stands on the line before the question has set the code too.
+    const asking = ctx.statements.flatMap((s, i) => (s.line === line && ASKS_SUBRC.test(s.text) ? [i] : []));
+    // Two questions on one line: the line does not say which one is asked here.
+    if (asking.length > 1) return { kind: 'unknown' };
+    if (asking.length) before = ctx.statements.slice(0, asking[0]);
+  }
   let closed = 0;
   for (let i = before.length - 1; i >= 0; i--) {
     const text = before[i].text;
@@ -1429,6 +1470,8 @@ function setterBefore(ctx: PlainContext, line: number | undefined): Setter {
     // A call inside a branch that is already closed again does not count: the run need not have passed it.
     if (/^END(?:IF|CASE|TRY|LOOP|DO|WHILE)\b/i.test(text)) closed += 1;
     else if (closed > 0 && /^(?:IF|CASE|TRY|LOOP|DO|WHILE)\b/i.test(text)) closed -= 1;
+    // From 3.9.2: the run may have come through that branch, so the call may have set the code — unless the branch leaves.
+    if (ctx.reads392 && closed > 0 && (/^PERFORM\b/i.test(text) || callsMethod(text)) && !leavesAfter(before, i)) return { kind: 'unknown' };
     if (ctx.reads390 && closed === 0 && (/^PERFORM\b/i.test(text) || callsMethod(text))) return { kind: 'call' };
     if (/^OPEN\s+DATASET\b/i.test(text)) return { kind: 'open' };
     if (/^(?:INSERT|UPDATE|MODIFY|DELETE)\b/i.test(text)) return ctx.words ? writeSetter(text, ctx) : { kind: 'write' };
@@ -1437,6 +1480,21 @@ function setterBefore(ctx: PlainContext, line: number | undefined): Setter {
     if (/^FIND\b/i.test(text)) return { kind: 'find' };
   }
   return { kind: 'unknown' };
+}
+
+const ASKS_SUBRC = /^(?:IF|ELSEIF|CASE|CHECK|WHILE)\b[\s\S]*\bsys?t?-subrc\b/i;
+
+/** Does the arm a statement stands in end the way (`PERFORM error. EXIT. ENDIF.`)? Then nothing behind the branch runs after it. */
+function leavesAfter(statements: readonly PlainStatement[], at: number): boolean {
+  let depth = 0;
+  for (let i = at + 1; i < statements.length; i++) {
+    const text = statements[i].text;
+    if (/^(?:IF|CASE|TRY|LOOP|DO|WHILE)\b/i.test(text)) depth += 1;
+    else if (/^END(?:IF|CASE|TRY|LOOP|DO|WHILE)\b/i.test(text)) { if (depth === 0) return false; depth -= 1; }
+    else if (depth === 0 && /^(?:ELSE|ELSEIF|WHEN|CATCH)\b/i.test(text)) return false;
+    else if (depth === 0 && /^(?:EXIT|RETURN|STOP|CONTINUE|RAISE|LEAVE|REJECT|MESSAGE\s+[EAX]\d{3}|MESSAGE\b[\s\S]*\bTYPE\s+'[EAX]')/i.test(text)) return true;
+  }
+  return false;
 }
 
 /** 3.9.0: a function call with the meaning its `EXCEPTIONS` list gives each return code. */
@@ -2599,6 +2657,7 @@ function detailWords(ctx: PlainContext): DetailWords {
     field: (identifier) => {
       if (/^(?:abap_|sy-|syst-)/i.test(identifier)) return null;
       const said = known(variableWords(identifier, words));
+      if (ctx.reads392 && said && /^(?:zero|one|first|last|new|old|all)$/i.test(said)) return null;
       return said && !/^(?:number|value|text|result|line|counter|indicator|total|count|record|field|data|type|valid)$|(?:^| )(?:to|from|by|for|of|in)$/i.test(said) ? said : null;
     },
     item: (identifier) => knownItemOf(identifier, ctx),
@@ -2615,7 +2674,7 @@ function detailWords(ctx: PlainContext): DetailWords {
 /** 3.9.1: a called function module with what its call fixes, or null. */
 function functionDetail(node: SkeletonNode, name: string, ctx: PlainContext): string | null {
   const line = node.anchor?.lineStart;
-  const statement = statementAt(ctx, line);
+  const statement = statementOf(ctx, node);
   if (!ctx.reads391 || !ctx.words || !statement || !/^CALL\s+FUNCTION\b/i.test(statement.text)) return null;
   const wide = ctx.words.wide;
   return callDetail(node.label, name, statement.text, statement.line, ctx.statements, detailWords(ctx), MAX_LABEL, {
@@ -2627,7 +2686,7 @@ function functionDetail(node: SkeletonNode, name: string, ctx: PlainContext): st
 
 /** 3.9.1: a table nothing explains, by what is read from it or written to it; null leaves the neutral words. */
 function unknownTableDetail(node: SkeletonNode, verb: string, ctx: PlainContext): string | null {
-  const text = statementAt(ctx, node.anchor?.lineStart)?.text ?? '';
+  const text = statementOf(ctx, node)?.text ?? '';
   if (!ctx.reads391 || !ctx.words) return null;
   const words = detailWords(ctx);
   if (verb === 'Read') {
@@ -2713,13 +2772,13 @@ function writeName(node: SkeletonNode, ctx: PlainContext): string {
     return `Update ${lcFirst(humaniseStem(stemOf(target), ctx))} list`;
   }
   // 3.9.0: `UPDATE knb1 SET zahls = 'A'` blocks the supplier's payment; what the field switches says more than "Update".
-  const switched = ctx.words && operation === 'UPDATE' ? switchedByUpdate(statementAt(ctx, node.anchor?.lineStart)?.text ?? '', target, ctx) : null;
+  const switched = ctx.words && operation === 'UPDATE' ? switchedByUpdate(statementOf(ctx, node)?.text ?? '', target, ctx) : null;
   if (switched) return switched;
   const term = tableTermOf(target, ctx, true);
   if (term && isCustomTableWord(target, ctx)) return firstFitting([`${verb} ${lcFirst(term.singular)} (${target.toUpperCase()})`, `${verb} ${lcFirst(term.singular)}`]);
   // 3.9.1: an update of a named object also says which of its fields it changes.
   if (term && ctx.reads391 && operation === 'UPDATE') {
-    const fields = updatedFields(statementAt(ctx, node.anchor?.lineStart)?.text ?? '', detailWords(ctx)).map(lcFirst);
+    const fields = updatedFields(statementOf(ctx, node)?.text ?? '', detailWords(ctx)).map(lcFirst);
     const said = `${verb} ${lcFirst(term.singular)}`;
     if (fields.length) return firstFitting([`${said}: ${joinList(fields.slice(0, 2), 'and')}`, `${said}: ${fields[0]}`, said]);
   }
@@ -2757,7 +2816,7 @@ function callSiteName(node: SkeletonNode, c: PlainContext): string {
   // … )`) is read: "Get claim". A name the vocabulary translated (German) keeps its words.
   if (method && interfaceOfMethod(node.label) && /^[a-z]+$/i.test(own) && !/\(/.test(words)) {
     if (SAVE_METHODS.test(own)) return 'Save the changes';
-    const text = statementAt(c, node.anchor?.lineStart)?.text ?? '';
+    const text = statementOf(c, node)?.text ?? '';
     const assigned = new RegExp(String.raw`^(?:DATA\(\s*)?[\w/<>~-]+\s*\)?\s*=\s*(?:NEW\s+)?(?:[\w/]+(?:->|=>))*${own.replace(/[^\w]/g, '')}\(`, 'i').test(text);
     if (assigned && !ONE_WORD_VERBS.has(own.toLowerCase()) && !/(?:ize|ise|ate|ify)$/i.test(own)) return `Get ${lcFirst(words)}`;
   }
@@ -2767,7 +2826,7 @@ function callSiteName(node: SkeletonNode, c: PlainContext): string {
 /** 3.9.0: the list classes of the standard — `cl_salv_table=>factory( … )`, `go_alv->display( )` on a reference to one. */
 function listClassStep(node: SkeletonNode, method: string, c: PlainContext): string | null {
   if (!/^(?:factory|display)$/i.test(method)) return null;
-  const holder = /(\w+)\s*(?:->|=>)\s*(?:factory|display)\b/i.exec(`${node.label} ${statementAt(c, node.anchor?.lineStart)?.text ?? ''}`)?.[1] ?? '';
+  const holder = /(\w+)\s*(?:->|=>)\s*(?:factory|display)\b/i.exec(`${node.label} ${statementOf(c, node)?.text ?? ''}`)?.[1] ?? '';
   if (!/^cl_salv/i.test(holder) && !/^cl_(?:salv|gui_alv)/i.test(c.types.get(holder.toLowerCase()) ?? '')) return null;
   return /^factory$/i.test(method) ? 'Prepare the result list' : 'Show the result list';
 }
@@ -2876,7 +2935,7 @@ export function stepName(node: SkeletonNode, ctx?: PlainContext): string {
     if (c.reads310 && c.stateMachine && STEP_KINDS_FOR_MOVES.has(node.kind)) {
       const machine = c.stateMachine?.();
       const move = machine?.transitions.find((t) => t.line === line);
-      if (machine && move && /\(/.test(statementAt(c, line)?.text ?? '')) {
+      if (machine && move && /\(/.test(statementOf(c, node)?.text ?? '')) {
         return fit(`Set ${machine.field} to ${stateSaid(move.to, move.toConstant)}`);
       }
     }
@@ -2913,7 +2972,7 @@ export function stepName(node: SkeletonNode, ctx?: PlainContext): string {
       return loopQuestion(node, c);
     }
     if (c.reads391 && (isCallSite(node) || node.kind === 'call-opaque')) {
-      const call = statementAt(c, node.anchor?.lineStart);
+      const call = statementOf(c, node);
       const entry = call ? screenEntryDetail(call.text, call.line, c.statements) : null;
       if (entry) return entry;
     }
@@ -2937,7 +2996,7 @@ export function stepName(node: SkeletonNode, ctx?: PlainContext): string {
           return about ? firstFitting([`Show message: ${lcFirst(about)}`, 'Show message']) : 'Show message';
         }
         // `CALL SCREEN 9000`: a person enters data on a screen of the program.
-        if (/^\d+$/.test(node.label) || /^CALL\s+SCREEN\b/i.test(statementAt(c, line)?.text ?? '')) {
+        if (/^\d+$/.test(node.label) || /^CALL\s+SCREEN\b/i.test(statementOf(c, node)?.text ?? '')) {
           return fit(`Enter data on screen ${node.label.toUpperCase()}`);
         }
         return fit(functionName(node.label, node.detail?.dynamic === true, c));
@@ -2949,7 +3008,7 @@ export function stepName(node: SkeletonNode, ctx?: PlainContext): string {
         if (target === 'file') {
           // `… DATASET`: a file on the application server, not on the user's PC.
           if (label === 'OPEN') {
-            const way = c.reads391 ? /\bFOR\s+(INPUT|OUTPUT|APPENDING)\b/i.exec(statementAt(c, line)?.text ?? '')?.[1]?.toUpperCase() : undefined;
+            const way = c.reads391 ? /\bFOR\s+(INPUT|OUTPUT|APPENDING)\b/i.exec(statementOf(c, node)?.text ?? '')?.[1]?.toUpperCase() : undefined;
             return way === 'INPUT' ? 'Open a file on the server to read it' : way ? 'Open a file on the server to write it' : 'Open a file on the server';
           }
           if (label === 'CLOSE') return 'Close the file on the server';
@@ -2980,7 +3039,7 @@ export function stepName(node: SkeletonNode, ctx?: PlainContext): string {
         return fit(known ? firstFitting([`${known} (${code})`, known]) : `Run transaction ${code}`);
       }
       case 'call-activity': {
-        const text = statementAt(c, line)?.text ?? '';
+        const text = statementOf(c, node)?.text ?? '';
         if (/^LEAVE\s+TO\s+TRANSACTION\b/i.test(text) || node.detail?.returns === false && !/^SUBMIT\b/i.test(text)) {
           const known = own(TRANSACTION_TERMS_EN, node.label.toUpperCase()) ?? (c.reads310 ? own(SAP_TRANSACTIONS, node.label.toUpperCase()) : undefined)
             ?? (c.words ? transactionWords(node.label) : undefined);
@@ -3110,7 +3169,7 @@ function boundaryName(node: SkeletonNode, ctx: PlainContext): string {
       // The skeleton folds the failure arm into the boundary and writes its
       // condition only when the source wrote one on that arm. Without it the
       // failure arm is the ELSE (or the way past) of the IF on this line.
-      const text = statementAt(ctx, line)?.text ?? '';
+      const text = constructAt(ctx, line, /^IF\b/i)?.text ?? '';
       if (/^IF\s/i.test(text)) condition = `NOT ( ${stripCondition(text)} )`;
     }
     if (condition) return fit(conditionToPhrase(condition, ctx, line));
@@ -3128,7 +3187,7 @@ function gatewayQuestion(node: SkeletonNode, ctx: PlainContext): string {
 function loopQuestion(node: SkeletonNode, ctx: PlainContext): string {
   const over = detailString(node, 'over');
   if (over) return fit(`More ${itemsOf(over, ctx)}?`);
-  const text = statementAt(ctx, node.anchor?.lineStart)?.text ?? '';
+  const text = statementOf(ctx, node)?.text ?? '';
   if (/^WHILE\s/i.test(text)) {
     // A loop's ways out are "Next" and "Done", whatever the question says: 3.1.0 asks a negative question the positive
     // way round (E1), which would turn "Count not zero?" into "Count zero?" beside a "Next" that runs while it is not.
@@ -3195,7 +3254,7 @@ function inEnglish(message: MessageInfo, ctx: PlainContext): MessageInfo {
 }
 
 function messageAt(ctx: PlainContext, line: number | undefined): MessageInfo {
-  const text = statementAt(ctx, line)?.text ?? '';
+  const text = constructAt(ctx, line, /^(?:MESSAGE|RAISE|LEAVE\s+PROGRAM)\b/i)?.text ?? '';
   if (/^LEAVE\s+PROGRAM\b/i.test(text)) return { leaveProgram: true };
   const raised = /^RAISE\s+(?:EXCEPTION\s+TYPE\s+)?([\w/]+)/i.exec(text)?.[1];
   if (raised) return { raised };
@@ -3215,7 +3274,7 @@ function messageAt(ctx: PlainContext, line: number | undefined): MessageInfo {
 /** 3.9.1: the words of the exception a stop raises (`RAISE partner_unknown`, `RAISING …`, `textid = zcx=>no_stock`), or null. */
 function raisedWords(end: SkeletonNode, ctx: PlainContext): string | null {
   if (!ctx.words) return null;
-  const text = (statementAt(ctx, end.anchor?.lineStart)?.text ?? '').replace(/'(?:[^']|'')*'/g, "''");
+  const text = (statementOf(ctx, end)?.text ?? '').replace(/'(?:[^']|'')*'/g, "''");
   const name = /\btextid\s*=\s*[\w/]+=>(\w+)/i.exec(text)?.[1] ?? /^RAISE\s+(?!EXCEPTION\b|EVENT\b|SHORTDUMP\b)(\w+)$/i.exec(text)?.[1] ?? /\bRAISING\s+(\w+)$/i.exec(text)?.[1];
   const said = name ? exceptionWords(name) : null;
   return said && !/unexplained|^(?:error|exception|general|failed|others|application error|internal error|error message|error with message|not found|no data)$/i.test(said) ? lcFirst(said) : null;
@@ -3459,7 +3518,7 @@ function unexplainedNotes(trace: WordTrace): string {
 
 /** See `PlainLabels.technique`. Only tokens of the statement and the SAP name of its technique; '' without one. */
 function techniqueOf(node: SkeletonNode, ctx: PlainContext): string {
-  const text = statementAt(ctx, node.anchor?.lineStart)?.text ?? '';
+  const text = statementOf(ctx, node)?.text ?? '';
   const name = node.label.toUpperCase();
   const fm = /^CALL\s+FUNCTION\b/i.test(text);
   switch (node.kind) {
@@ -3743,7 +3802,7 @@ export function plainLabels(skeleton: ProcessSkeleton, source?: string, options:
         const line = lineOf(from);
         if (from.kind === 'loop') return { lead: null, rejected, line };
         // 3.9.0: an arm of a CASE names the field it asks for: "Stopped: service KU", not "Stopped: KU".
-        const asked = ctx.words && from.detail?.branchKind === 'case' ? /^CASE\s+([\w<>~-]+)$/i.exec(statementAt(ctx, line)?.text ?? '')?.[1] : undefined;
+        const asked = ctx.words && from.detail?.branchKind === 'case' ? /^CASE\s+([\w<>~-]+)$/i.exec(statementOf(ctx, from)?.text ?? '')?.[1] : undefined;
         if (edge.condition && asked && /^'[^']*'(?:\s+OR\s+'[^']*')*$/i.test(edge.condition)) {
           return { lead: { condition: edge.condition.split(/\s+OR\s+/i).map((v) => `${asked} = ${v}`).join(' OR '), truth: true }, rejected, line };
         }
@@ -3774,10 +3833,10 @@ export function plainLabels(skeleton: ProcessSkeleton, source?: string, options:
         label = plans.get(node.id)?.question ?? 'Condition met?';
         // 3.9.1: a check neither its names nor SAP explain is named by the author's comment on it, where that reads as a name.
         if (ctx.reads391 && ctx.words && node.kind === 'gateway' && /^(?:Condition met|Which case applies|Unexplained (?:value|indicator)[^,]*)\?$/.test(label)) {
-          const stmt = statementAt(ctx, lineOf(node));
+          const stmt = statementOf(ctx, node);
           const comment = stmt ? commentReader?.at(stmt.line, stmt.endLine) : null;
           const said = comment ? phraseOfComment(comment.text, ctx.words.wide) : null;
-          if (said && said.length <= 40 && !/unexplained/i.test(said)) label = `Check: ${lcFirst(said)}`;
+          if (said && said.length <= (ctx.reads392 ? MAX_LABEL - 7 : 40) && !/unexplained/i.test(said)) label = `Check: ${lcFirst(said)}`;
         }
         for (const [code, text] of planCustomer.get(node.id) ?? []) ctx.customerUsed?.set(code, text);
       } else if (node.kind === 'end-error' || (node.kind === 'end' && node.detail?.early === true)) {
@@ -3800,7 +3859,7 @@ export function plainLabels(skeleton: ProcessSkeleton, source?: string, options:
     // 3.1.0: a stop whose German text stays out of the label keeps it, word for word, in its detail.
     const stopMessage = ctx.reads310 && node.kind === 'end-error' ? messageAt(ctx, lineOf(node)) : undefined;
     const germanText = stopMessage?.text ?? (stopMessage && !stopMessage.raised ? stopMessage.withText : undefined);
-    const german = germanText && germanUntranslated(germanText, ctx) ? statementAt(ctx, lineOf(node))?.text : undefined;
+    const german = germanText && germanUntranslated(germanText, ctx) ? statementOf(ctx, node)?.text : undefined;
     technical.set(node.id, german ?? technicalOf(node));
     try {
       technique.set(node.id, techniqueOf(node, ctx));
@@ -3812,7 +3871,7 @@ export function plainLabels(skeleton: ProcessSkeleton, source?: string, options:
     // 3.1.0 (H4): the author's comment at the statement, or above the routine the element opens.
     if (commentReader && !/^(?:parallel-gateway|start|end)$/.test(node.kind)) {
       try {
-        const stmt = statementAt(ctx, lineOf(node));
+        const stmt = statementOf(ctx, node);
         let comment = stmt ? commentReader.at(stmt.line, stmt.endLine) : null;
         const routine = /^(?:form|method):(.+)$/i.exec(node.expandsTo ?? '')?.[1];
         if (!comment && routine) {
@@ -3886,7 +3945,7 @@ export function plainLabels(skeleton: ProcessSkeleton, source?: string, options:
         // A condition on a flow out of a step (a folded run switch, the
         // survivor of a folded `IF sy-subrc`, a synthetic bypass): its
         // `sy-subrc` is the one the step itself sets.
-        const own = from ? statementAt(ctx, lineOf(from)) : undefined;
+        const own = from ? statementOf(ctx, from) : undefined;
         const after = own ? own.endLine + 1 : lineOf(from);
         return fit(conditionToPhrase(edge.condition, ctx, after));
       } catch {
@@ -3934,7 +3993,7 @@ const VAGUE_CONDITION = /unexplained|…|\bcondition|\bmore\b|^rule on|^which ca
 /** 3.9.1: what is particular about a step that shares its name with another one, best first (`tell-apart.ts`). */
 function traitsOf(node: SkeletonNode, ctx: PlainContext, around: { arm(): string | null; part(): string | null; attached(): string | null }): (string | null)[] {
   const words = detailWords(ctx);
-  const text = statementAt(ctx, node.anchor?.lineStart)?.text ?? '';
+  const text = statementOf(ctx, node)?.text ?? '';
   const listedFields = (columns: string[]): string | null => {
     const said = [...new Set(columns.flatMap((c) => words.field(c) ?? []).map(lcFirst))];
     if (!said.length) return null;
