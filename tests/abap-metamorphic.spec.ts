@@ -681,9 +681,20 @@ const UNION_SECTIONS = SECTIONS.filter(
  * both parts' lines.
  */
 const WHOLE_FILE_FINDING_KINDS = new Set<string>(['unreleased-class']);
-const perStatement = (r: Reading): Reading => ({
+/**
+ * **One finding asks about the whole program.** "Checks display while the program changes data, and no check for a
+ * change activity is written" is settled by any check of the program: from engine 3.9.0 the change check (`ACTVT` 02)
+ * of one part answers the display check of the other, and the check is the Info of a check that holds. `asksChange`
+ * says whether the joined file has such a check; every other field of the finding stays compared.
+ */
+const DISPLAY_WHILE_WRITING = /^Authorization check on \S+ checks display \(ACTVT 03\) while the program changes data$/;
+const asksForChange = (code: string) => /ID 'ACTVT' FIELD '02'/.test(code);
+const perStatement = (r: Reading, asksChange: boolean): Reading => ({
   ...r,
-  evidence: { ...r.evidence, findings: r.evidence.findings.filter((f) => !WHOLE_FILE_FINDING_KINDS.has(f.kind)) },
+  evidence: { ...r.evidence, findings: r.evidence.findings
+    .filter((f) => !WHOLE_FILE_FINDING_KINDS.has(f.kind))
+    .map((f) => (asksChange && DISPLAY_WHILE_WRITING.test(f.title)
+      ? { ...f, title: 'Authorization Check (AUTHORITY-CHECK)', severity: 'Info' as const } : f)) },
 });
 const wholeFileObjects = (r: Reading, m: Move): Map<string, number[]> => {
   const objects = new Map<string, number[]>();
@@ -722,7 +733,9 @@ test.describe('P4 — concatenation is union', () => {
             ),
           );
 
-        const [partA, partB, whole] = [perStatement(readA), perStatement(readB), perStatement(both)];
+        const asksChange = asksForChange(code);
+        const [partA, partB] = [perStatement(readA, asksChange), perStatement(readB, asksChange)];
+        const whole = perStatement(both, false);
         for (const section of UNION_SECTIONS) {
           const parts = [
             ...section.rows(partA, STILL),

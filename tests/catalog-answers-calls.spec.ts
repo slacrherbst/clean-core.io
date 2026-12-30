@@ -65,7 +65,18 @@ test('a function module SAP lists as noAPI becomes a finding that cites the stat
 
 test('what the catalog does not know stays not determined', () => {
   expect(gapsOf(program('Z_LOCAL_FM')), 'a customer function module').toContain('local-function-call');
-  expect(gapsOf(program('BAPI_TRANSACTION_COMMIT')), 'an SAP name listed nowhere').toContain('local-function-call');
+  const at380 = (call: string) => buildAbapEvidence(program(call), 'zcc_cat.abap', undefined, undefined, '3.8.0');
+  expect(at380('BAPI_TRANSACTION_COMMIT').coverage.unassessed.map((u) => u.gap), 'an SAP name listed nowhere').toEqual(['local-function-call']);
+  // 3.9.0 answers both: the commit as the transaction boundary it is, any other SAP name with what SAP's files say —
+  // that they do not list it. Neither is a gap, and neither passes in silence.
+  const now = (call: string) => buildAbapEvidence(program(call), 'zcc_cat.abap');
+  expect(gapsOf(program('BAPI_TRANSACTION_COMMIT'))).toEqual([]);
+  expect(now('BAPI_TRANSACTION_COMMIT').findings.map((f) => `${f.kind} ${f.objectName} ${f.title}`))
+    .toEqual(['commit-work BAPI_TRANSACTION_COMMIT Explicit Transaction Boundary (BAPI_TRANSACTION_COMMIT)']);
+  expect(gapsOf(program('BAPI_LISTED_NOWHERE'))).toEqual([]);
+  expect(now('BAPI_LISTED_NOWHERE').findings.map((f) => `${f.kind} ${f.objectName} ${f.title}`))
+    .toEqual(['unreleased-api BAPI_LISTED_NOWHERE Call of function module BAPI_LISTED_NOWHERE, which SAP does not list as released']);
+  expect(functionModuleCatalogAnswer('BAPI_LISTED_NOWHERE')).toBeNull();
   expect(functionModuleCatalogAnswer('BAPI_TRANSACTION_COMMIT')).toBeNull();
   expect(functionModuleCatalogAnswer('VBAK'), 'a table is no answer about a call').toBeNull();
 });

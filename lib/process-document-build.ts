@@ -1459,7 +1459,8 @@ export function buildProcessDocument(input: ProcessDocumentInput): ProcessDocume
   // The 3–5 points a reader must know: the weightiest rules (a threshold
   // first), then what the code shows as a risk — SAP data changed directly,
   // values fixed in the code, changes saved in several places.
-  const ruleRank = (r: PdRule) => (/\b(?:above|below|at most|at least|more than|less than|over|under)\b/i.test(r.condition) ? 0 : 1);
+  // Above or below zero is no threshold somebody set.
+  const ruleRank = (r: PdRule) => (/\b(?:above|below|at most|at least|more than|less than|over|under)\b(?! 0(?![.,]?\d))/i.test(r.condition) ? 0 : 1);
   const weighty = rules
     .map((r, i) => ({ r, i }))
     .filter(({ r }) => /^BR-\d+$/.test(r.ref) && !/^Always/.test(r.condition))

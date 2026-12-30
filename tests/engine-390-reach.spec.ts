@@ -238,6 +238,14 @@ test('a method called on what a factory returns is drawn', () => {
   expect(drawn(oo, '3.8.0')).not.toMatch(/ZLOG/);
 });
 
+test('a byte-order mark hides no program head: a FORM nothing performs in a report is unreached', () => {
+  const source = src('REPORT zbom.', 'START-OF-SELECTION.', "  WRITE / 'x'.", 'FORM old_step.', '  DELETE FROM zlog.', 'ENDFORM.');
+  expect(deadRoutines(source)).toEqual(['OLD_STEP']);
+  expect(deadRoutines(`\uFEFF${source}`)).toEqual(['OLD_STEP']);
+  // Without a program head another include may perform it.
+  expect(deadRoutines(src('FORM old_step.', '  DELETE FROM zlog.', 'ENDFORM.', 'FORM other.', '  PERFORM old_step.', 'ENDFORM.'))).toEqual([]);
+});
+
 test('an engine before 3.9.0 reads the source as before', () => {
   expect(reachedSource(GATED, '3.8.0')).toBe(GATED);
   expect(tables(GATED, '3.8.0', 'write')).toEqual(['VBAK', 'ZORDER_NEW']);

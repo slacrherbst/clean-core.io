@@ -118,7 +118,9 @@ test.describe('the demo-case switch is demo data, not business rules (3.0.17 ite
     expect(ruleLabels.filter((l) => /p_case/i.test(l))).toEqual([]);
     expect(ruleLabels).toEqual(expect.arrayContaining(["CASE ls_order-auart: 'ZOR'", "CASE ls_order-auart: 'ZRE'", "CASE ls_order-auart: 'ZFD'"]));
     expect(set.demoCases?.flag).toBe('P_DEMO');
-    expect(set.demoCases?.rules.map((r) => r.label)).toEqual(['CASE p_case: 1', 'CASE p_case: 2', 'CASE p_case: 3']);
+    // 3.9.0: the test of the demo flag itself is read too, and stands with the switches, not with the rules.
+    expect(set.demoCases?.rules.map((r) => r.label)).toEqual(['CASE p_case: 1', 'CASE p_case: 2', 'CASE p_case: 3', "p_demo <> 'X'"]);
+    expect(deriveBusinessRules(SOURCE, '3.8.0').demoCases?.rules.map((r) => r.label)).toEqual(['CASE p_case: 1', 'CASE p_case: 2', 'CASE p_case: 3']);
     expect(set.counts.rules).toBe(set.rules.length);
   });
 

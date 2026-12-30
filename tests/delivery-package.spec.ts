@@ -712,9 +712,11 @@ test.describe('CO review F16: the rules have five states, and the package carrie
     const status = pkg.file('STATUS.md')!;
     expect(status).not.toContain('Not read');
     expect(status).not.toContain('has not been reconstructed');
-    expect(status).toContain('| Business rules | 0 of 1 rule decided, 1 open. Read from the source by the engine; nobody has answered a rule yet. Each rule is in `docs/rule-register.md`. |');
-    expect(status).toContain('Open: 1 · Approved: 0 · Changed on purpose: 0');
+    expect(status).toContain('| Business rules | 0 of 2 rules decided, 2 open. Read from the source by the engine; nobody has answered a rule yet. Each rule is in `docs/rule-register.md`. |');
+    expect(status).toContain('Open: 2 · Approved: 0 · Changed on purpose: 0');
     const register = pkg.file(REGISTER)!;
+    // 3.9.0: the pool the program reads is a rule too, numbered after the threshold.
+    expect(register).toContain("| BR-002 `pool = 'FAC'` | Open |");
     expect(register).toMatch(/\| BR-001 `lv_amount > 1000` \| Open \| .*lv_amount > 1000.* \| None — the current meaning is the working assumption\. \| None on record — open\. \|/);
     expect(register).toContain('Source, line 5 · line 6');
   });

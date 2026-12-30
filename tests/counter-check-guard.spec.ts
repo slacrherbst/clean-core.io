@@ -325,7 +325,7 @@ test.describe('every decision gets both arms', () => {
     // Measured, not chosen. Eleven decisions in the purchase-requisition
     // example, three of them constants nothing reads — those yield no scenario
     // and are listed instead.
-    const po = deriveCounterCheckScenarios(example(PO));
+    const po = deriveCounterCheckScenarios(example(PO), '3.8.0');
     expect(po.program).toBe('Z_MM_PO_APPROVAL');
     // 3.0.7: the CASE on the account assignment category is one rule per arm,
     // 11 → 12 rules and two scenarios more (BR-012, both arms).
@@ -342,10 +342,33 @@ test.describe('every decision gets both arms', () => {
     });
     expect(po.withoutScenario.map((w) => w.ruleId)).toEqual(['BR-001', 'BR-002', 'BR-003']);
 
-    const legacy = deriveCounterCheckScenarios(example(LEGACY));
+    const legacy = deriveCounterCheckScenarios(example(LEGACY), '3.8.0');
     expect(legacy.counts.rules).toBe(17);
     expect(legacy.counts.scenarios).toBe(32);
     expect(legacy.counts.withoutScenario).toBe(1);
+
+    // 3.9.0: a condition without a fixed number is a rule with two scenarios as well, and every constant of the two
+    // programs belongs to a condition that reads it. Blocked are the ones the engine reads in part: mostly a WHERE
+    // that also names the key (`k~lifnr = @gs_eban-flief`), and the budget check, whose left side is a sum.
+    const po390 = deriveCounterCheckScenarios(example(PO));
+    expect(po390.counts).toEqual({
+      rules: 26,
+      scenarios: 52,
+      runnable: 36,
+      blocked: { 'subject-not-named': 2, 'value-not-named': 0, 'condition-partly-read': 14 },
+      withoutScenario: 0,
+      dataNeeds: 58,
+      withCapability: 50,
+    });
+    expect(deriveCounterCheckScenarios(example(LEGACY)).counts).toEqual({
+      rules: 32,
+      scenarios: 64,
+      runnable: 52,
+      blocked: { 'subject-not-named': 0, 'value-not-named': 0, 'condition-partly-read': 12 },
+      withoutScenario: 0,
+      dataNeeds: 116,
+      withCapability: 64,
+    });
   });
 
   test('the same source gives the same scenarios with the same numbers', () => {
@@ -360,9 +383,15 @@ test.describe('every decision gets both arms', () => {
       expect(out.noSource, JSON.stringify(nothing)).toBe(true);
       expect(out.scenarios).toEqual([]);
     }
-    const noRules = deriveCounterCheckScenarios(example('Z_INVOICE_EXTRACTOR.txt'));
+    const noRules = deriveCounterCheckScenarios(example('Z_SALES_ORDER_CREATOR.txt'));
     expect(noRules.noSource).toBe(false);
     expect(noRules.scenarios).toEqual([]);
+    // Until 3.8.0 this one had none either; 3.9.0 reads its filter on the billing date as a rule, with both arms.
+    expect(deriveCounterCheckScenarios(example('Z_INVOICE_EXTRACTOR.txt'), '3.8.0').scenarios).toEqual([]);
+    expect(deriveCounterCheckScenarios(example('Z_INVOICE_EXTRACTOR.txt')).scenarios.map((s) => `${s.ruleId} ${s.arm} ${s.data[0].requirement}`)).toEqual([
+      'BR-001 applies such that h~fkdat <= p_date AND h~fkart IN s_fkart holds',
+      'BR-001 does-not-apply such that h~fkdat <= p_date AND h~fkart IN s_fkart does not hold',
+    ]);
   });
 });
 
@@ -379,8 +408,14 @@ test.describe('the test data need', () => {
         expect(scenario.data.length, `${name} ${scenario.id} has no data need`).toBeGreaterThan(0);
         for (const need of scenario.data) {
           expect(need.field, `${name} ${scenario.id}`).not.toBeNull();
-          expect(need.literal.length, `${name} ${scenario.id}`).toBeGreaterThan(0);
-          expect(need.requirement, `${name} ${scenario.id}`).toContain(need.literal);
+          if (need.literal === '') {
+            // 3.9.0: a test without a fixed value (`gs_eban-matnr IS INITIAL`). What the record needs is the condition itself.
+            expect(scenario.combination, `${name} ${scenario.id}`).toBe('as-written');
+            expect(need.requirement, `${name} ${scenario.id}`).toMatch(scenario.arm === 'applies' ? /^such that .+ holds$/ : /^such that .+ does not hold$/);
+            expect(need.requirement, `${name} ${scenario.id}`).toContain(need.field!);
+          } else {
+            expect(need.requirement, `${name} ${scenario.id}`).toContain(need.literal);
+          }
           expect(need.anchors.length, `${name} ${scenario.id}`).toBeGreaterThan(0);
           for (const anchor of need.anchors) expect(anchor).toMatch(/^L\d+$/);
         }
@@ -490,7 +525,14 @@ test.describe('the test data need', () => {
   });
 
   test('a constant nothing reads yields no scenario and is not dropped either', () => {
-    const po = deriveCounterCheckScenarios(example(PO));
+    // 3.9.0 reads the three constants of the example in the WHERE that names them, so the case is one of its own.
+    const unread = deriveCounterCheckScenarios("REPORT z.\nCONSTANTS gc_old TYPE i VALUE 7.\nSTART-OF-SELECTION.\n  WRITE 'x'.\n");
+    expect(unread.withoutScenario).toEqual([
+      { ruleId: 'BR-001', reason: 'declaration-only', detail: expect.stringContaining('no IF, CASE, CHECK or WHILE') },
+    ]);
+    expect(unread.scenarios).toEqual([]);
+    expect(deriveCounterCheckScenarios(example(PO)).withoutScenario).toEqual([]);
+    const po = deriveCounterCheckScenarios(example(PO), '3.8.0');
     expect(po.withoutScenario).toEqual([
       { ruleId: 'BR-001', reason: 'declaration-only', detail: expect.stringContaining('no IF, CASE, CHECK or WHILE') },
       { ruleId: 'BR-002', reason: 'declaration-only', detail: expect.stringContaining('no IF, CASE, CHECK or WHILE') },
@@ -520,7 +562,8 @@ test.describe('an execution earns evidence, and only an execution', () => {
       { id: 't2', status: 'Passed' },
     ]);
     const { evidence, refused } = scenarioDemonstrations(out.scenarios, LINKS, receipt);
-    expect(refused).toEqual([]);
+    // 3.9.0: the read of the one requisition (`banfn = '0010000001'`) is a rule too, and nobody linked a case to it.
+    expect(refused.map((r) => `${r.scenarioId} ${r.capabilityKey} ${r.reason}`)).toEqual(['CCS-003 BANFN not-linked', 'CCS-004 BANFN not-linked']);
     expect(Object.keys(evidence)).toEqual(['GS_EBAN-WAERS']);
     expect(evidence['GS_EBAN-WAERS'].map((e) => e.kind)).toEqual(['demonstration', 'demonstration']);
 
@@ -635,7 +678,7 @@ test.describe('an execution earns evidence, and only an execution', () => {
     // Half a link is half an attribution, not a whole one.
     const partial = scenarioDemonstrations(out.scenarios, [LINKS[0]], receipt);
     expect(partial.evidence['GS_EBAN-WAERS'].length).toBe(1);
-    expect(partial.refused.map((r) => r.reason)).toEqual(['not-linked']);
+    expect(partial.refused.map((r) => `${r.scenarioId} ${r.reason}`)).toEqual(['CCS-002 not-linked', 'CCS-003 not-linked', 'CCS-004 not-linked']);
   });
 
   test('a scenario nobody can run produces nothing, whatever the receipt says', () => {

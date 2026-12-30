@@ -138,10 +138,18 @@ test.describe('the rule register (CR-A2, CR-A3)', () => {
       'CASE p_case: 2',
       'CASE p_case: 3',
       'CASE p_case: 4',
+      // 3.9.0: the test of the demo flag itself.
+      "p_demo = 'X'",
     ]);
-    expect(set.rules.map((r) => r.label)).toEqual(['ls_claim-qty > 1000000']);
-    // Its number is the one it had before the switches were set apart.
-    expect(set.rules[0].id).toBe('BR-004');
+    // The first number is the one it had before the switches were set apart. 3.9.0 adds the conditions without a fixed
+    // number behind it; the gate `gc_live_probe <> 'X'` is a constant and decides no case.
+    expect(set.rules.map((r) => `${r.id} ${r.label}`)).toEqual([
+      'BR-004 ls_claim-qty > 1000000',
+      "BR-009 p_export = 'X'",
+      "BR-010 gv_code IS INITIAL AND ls_claim-discrete <> 'X' AND ls_claim-discrete <> space",
+      'BR-011 p_doc IS INITIAL',
+    ]);
+    expect(deriveBusinessRules(source, '3.8.0').rules.map((r) => `${r.id} ${r.label}`)).toEqual(['BR-004 ls_claim-qty > 1000000']);
   });
 
   test('without a demo flag a CASE on a number stays a rule', () => {
@@ -159,11 +167,11 @@ test.describe('the rule register (CR-A2, CR-A3)', () => {
     ]);
   });
 
-  test('the register lists one business rule, and both apart lists', () => {
+  test('the register lists the business rules, and both apart lists', () => {
     const register = ruleRegisterFromSource(source);
     expect(register.state).toBe('read');
     if (register.state !== 'read') return;
-    expect(register.rows.map((r) => r.id)).toEqual(['BR-004']);
+    expect(register.rows.map((r) => r.id)).toEqual(['BR-004', 'BR-009', 'BR-010', 'BR-011']);
     const text = ruleRegisterMarkdown(register).join('\n');
     expect(text).toContain('## Rules stated in the header comment — candidates');
     expect(text).toContain('Stated in the header, not read from code.');
@@ -173,7 +181,7 @@ test.describe('the rule register (CR-A2, CR-A3)', () => {
   });
 
   test('"In short" counts the rules, the switches and the candidates apart', () => {
-    expect(md).toContain('1 business rule is fixed in the code; 6 demo-case switches (P_DEMO) are counted apart — test data, not rules. The header comment states 2 rules (R01, R02) and 2 input bounds — candidates in the rule register, stated in the header, not read from code.');
+    expect(md).toContain('4 business rules are fixed in the code; 7 demo-case switches (P_DEMO) are counted apart — test data, not rules. The header comment states 2 rules (R01, R02) and 2 input bounds — candidates in the rule register, stated in the header, not read from code.');
   });
 });
 

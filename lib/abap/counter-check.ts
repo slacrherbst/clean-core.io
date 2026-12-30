@@ -381,6 +381,9 @@ function outsideLiterals(conditionText: string): string {
 /** Every comparison the condition makes, counted outside its literals. */
 const COMPARISONS = /<>|><|>=|<=|=|>|<|\b(?:EQ|NE|GT|LT|GE|LE|CP|NP|CO|CN|CA|NA|CS|NS|IN|BETWEEN|IS)\b/g;
 
+/** A list of values in a `WHERE`: `auart IN ( 'OR', 'ZOR' )`. */
+const VALUE_LIST = /\bIN\s*\(/i;
+
 /**
  * How the needs of this rule combine on this arm.
  *
@@ -408,7 +411,8 @@ function combinationOf(rule: BusinessRule, arm: ScenarioArm, needs: number): Nee
   const hasAnd = /\bAND\b/.test(joined);
   const hasOr = /\bOR\b/.test(joined);
   const hasNot = /\bNOT\b/.test(joined);
-  if (hasNot || (hasAnd && hasOr)) return 'as-written';
+  // One field holds one value of its list, so "all of these" would ask for a record that cannot exist.
+  if (hasNot || (hasAnd && (hasOr || VALUE_LIST.test(joined)))) return 'as-written';
   if (!hasAnd && !hasOr) {
     // No connective at all, so the values stand in different conditions — the
     // arms of one `IF … ELSEIF` grading one field, which 3.4 joins as one value
@@ -439,7 +443,8 @@ function conditionPartlyRead(rule: BusinessRule): boolean {
   for (const parameter of rule.parameters) {
     if (parameter.origin === 'constant') continue;
     const values = byCondition.get(parameter.conditionText) ?? new Set<string>();
-    values.add(`${parameter.subject ?? ''}|${parameter.operator}|${parameter.literal}`);
+    // The values of an `IN ( … )` are one comparison (a WHERE, from 3.9.0): counted apart they would hide unread ones.
+    values.add(`${parameter.subject ?? ''}|${parameter.operator}${VALUE_LIST.test(parameter.conditionText) ? '' : `|${parameter.literal}`}`);
     byCondition.set(parameter.conditionText, values);
   }
   for (const [condition, values] of byCondition) {

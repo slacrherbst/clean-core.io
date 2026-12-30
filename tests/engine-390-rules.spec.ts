@@ -64,6 +64,13 @@ test.describe('a condition without a fixed number is a rule', () => {
     });
   }
 
+  test('stays out: a switch that is a constant; the same test on the user\'s choice is a rule', () => {
+    const body = (name: string) => program(`IF ${name} <> 'X'.\n  PERFORM hold.\nENDIF.\nFORM hold.\n  WRITE 'x'.\nENDFORM.`,
+      'CONSTANTS gc_live TYPE c VALUE space.');
+    expect(labels(body('gc_live'))).toEqual([]);
+    expect(labels(body('p_post'))).toEqual(["p_post <> 'X'"]);
+  });
+
   test('a zero in front of the division it protects stays out, the same test without a division is a rule', () => {
     expect(labels(program('IF gs_ekpo-menge <> 0.\n  gv_qty = gs_ekbe-menge / gs_ekpo-menge.\nENDIF.'))).toEqual([]);
     expect(labels(program('IF gs_ekpo-menge <> 0.\n  PERFORM hold.\nENDIF.\nFORM hold.\nENDFORM.'))).toEqual(['gs_ekpo-menge <> 0']);
@@ -170,6 +177,16 @@ test.describe('what the readers of the register say', () => {
     expect(explained.questions.flatMap((q) => q.ruleIds).sort()).toEqual([...explained.baskets.business].sort());
   });
 
+  test('the values of a list are one comparison: they hide no unread one, and no record has to hold them all', () => {
+    const scenariosOf = (where: string) => deriveCounterCheckScenariosFrom(
+      read(program(`SELECT * FROM ekpo INTO TABLE gt_ekpo WHERE ${where}.`)).set).scenarios.map((s) => [s.combination, s.blocked?.reason ?? null]);
+    expect(scenariosOf("pstyp IN ('0','3') AND werks = '1000'")).toEqual([['as-written', null], ['as-written', null]]);
+    expect(scenariosOf("pstyp IN ('0','3')")).toEqual([['any', null], ['all', null]]);
+    expect(scenariosOf("ebeln = ekko-ebeln AND pstyp IN ('0','3')")).toEqual([['as-written', 'condition-partly-read'], ['as-written', 'condition-partly-read']]);
+    // The counter-example: two fields with one value each still have to hold together.
+    expect(scenariosOf("pstyp = '3' AND werks = '1000'")).toEqual([['all', null], ['any', null]]);
+  });
+
   test('a scenario without a value names the condition, a filter becomes a requirement on the records', () => {
     const { set } = read(source);
     const id = ruleOf(set.rules, 'gs_ekbe-menge > gs_ekpo-menge').id;
@@ -180,5 +197,81 @@ test.describe('what the readers of the register say', () => {
     ]);
     const statements = buildRequirementSet({ source, engineVersion: NEW }).requirements.map((r) => r.statement);
     expect(statements.some((s) => s.startsWith('The system shall process only the records where'))).toBe(true);
+  });
+});
+
+test.describe('a requirement claims only what its own arm does for certain', () => {
+  const source = [
+    'REPORT zreq.',
+    'PARAMETERS: p_upd TYPE c, p_file TYPE string.',
+    'DATA gs_order TYPE vbak.',
+    'START-OF-SELECTION.',
+    '  PERFORM read_order.',
+    '  PERFORM check_update.',
+    '  PERFORM upload.',
+    'FORM read_order.',
+    "  SELECT SINGLE * FROM vbak INTO gs_order WHERE vbeln = '1' AND vkorg = '1000'.",
+    'ENDFORM.',
+    'FORM check_update.',
+    "  IF p_upd = 'X'.",
+    "    AUTHORITY-CHECK OBJECT 'V_VBAK_VKO' ID 'ACTVT' FIELD '02'.",
+    '    IF sy-subrc <> 0.',
+    '      MESSAGE e001(zz).',
+    '    ENDIF.',
+    "    UPDATE vbak SET lifsk = '01' WHERE vbeln = gs_order-vbeln.",
+    '  ELSE.',
+    '    INSERT zlog FROM gs_order.',
+    '    IF gs_order-netwr > 100.',
+    '      DELETE FROM zold.',
+    '    ENDIF.',
+    '  ENDIF.',
+    'ENDFORM.',
+    'FORM upload.',
+    '  CHECK p_file IS NOT INITIAL.',
+    '  UPDATE zfile SET name = p_file.',
+    'ENDFORM.',
+    'FORM never_called.',
+    '  IF gs_order-lifsk IS INITIAL.',
+    '    DELETE FROM zlog.',
+    '  ENDIF.',
+    "  IF gs_order-auart = 'ZOR'.",
+    '    DELETE FROM zlog2.',
+    '  ENDIF.',
+    'ENDFORM.',''].join('\n');
+  const setOf = (engineVersion: string) => buildRequirementSet({ source, engineVersion });
+  const said = (engineVersion: string) => setOf(engineVersion).requirements.map((r) => `${r.basis.ref ?? r.basis.kind} ${r.statement}`);
+
+  test('the inner decision ends the run, not the outer one; the other arm keeps the effect it has', () => {
+    // `IF p_upd = 'X'. … IF sy-subrc <> 0. MESSAGE e001.` — selecting the update does not stop the run by itself, and
+    // "otherwise" ends before `IF netwr > 100`, which decides about the deletion on its own.
+    expect(said('3.9.0')).toContain('BR-004 The system shall run “Update sales order” when update selected; otherwise it shall run “Create log (ZLOG)”.');
+    expect(said('3.9.0')).toContain('CHECK_UPDATE The system shall create the log (ZLOG).');
+    expect(said('3.9.0').filter((s) => /E001/.test(s))).toEqual([expect.stringContaining('The system shall stop the process with message E001 when not authorized.')]);
+  });
+
+  test('a CHECK ends the step where it does NOT hold', () => {
+    const check = setOf('3.9.0').requirements.find((r) => r.basis.ref === 'BR-005')!;
+    expect(check.statement).toBe('The system shall end “Upload” unless file given.');
+    expect(check.acceptance.map((a) => `${a.given}: ${a.then}`)).toEqual([
+      'File given: the system goes on with “Upload”', 'the condition does not hold: the system ends “Upload”',
+    ]);
+  });
+
+  test('a filter says the values it asks for, a routine nothing calls is one question', () => {
+    expect(said('3.9.0')).toContain('BR-003 The system shall process only the records where document number 1 and sales organization 1000 in “Read order”.');
+    // `gs_order-lifsk IS INITIAL` names no value: it is asked with its routine, not once more by itself.
+    const open = setOf('3.9.0').open.filter((o) => o.topic.startsWith('unreached'));
+    expect(open.map((o) => o.question)).toEqual([
+      "Is BR-002 (gs_order-auart = 'ZOR') still a requirement?",
+      expect.stringContaining('NEVER_CALLED — never performed'),
+    ]);
+  });
+
+  test('a run of 3.8.0 keeps its requirements', () => {
+    expect(said('3.8.0').filter((s) => /^(?:BR|CHECK|UPLOAD)/.test(s))).toEqual([
+      'CHECK_UPDATE The system shall update the sales order (VBAK) and create the log (ZLOG).',
+      'BR-001 The system shall run “Delete old (ZOLD)” when net value above 100 (only inside the branch where update not selected, L18).',
+      'UPLOAD The system shall update the file (ZFILE).',
+    ]);
   });
 });

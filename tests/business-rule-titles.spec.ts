@@ -71,12 +71,14 @@ const RAW_ABAP = /\b(?:ps_item|ls_ref|sy)-|'|<>|\bsy-subrc\b|\bIS (?:NOT )?INITI
 
 test.describe('every business rule has a readable title (owner, 11.10.2026)', () => {
   test('no title is the ABAP condition, and the condition stays underneath as the code', () => {
-    expect(rules.length).toBe(6);
+    // 3.9.0: the company code the program reads at all is a rule too (BR-007).
+    expect(rules.length).toBe(7);
+    expect(byCode("bukrs = '1000'")).toMatchObject({ id: 'BR-007', title: 'Company code 1000' });
     for (const rule of rules) {
       expect(rule.titleIsCode, `${rule.id}: ${rule.title}`).toBe(false);
       expect(rule.title, rule.id).not.toMatch(RAW_ABAP);
       expect(rule.title.length, rule.id).toBeLessThanOrEqual(MAX_RULE_TITLE);
-      expect(rule.code, rule.id).toMatch(/ps_item-|sy-subrc/);
+      expect(rule.code, rule.id).toMatch(rule.id === 'BR-007' ? /^bukrs = '1000'$/ : /ps_item-|sy-subrc/);
       expect(rule.anchors.length, rule.id).toBeGreaterThan(0);
     }
   });

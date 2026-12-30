@@ -567,10 +567,34 @@ function reachedSkeleton(text: string, facts: ProcessFacts, contracts: SkeletonB
     const limits = { macrosEndAt: macroExpansionEnds(statements, structure), candidates: CANDIDATES_READ };
     return engine4ProcessSkeleton(reached.reached, statements, labels, contracts, limits, true);
   });
-  // A FORM something the source leaves open may perform is not said to be unreached; a screen module keeps its own rule.
+  // A FORM something the source leaves open may perform is not said to be unreached, but noted: it is not drawn, and why.
+  // A screen module keeps its own rule.
   const unreached = drawn.notDrawn.unreached.filter((u) => u.kind === 'module');
   // With an include missing, nothing is called dead; that no call stands in this source is still said, as before.
   if (reached.includeMissing) unreached.push(...drawn.notDrawn.unreached.filter((u) => u.kind === 'form' && !reached.routines.some((r) => r.name === u.name)));
+  const said = new Set([...unreached, ...reached.routines].map((u) => u.name.toUpperCase()));
+  for (const u of drawn.notDrawn.unreached) {
+    if (said.has(u.name.toUpperCase())) continue;
+    drawn.notes.push({
+      reason: 'entry-trigger-not-determined',
+      detail: `${u.name} is not drawn: nothing in this source surely calls it. Its name stands as a value, or another program can call it, so whether it runs is not determined.`,
+      snippet: statements.find((s) => s.lineStart === u.lineStart)?.text ?? u.name,
+      lineStart: u.lineStart,
+      lineEnd: u.lineStart,
+    });
+  }
+  // Code after a statement that always leaves: one note per passage with its own lines, not one per emptied statement.
+  drawn.notes = drawn.notes.filter((n) => n.reason !== 'unreachable-after-abort' || reached.at(n.lineStart) === null);
+  for (const r of reached.ranges) {
+    if (r.why.kind !== 'after') continue;
+    drawn.notes.push({
+      reason: 'unreachable-after-abort',
+      detail: `No run comes to this code: it stands after ${r.why.statement} (L${r.why.line}), which always leaves.`,
+      snippet: facts.statements.find((s) => s.lineStart >= r.lineStart)?.text ?? '',
+      lineStart: r.lineStart,
+      lineEnd: r.lineEnd,
+    });
+  }
   for (const r of reached.routines) unreached.push({ name: r.name, kind: 'form', lineStart: r.lineStart, lineEnd: r.lineEnd });
   drawn.notDrawn.unreached = unreached.sort((a, b) => a.lineStart - b.lineStart);
   drawn.notDrawn.unreachedLines = unreached.reduce((sum, u) => sum + u.lineEnd - u.lineStart + 1, 0);

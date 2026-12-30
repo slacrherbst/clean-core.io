@@ -19,7 +19,7 @@ import { ENGINE_READS_3021_FROM, engineReads3021Apply } from '../lib/abap/engine
 
 const PO = fs.readFileSync(path.join(__dirname, 'fixtures', 'starter-examples-3.0.17', 'Z_MM_PO_APPROVAL.abap'), 'utf8');
 
-const explain = (source: string, engine: string) => explainBusinessRules(source, deriveBusinessRules(source), buildProcessFacts(source), engine);
+const explain = (source: string, engine: string) => explainBusinessRules(source, deriveBusinessRules(source, engine), buildProcessFacts(source), engine);
 
 /** The lines of the PO example that hold `text`, 1-based. */
 function linesWith(text: string): number[] {
@@ -54,6 +54,26 @@ test('PO example: BR-001–003 sit in the business basket with the lines where t
   for (const line of linesWith('c_doc_type').filter((l) => l > 19)) expect(docLines.has(line), `line ${line}`).toBe(true);
   // Each is asked as a question for the business.
   for (const id of ['BR-001', 'BR-002', 'BR-003']) expect(ex.questions.some((q) => q.ruleIds.includes(id)), id).toBe(true);
+});
+
+test('PO example: from 3.9.0 the constant is part of the filter that reads it, and says every place and what it is written into', () => {
+  const ex = explain(PO, '3.9.0');
+  const byId = new Map(ex.rules.map((r) => [r.id, r]));
+  for (const id of ['BR-001', 'BR-002', 'BR-003']) expect(ex.baskets.business, id).toContain(id);
+  const purchOrg = byId.get('BR-003')!;
+  expect(purchOrg.headline).toBe('Purchasing organization 1000');
+  expect(purchOrg.proposal.kind).toBe('configure');
+  expect(purchOrg.protects.text).toBe('The program reads only records where the purchasing organization is 1000 (lines 153, 268 and 298); any other record is left out. It also writes 1000 into what it creates or changes (line 567).');
+  const anchored = new Set(purchOrg.protects.anchors.flatMap((a) => Array.from({ length: a.lineEnd - a.lineStart + 1 }, (_, k) => a.lineStart + k)));
+  for (const line of linesWith('c_purch_org').filter((l) => l > 19)) expect(anchored.has(line), `line ${line}`).toBe(true);
+  // No run of this source reaches CHECK_OPEN_ORDERS (line 361); the document type of the order header stays a decision.
+  const docType = byId.get('BR-001')!;
+  expect(docType.proposal.kind).toBe('configure');
+  expect(docType.protects.text).toBe('The program writes document type NB into what it creates or changes (line 565).');
+  // Design says the same, without the key field that only finds the vendor.
+  const req = buildRequirementSet({ source: PO, engineVersion: '3.9.0' }).requirements.find((r) => r.basis.kind === 'rule' && r.basis.ref === 'BR-003')!;
+  expect(req.statement).toBe('The system shall process only the records where purchasing organization 1000 in “Read vendor”.');
+  expect(req.acceptance.map((a) => a.then)).toEqual(['the record is processed', 'the record is left out']);
 });
 
 test('PO example: an engine before 3.0.21 keeps its reading', () => {
