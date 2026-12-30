@@ -65,7 +65,9 @@ export interface LayoutReport {
 export const PRODUCT_LAYOUT: Required<Omit<LayoutCheckOptions, 'sameSlot'>> & { sameSlot: LayoutCheckOptions['sameSlot'] } = {
   items:
     '[data-layout-item], [data-layout-frame], button, a[href], [role=radio], [role=tab], [role=switch], h1, h2, h3, h4, p, li, td, th',
-  ignore: '[data-layout-ignore], [aria-hidden="true"], script, style, template',
+  // The assistant's round button floats over the page and moves along it with every scroll: what lies under it at the
+  // moment of measuring says nothing about the layout.
+  ignore: '[data-layout-ignore], [data-chatbot-toggle], [aria-hidden="true"], script, style, template',
   sameSlot: { group: '[data-layout-swap]', part: '[data-layout-swap-part]' },
   within: [],
   focus: { frame: '[data-layout-frame]', targets: '[data-layout-focus]' },

@@ -376,6 +376,9 @@ test.describe('the Business view on screen', () => {
     const question = questions.locator('[data-question]');
     await expect(question).toHaveCount(2);
     for (const one of await question.all()) {
+      // In a table row "Somebody else has to answer this" stands behind "More", with the rule's details (3.9.3).
+      const pass = one.locator('[data-question-pick="unsure"]');
+      if ((await pass.count()) === 0) await one.locator('[data-question-more-toggle]').first().click();
       for (const answer of ['yes', 'change', 'drop', 'unsure']) await expect(one.locator(`[data-question-pick="${answer}"]`)).toBeVisible();
     }
   });

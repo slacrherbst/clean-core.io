@@ -45,7 +45,7 @@ export function stakesOf(input: { reading: BusinessReading | null; risks: Manage
     const n = reading.rules.length;
     out.push(
       n
-        ? { key: 'rules', title: `${n} business ${n === 1 ? 'rule lives' : 'rules live'} in its code`, text: 'Each has to be kept, changed or dropped on purpose.' }
+        ? { key: 'rules', title: `${n} ${n === 1 ? 'rule lives' : 'rules live'} in its code`, text: 'The business ones have to be kept, changed or dropped on purpose.' }
         : { key: 'rules', title: 'No business rule in its code', text: 'It treats every record the same way.' },
     );
   }

@@ -1420,6 +1420,12 @@
     .u3-points > li {
       grid-template-columns: 20px minmax(0, 1fr);
     }
+    /* The name of a program is the way into it: a finger's height on a phone. */
+    .u3-a[data-workspace-open] {
+      display: inline-flex;
+      align-items: center;
+      min-height: 44px;
+    }
     .u3-points > li > :nth-child(3) {
       grid-column: 2;
       justify-self: start;

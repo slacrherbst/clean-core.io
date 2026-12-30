@@ -134,8 +134,14 @@ export async function expectScoreHeroAddsUp(
   // The band of the score, on the one scale.
   const band = scoreBand(score);
   const bandLine = answer.locator(`[data-analyze-score-band="${band.key}"]`);
-  await expect(bandLine).toContainText(band.label);
-  await expect(bandLine).toContainText(`band ${band.from}–${band.to}`);
+  if (folded) {
+    // The opening card names the band beside the figure; the fold draws the scale with its marker (checked below).
+    await expect(bandLine).toHaveCount(1);
+    await expect(page.locator('[data-analysis-answer] [data-facet="effort"]')).toContainText(new RegExp(band.label, 'i'));
+  } else {
+    await expect(bandLine).toContainText(band.label);
+    await expect(bandLine).toContainText(`band ${band.from}–${band.to}`);
+  }
   // Since 3.5.0 the IT answer card draws the compact scale without the row of band names: the marker on the scale
   // is what says which band the figure stands in, so it must sit inside that band's segment and no other.
   const scale = answer.locator('[data-score-scale]').first();
