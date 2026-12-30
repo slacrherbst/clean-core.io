@@ -79,6 +79,9 @@ New screens, and a first repair of what is generated. Signed runs, signatures an
 - Every generated function is compared with its ABAP. A calculation, value, decision, ASSERT, call, message or table change that is left out goes back to the model; what is still missing is named with its line and never counted as complete. What a macro writes and counts is part of it.
 - Amounts, quantities and rates keep a numeric type in the generated ABAP; a type derived from the code says so.
 - A call through an interface of the program keeps its implementations apart. Where the source does not say which one runs, it is an open decision.
+- A method called by a name the program fixes in the code is resolved. Where the class does not have a method of that name, the package says that the call cannot work and asks what was meant.
+- A step that only prints a list, also one with a click block, is written by the engine and keeps the row the next step works with. It no longer makes the package incomplete.
+- A long SAP name in a heading wraps on a phone, and an invited reader is asked to read the decision, not to take it.
 - `STATUS.md` has a new section, *Before SAP data is written*: the interface to connect, who may do it, the lock and the save, for each method that writes an SAP table.
 - Files the ABAP syntax check cannot read are listed by format with the reason. Methods that are empty or only raise an error are named.
 - Management explains the clean core Levels A to D of the case where it says how far it is from clean core. Every view of the demo's Analyze says that it is a demo and never signed.

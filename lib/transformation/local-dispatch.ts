@@ -222,12 +222,56 @@ export function readLocalDispatch(input: {
     return all.length > 0 && !unclear.has(key) && !parameters.has(key) && all.every((c) => c.unit !== null && (!c.from || settled(c.from, seen)));
   };
 
+  // ---- a method named by a value: where the program only ever gives it one text, the name is known
+  const fixedName = (operand: string, line: number): { value: string; line: number } | null => {
+    const literal = /^['`]([\w/~]+)['`]$/.exec(operand);
+    if (literal) return { value: literal[1], line };
+    if (!/^[a-z_][\w/]*$/i.test(operand)) return null;
+    const at = routineAt(line);
+    const names = new RegExp(`(?<![\\w/>-])${esc(operand)}(?![\\w/-])`, 'i');
+    const mentions = facts.statements.filter((s) => names.test(blank(s.text)));
+    const declares = (s: AbapStatement) => /^(?:DATA|CONSTANTS|STATICS)$/i.test(s.keyword);
+    const inside = mentions.filter((s) => at && s.lineStart >= at.lineStart && s.lineStart <= at.lineEnd);
+    let found: { value: string; line: number } | null = null;
+    for (const s of inside.some(declares) ? inside : mentions) {
+      const text = s.text.replace(/\s+/g, ' ');
+      const set = new RegExp(`^(?:(?:DATA|FINAL)\\( ?${esc(operand)} ?\\)|${esc(operand)}) = ['\`]([\\w/~]+)['\`]$`, 'i').exec(text)?.[1];
+      const start = declares(s) ? new RegExp(`(?<![\\w/>-])${esc(operand)}(?:\\(\\d+\\))? [^,]*?\\bVALUE ['\`]([\\w/~]+)['\`]`, 'i').exec(text)?.[1] : undefined;
+      const value = set ?? start;
+      if (value) {
+        if (found && found.value.toLowerCase() !== value.toLowerCase()) return null;
+        found = { value, line: s.lineStart };
+      } else if (!declares(s) && !new RegExp(`(?:->|=>) ?\\( ?${esc(operand)} ?\\)`, 'i').test(text) && !/^(?:WRITE|IF|ELSEIF|CHECK|CASE)$/i.test(s.keyword)) return null;
+    }
+    return found;
+  };
+  /** `REF->(NAME)` as the call it is; null where the name is open or the call cannot work as written. */
+  const spelledOut = (s: AbapStatement, unit: Unit): string | null => {
+    const m = new RegExp(String.raw`(?<![\w/>-])(?:me->)?(${NAME})->\s*\(\s*([^()\s]+)\s*\)`, 'i').exec(s.text);
+    const ref = m ? refAt(m[1].toLowerCase(), s.lineStart) : null;
+    const name = ref ? fixedName(m![2], s.lineStart) : null;
+    if (!m || !ref || !name) return null;
+    const method = name.value.toLowerCase();
+    const as = (n: string) => blank(s.text.slice(0, m.index) + `${m[1]}->${n}` + s.text.slice(m.index + m[0].length));
+    if (interfaces.has(ref.type) || method.includes('~') || answering(ref.type, ref.type, method)) return as(method);
+    const alias = facts.statements.flatMap((x) => (/^ALIASES$/i.test(x.keyword) ? [new RegExp(`(?<![\\w/~])${esc(method)} FOR ([\\w/]+~[\\w/]+)`, 'i').exec(x.text.replace(/\s+/g, ' '))?.[1]] : [])).find(Boolean);
+    if (alias) return as(alias.toLowerCase());
+    // The class has it only as INTF~METHOD: a call by the bare name finds no method and ends the program.
+    const owner = [...interfaces].find((i) => isA(ref.type, i) && answering(ref.type, i, method));
+    const target = owner ? methodOf(answering(ref.type, owner, method)!.id) : undefined;
+    if (owner && target) {
+      const known = `${owner}~${method}`.toUpperCase();
+      out.notes.set(unit.id, [...(out.notes.get(unit.id) ?? []), `" ${RAP_DECISION_TAG} CALL BY NAME (L${s.lineStart}): call ${target}( ) here, or leave it out? The name is always '${name.value}' (L${name.line}), but the class has it only as ${known}: the original's call raises CX_SY_DYN_CALL_ILLEGAL_METHOD.`]);
+    }
+    return null;
+  };
+
   // ---- the calls
   const push = (unit: Unit, item: ChecklistItem) => out.items.set(unit.id, [...(out.items.get(unit.id) ?? []), item]);
   for (const s of live) {
     const unit = unitAt(s.lineStart);
     if (!unit) continue;
-    const text = blank(s.text);
+    const text = spelledOut(s, unit) ?? blank(s.text);
     const seen = new Set<string>();
     for (const m of text.matchAll(new RegExp(String.raw`(?<![\w/>-])(?:me->)?(${NAME})->(?:([\w/]+)~)?(${NAME})(?=\s*\(|\s*$|\s+(?:EXPORTING|IMPORTING|CHANGING|RECEIVING|EXCEPTIONS)\b)`, 'gi'))) {
       const after = text.slice((m.index ?? 0) + m[0].length);

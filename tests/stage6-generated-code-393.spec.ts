@@ -582,3 +582,84 @@ test.describe('before SAP data is written: interface, authorization, lock, save'
     expect(beforeWriteLines(files, []).join('\n')).toContain('A released interface that makes this change. I_PurchaseOrderItem only reads.');
   });
 });
+
+test.describe('a call by a name the program fixes, and a list with a click block', () => {
+  const program = (type: string, name: string, extra = '') => `REPORT zfi_named.
+DATA: gt_item TYPE STANDARD TABLE OF ekpo, gs_item TYPE ekpo, gv_state TYPE char1.
+INTERFACE lif_judge.
+  METHODS judge IMPORTING iv_gap TYPE i RETURNING VALUE(rv_state) TYPE char1.
+ENDINTERFACE.
+CLASS lcl_one DEFINITION.
+  PUBLIC SECTION.
+    INTERFACES lif_judge.${extra}
+ENDCLASS.
+CLASS lcl_one IMPLEMENTATION.
+  METHOD lif_judge~judge.
+    rv_state = COND #( WHEN iv_gap > 10 THEN 'B' ELSE 'P' ).
+  ENDMETHOD.
+ENDCLASS.
+DATA go_one TYPE REF TO ${type}.
+
+START-OF-SELECTION.
+  CREATE OBJECT go_one TYPE lcl_one.
+  PERFORM named.
+  PERFORM show.
+  PERFORM after.
+
+FORM named.
+  DATA lv_meth TYPE string.
+  lv_meth = ${name}.
+  CALL METHOD go_one->(lv_meth) EXPORTING iv_gap = 11 RECEIVING rv_state = gv_state.
+ENDFORM.
+
+FORM show.
+  LOOP AT gt_item INTO gs_item.
+    AT NEW ebeln.
+      ULINE.
+    ENDAT.
+    WRITE: / gs_item-ebelp.
+  ENDLOOP.
+  AT HOTSPOT.
+    WRITE: / 'Details', gs_item-ebeln.
+  ENDAT.
+ENDFORM.
+
+FORM after.
+  DELETE FROM zfi_done WHERE ebeln = gs_item-ebeln.
+ENDFORM.
+`;
+  const at = (src: string) => src.split('\n').findIndex((l) => l.includes('CALL METHOD go_one->')) + 1;
+  const unitWith = (p: EngineLedPrepared, line: number) => p.plan.units.find((u) => p.scaffold.rap!.regions[u.id] && u.abap.some((a) => line >= a.lineStart && line <= a.lineEnd))!;
+
+  test('the name is known: the function is told which method it is', () => {
+    for (const src of [program('lif_judge', "'JUDGE'"), program('lcl_one', "'LIF_JUDGE~JUDGE'"), program('lcl_one', "'JUDGE'", '\n    ALIASES judge FOR lif_judge~judge.')]) {
+      const p = prepared(src);
+      const item = region(unitWith(p, at(src)).id, p).checklist!.find((i) => i.line === at(src));
+      expect(item?.call, src.slice(0, 40)).toContain('lif_judge_judge( ... )');
+      expect(logicOf(p)).not.toContain('CALL BY NAME');
+    }
+  });
+
+  test('a class that has the method only through its interface: the call cannot work, and the frame says so with the decision', () => {
+    const src = program('lcl_one', "'JUDGE'");
+    const p = prepared(src);
+    expect(logicOf(p)).toMatch(new RegExp(`@cc-decision CALL BY NAME \\(L${at(src)}\\): call lif_judge_judge\\( \\) here, or leave it out\\? The name is always 'JUDGE' .* only as LIF_JUDGE~JUDGE: .* CX_SY_DYN_CALL_ILLEGAL_METHOD`));
+    expect((region(unitWith(p, at(src)).id, p).points ?? []).filter((x) => x.kind === 'dynamic')).toEqual([]);
+  });
+
+  test('a name the program does not fix stays a gap', () => {
+    const src = program('lcl_one', 'sy-uname');
+    const p = prepared(src);
+    expect(logicOf(p)).not.toContain('CALL BY NAME');
+    expect((region(unitWith(p, at(src)).id, p).points ?? []).map((x) => x.kind)).toContain('dynamic');
+  });
+
+  test('a list with groups and a click block is written by the engine, and keeps the last row for the next step', () => {
+    const p = prepared(program('lif_judge', "'JUDGE'").replace('    WRITE: / gs_item-ebelp.\n', Array.from({ length: 12 }, () => '    WRITE: / gs_item-ebelp.\n').join('')));
+    const body = new RegExp(`METHOD ${unitOf('SHOW', p).rapName ?? 'show'}\\.([\\s\\S]*?)ENDMETHOD\\.`).exec(logicOf(p))![1];
+    expect(body).toContain('Written by the engine');
+    expect(body).toContain('gs_item = gt_item[ lines( gt_item ) ].');
+    expect(body).toMatch(/what a click in the list shows/);
+    expect(p.fillUnits.map((u) => u.unitId)).not.toContain(unitOf('SHOW', p).id);
+  });
+});

@@ -859,7 +859,8 @@
           {
             "field": "solutionDesign",
             "locator": "[data-stage-output=\"solutionDesign\"]",
-            "why": "the design report card; it carries the attribute only while there is a design to show"
+            "opensWith": "Design document",
+            "why": "the design document, in a fold of the IT view since 3.9.3; it carries the attribute only while there is a design to show"
           }
         ],
         "onlyAfterARun": [],
