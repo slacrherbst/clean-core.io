@@ -300,7 +300,10 @@ interface Ctx {
   consumed: Set<string>;
   /** From engine 3.0.21: a constant no condition tests is read for where it filters or sets (`constantUsesOf`). */
   reads3021: boolean;
-  /** From engine 3.9.0: only a comparison for equality is read as the filter "only this value". */
+  /**
+   * From engine 3.9.0: only a comparison for equality is read as the filter "only this value"; a CHECK ends the step
+   * where it does not hold; "otherwise" names no step behind a further decision, and a rule no ending behind one.
+   */
   reads390: boolean;
 }
 
@@ -357,6 +360,17 @@ function reach(ctx: Ctx, start: string): string[] {
 interface Arm {
   edge: SkeletonEdge;
   nodes: SkeletonNode[];
+}
+
+/** The arm up to its next decision: what runs whenever the arm is taken. */
+function certainPart(ctx: Ctx, arm: Arm): Arm {
+  const certain = new Set<string>();
+  for (let id: string | undefined = arm.edge.to; id && !certain.has(id);) {
+    certain.add(id);
+    const outs: SkeletonEdge[] = (ctx.outs.get(id) ?? []).filter((e) => e.kind !== 'boundary' && e.kind !== 'loop-back');
+    id = outs.length === 1 ? outs[0].to : undefined;
+  }
+  return { edge: arm.edge, nodes: arm.nodes.filter((n) => certain.has(n.id)) };
 }
 
 /** The arms of a decision, each with the nodes it runs before the paths meet again. */
@@ -571,6 +585,8 @@ function ruleDraft(ctx: Ctx, rule: BusinessRule): Draft | null {
   const tested = testedParameter(rule);
   const cond = `${ruleCondition(ctx, rule)}${tested && tested.origin !== 'constant' ? withinWords(ctx, tested.lineStart) : ''}`;
   const isControl = rule.type === 'control';
+  // 3.9.0: `CHECK p_file IS NOT INITIAL` leaves the step where the condition does NOT hold.
+  const leavesUnless = ctx.reads390 && rule.typeBasis.length > 0 && rule.typeBasis.every((b) => b.basis === 'check-leaves');
 
   let whenPhrase: string | null = null;
   let otherwise: string | null = null;
@@ -580,15 +596,22 @@ function ruleDraft(ctx: Ctx, rule: BusinessRule): Draft | null {
   const arms = gateway && !selects ? armsOf(ctx, gateway.nodeId) : null;
   if (arms) {
     const target = normaliseCond(testedParameter(rule)?.conditionText ?? '');
-    const holds = arms.find((a) => a.edge.condition && target && normaliseCond(a.edge.condition).includes(target))
+    const isNegated = (a: Arm) => ctx.reads390 && normaliseCond(a.edge.condition ?? '') === `not ( ${target} )`;
+    const holds = arms.find((a) => a.edge.condition && target && !isNegated(a) && normaliseCond(a.edge.condition).includes(target))
+      ?? (arms.length === 2 && arms.some(isNegated) ? arms.find((a) => !isNegated(a)) : undefined)
       ?? arms.find((a) => a.edge.condition) ?? arms[0];
-    whenPhrase = armPhrase(ctx, holds, step);
+    // 3.9.0: `IF p_upd = 'X'. IF sy-subrc <> 0. MESSAGE e001.` — the message needs the inner decision as well.
+    const certain = ctx.reads390 ? new Set(certainPart(ctx, holds).nodes) : null;
+    const ends = (n: SkeletonNode) => n.kind === 'end-error' || isEarlyEnd(n);
+    whenPhrase = armPhrase(ctx, certain ? { edge: holds.edge, nodes: holds.nodes.filter((n) => !ends(n) || certain.has(n)) } : holds, step);
     if (arms.length === 2) {
       const other = arms.find((a) => a !== holds)!;
-      otherwise = armPhrase(ctx, other, step);
+      if (ctx.reads390) arms[arms.indexOf(other)] = certainPart(ctx, other);
+      otherwise = armPhrase(ctx, arms.find((a) => a !== holds)!, step);
     }
+    // 3.9.0: what the other arm changes keeps its own requirement — it is not this rule's consequence.
     for (const a of arms) for (const n of a.nodes) {
-      ctx.consumed.add(n.id);
+      if (!ctx.reads390 || a === holds) ctx.consumed.add(n.id);
       if (n.expandsTo) opened.push(ctx.stepOfRegion.get(n.expandsTo) ?? null);
     }
   } else if (!selects) {
@@ -599,11 +622,13 @@ function ruleDraft(ctx: Ctx, rule: BusinessRule): Draft | null {
     }))];
     if (names.length) whenPhrase = `run ${joinAnd(names.slice(0, 3))}`;
   }
-  if (isControl && whenPhrase && step && !/\bend\b|\bstop\b/.test(whenPhrase)) whenPhrase = `${whenPhrase} and end ${q(step.label)}`;
+  if (isControl && !leavesUnless && whenPhrase && step && !/\bend\b|\bstop\b/.test(whenPhrase + (ctx.reads390 && otherwise ? otherwise : ''))) whenPhrase = `${whenPhrase} and end ${q(step.label)}`;
 
   const where = step ? q(step.label) : 'this step';
   let statement: string;
-  if (selects) {
+  if (leavesUnless) {
+    statement = `The system shall end ${where} unless ${cond}.`;
+  } else if (selects) {
     statement = `The system shall process only the records where ${cond} in ${where}.`;
   } else if (whenPhrase) {
     statement = `The system shall ${whenPhrase} when ${cond}${otherwise ? `; otherwise it shall ${otherwise}` : ''}.`;
@@ -614,7 +639,10 @@ function ruleDraft(ctx: Ctx, rule: BusinessRule): Draft | null {
   }
 
   const when = `${where} runs`;
-  const acceptance: AcceptanceCriterion[] = [
+  const acceptance: AcceptanceCriterion[] = leavesUnless ? [
+    { given: capFirst(cond), when, then: `the system goes on with ${where}` },
+    { given: 'the condition does not hold', when, then: `the system ends ${where}` },
+  ] : [
     { given: capFirst(cond), when, then: selects ? 'the record is processed' : `the system ${whenPhrase ? thirdPerson(whenPhrase) : isControl ? `ends ${where}` : 'takes the path the code writes for this case'}` },
     {
       given: `the condition does not hold`,
@@ -637,7 +665,7 @@ function ruleDraft(ctx: Ctx, rule: BusinessRule): Draft | null {
     acceptance,
     priority: 'must',
     priorityReason: isControl
-      ? `A hard-coded control: the code ends the flow when it holds (${basisLine ? lineRef(basisLine) : firstLine}).`
+      ? `A hard-coded control: the code ends the flow when it ${leavesUnless ? 'does not hold' : 'holds'} (${basisLine ? lineRef(basisLine) : firstLine}).`
       : `A hard-coded business rule decides the path (${firstLine}).`,
     objects: objectsFor(ctx, opened),
   };
@@ -995,7 +1023,10 @@ function openItems(ctx: Ctx, rules: BusinessRule[], unreachable: string[], formR
         anchors: distinctAnchors([anchorOf(ctx, caveat)]),
       });
     }
-    if (rule.withoutProcessElement?.reason === 'unreached') {
+    // From 3.9.0 a condition without a fixed value and a filter are rules too. In a routine nothing reaches they are asked
+    // about once, with the routine (`unreached-code` below); a value somebody fixed keeps its own question.
+    const askedWithRoutine = ctx.reads390 && rule.parameters.every((p) => p.origin === 'constant' || p.origin === 'where' || p.values.length === 0);
+    if (rule.withoutProcessElement?.reason === 'unreached' && !askedWithRoutine) {
       const routine = rule.sources[0]?.routine;
       out.push({
         topic: 'unreached-rule',
