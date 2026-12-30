@@ -15,6 +15,7 @@ import { readFileSync } from 'fs';
 import { join } from 'path';
 import { observedWhile } from './helpers/observed-while';
 import { signInViaLanding } from './helpers/sign-in';
+import { takeExample } from './helpers/start-example';
 
 /**
  * Roadmap 0.9 — the eight shipped examples cost no quota, each once per account.
@@ -506,13 +507,16 @@ test.describe('the screen says what the click costs, before the click', () => {
     expect(starterExampleIsFree(null, 'Z_MATERIAL_STOCK_CALC')).toBe(true);
   });
 
+  /** One of the three the first view starts itself. */
+  const FIRST_VIEW_EXAMPLE = 'Z_MM_PO_APPROVAL';
+
   test('the first view marks the example that ran, warns before it runs again, and starts a free one at once', async ({ page }) => {
     // AB-14a: a new account's examples are on the first view, not in the
     // gallery. "Free the first time" stands over all of them; the one this
     // account already had says it uses a run, and asks before it does.
     test.setTimeout(150 * 1000);
     await clearProjects();
-    await resetAccount({ starterExamplesUsed: { [EXAMPLE.name]: true } });
+    await resetAccount({ starterExamplesUsed: { [FIRST_VIEW_EXAMPLE]: true } });
 
     await signInViaLanding(page, EMAIL, SIGN_IN, { alsoGermanLabel: true });
     await page.evaluate(() => window.stop()).catch(() => {});
@@ -523,19 +527,17 @@ test.describe('the screen says what the click costs, before the click', () => {
     });
 
     const panel = page.locator('[data-home-first-view] [data-testid="starter-examples"]');
-    await expect(panel.getByRole('heading', { name: 'Try an example' })).toBeVisible({ timeout: 45000 });
-    await expect(panel.locator('[data-home-cost="examples"]')).toHaveText('Free the first time');
+    await expect(panel.getByRole('heading', { name: 'An example, free the first time' })).toBeVisible({ timeout: 45000 });
+    await expect(panel.locator('[data-home-cost="examples"]')).toHaveText('An example, free the first time');
     await expect(panel.getByTestId('starter-example-ran-before')).toHaveCount(1);
-    await expect(panel.locator(`[data-example-card="${EXAMPLE.name}"] [data-testid="starter-example-ran-before"]`)).toHaveText(/uses a run/i);
+    await expect(panel.locator(`[data-example-card="${FIRST_VIEW_EXAMPLE}"] [data-testid="starter-example-ran-before"]`)).toHaveText(/uses a run/i);
 
     // No run is asked for while the warning stands: every run request from here on is counted.
     const runRequests: string[] = [];
     page.on('request', (r) => {
       if (r.method() === 'POST' && new URL(r.url()).pathname === '/api/runs/create') runRequests.push(r.url());
     });
-    // Since 3.3.0 (ADR-123, the mock-up) the other examples sit behind "6 more examples" at every width.
-    await panel.locator('[data-home-more-examples]').click();
-    await panel.locator(`[data-example-start="${EXAMPLE.name}"]`).click();
+    await panel.locator(`[data-example-start="${FIRST_VIEW_EXAMPLE}"]`).click();
     const warning = panel.getByTestId('starter-example-rerun-warning');
     await expect(warning).toBeVisible({ timeout: 15000 });
     await expect(warning).toContainText(
@@ -544,7 +546,7 @@ test.describe('the screen says what the click costs, before the click', () => {
     await expect(page).toHaveURL(/\/dashboard/);
     expect(runRequests, 'a run was requested while the rerun warning stood').toEqual([]);
 
-    await panel.locator('[data-example-start="Z_INVOICE_EXTRACTOR"]').click();
+    await panel.locator('[data-example-start="Z_SD_FREIGHT_RATE_CHECK"]').click();
     // Into the project's entry, Analyze in the Business view, as a first visit — and the start run signs there.
     await page.waitForURL(/\/project\/[^/?]+\/analyze\?first=1/, { timeout: 45000 });
     const projectId = new URL(page.url()).pathname.split('/')[2];
@@ -554,15 +556,10 @@ test.describe('the screen says what the click costs, before the click', () => {
       .toBeTruthy();
   });
 
-  test('the examples door of the dashboard leads to a gallery that warns before restarting an example, and does not start it', async ({ page }) => {
+  test('Add a program warns at the row of an example that ran, before its start, and starts nothing by itself', async ({ page }) => {
     test.setTimeout(150 * 1000);
     await resetAccount({ starterExamplesUsed: { [EXAMPLE.name]: true } });
-    // An account with a project (AB-14a — without one, the first view above
-    // stands in its place). Since AB-14b the gallery no longer stands under the
-    // list: "The demo and the examples are two doors below the list" (CHANGELOG
-    // [Unreleased], Home page v2 part 2), and the examples door opens the start
-    // of a new analysis on its examples — the same StarterExamples component,
-    // so the warning is asked of it there.
+    // An account with a project: its list holds no gallery (3.9.3), the examples stand on Add a program.
     await newProject();
 
     // 3.3.0 (ADR-123): the doors stand in My workspace's list mode (the home list of 3.2.0); tiles are the default.
@@ -585,27 +582,22 @@ test.describe('the screen says what the click costs, before the click', () => {
       await page.goto('/dashboard', { waitUntil: 'commit', timeout: 45000 });
     }
 
-    // The list holds no gallery any more, only the door to it.
-    const door = page.locator('[data-home-door="examples"] a');
-    await expect(door).toBeVisible({ timeout: 45000 });
+    // The list holds no gallery; its closing card leads to the page that does (3.9.3).
+    await expect(page.locator('[data-workspace-projects]')).toBeVisible({ timeout: 45000 });
     await expect(page.getByTestId('starter-examples')).toHaveCount(0);
-    await door.click();
-    await page.waitForURL(/\/admin\/new-project/, { timeout: 45000 });
+    await page.goto('/admin/new-project#example', { waitUntil: 'domcontentloaded' });
 
     const panel = page.locator('[data-new-project-examples] [data-testid="starter-examples"]');
     await expect(panel).toBeVisible({ timeout: 45000 });
 
-    // Every example on screen: the first four up front, the rest under "More examples".
-    await panel.locator('[data-examples-more] button').first().click();
-    // The one that ran is marked as such; the others are marked free.
+    // Every example is on screen. The one that ran is marked; "free the first time" is said once over all of them.
     await expect(panel.getByTestId('starter-example-ran-before')).toHaveCount(1);
-    await expect(panel.getByTestId('starter-example-free')).toHaveCount(STARTER_EXAMPLES.length - 1);
+    await expect(panel.locator('[data-example-kind="example"]')).toHaveCount(STARTER_EXAMPLES.length);
 
     // UX-116: and each badge says the whole rule, not half of it. "Free" alone
     // read as "always free"; the second start of an example costs a run, and the
     // badge is where that choice is made.
-    await expect(panel.getByTestId('starter-example-free').first(), 'the free badge says it is the first run')
-      .toHaveText(/first run/i);
+    await expect(page.locator('[data-new-project-examples]')).toContainText('Free the first time for each');
     await expect(panel.getByTestId('starter-example-ran-before'), 'the ran-before badge says a further run costs one')
       .toHaveText(/uses a run/i);
 
@@ -613,7 +605,7 @@ test.describe('the screen says what the click costs, before the click', () => {
     page.on('request', (r) => {
       if (r.method() === 'POST' && new URL(r.url()).pathname === '/api/runs/create') runRequests.push(r.url());
     });
-    await panel.locator('[data-example-start="Z_MATERIAL_STOCK_CALC"]').click();
+    await takeExample(page, 'Z_MATERIAL_STOCK_CALC');
 
     const warning = panel.getByTestId('starter-example-rerun-warning');
     await expect(warning).toBeVisible({ timeout: 15000 });
@@ -624,8 +616,10 @@ test.describe('the screen says what the click costs, before the click', () => {
     await expect(page).toHaveURL(/\/admin\/new-project/);
     expect(runRequests, 'a run was requested while the rerun warning stood').toEqual([]);
 
-    // A free one goes straight through, so the warning is not simply a broken card.
-    await panel.locator('[data-example-start="Z_INVOICE_EXTRACTOR"]').click();
+    // Another one carries no warning, so it is not simply always there; the page's one start button starts it.
+    await takeExample(page, 'Z_INVOICE_EXTRACTOR');
+    await expect(warning).toHaveCount(0);
+    await page.locator('[data-own-code-start]').click();
     // Into the workspace, with its first look — every project opens there (3.0.1).
     await page.waitForURL(/\/project\/[^/?]+\/analyze\?first=1/, { timeout: 45000 });
   });

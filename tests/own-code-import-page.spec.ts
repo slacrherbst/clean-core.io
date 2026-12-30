@@ -107,8 +107,8 @@ test.describe('own code: choose, check, start', () => {
     await expect(page.locator('[data-cc-own-code]')).toBeVisible({ timeout: 60000 });
 
     // Collapsed by default (owner decision 30.09.2026), here as on Analyze.
-    await expect(page.locator('[data-trust-toggle]')).toHaveAttribute('aria-expanded', 'false');
-    await expect(page.locator('#trust-claim-list')).toBeHidden();
+    await expect(page.locator('[data-trust-fold]')).not.toHaveAttribute('open', /.*/);
+    await expect(page.locator('[data-trust-fold] [data-trust-claim]').first()).toBeHidden();
     await expect(page.locator('[data-trust-pledge]')).toContainText('Terms §5');
 
     await page.locator('[data-own-code-input]').setInputFiles([
@@ -202,9 +202,9 @@ test.describe('own code: choose, check, start', () => {
     await expect(page.locator('[data-own-code-file]')).toHaveCount(1);
     const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
     expect(overflow, 'the page scrolls sideways at 390 px').toBeLessThanOrEqual(0);
-    await expect(page.locator('[data-trust-toggle]')).toHaveAttribute('aria-expanded', 'false');
-    await page.click('[data-trust-toggle]');
-    await expect(page.locator('#trust-claim-list')).toBeVisible();
+    await expect(page.locator('[data-trust-fold]')).not.toHaveAttribute('open', /.*/);
+    await page.click('[data-trust-fold] > summary');
+    await expect(page.locator('[data-trust-fold] [data-trust-claim]').first()).toBeVisible();
   });
 });
 
