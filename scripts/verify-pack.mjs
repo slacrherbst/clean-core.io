@@ -664,7 +664,7 @@ async function signedRunFacts(zip, manifest, authentic) {
 async function checkDelivery(JSZip, path, signed) {
   if ((await stat(path)).size > PACK_LIMITS.archiveBytes) throw new Error(`${shown(path)} is larger than a package may be`);
   const bytes = await readFile(path);
-  // Again on what was read: the file may have grown since (SEC-2026-1268).
+  // Again on what was read: the file may have grown since.
   if (bytes.length > PACK_LIMITS.archiveBytes) throw new Error(`${shown(path)} is larger than a package may be`);
   const entryDefect = archiveEntryLimitDefect(bytes);
   if (entryDefect) throw new Error(entryDefect);

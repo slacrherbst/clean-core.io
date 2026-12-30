@@ -87,7 +87,7 @@ test.describe('Decide, rendered', () => {
 
   test('an answer moves the hint at once and is not kept', async ({ page }) => {
     await openProject(page, {});
-    await expect(page.locator('[data-decide]')).toHaveAttribute('data-decide-points', 'rebuild');
+    await expect(page.locator('[data-decide]')).toHaveAttribute('data-decide-points', 'none');
     await page.locator('[data-decide-answer="standard"]').getByRole('button', { name: 'Yes' }).click();
     await expect(page.locator('[data-decide]')).toHaveAttribute('data-decide-points', 'standard');
     await expect(page.locator('[data-decide-answers]')).toHaveText('With your answers, the reasons point to: Move to SAP standard.');

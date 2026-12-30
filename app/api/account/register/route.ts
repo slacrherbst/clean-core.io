@@ -146,7 +146,7 @@ export async function POST(request: NextRequest) {
     // its first screen instead of here. The gate belongs here, at the one door
     // into an active account.
     // An acceptance of an earlier version does not activate a waiting account
-    // either (SEC-2026-1266); an account already active is not asked here, that
+    // either (it was given for another text); an account already active is not asked here, that
     // is /api/consent's part.
     if (!termsVersion || (termsVersion !== TERMS_VERSION && (profile.status || 'pending') === 'pending')) {
       return NextResponse.json(

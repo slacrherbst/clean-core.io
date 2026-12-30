@@ -612,7 +612,7 @@ const PACKAGE_FIELDS = new Set(['name', 'version', 'private', 'description', 'ty
 const REGISTRY_SPEC = /^[\w.*^~<>=| -]{1,64}$/;
 
 /**
- * The packages a generated service may name (SEC-2026-1273): SAP's own scopes, and the common ones a Node service of
+ * The packages a generated service may name: SAP's own scopes, and the common ones a Node service of
  * this kind is written with. A name a model made up can belong to anybody in the registry, so it is left out and said.
  */
 const KNOWN_SCOPES = /^@(?:sap|sap-cloud-sdk|cap-js|types)\/[a-z0-9][\w.-]*$/;
@@ -2141,7 +2141,7 @@ export function buildDecisionRecord(facts: DeliveryFacts): string {
   // readings, and the design's comparison beside them as a proposal.
   if (d.weighing) {
     const cell = (s: string) => s.replace(/\|/g, '\\|').replace(/\s+/g, ' ').trim();
-    // Model text is shown as text: no link, picture, markup or bare address of its own (SEC-2026-1267).
+    // Model text is shown as text: no link, picture, markup or bare address of its own.
     const literal = (s: string) => cell(s.replace(/[\\`*_[\]()<>!#~]/g, '\\$&').replace(/\b(https?|ftp|mailto):/gi, '$1\\:').replace(/\bwww\./gi, 'www\\.'));
     const designWho = decisionDesignAuthorship(facts);
     const proposalCell = (s: string) => `${aiOriginMarkdownOpen(designWho)}${literal(s)}${AI_ORIGIN_MARKDOWN_CLOSE}`;
