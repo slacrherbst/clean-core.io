@@ -68,3 +68,13 @@ export function Verdict({ icon, title, children }: { icon: React.ReactNode; titl
     </div>
   );
 }
+
+/** What the controls above it amount to, in one sentence, inside the narrow column of `Try`. */
+export function SideVerdict({ title, children }: { title: string; children: React.ReactNode }) {
+  return (
+    <div className="u3-sidev" aria-live="polite">
+      <b>{title}</b>
+      <p>{children}</p>
+    </div>
+  );
+}

@@ -12,7 +12,6 @@ import { useOpenQuestions } from '@/hooks/useOpenQuestions';
 import { useCustomerTexts } from '@/hooks/useCustomerTexts';
 import { loadProjectAndHydrate } from '@/lib/project-loader';
 import { workflowSteps } from '@/lib/workflow-steps';
-import { managementInShort, programSummary } from '@/lib/program-summary-text';
 import { engineVersionOfProject } from '@/lib/run-engine-version';
 import { OPTION_SIGNAL_WORDS } from '@/lib/decision-option-signals';
 import { redesignHref } from '@/lib/redesign';
@@ -29,10 +28,9 @@ import type { Project } from '@/lib/types';
 import ManagementView from '@/components/analyze/view/ManagementView';
 import { SourceDialog } from '@/components/ui393';
 import { useBusinessReading } from '@/hooks/useBusinessReading';
-import { consequencesOf, neededAnswers, stakesOf, standardRowsOf } from '@/lib/analyze-management-view';
+import { consequencesOf, distanceOf, neededAnswers, purposeOf, stakesOf, standardRowsOf } from '@/lib/analyze-management-view';
 import { STANDARD_ANSWER_LIMIT } from '@/lib/abap/standard-answer';
 import { costBasisOf } from '@/lib/decide';
-import { scoreWithBand } from '@/lib/clean-core-score';
 
 /**
  * Analyze in the Management view (release 3.9.3; a page of its own since 3.5.0, ADR-143): the container. It reads the
@@ -76,15 +74,7 @@ export default function AnalyzeManagement({ projectId, fallback }: { projectId: 
 
   const { state: readState, reading } = useBusinessReading(legacyCode, engineVersion, customerTexts);
 
-  /** What it is for, and what a decision has to settle: the same words as the workspace's Management view. */
-  const inShort = useMemo(() => {
-    if (!reading) return null;
-    const summary = programSummary(reading.facts);
-    const purpose = summary.lines.find((l) => l.key === 'purpose')?.text ?? '';
-    const full = managementInShort(summary, reading.facts, { level: false });
-    const decision = full.startsWith(purpose) ? full.slice(purpose.length).trim() : full;
-    return { purpose, decision: decision.replace(/^For the decision:\s*/, '').replace(/ — /g, ': ').replace(/^./, (c) => c.toUpperCase()) };
-  }, [reading]);
+  const { purpose, settles } = useMemo(() => purposeOf(reading), [reading]);
 
   const findingRows = program.findings.state === 'ready' ? program.findings.value.rows : null;
   const levels = useMemo(() => (findingRows ? managementLevelMix(findingRows) : null), [findingRows]);
@@ -167,8 +157,8 @@ export default function AnalyzeManagement({ projectId, fallback }: { projectId: 
 
       <ManagementView
         state={readState}
-        purpose={inShort?.purpose || null}
-        settles={inShort?.decision || null}
+        purpose={purpose}
+        settles={settles}
         stakes={stakesOf({ reading, risks, usageKnown })}
         standard={{ rows: standardRows, sentence: standard?.sentence ?? (program.findings.state === 'ready' ? 'This analysis was made before we compared programs with SAP functions. Run the analysis again to see the answer here.' : null), limit: standard ? STANDARD_ANSWER_LIMIT : null }}
         cost={cost}
@@ -177,7 +167,7 @@ export default function AnalyzeManagement({ projectId, fallback }: { projectId: 
         consequences={consequencesOf({ findings: findingRows ?? [], reading })}
         risks={risks}
         risksNote={program.findings.state === 'absent' ? program.findings.reason : null}
-        distance={score !== null ? `${scoreWithBand(score)}.${levels ? ` The SAP objects it uses, by SAP’s levels: ${(['D', 'C', 'B', 'A'] as const).filter((l) => levels[l] > 0).map((l) => `${levels[l]} at Level ${l}`).join(', ') || 'none graded'}.` : ''}` : null}
+        distance={distanceOf(score, levels)}
         needs={needs}
         stillOpen={stillOpen.map((g) => ({ key: g.action, title: g.title, count: g.count }))}
         next={{ href: continueHref, label: continueLabel, quiet: wayOn?.quiet, note: actionNote || null, kind: wayOn?.kind }}

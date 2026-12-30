@@ -1,23 +1,20 @@
 'use client';
 
 import React, { useEffect, useRef } from 'react';
-import { ArrowRight, Check, Play, UserRound } from 'lucide-react';
-import clsx from 'clsx';
+import { Play, UserRound } from 'lucide-react';
 import CcButton from '@/components/cc/Button';
+import { ViewGuide } from '@/components/ui393';
 import { useAnalyzeGuide } from '@/hooks/useAnalyzeGuide';
 import { switchStageView } from '@/lib/location-search';
 import {
   ANALYZE_GUIDE_ASK_EVENT,
   ANALYZE_OPENING_ASK_EVENT,
-  GUIDE_VIEWS,
   guideStop,
   nextGuideView,
   previousGuideView,
   type GuideFacts,
   type GuideView,
 } from '@/lib/analyze-opening';
-
-const VIEW_NAMES: Readonly<Record<GuideView, string>> = { business: 'Business', it: 'IT', management: 'Management' };
 
 /** The attribute the numbered markers hang on; `app/globals.css` draws them. */
 export const GUIDE_MARK_ATTR = 'data-guide-mark';
@@ -88,7 +85,6 @@ export default function AnalyzeGuide({ projectId, view, facts }: { projectId: st
   }, [guide.on, view]);
 
   if (!guide.on) return null;
-  const at = GUIDE_VIEWS.indexOf(view);
   const next = nextGuideView(view);
   const back = previousGuideView(view);
   const jump = (selector: string) => {
@@ -102,108 +98,28 @@ export default function AnalyzeGuide({ projectId, view, facts }: { projectId: st
   };
 
   return (
-    <section
-      aria-label="First look: the three views"
-      data-analyze-guide={view}
-      className="cc-no-print mb-6 overflow-hidden rounded-cc-card border border-cc-information-border bg-cc-surface shadow-cc"
-    >
-      <div className="flex flex-wrap items-center gap-x-4 gap-y-2 border-b border-cc-information-border bg-cc-information-bg px-5 py-2 max-sm:px-4">
-        <span className="cc-text-label text-cc-information">First look · three views</span>
-        <ol aria-label={`Stop ${at + 1} of 3`} className="m-0 flex list-none flex-wrap items-center gap-1 p-0">
-          {GUIDE_VIEWS.map((v, i) => (
-            <li key={v} className="flex items-center gap-1">
-              {i > 0 ? <span aria-hidden={true} className="h-px w-4 bg-cc-information-border max-sm:w-2" /> : null}
-              <span
-                data-analyze-guide-step={i === at ? 'on' : i < at ? 'done' : 'next'}
-                aria-current={i === at ? 'step' : undefined}
-                className={clsx(
-                  'inline-flex items-center gap-1 rounded-full px-2 py-0.5 cc-text-meta',
-                  i === at ? 'bg-cc-surface text-cc-ink' : 'text-cc-ink-muted',
-                )}
-              >
-                <span
-                  aria-hidden={true}
-                  className={clsx(
-                    'inline-flex h-5 w-5 items-center justify-center rounded-full text-[11px] font-bold',
-                    i === at ? 'bg-cc-information text-cc-on-dark' : 'border border-cc-information text-cc-information',
-                  )}
-                >
-                  {i < at ? <Check size={12} aria-hidden={true} /> : i + 1}
-                </span>
-                {VIEW_NAMES[v]}
-                {i < at ? <span className="sr-only">, seen</span> : null}
-              </span>
-            </li>
-          ))}
-        </ol>
-        <button
-          type="button"
-          onClick={guide.end}
-          data-analyze-guide-end=""
-          className="ml-auto cc-text-meta font-semibold text-cc-ink underline underline-offset-2 pointer-coarse:min-h-11"
-        >
-          End the guide
-        </button>
-      </div>
-      <div className="grid gap-x-6 gap-y-4 px-5 py-4 max-sm:px-4 min-[1100px]:grid-cols-[minmax(0,1.1fr)_minmax(0,1.3fr)_minmax(14rem,0.8fr)]">
-        <div className="min-w-0">
-          <p className="m-0 inline-flex items-center gap-1 cc-text-meta text-cc-information">
-            <UserRound size={14} aria-hidden={true} />
-            {stop.who}
-          </p>
-          <h2 ref={headingRef} tabIndex={-1} data-analyze-guide-title="" className="m-0 mt-1 cc-text-h2 text-cc-ink">
-            {stop.title}
-          </h2>
-          <p className="m-0 mt-1 cc-text-cell text-cc-ink-muted">{stop.body}</p>
-        </div>
-        <ol className="m-0 flex min-w-0 list-none flex-col p-0" data-analyze-guide-points="">
-          {stop.points.map((p, i) => (
-            <li key={p.title} className={clsx('min-w-0', i > 0 && 'border-t border-cc-line')}>
-              <button
-                type="button"
-                onClick={() => jump(p.target)}
-                data-analyze-guide-point={i + 1}
-                className="flex w-full items-start gap-2 rounded-cc-row py-2 text-left cc-text-cell text-cc-ink hover:underline pointer-coarse:min-h-11"
-              >
-                <span aria-hidden={true} className="mt-px inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-cc-information text-[11px] font-bold text-cc-on-dark">
-                  {i + 1}
-                </span>
-                <span className="min-w-0">
-                  <span className="font-bold">{p.title}</span> — {p.text}
-                </span>
-              </button>
-            </li>
-          ))}
-        </ol>
-        <div className="flex min-w-0 flex-col items-start gap-2">
-          <CcButton
-            variant="primary"
-            density="cozy"
-            data-analyze-guide-next={next ?? 'finish'}
-            onClick={() => {
-              if (next) switchStageView(next);
-              else {
-                guide.end();
-                switchStageView('business');
-              }
-            }}
-          >
-            {stop.next} <ArrowRight size={16} aria-hidden={true} />
-          </CcButton>
-          <p className="m-0 cc-text-meta font-medium text-cc-ink-muted">{stop.nextSub}</p>
-          {back ? (
-            <button
-              type="button"
-              onClick={() => switchStageView(back)}
-              data-analyze-guide-back=""
-              className="cc-text-meta font-semibold text-cc-ink-muted underline underline-offset-2 pointer-coarse:min-h-11"
-            >
-              Back
-            </button>
-          ) : null}
-        </div>
-      </div>
-    </section>
+    <div data-analyze-guide={view} className="cc-no-print">
+      <ViewGuide
+        view={view}
+        who={stop.who}
+        title={stop.title}
+        text={stop.body}
+        points={stop.points.map((p) => ({ title: p.title, text: p.text, target: p.target }))}
+        onPoint={jump}
+        headingRef={headingRef}
+        next={stop.next}
+        nextKey={next ?? 'finish'}
+        onNext={() => {
+          if (next) switchStageView(next);
+          else {
+            guide.end();
+            switchStageView('business');
+          }
+        }}
+        onBack={back ? () => switchStageView(back) : undefined}
+        onEnd={guide.end}
+      />
+    </div>
   );
 }
 
