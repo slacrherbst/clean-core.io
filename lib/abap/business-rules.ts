@@ -1026,7 +1026,7 @@ export function readBusinessRulesFrom(
   // The engine 4 statements and the ones here are two views of one text; without that a line proves nothing.
   let more: Pick<BusinessRuleReport, 'flows' | 'screenRows'> = {};
   if (parsed && parsed.compat.length === statements.length && engineReads390Apply(engineVersion)) {
-    const reading = decidingReading(parsed);
+    const reading = decidingReading(parsed, engineVersion);
     more = { flows: reading.flows, screenRows: reading.screenRows };
     const known = new Set(reader.drafts.map((d) => placeKey(d.origin, d.lineStart, d.conditionText)));
     candidates.push(...finish(readDeciding(reading.conditions, parsed, statements, structure, controlFlow, index, declared, known), candidates.length));
