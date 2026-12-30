@@ -172,10 +172,20 @@ const READS_390_EXCEPTIONS = new Map([
   [path.join('lib', 'abap', 'closed-names.ts'), new Set(['../engine4/texts', '../engine4/values'])],
 ]);
 
-test('nothing in the product imports lib/engine4, except the parse-once reader (ADR-133), the class gap (ADR-141), the switch of engine 3.6.0, and the statement inventory and the deciding conditions and the two reachability adapters of 3.9.0 (ADR-151)', () => {
+/**
+ * Engine 3.9.1 (`engineReads391Apply`): the rows a range table is filled with, read from the same statements, blocks and
+ * symbols as the deciding conditions they belong to. Exactly this file, exactly these modules.
+ */
+const RANGES_EXCEPTION = {
+  file: path.join('lib', 'abap', 'filled-ranges.ts'),
+  specs: new Set(['../engine4/blocks', '../engine4/parsed-source', '../engine4/statements', '../engine4/symbols']),
+};
+
+test('nothing in the product imports lib/engine4, except the parse-once reader (ADR-133), the class gap (ADR-141), the switch of engine 3.6.0, and the statement inventory and the deciding conditions and the two reachability adapters of 3.9.0 (ADR-151), and the filled ranges of 3.9.1', () => {
   const bad: string[] = [];
   let constructsSeen = false;
   let rulesSeen = false;
+  const rangesSeen = new Set<string>();
   let exceptionSeen = false;
   let referencesSeen = false;
   let switchSeen = false;
@@ -190,6 +200,7 @@ test('nothing in the product imports lib/engine4, except the parse-once reader (
         else if (rel === SWITCH_EXCEPTION.file && SWITCH_EXCEPTION.specs.has(spec)) switchSeen = true;
         else if (rel === CONSTRUCTS_EXCEPTION.file && CONSTRUCTS_EXCEPTION.specs.has(spec)) constructsSeen = true;
         else if (rel === RULES_EXCEPTION.file && RULES_EXCEPTION.specs.has(spec)) rulesSeen = true;
+        else if (rel === RANGES_EXCEPTION.file && RANGES_EXCEPTION.specs.has(spec)) rangesSeen.add(spec);
         else if (READS_390_EXCEPTIONS.get(rel)?.has(spec)) reads390Seen.add(rel);
         else bad.push(`${rel} → ${spec}`);
       }
@@ -201,6 +212,7 @@ test('nothing in the product imports lib/engine4, except the parse-once reader (
   expect(switchSeen).toBe(true);
   expect(constructsSeen).toBe(true);
   expect(rulesSeen).toBe(true);
+  expect([...rangesSeen].sort()).toEqual([...RANGES_EXCEPTION.specs].sort());
   expect([...reads390Seen].sort()).toEqual([...READS_390_EXCEPTIONS.keys()].sort());
 });
 
