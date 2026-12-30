@@ -24,7 +24,15 @@ export async function revealEconomicsField(page: Page, selector: string) {
 export async function fillEconomics(page: Page, selector: string, value: string) {
   await revealEconomicsField(page, selector);
   const field = page.locator(selector).first();
-  if ((await field.evaluate((el) => el.tagName)) === 'SELECT') await field.selectOption(value);
+  if ((await field.evaluate((el) => el.tagName)) === 'SELECT') {
+    // A code the list does not offer goes through its last entry, "Other currency…", as a reader would.
+    if ((await field.locator(`option[value="${value}"]`).count()) === 0) {
+      await field.selectOption('other');
+      await page.locator(`${selector.replace(/"\]$/, '-other"]')}`).fill(value);
+      return;
+    }
+    await field.selectOption(value);
+  }
   else await field.fill(value);
   await field.blur();
 }

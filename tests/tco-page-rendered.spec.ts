@@ -33,7 +33,7 @@ async function statedFigures(page: import('@playwright/test').Page) {
   await fillEconomics(page, '[data-cost-field="currency"]', CURRENCY);
   await fillEconomics(page, '[data-cost-field="dev-day-rate"]', String(DEV_RATE));
   await fillEconomics(page, '[data-cost-field="test-day-rate"]', String(USER_RATE));
-  await fillEconomics(page, '[data-cost-field="horizon-years"]', '5');
+  await fillEconomics(page, '[data-cost-field="horizon-years"]', '6');
   await fillEconomics(page, '[data-cost-field="release-cadence"]', '2');
 }
 
