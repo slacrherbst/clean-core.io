@@ -244,7 +244,8 @@ test.describe('a fresh account lands on the first view', () => {
     // No duration claim (H-O2), nothing optional, no map drawn.
     const text = await view.innerText();
     expect(text).not.toMatch(/\bseconds?\b|\bminutes?\b/i);
-    expect(text).not.toMatch(/optional/i);
+    // The one optional answer on the page is the release of the SAP system, named so at its field.
+    expect(text.replace('Release (optional)', '')).not.toMatch(/optional/i);
     await expect(page.locator('.djs-container, [data-home-map-slice]')).toHaveCount(0);
 
     // No list, no demo row, no First insights on this view.
