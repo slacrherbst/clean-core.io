@@ -169,7 +169,7 @@ test.describe('rendered: the analysis handover (needs the emulators and a server
 
     // Three saved formats: one ZIP.
     for (const f of ['bpmn', 'xlsx']) await page.locator(`input[data-handover-format-toggle="${f}"]`).check();
-    await expect(page.locator('[data-handover-download]')).toHaveText('Download 4 files as ZIP');
+    await expect(page.locator('[data-handover-download]')).toHaveText('Download 3 files as ZIP + PDF');
     const [zipDownload] = await Promise.all([page.waitForEvent('download', { timeout: 120_000 }), page.locator('[data-handover-download]').click()]);
     const zip = await JSZip.loadAsync(fs.readFileSync((await zipDownload.path())!));
     expect(zipDownload.suggestedFilename()).toBe('Z_MM_PO_APPROVAL-analysis-report.zip');
