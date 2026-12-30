@@ -3,7 +3,7 @@ export { default as LineChip, WithLines } from './LineChip';
 export { default as SourceDialog } from './SourceDialog';
 export { default as SignInToDo } from './SignInToDo';
 export * from './Parts';
-export { default as Fold } from './Fold';
+export { default as Fold, type FoldCall } from './Fold';
 export * from './Controls';
 export * from './Menu';
 export * from './Page';

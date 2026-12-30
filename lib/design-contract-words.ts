@@ -3,11 +3,12 @@
  * page they are read in a table cell. The words stay the engine's; only the punctuation is calmed and the first
  * sentences are taken. The full text stands in the contract's fold. Pure.
  */
+import { showAmounts } from './format';
 import { sapNamesForDisplay } from './sap-naming';
 
-/** The engine's text without dashes between clauses and without "(s)" plurals. */
+/** The engine's text without dashes between clauses and without "(s)" plurals, its amounts as every page shows them. */
 export function calmText(text: string | null | undefined): string {
-  return sapNamesForDisplay(text ?? '')
+  return showAmounts(sapNamesForDisplay(text ?? ''))
     .replace(/\s*—\s*/g, ', ')
     .replace(/(\d+)\s+([\w-]+(?: [\w-]+)?)\(s\)/g, (_, n: string, w: string) => (n === '1' ? `${n} ${w}` : `${n} ${w}s`))
     .replace(/\(s\)/g, 's')

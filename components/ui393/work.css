@@ -45,7 +45,7 @@
     text-align: center;
     cursor: pointer;
   }
-  .u3-chain > button:hover {
+  .u3-chain > button:not([aria-pressed='true']):hover {
     border-color: var(--cc-field-border);
   }
   .u3-chain > button > span {
@@ -203,7 +203,7 @@
     text-align: left;
     cursor: pointer;
   }
-  .u3-plist button:hover {
+  .u3-plist button:not([aria-current='true']):hover {
     background: var(--cc-surface-muted);
   }
   .u3-plist button > i {
@@ -565,7 +565,7 @@
     text-align: left;
     cursor: pointer;
   }
-  .u3-folders > button:hover {
+  .u3-folders > button:not([aria-current='true']):hover {
     background: var(--cc-surface-muted);
   }
   .u3-folders > button > span:first-child {

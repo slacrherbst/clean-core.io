@@ -29,7 +29,7 @@ import { scoreBand, type ScoreBreakdown } from '@/lib/clean-core-score';
 import { scoreRuleFor } from '@/lib/score-rule';
 import { editionName, otherEditionFigure, scoreHeroModel, type Edition, type HeroFinding, type HeroGap } from '@/lib/score-hero';
 import { coverageNote, coverageReading, riskNote, riskReading, riskUnit, statementsRead } from '@/lib/run-readings';
-import { findingRows, type ProcessStepBand } from '@/lib/findings-view';
+import { findingRows, findingTotals, type ProcessStepBand } from '@/lib/findings-view';
 import { itObjects } from '@/lib/it-objects';
 import { catalogProfile } from '@/lib/it-view';
 import { runTrust } from '@/lib/it-sections';
@@ -421,7 +421,7 @@ export default function AnalyzeIt({
         sequence={sequence}
         risks={risks}
         scoreDetail={scoreDetail}
-        findingsTotals={{ findings: rows.length, places: findings.length }}
+        findingsTotals={findingTotals(findings)}
         findingsDetail={
           <EvidenceFindingsTable
             layout="list"
