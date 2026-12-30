@@ -21,6 +21,7 @@ import {
 import { engineReads310Apply } from './engine-reads-310-gate';
 import { ENGINE_READS_390_FROM, engineReads390Apply } from './engine-reads-390-gate';
 import { engineReads391Apply } from './engine-reads-391-gate';
+import { engineReads392Apply } from './engine-reads-392-gate';
 import {
   authorizationWords, callOutcome, constantMeaning, exceptionWords, functionWords, limitWords, newTrace, readableDate, reportWords, routineWordsOf,
   tableWords, transactionWords, valueWords, variableWords, variableWordsOrUnknown, type SourceWords, type WordTrace,
@@ -131,6 +132,8 @@ export interface PlainContext {
   /** From 3.9.1: a constant named after its value has no meaning beside it, and every rule asks its own question. A step
    * says what it works on (`step-detail.ts`), and two steps of one name are told apart. */
   readonly reads391?: boolean;
+  /** From 3.9.2: a number with more digits than a floating point number holds keeps every digit. */
+  readonly reads392?: boolean;
   /**
    * Where an internal table's rows come from, by lower-case table name → lower-case database table: the table a
    * `SELECT … INTO TABLE` fills it from, or the row type of `TYPE [STANDARD] TABLE OF <dbtab>`. Read for 3.1.0.
@@ -310,6 +313,7 @@ export function plainContext(source: string, options: PlainOptions = {}): PlainC
     const reads390 = engineReads390Apply(options.engineVersion === undefined ? APP_VERSION : options.engineVersion);
     // The words of 3.9.1 go to a reader that says which engine it reads for, like those of 3.9.0 (`wordingEngine`).
     const reads391 = engineReads391Apply(wordingEngine(options.engineVersion));
+    const reads392 = engineReads392Apply(wordingEngine(options.engineVersion));
     const sources = new Map<string, string>();
     const selected = new Set<string>();
     /** Tables whose `sources` entry is only their declared row type: a `SELECT` that fills them says more. */
@@ -364,7 +368,7 @@ export function plainContext(source: string, options: PlainOptions = {}): PlainC
     const words = wordingEngine(options.engineVersion)
       ? { words: sourceWords(lines, statements, { constants, types, flags, sources }, reads391 ? [...selected] : null) } : {};
     return reads310
-      ? { lines, statements, selections, constants, types, tables, flags, reads310, ...(reads390 ? { reads390 } : {}), ...(reads391 ? { reads391 } : {}), sources, selected, stateMachine, ...words, ...(customer ? { customer, customerUsed: new Map<string, string>() } : {}) }
+      ? { lines, statements, selections, constants, types, tables, flags, reads310, ...(reads390 ? { reads390 } : {}), ...(reads391 ? { reads391 } : {}), ...(reads392 ? { reads392 } : {}), sources, selected, stateMachine, ...words, ...(customer ? { customer, customerUsed: new Map<string, string>() } : {}) }
       : { lines, statements, selections, constants, types, tables, flags };
   } catch {
     return EMPTY_CONTEXT;

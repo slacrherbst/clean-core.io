@@ -6,6 +6,7 @@ import type { Token } from '../engine4/tokens';
 import { filledRanges, rangeCondition, type FilledRange } from './filled-ranges';
 import type { SourceRange } from './statement-reader';
 import { engineReads391Apply } from './engine-reads-391-gate';
+import { engineReads392Apply } from './engine-reads-392-gate';
 
 /**
  * The deciding conditions without a fixed number — engine 5 (3.9.0, ADR-151).
@@ -371,6 +372,25 @@ function asksForRecord(parsed: ParsedSource, s: Statement): boolean {
 }
 
 /** The first test of a condition that decides a value given in its branch, though none decides on its own (3.9.1). */
+/** A `SELECT` on a table of the customer's own namespace. */
+const OWN_TABLE = /\bFROM\s+(?:[ZY]|\/\w+\/)/i;
+
+/**
+ * From engine 3.9.2: the program goes on only for a case whose record exists, or only for one whose record does not.
+ * That is a rule where a `CHECK` asks it, and where the record is an entry the customer keeps in a table of its own (a
+ * release, an exception, a setting). An `IF` on a record of SAP's own tables mostly tests the input and stays out; so
+ * does a `CHECK` on the way from one record to the next (`CHECK sy-subrc = 0. SELECT SINGLE …`), where the last record
+ * of the way is the one asked for, and a test that guards a division.
+ */
+function recordAsked(parsed: ParsedSource, s: Statement, tests: readonly Test[], divided: ReadonlySet<string>): Test | undefined {
+  if (!/^(?:Check|If)$/.test(s.kind) || !asksForRecord(parsed, s)) return undefined;
+  const read = parsed.source.slice(parsed.statements[s.index - 1].tokens[0].offset, s.tokens[0].offset);
+  if (!/^SELECT\s+SINGLE\b/i.test(read)) return undefined;
+  if (!OWN_TABLE.test(read) && (s.kind === 'If' || parsed.statements[s.index + 1]?.kind === 'Select')) return undefined;
+  if (tests.some((t) => t.units.some((u) => divided.has(u.up)))) return undefined;
+  return tests.find((t) => t.units.some((u) => /^(?:SY|SYST)-SUBRC$/.test(u.up)));
+}
+
 function settling(parsed: ParsedSource, known: Known, s: Statement, tests: readonly Test[], divided: ReadonlySet<string>): Test | undefined {
   if (!settles(parsed, known, s)) return undefined;
   return tests.find((test) => {
@@ -431,9 +451,11 @@ function whereUnits(units: readonly Unit[], reads391: boolean): Unit[] | null {
 /**
  * The tests of a `WHERE` that decide which records are processed, rather than find the matching one: a column against
  * a fixed value or a limit. A blank mark (`loekz = space`) reads what is not deleted or closed and names no value;
- * `datab <= d AND datbi >= d` finds the record valid on a day; a message type says whether a call worked.
+ * `datab <= d AND datbi >= d` finds the record valid on a day; a message type says whether a call worked. From 3.9.2
+ * (`ownPeriod`) that period decides where the table is the customer's own: a rate, a limit, an exception counts from a day
+ * to a day.
  */
-function filtersOf(known: Known, tests: readonly Test[], at: number, filled: (test: Test) => boolean = () => false, marksCount = false): Test[] {
+function filtersOf(known: Known, tests: readonly Test[], at: number, filled: (test: Test) => boolean = () => false, marksCount = false, ownPeriod = false): Test[] {
   const parts = tests.map(partsOf);
   const fixed = (u: Unit): boolean => u.kind === 'literal' || u.kind === 'number' || RUN_DATE.test(u.up)
     || (u.kind === 'name' && constantOf(known, u.up, at) !== null);
@@ -446,6 +468,7 @@ function filtersOf(known: Known, tests: readonly Test[], at: number, filled: (te
     if (/^(?:TYPE|MSGTY|MSGTYP)$/.test(lastPart(left[0].up)) && right.every((u) => /^['`][AEISWX]+['`]$/i.test(u.text))) return false;
     if (filled(tests[i])) return true;
     if (op === 'BETWEEN') return true;
+    if (ORDERING.test(op) && ownPeriod && /^(?:<|<=|LT|LE)$/.test(op)) return true;
     if (ORDERING.test(op)) return !(upTo.has(written(right)) && from.has(written(right)));
     if (op === 'IN') return right[0]?.text === '(' && right.some(fixed) && !right.some((u) => u.up === 'SELECT');
     const value = only(right);
@@ -736,6 +759,7 @@ export const meaningKey = (row: number, condition: string): string => `${row}|${
 export function decidingReading(parsed: ParsedSource, engineVersion: string | null | undefined): DecidingReading {
   const reads391 = engineReads391Apply(engineVersion);
   const list = parsed.statements;
+  const reads392 = engineReads392Apply(engineVersion);
   const known: Known = { table: symbols(list, parsed.tree), itabs: usedAsTable(list), reads391 };
   const out: DecidingCondition[] = [];
   const screenRows = new Set<number>();
@@ -762,7 +786,7 @@ export function decidingReading(parsed: ParsedSource, engineVersion: string | nu
     out.push({ statement: s.index, origin, text: textOf(units, parsed.source), tests: deciding.map((test) => testOf(test, units, s.index)) });
   };
   /** `belnr IN r_belnr` with a range the code fills reads as the comparisons its rows stand for. */
-  const addWhere = (s: Statement, units: Unit[], marksCount: boolean) => {
+  const addWhere = (s: Statement, units: Unit[], marksCount: boolean, ownPeriod: boolean) => {
     const tests = testsOf(units);
     const filled = new Map<Test, { made: NonNullable<ReturnType<typeof rangeCondition>>; range: FilledRange; name: string; parts: Parts }>();
     for (const test of tests) {
@@ -772,7 +796,7 @@ export function decidingReading(parsed: ParsedSource, engineVersion: string | nu
       const made = range && field && table ? rangeCondition(field.text, table.text, range) : null;
       if (made && range && table && made.rows.some((r) => valued(known, r.low, r.at))) filled.set(test, { made, range, name: table.text, parts });
     }
-    const deciding = filtersOf(known, tests, s.index, (t) => filled.has(t), marksCount);
+    const deciding = filtersOf(known, tests, s.index, (t) => filled.has(t), marksCount, ownPeriod);
     if (!filled.size) { add(s, 'where', units, deciding); return; }
     const offset = (to: number): number => textOf([{ ...units[0], end: to }], parsed.source).length;
     let text = textOf(units, parsed.source);
@@ -858,12 +882,13 @@ export function decidingReading(parsed: ParsedSource, engineVersion: string | nu
       const tests = testsOf(units.slice(1));
       const plainOne = reads391 && units.slice(1).some((u) => u.kind === 'name' && raisedToOne(parsed, s, u.up));
       const first = (plainOne ? undefined : tests.find((t) => decides(known, t, s.index, divided)))
-        ?? (reads391 && s.kind !== 'Check' ? settling(parsed, known, s, tests, divided) : undefined);
+        ?? (reads391 && s.kind !== 'Check' ? settling(parsed, known, s, tests, divided) : undefined)
+        ?? (reads392 ? recordAsked(parsed, s, tests, divided) : undefined);
       add(s, s.kind === 'If' ? 'if' : s.kind === 'ElseIf' ? 'elseif' : 'check', units.slice(1), first ? [first] : []);
       continue;
     }
     const where = whereUnits(units, known.reads391);
-    if (where?.length) addWhere(s, where, reads391 && collectsRecords(s, units));
+    if (where?.length) addWhere(s, where, reads391 && collectsRecords(s, units), reads392 && /^Select/.test(s.kind) && OWN_TABLE.test(parsed.source.slice(s.tokens[0].offset, where[0].token.offset)));
     const target = assignmentOf(s)?.target.text ?? null;
     expressionsOf(units).forEach((arms, k) => arms.forEach((arm) => addArm(s, arm, `${s.index}.${k}`, target)));
   }
