@@ -41,7 +41,7 @@ test.describe('the work the opening waits for', () => {
 
   test('the live line names the work running now, with why', () => {
     const items = pageWorkItems({ narrative: 'done', sign: 'done', map: 'done', names: 'working', wording: 'working' });
-    expect(pageWaitAnnouncement(items)).toBe('Naming the steps in business words — so the map reads without ABAP.');
+    expect(pageWaitAnnouncement(items)).toBe('Naming the steps in business words, so the map reads without ABAP.');
     expect(pageWaitAnnouncement([])).toBe('Opening the analysis.');
   });
 
