@@ -428,7 +428,7 @@ test.describe('rendered: the endings and the soft gate in Analyze, Business (nee
     await page.goto(`/project/${seeded.po}/analyze`, { waitUntil: 'domcontentloaded' });
     await expect(page.locator('[data-analyze-walk=""]')).toBeVisible({ timeout: 120_000 });
     await levelLookup;
-    await expect(page.locator('[data-stage-tools-note]')).toHaveText('Best after the business walk-through');
+    await expect(page.locator('[data-stage-tools-note]')).toHaveText('The other tools read best after the business walk-through.');
 
     // A modified click is never held: Ctrl/Cmd-click opens Design in a new tab, as the browser does it, and no note
     // stands on the page (the gate's handler returns before `preventDefault` on any modifier).
@@ -487,7 +487,7 @@ test.describe('rendered: the endings and the soft gate in Analyze, Business (nee
     await page2.goto(`/project/${other.po}/analyze`, { waitUntil: 'domcontentloaded' });
     await expect(page2.locator('[data-analyze-walk=""]')).toBeVisible({ timeout: 120_000 });
     await expect(page2.locator('[data-analyze-walked]')).toHaveCount(0);
-    await expect(page2.locator('[data-stage-tools-note]')).toHaveText('Best after the business walk-through');
+    await expect(page2.locator('[data-stage-tools-note]')).toHaveText('The other tools read best after the business walk-through.');
     expect(
       await page2.evaluate((id) => window.localStorage.getItem(`cc.analyze.walked.${id}`), seeded.po),
       'the walk-through of the first project is not in the browser the second project opens in',

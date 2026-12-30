@@ -38,6 +38,8 @@ const POSITIONAL: Readonly<Record<string, number>> = {
   deriveBusinessRules: 2,
   deriveBusinessRulesFrom: 4,
   // The readings over them that default it for the specs, as the derivation does.
+  // 3.9.3: the Business view is read in the worker; the version is named by whoever asks for it.
+  businessViewOffThread: 2,
   deriveCounterCheckScenarios: 2,
   deriveStandardCoverage: 3,
   deriveUserChange: 3,
