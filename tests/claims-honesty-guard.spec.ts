@@ -58,7 +58,7 @@ function emulatorAuth() {
   const app = getApps().find((a) => a.name === '[DEFAULT]') ?? initializeApp(firebaseConfig);
   const auth = getAuth(app);
   try {
-    connectAuthEmulator(auth, 'http://127.0.0.1:9631', { disableWarnings: true });
+    connectAuthEmulator(auth, 'http://127.0.0.1:9099', { disableWarnings: true });
   } catch {
     /* already connected */
   }

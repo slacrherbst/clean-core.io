@@ -114,7 +114,7 @@ export default function DemoTesting({ demo }: { demo: DemoProject }) {
         closing={{
           actions: (
             <UiButton href="/demo/delivery" variant="primary" iconEnd={<ArrowRight size={20} aria-hidden={true} />}>
-              Continue to Delivery
+              Open Delivery
             </UiButton>
           ),
         }}

@@ -406,7 +406,7 @@ export default function DocumentationView(p: DocumentationViewProps) {
             text="Next come the cases somebody has to try, taken from these steps and rules."
             actions={
               <UiButton variant="primary" href={p.next.href} iconEnd={<ArrowRight size={20} aria-hidden={true} />}>
-                Continue to {p.next.label}
+                Open {p.next.label}
               </UiButton>
             }
           />
