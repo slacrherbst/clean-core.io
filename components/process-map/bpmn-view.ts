@@ -164,7 +164,7 @@ export interface AnchorShape {
  * labelled shape is never handed one. One function, so the reading map and the
  * home page's slice of the demo map draw it alike.
  */
-export function placeAnchor(overlays: AnchorOverlays, shape: AnchorShape, anchor: string, fact?: string | null): void {
+export function placeAnchor(overlays: AnchorOverlays, shape: AnchorShape, anchor: string, fact?: string | null, drawnLines = 0): void {
   const tag = document.createElement('span');
   tag.className = 'cc-map-anchor';
   tag.setAttribute('aria-hidden', 'true');
@@ -183,7 +183,8 @@ export function placeAnchor(overlays: AnchorOverlays, shape: AnchorShape, anchor
   const height = shape.height ?? 0;
   if (label && label.width && label.height) {
     tag.style.width = `${label.width}px`;
-    overlays.add(label.id, 'cc-anchor', { position: { top: label.height, left: 0 }, scale: true, html: tag });
+    // The browser may break the name into one line more than the layout reckoned with: below what is drawn, then.
+    overlays.add(label.id, 'cc-anchor', { position: { top: Math.round(Math.max(label.height, drawnLines * LABEL_FONT * 1.2)), left: 0 }, scale: true, html: tag });
   } else if (width > 60) {
     // Right under the name, which bpmn-js centres in the box.
     const lines = wrapText(shape.businessObject?.name ?? '', width - 2 * TASK_PADDING, LABEL_FONT, true).length;
