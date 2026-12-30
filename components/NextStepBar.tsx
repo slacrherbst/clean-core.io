@@ -6,7 +6,8 @@ import CcLinkButton from '@/components/cc/LinkButton';
 import { shownStep, type JourneyNext } from '@/lib/journey-next';
 
 /**
- * The one "next step" of every tool (journey review 26.11.2026, M2; release 3.5.6): a bar along the foot of the window
+ * The one "next step" of a page without an opening card (since 3.9.3, ADR-153: a page of the screen kit says it in its
+ * closing card and the tool row's "Next" tag; journey review 26.11.2026, M2; release 3.5.6): a bar along the foot of the window
  * with one named action, worked out by the one rule table (`lib/next-step-rule.ts`), decision included, and handed in
  * by the header that also tags the tool row with it — one source, so the two never disagree. It is the page's way on;
  * nothing is locked by it — every tool stays one click away in the tool row.

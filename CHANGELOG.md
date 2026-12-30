@@ -66,6 +66,8 @@ New screens. The interface changes; runs, signatures and scores stay as they are
 - On phones the arrow keys and swipes move the process map only, and a chosen row stays readable under the pointer in every list.
 - On a phone the process map uses the full width again, and the names of the programs in My workspace are large enough to tap.
 - Testing: when a result from your SAP system cannot be read, the page opens that part and offers *Retry*.
+- Design and Documentation name the one next step at their end: the decision first while none is on record, and "Retire builds nothing" after a decision to retire.
+- Management explains the clean core Levels A to D of the case where it says how far it is from clean core. Every view of the demo's Analyze says that it is a demo and never signed.
 
 ## [v3.9.2] — 2026-12-30
 

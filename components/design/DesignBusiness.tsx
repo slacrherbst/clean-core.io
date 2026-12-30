@@ -463,15 +463,20 @@ export default function DesignBusiness({ ctx, board }: { ctx: DesignViewContext;
         <Closing
           title={board.open > 0 ? 'You can go on with open questions.' : 'The design is ready for a first draft.'}
           text={board.total === 0 ? 'The code asks nothing of the department.' : board.open > 0 ? `${board.open} of ${plural(board.total, 'rule is', 'rules are')} open. The new code treats them as today and marks them as open.` : `All ${plural(board.total, 'rule is', 'rules are')} answered. The new code follows your answers.`}
+          note={screen.decideFirst?.text}
           actions={
             <>
               <UiButton icon={<Printer aria-hidden={true} />} onClick={() => window.print()}>
                 Print for the meeting
               </UiButton>
-              <UiButton href={hrefs.build} variant={screen.document.writeHref ? 'secondary' : 'primary'} iconEnd={<ArrowRight aria-hidden={true} />}>
+              <UiButton href={hrefs.build} variant={screen.document.writeHref || screen.decideFirst ? 'secondary' : 'primary'} iconEnd={<ArrowRight aria-hidden={true} />}>
                 Go to the new code
               </UiButton>
-              {screen.document.writeHref ? (
+              {screen.decideFirst ? (
+                <UiButton href={hrefs.decide} variant="primary" iconEnd={<ArrowRight aria-hidden={true} />} data-design-decide-first="">
+                  {screen.decideFirst.label}
+                </UiButton>
+              ) : screen.document.writeHref ? (
                 <UiButton href={screen.document.writeHref} variant="primary" icon={<PencilLine aria-hidden={true} />} data-design-write-link="">
                   Write the design
                 </UiButton>
