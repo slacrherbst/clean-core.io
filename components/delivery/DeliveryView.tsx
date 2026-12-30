@@ -347,7 +347,7 @@ export default function DeliveryView(p: DeliveryViewProps) {
       </Section>
 
       <Closing title={p.closing.title} text={p.closing.text} actions={p.closing.actions} />
-      <FootNotes items={['Nothing leaves this page until you download it.', 'Every download shows the state of that day.']} />
+      <FootNotes items={['Made from the program code, its analysis and what you decided.', 'Nothing leaves this page until you download it.', 'Every download shows the state of that day.']} />
     </>
   );
 }

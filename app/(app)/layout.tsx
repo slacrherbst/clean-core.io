@@ -301,11 +301,9 @@ export default function AppLayout({children}: {children: React.ReactNode}) {
               says where the reader is and leads to the workspace. On a phone the
               bar holds the logo, the quota and the account only — the stage's
               link is the way back there.
-              Below lg (1024 px) a project's path starts at the project: the
-              "My workspace" crumb before it is not drawn, so the project's name
-              is not cut (owner decision 13.11.2026, ADR-115). The way back to
-              the list stays in the page — "Back to My workspace" on the
-              project's entry, and the logo — and from lg up the path is whole. */}
+              On a tool the path ends at the project (3.9.3): the tool itself
+              stands marked in the row right under it, so the name has the room
+              ADR-115 asked for and "My workspace" is drawn at every width. */}
           {profile && (
             <nav aria-label="Path" data-shell-path="" className="hidden min-w-0 items-center gap-1 text-[13px] font-medium text-cc-ink-muted sm:flex">
               {atWorkspace ? (

@@ -1,4 +1,5 @@
 import { test, expect, type Page } from './helpers/test';
+import { openFold } from './helpers/folds';
 import { createGalleryAdmin, openGallery, type GalleryAdmin } from './helpers/cc-gallery';
 
 /**
@@ -133,6 +134,7 @@ async function openDemo(page: Page, stage: string) {
 test('analyze: an open "Why?" is not covered by the shell bar', async ({ page }) => {
   test.setTimeout(180_000);
   await openDemo(page, 'analyze');
+  await openFold(page, '#analyze-technical-detail [data-cc-disclosure-trigger]');
   const detail = page.locator('#analyze-technical-detail [data-cc-disclosure-trigger]').first();
   // Clicked until it says it is open: the demo renders before it hydrates.
   await expect(async () => {
@@ -147,27 +149,29 @@ test('analyze: an open "Why?" is not covered by the shell bar', async ({ page })
   await expectOverBar(page, '[data-cc-why-popover]', SHELL_BAR);
 });
 
-test('analyze: an open glossary term is not covered by the "On this page" bar', async ({ page }) => {
+test('analyze: an open glossary term is not covered by the pinned head', async ({ page }) => {
   test.setTimeout(180_000);
   await openDemo(page, 'analyze');
+  await openFold(page, 'button[data-glossary-term]');
   const term = page.locator('button[data-glossary-term]').first();
   await term.scrollIntoViewIfNeeded();
   await term.click();
   await expect(page.locator('[data-glossary-popover]')).toBeVisible();
   // Opens upward: the term stands just below the bar's bottom edge.
-  await expectOverBar(page, '[data-glossary-popover]', ANCHOR_BAR, 'button[data-glossary-term]');
+  await expectOverBar(page, '[data-glossary-popover]', PINNED_HEAD, 'button[data-glossary-term]');
 });
 
-test('analyze: a pinned level explanation is not covered by the "On this page" bar', async ({ page }) => {
+test('analyze: a pinned level explanation is not covered by the pinned head', async ({ page }) => {
   test.setTimeout(180_000);
   await openDemo(page, 'analyze');
+  await openFold(page, '[data-cc-level-trigger]');
   const chip = page.locator('[data-cc-level-trigger]').first();
   await chip.scrollIntoViewIfNeeded();
   await chip.click();
   const panel = '[data-cc-level-explanation]:not([hidden])';
   await expect(page.locator(panel)).toBeVisible();
   // Fixed under its chip and moved with it on scroll: the chip ends up under the bar.
-  await expectOverBar(page, panel, ANCHOR_BAR);
+  await expectOverBar(page, panel, PINNED_HEAD);
 });
 
 test.describe('the checks list', () => {

@@ -125,8 +125,17 @@ export function layoutCheck(options: LayoutCheckOptions): LayoutReport {
     // A box of one pixel is the screen-reader-only pattern (`sr-only`, the skip link until it has the focus): text
     // a sighted reader never sees, not an item that can be clipped or covered.
     if (r.width <= 1 || r.height <= 1) continue;
+    // Inside a closed fold: laid out by the browser, painted for nobody (`content-visibility: hidden`).
+    if (!e.checkVisibility()) continue;
     if (opacity(e) < 0.05) continue;
     let box: Box = { l: r.left, t: r.top, r: r.right, b: r.bottom };
+    // A heading's box runs across the whole column; what can be covered is its words.
+    if (e.matches('h1, h2, h3, h4')) {
+      const words = document.createRange();
+      words.selectNodeContents(e);
+      const w = words.getBoundingClientRect();
+      if (w.width > 1 && w.height > 1) box = { l: Math.max(box.l, w.left), t: box.t, r: Math.min(box.r, Math.max(w.right, box.l + 2)), b: box.b };
+    }
     let hidden = false;
     for (const a of clipAncestors(e)) {
       const q = a.n.getBoundingClientRect();

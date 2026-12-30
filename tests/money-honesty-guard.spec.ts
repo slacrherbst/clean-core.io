@@ -84,7 +84,9 @@ test('every reader of a stored analysis masks amounts — in every stored shape'
   // The export moved to lib/analysis-export.ts in block D, D.28: one reading on each side.
   const page = read(ANALYZE);
   const exported = read(ANALYSIS_EXPORT);
-  expect(page.match(/readStoredAnalysis<AnalysisData>\(project\.analysis\)/g)).toHaveLength(1);
+  // Every reading of the stored analysis on the page goes through the shared reader; there is no parse beside it.
+  expect(page.match(/readStoredAnalysis<AnalysisData>\(project\.analysis\)/g)?.length ?? 0).toBeGreaterThan(0);
+  expect(page).not.toMatch(/JSON\.parse\([^)]*project\.analysis/);
   expect(exported.match(/readStoredAnalysis<AnalysisData>\(project\.analysis\)/g)).toHaveLength(1);
   expect(page).not.toMatch(/project\.analysis\.replace\(\/\^```json/);
   expect(exported).not.toMatch(/project\.analysis\.replace\(\/\^```json/);

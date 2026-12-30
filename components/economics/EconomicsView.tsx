@@ -669,7 +669,7 @@ export default function EconomicsView(p: EconomicsViewProps) {
       />
       <FootNotes
         items={[
-          'A simulation, not a quote. If a program has no lines to count, no amount is shown until you enter days yourself.',
+          'A simulation, not a quote. The size is counted in the program code; if there are no lines to count, no amount is shown until you enter days yourself.',
           <TextButton key="print" onClick={() => window.print()} data-economics-print="">
             <span className="inline-flex items-center gap-1">
               <Printer size={14} aria-hidden={true} /> Print the comparison

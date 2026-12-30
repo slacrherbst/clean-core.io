@@ -105,7 +105,7 @@ test.describe('the stage, read', () => {
 
 /** The four answers, each once; the two folds closed. */
 async function expectOnePlaceEach(page: Page) {
-  for (const held of ['[data-analysis-findings]', '#analyze-route [data-route-why]', '[data-analysis-not-determined]']) await openFold(page, held);
+  for (const held of ['[data-analysis-findings]', '#analyze-route h2', '[data-analysis-not-determined]']) await openFold(page, held);
   await expect(page.locator('[data-analysis-answer]')).toHaveCount(1);
   await expect(page.locator('[data-analyze-score]').first()).toBeVisible();
   await expect(page.locator('[data-analysis-findings]')).toHaveCount(1);

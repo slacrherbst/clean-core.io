@@ -563,8 +563,9 @@ test.describe('every account opens its own projects in the workspace — and onl
     await expect(page.locator('[data-stage-title]').first()).toBeVisible({ timeout: 60000 });
     const crumb = page.locator('header [data-shell-path] [data-shell-path-project]');
     await expect(crumb).toHaveText('A community project', { timeout: 30000 });
-    await expect(crumb).toHaveAttribute('href', `/project/${PROJECT_ID}/analyze?view=it`);
-    await expect(page.locator('header [data-shell-path] [aria-current="page"]')).toHaveText('Analyze');
+    // Since 3.9.3 the path ends at the project on every tool: the tool itself stands marked in the row under it.
+    await expect(crumb).toHaveAttribute('aria-current', 'page');
+    await expect(page.locator('[data-stage-tools="open"] a[data-workspace-tool="analyze"]')).toHaveAttribute('aria-current', 'page');
     await expect(page.locator('[data-stage-header] [data-stage-back]')).toHaveAttribute('href', '/dashboard');
     await expect(page.locator('[data-stage-tools="open"] a[data-workspace-tool]')).toHaveCount(7);
     await expect(page.locator('nav[aria-label="Workflow phases"]'), 'the old stepper').toHaveCount(0);

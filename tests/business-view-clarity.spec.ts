@@ -337,7 +337,7 @@ test.describe('the Business view on screen', () => {
     const questions = page.locator('#rule-questions[data-rule-questions]');
     await expect(questions).toHaveAttribute('data-total', '2', { timeout: 90_000 });
     await expect(questions).toHaveAttribute('data-answered', '2', { timeout: 60_000 });
-    await expect(questions.locator('[data-questions-all-answered]')).toBeVisible();
+    await expect(page.getByText('All rules are answered', { exact: true })).toBeVisible();
   });
 
   test('a rule without an answer: the opening counts its question and leads into Design, where it is answered', async ({ page }) => {

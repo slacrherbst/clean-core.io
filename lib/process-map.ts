@@ -789,7 +789,7 @@ export function xmlWithShownNames(model: Pick<ProcessMapModel, 'xml' | 'elements
 }
 
 /** The names drawn on the canvas with their amounts as every page shows them (`showAmounts`); a quoted value stays the code's. */
-function xmlWithShownAmounts(xml: string): string {
+export function xmlWithShownAmounts(xml: string): string {
   return xml.replace(/(\sname=")([^"]*\d\.\d[^"]*)(")/g, (_, a: string, name: string, z: string) => a + showAmounts(name.replace(/&apos;/g, "'")) + z);
 }
 

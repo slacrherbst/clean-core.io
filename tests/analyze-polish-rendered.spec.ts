@@ -129,9 +129,10 @@ test('a run of the example, started on the Analyze page', async ({ page }) => {
   await shot(page, 'map', '[data-program-map]');
   expect(EBAN_WRITE_LINE, 'the example moved again: re-derive the EBAN write line').toBe(240);
   await page.locator(`[data-program-map-dot="${EBAN_WRITE_LINE}"]`).first().click();
-  await expect(page.locator('[data-analyze-source-panel]')).toBeVisible();
-  await shot(page, 'source', '[data-analyze-source-panel]');
-  const panelText = await page.locator('[data-analyze-source-panel]').innerText();
+  // Since 3.9.3 a dot opens the code explorer of the page at its line, not a second copy of the code.
+  await expect(page.locator(`[data-u3-code] [data-n="${EBAN_WRITE_LINE}"][aria-current="true"]`)).toBeVisible();
+  await shot(page, 'source', '[data-u3-code]');
+  const panelText = await page.locator('#read-the-code').innerText();
   // And as the capture saw it: reloaded, the head read from the stored run.
   await page.reload({ waitUntil: 'domcontentloaded' });
   await expect(page.locator('[data-analysis-answer]')).toBeVisible({ timeout: 90000 });

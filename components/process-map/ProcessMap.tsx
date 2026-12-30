@@ -15,7 +15,7 @@ import { useProcessOverlays } from '@/hooks/useProcessOverlays';
 import type { CatalogLookupTarget } from '@/lib/assessment-target';
 import type { UsageReport } from '@/lib/abap/usage-model';
 import { UNANCHORED } from '@/lib/process-naming';
-import { EARLY_END_WORD, elementsOfPlane, engineAccessibleName, shownModel, technicalView, type ProcessMapElement, type ProcessMapModel } from '@/lib/process-map';
+import { EARLY_END_WORD, elementsOfPlane, engineAccessibleName, shownModel, technicalView, xmlWithShownAmounts, type ProcessMapElement, type ProcessMapModel } from '@/lib/process-map';
 import { spotlightSet, type MapSpotlight } from '@/lib/process-map-spotlight';
 import type { MapNameArrival } from '@/lib/naming-arrival';
 import NamingStatusLine from './NamingStatusLine';
@@ -36,7 +36,7 @@ import {
   type ProcessSearchHit,
 } from '@/lib/process-navigation';
 import BpmnCanvas from './BpmnCanvas';
-import { phoneLayout } from './phone-layout';
+import { phoneLayout, type PhoneXml } from './phone-layout';
 import { anchorText } from '@/lib/bpmn/layout';
 import type { OpenedRevision, SaveProcessModel } from './BpmnEditor';
 import { useBreakpointS } from '@/hooks/useBreakpointS';
@@ -341,10 +341,16 @@ export default function ProcessMap({
   // from this source for the canvas only (ADR-072, amended 04.10.2026). The
   // editor, drafts, revisions and downloads go on reading `model.xml`.
   const technicalShown = technical && Boolean(modelProp.technicalXml);
-  const phoneXml = useMemo(
-    () => phoneLayout({ source, processName: modelProp.processName, fileName: modelProp.fileName, readingXml: model.xml, technical: technicalShown, engineVersion }),
-    [source, modelProp.processName, modelProp.fileName, model.xml, technicalShown, engineVersion],
-  );
+  // It is laid out from the map as the engine wrote it — with the amounts already re-written for reading it would not
+  // be recognised as the same process, and the phone would get the wide map, cut off on the right.
+  const writtenXml = technical ? model.xml : modelProp.xml;
+  const phoneXml = useMemo<PhoneXml>(() => {
+    const layout = phoneLayout({ source, processName: modelProp.processName, fileName: modelProp.fileName, readingXml: writtenXml, technical: technicalShown, engineVersion });
+    return async (fitWidth) => {
+      const xml = await layout(fitWidth);
+      return xml && !technicalShown ? xmlWithShownAmounts(xml) : xml;
+    };
+  }, [source, modelProp.processName, modelProp.fileName, writtenXml, technicalShown, engineVersion]);
 
   const view = viewProp ?? viewLocal;
   const selected = selectedProp !== undefined ? selectedProp : selectedLocal;
