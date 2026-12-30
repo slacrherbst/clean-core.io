@@ -86,6 +86,7 @@ export const OWN_CODE_MESSAGES = {
   'ownCode.payOwnKeyOffLink': 'Profile settings',
   'add.sameSource': 'The same code again is free.',
   'ownCode.narrativeOff': 'Switched off in Profile settings. The analysis runs without it.',
+  'ownCode.narrativeNoKey': 'No model key is available to this account. The analysis runs without it.',
   'ownCode.namesSwitch': 'Name steps in business language',
   'ownCode.namesNoKey': 'No model key is available to this account, so steps keep their technical names.',
   'ownCode.namesSaveFailed': 'The setting could not be saved.',

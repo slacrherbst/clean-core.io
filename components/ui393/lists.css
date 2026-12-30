@@ -1100,6 +1100,72 @@
     color: var(--cc-brand-strong);
   }
 
+  /* ---- counts against the whole (portfolio) ---- */
+  .u3-meterlist {
+    margin: 8px 0 0;
+    padding: 0;
+    list-style: none;
+  }
+  .u3-meterlist > li {
+    border-top: 1px solid var(--cc-line);
+    padding: 10px 0;
+  }
+  .u3-meterlist > li:first-child {
+    border-top: 0;
+  }
+  .u3-meterlist > li > div:first-child {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    font-size: 14px;
+  }
+  .u3-meterlist > li > div:first-child > b {
+    flex: 1;
+    min-width: 0;
+    font-weight: 600;
+    overflow-wrap: anywhere;
+  }
+  .u3-meterlist strong {
+    font-size: 15px;
+    font-variant-numeric: tabular-nums;
+  }
+  .u3-meterlist .u3-meter {
+    display: block;
+    margin-top: 6px;
+  }
+  .u3-wordlist {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px 14px;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+    font-family: var(--cc-font-mono);
+    font-size: 12px;
+  }
+  .u3-longlist {
+    max-height: 340px;
+    overflow-y: auto;
+  }
+  .u3-field + .u3-acts,
+  .u3-field-gap + .u3-acts,
+  .u3-fieldgrid + .u3-acts,
+  .u3-tick + .u3-acts,
+  .u3-strip + .u3-acts {
+    margin-top: 16px;
+  }
+  .u3-split h3 + p {
+    margin-top: 6px;
+  }
+  @media print {
+    .u3-meterlist > li[data-off-paper] {
+      display: none;
+    }
+    .u3-meterlist > li {
+      padding: 4px 0;
+    }
+  }
+
   /* ---- sections of a long page as chips, small form parts (Profile settings) ---- */
   .u3-anchors {
     position: sticky;

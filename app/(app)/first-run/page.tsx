@@ -1,14 +1,9 @@
 import { jsonLdHtml } from '@/lib/json-ld';
 import type { Metadata } from 'next';
 import { withTwitterCard } from '@/lib/page-metadata';
-import Link from 'next/link';
+import { BookOpen, CircleCheck, Clock, FileCode2, Mail, Play } from 'lucide-react';
 import BackLink from '@/components/BackLink';
-import {
-  ArrowRight, MousePointerClick, Clock, Mail,
-  CheckCircle2, FileCode2, PlayCircle, BookOpen,
-} from 'lucide-react';
-import CcMessageStrip from '@/components/cc/MessageStrip';
-import { publicButton } from '@/components/landing/public-button';
+import { AskList, Card, CardTitle, Closing, Columns, FormCard, Hint, Opening, Page, PlainText, Section, UiButton, WordLink } from '@/components/ui393';
 import { formatNumber } from '@/lib/format';
 import { CONTACT_EMAIL } from '@/lib/constants';
 import { CONSENT_TEXTS, consentText } from '@/lib/legal/consent-texts';
@@ -70,10 +65,10 @@ const STEPS: Step[] = [
   {
     n: 2,
     where: 'My workspace',
-    action: 'Look at "Try an example"',
+    action: 'Look at "An example, free the first time"',
     detail:
-      'A new account lands on a first view with the start built in: what the analysis gives you, the seven tools in one line, and two ways to begin. "Try an example" holds ready-made legacy reports. They are fictional, but written the way grown enterprise ABAP actually looks — and they are the same objects the analysis engine is regression-tested against.',
-    see: 'One recommended example, Z_MM_PO_APPROVAL, with the green "Start this example" button, and the other shipped examples as a list with their size. Beside them, "Analyze your own program" for when you have a file.',
+      'A new account lands on a first view with the start built in: what Analyze and Re-design give you, and two ways to begin. The examples are ready-made legacy reports. They are fictional, but written the way grown enterprise ABAP actually looks — and they are the same objects the analysis engine is regression-tested against.',
+    see: 'Three examples with their size, Z_MM_PO_APPROVAL marked as recommended, each with a "Start this example" button, and a link to all of them. Beside them, "Your own program" for when you have a file.',
     note: 'This is the step that saves you the most time. Nothing has to be exported from an SAP system, and no customer code leaves anybody\'s estate.',
   },
   {
@@ -163,160 +158,116 @@ export default function FirstRunPage() {
   };
 
   return (
-    <div className="space-y-8 motion-safe:animate-in motion-safe:fade-in motion-safe:duration-300">
+    <Page>
       <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: jsonLdHtml(howToSchema) }} />
 
       {/* UX-104: this guide is written for someone who has not signed in yet, and
           it was offering them a way "back" to a page behind the login. */}
-      <div className="flex items-center justify-start">
+      <div className="mb-4 flex items-center justify-start">
         <BackLink />
       </div>
 
-      {/* Header */}
-      <div className="bg-cc-surface rounded-3xl p-8 sm:p-12 border border-cc-line">
-        <div className="max-w-3xl space-y-5">
-          <div className="flex flex-wrap items-center gap-3">
-            <span className="inline-flex items-center gap-2 bg-cc-brand-surface border border-cc-brand px-4 py-1 rounded-full text-xs font-bold text-cc-brand-strong tracking-wide uppercase">
-              <MousePointerClick size={14} aria-hidden="true" /> Step by step
-            </span>
-            <span className="inline-flex items-center gap-2 bg-cc-surface-muted border border-cc-line px-4 py-1 rounded-full text-xs font-bold text-cc-ink-muted tracking-wide uppercase">
-              <Clock size={14} aria-hidden="true" /> About 15 minutes
-            </span>
-          </div>
-          <h1 className="text-4xl sm:text-5xl font-extrabold tracking-tight leading-none text-cc-ink">
-            Your first run
-          </h1>
-          <p className="text-lg text-cc-ink-muted leading-relaxed font-medium">
-            Seven steps from signing in to a downloadable package. You do not need an SAP connection,
-            you do not need credentials, and you do not need any code of your own — there are examples
-            waiting in My workspace.
-          </p>
-        </div>
-      </div>
+      <Opening
+        eyebrow="Step by step"
+        title="Your first run"
+        lead="Seven steps from signing in to a downloadable package. You do not need an SAP connection, you do not need credentials, and you do not need any code of your own — there are examples waiting in My workspace."
+        actions={
+          <>
+            <UiButton variant="primary" href="/dashboard" icon={<Play size={18} aria-hidden={true} />}>
+              Start your first run
+            </UiButton>
+            <UiButton variant="secondary" jump="first-run-steps">
+              Read the steps
+            </UiButton>
+          </>
+        }
+        factsTitle="Before you start"
+        facts={[
+          { t: 'What you need', icon: <CircleCheck size={20} aria-hidden={true} />, d: 'An account. That is all — no approval to wait for, no system connection, no credentials, no data.' },
+          { t: 'Free', icon: <FileCode2 size={20} aria-hidden={true} />, d: `${consentText(CONSENT_TEXTS.startRun.free, 'en').replace('{Anzahl}', String(COMMUNITY_QUOTA_FALLBACK))} A starter example does not count the first time you run it, and the six stages after the analysis are included.` },
+          { t: 'How long', icon: <Clock size={20} aria-hidden={true} />, d: 'About fifteen minutes end to end, most of it spent reading the output rather than waiting.' },
+        ].map((f) => ({ icon: f.icon, title: f.t, text: f.d }))}
+      />
 
-      {/* Before you start */}
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-        {[
-          { icon: CheckCircle2, t: 'What you need', d: 'An account. That is all — no approval to wait for, no system connection, no credentials, no data.' },
-          { icon: FileCode2, t: 'Free', d: `${consentText(CONSENT_TEXTS.startRun.free, 'en').replace('{Anzahl}', String(COMMUNITY_QUOTA_FALLBACK))} A starter example does not count the first time you run it, and the six stages after the analysis are included.` },
-          { icon: Clock, t: 'How long', d: 'About fifteen minutes end to end, most of it spent reading the output rather than waiting.' },
-        ].map((c) => (
-          <div key={c.t} className="bg-cc-surface border border-cc-line rounded-2xl p-5">
-            <c.icon className="w-5 h-5 text-cc-brand-strong mb-3" aria-hidden="true" />
-            <h2 className="text-sm font-extrabold text-cc-ink uppercase tracking-wide mb-2">{c.t}</h2>
-            <p className="text-sm text-cc-ink-muted leading-relaxed">{c.d}</p>
-          </div>
-        ))}
-      </div>
-
-      {/* The steps */}
-      <ol className="space-y-4 list-none p-0 m-0">
-        {STEPS.map((step) => (
-          <li key={step.n} className="bg-cc-surface border border-cc-line rounded-2xl overflow-hidden">
-            <div className="flex gap-5 p-6">
-              <div className="shrink-0">
-                <div className="w-11 h-11 rounded-2xl bg-cc-surface-dark text-cc-on-dark flex items-center justify-center font-extrabold text-lg tabular-nums">
-                  {step.n}
-                </div>
-              </div>
-              <div className="min-w-0 flex-1">
-                <span className="cc-text-label text-cc-ink-muted">{step.where}</span>
-                <h2 className="text-lg font-extrabold text-cc-ink leading-snug mt-1 mb-2">{step.action}</h2>
-                <p className="text-sm text-cc-ink-muted leading-relaxed mb-4">{step.detail}</p>
-
-                {step.facts && (
-                  <dl className="mb-4 space-y-2" data-step-facts>
+      <Section id="first-run-steps" title="The seven steps" sub="Every step names the words on the screen.">
+        <AskList
+          items={STEPS.map((step) => ({
+            title: step.action,
+            text: (
+              <>
+                {step.where}. {step.detail}
+                {step.facts ? (
+                  <span data-step-facts="" className="mt-2 block">
                     {step.facts.map((f) => (
-                      <div key={f.label} className="text-xs leading-relaxed">
-                        <dt className="inline cc-text-label text-cc-ink">{f.label}: </dt>
-                        <dd className="inline text-cc-ink-muted">{f.text}</dd>
-                      </div>
+                      <span key={f.label} className="mt-1 block">
+                        <b>{f.label}: </b>
+                        {f.text}
+                      </span>
                     ))}
-                  </dl>
-                )}
+                  </span>
+                ) : null}
+                <span className="mt-2 block">
+                  <b>You should see: </b>
+                  {step.see}
+                </span>
+                {step.note ? <span className="mt-2 block">{step.note}</span> : null}
+              </>
+            ),
+          }))}
+        />
+      </Section>
 
-                <div className="bg-cc-surface-muted border border-cc-line rounded-xl p-3 flex gap-2">
-                  <ArrowRight size={14} className="text-cc-brand-strong shrink-0 mt-0.5" aria-hidden="true" />
-                  <p className="text-xs text-cc-ink leading-relaxed">
-                    <span className="cc-text-label text-cc-ink">You should see: </span>
-                    {step.see}
-                  </p>
-                </div>
-
-                {step.note && (
-                  <div className="mt-2">
-                    <CcMessageStrip state="information">{step.note}</CcMessageStrip>
-                  </div>
-                )}
-              </div>
-            </div>
-          </li>
-        ))}
-      </ol>
-
-      {/* Which example */}
-      <div className="bg-cc-surface border border-cc-line rounded-3xl p-8">
-        <h2 className="text-2xl font-extrabold text-cc-ink tracking-tight mb-2">Which example should I pick?</h2>
-        <p className="text-sm text-cc-ink-muted leading-relaxed mb-6 max-w-3xl">
-          Each one is built around a different Clean Core problem. Start small; the thousand-line
-          report is the honest stress test, but it produces a lot to read.
-        </p>
-        <div className="space-y-2">
+      <Section title="Which example should I pick?" sub="Each one is built around a different Clean Core problem. Start small; the thousand-line report is the honest stress test, but it produces a lot to read.">
+        <Columns of={2}>
           {STARTER_EXAMPLES.map((ex) => (
-            <div key={ex.file} className="border border-cc-line rounded-xl p-4 flex flex-wrap items-baseline gap-x-3 gap-y-1">
-              <span className="font-cc-mono text-[13px] font-bold text-cc-ink">{ex.name}</span>
-              <span className="cc-text-label text-cc-ink-muted tabular-nums">
-                {formatNumber(ex.lines)} lines
-              </span>
-              <p className="text-xs text-cc-ink-muted leading-relaxed w-full">{ex.demonstrates}</p>
-            </div>
+            <Card key={ex.file} pad>
+              <CardTitle>
+                <code>{ex.name}</code>
+              </CardTitle>
+              <Hint>{formatNumber(ex.lines)} lines</Hint>
+              <PlainText>{ex.demonstrates}</PlainText>
+            </Card>
           ))}
-        </div>
-      </div>
+        </Columns>
+      </Section>
 
-      {/* Help + next */}
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-        <div className="bg-cc-surface border border-cc-line rounded-2xl p-7 flex flex-col">
-          <h2 className="flex items-center gap-2 text-base font-extrabold text-cc-ink uppercase tracking-wide mb-3">
-            <Mail size={16} className="text-cc-brand-strong" aria-hidden="true" /> Something not working?
-          </h2>
-          <p className="text-sm text-cc-ink-muted leading-relaxed mb-5 flex-grow">
+      <Section title="Need more?">
+        <Columns of={2}>
+          <FormCard
+            title="Something not working?"
+            foot={
+              <WordLink external href={`mailto:${CONTACT_EMAIL}`}>
+                <Mail size={16} className="mr-2 inline" aria-hidden={true} />
+                {CONTACT_EMAIL}
+              </WordLink>
+            }
+          >
             Write to us. Questions about the output, an object the engine handled badly, a stage that
             failed — all of it is useful, and a person answers.
-          </p>
-          <a
-            href={`mailto:${CONTACT_EMAIL}`}
-            className={`${publicButton('ghost', 'sm')} self-start`}
+          </FormCard>
+          <FormCard
+            title="Want the background first?"
+            foot={
+              <UiButton href="/how-to" icon={<BookOpen size={18} aria-hidden={true} />}>
+                Open the how-to guide
+              </UiButton>
+            }
           >
-            {CONTACT_EMAIL}
-          </a>
-        </div>
-
-        <div className="bg-cc-surface border border-cc-line rounded-2xl p-7 flex flex-col">
-          <h2 className="flex items-center gap-2 text-base font-extrabold text-cc-ink uppercase tracking-wide mb-3">
-            <BookOpen size={16} className="text-cc-brand-strong" aria-hidden="true" /> Want the background first?
-          </h2>
-          <p className="text-sm text-cc-ink-muted leading-relaxed mb-5 flex-grow">
             The how-to guide walks through the same workflow narrated, with the reasoning behind each
             stage and what the Clean Core paradigm is actually asking of you.
-          </p>
-          <Link
-            href="/how-to"
-            className={`${publicButton('secondary', 'sm')} self-start`}
-          >
-            Open the how-to guide <ArrowRight size={14} aria-hidden="true" />
-          </Link>
-        </div>
-      </div>
+          </FormCard>
+        </Columns>
+      </Section>
 
-      <div className="text-center pt-2 pb-4">
-        <Link
-          href="/dashboard"
-          className={publicButton('primary')}
-        >
-          <PlayCircle size={16} aria-hidden="true" /> Start your first run
-        </Link>
-      </div>
-    </div>
+      <Closing
+        title="Ready?"
+        text="Your first starter example is free, and nothing has to be exported from an SAP system."
+        actions={
+          <UiButton variant="primary" href="/dashboard" icon={<Play size={18} aria-hidden={true} />}>
+            Start your first run
+          </UiButton>
+        }
+      />
+    </Page>
   );
 }

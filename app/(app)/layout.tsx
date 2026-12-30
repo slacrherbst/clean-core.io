@@ -59,7 +59,10 @@ export default function AppLayout({children}: {children: React.ReactNode}) {
     // AB-14b: My workspace ends in the same one-line footer as the stages.
     pathname.startsWith('/dashboard') ||
     pathname.startsWith('/admin/new-project') ||
-    pathname.startsWith('/invitation');
+    pathname.startsWith('/invitation') ||
+    // 3.9.3: the account's own pages end in the same line as My workspace.
+    pathname.startsWith('/settings') ||
+    pathname.startsWith('/portfolio');
   // The object page uses the full frame (mockup s1: map and source column side
   // by side); every other page keeps the reading width.
   const isObjectPage = /^\/project\/[^/]+\/?$/.test(pathname ?? '');

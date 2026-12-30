@@ -371,3 +371,20 @@ export function Strength({ label, score, word, tone }: { label: string; score: n
     </div>
   );
 }
+
+/** Technical names in a row. */
+export function WordList({ items, ...data }: { items: ReadonlyArray<{ key: string; node: React.ReactNode }> } & Data) {
+  return (
+    <ul {...data} className="u3-wordlist">
+      {items.map((i) => (
+        <li key={i.key}>{i.node}</li>
+      ))}
+    </ul>
+  );
+}
+/** A long list inside a card scrolls in its own box instead of pushing the page down. */
+export const LongList = ({ label, children }: { label: string; children: React.ReactNode }) => (
+  <div className="u3-longlist" tabIndex={0} role="group" aria-label={label}>
+    {children}
+  </div>
+);

@@ -533,7 +533,7 @@ export default function OwnCodeImport({ intro }: {
             {
               key: 'narrative',
               icon: <PencilLine size={20} aria-hidden={true} />,
-              cells: [wt('add.summary'), startCallsModel ? addSummaryWho(company) : wt('ownCode.narrativeOff'), wt('add.notCounted')],
+              cells: [wt('add.summary'), startCallsModel ? addSummaryWho(company) : wt(namingAvailable ? 'ownCode.narrativeOff' : 'ownCode.narrativeNoKey'), wt('add.notCounted')],
               none: !startCallsModel,
             },
             {

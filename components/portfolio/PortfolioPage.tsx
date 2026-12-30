@@ -2,15 +2,8 @@
 
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { onAuthStateChanged, type User } from 'firebase/auth';
-import { KeyRound } from 'lucide-react';
 import { getAuth } from '@/lib/firebase';
-import CcButton from '@/components/cc/Button';
-import CcCard from '@/components/cc/Card';
-import CcCheckbox from '@/components/cc/Checkbox';
-import CcField from '@/components/cc/Field';
-import CcLinkButton from '@/components/cc/LinkButton';
-import CcMessageStrip from '@/components/cc/MessageStrip';
-import CcSelect from '@/components/cc/Select';
+import { Actions, Card, CardTitle, Columns, FieldGap, FormCard, Hint, LongList, Page, PageTop, PlainText, Section, SelectField, Strip, TextButton, TextField, Tick, UiButton } from '@/components/ui393';
 import BatchRun from './BatchRun';
 import PortfolioOverview from './PortfolioOverview';
 import SharePanel from './SharePanel';
@@ -182,180 +175,132 @@ export default function PortfolioPage() {
   const scopeName = scope === ALL ? wt('portfolio.scopeAll') : selections.find((s) => s.id === scope)?.name ?? '';
 
   return (
-    <div className="cc min-h-screen bg-cc-page px-4 py-6 sm:px-6 print:bg-white print:p-0" data-cc-portfolio="">
-      <div className="mx-auto flex max-w-[1280px] flex-col gap-4">
-        <div className="flex flex-wrap items-end gap-4 print:hidden">
-          <div className="min-w-0">
-            <h1 className="m-0 text-[22px] font-extrabold tracking-[-0.02em] text-cc-ink">{wt('portfolio.title')}</h1>
-            <p className="m-0 mt-1 max-w-3xl text-[14px] font-medium text-cc-ink-muted">{wt('portfolio.lead')}</p>
-          </div>
-          <span className="ml-auto">
-            <CcLinkButton href="/dashboard" density="cozy">
-              {wt('portfolio.backToWorkspace')}
-            </CcLinkButton>
-          </span>
-        </div>
-
-        {!authChecked || (user && !access && !accessError) ? (
-          <p role="status" className="m-0 text-[13px] font-medium text-cc-ink-muted">
-            {wt('portfolio.loading')}
-          </p>
-        ) : null}
-
-        {accessError ? (
-          <CcMessageStrip state="error" announce>
-            {accessError}
-          </CcMessageStrip>
-        ) : null}
-
-        {access && !access.open ? (
-          <div data-portfolio-closed={access.reason}>
-            <CcMessageStrip
-              state="information"
-              headline={wt('portfolio.closedTitle')}
-              actions={
-                <CcLinkButton href="/settings" variant="primary" density="cozy" icon={<KeyRound size={14} aria-hidden={true} />}>
-                  {wt('portfolio.settingsLink')}
-                </CcLinkButton>
-              }
-            >
-              {access.message}
-            </CcMessageStrip>
-          </div>
-        ) : null}
-
-        {access?.open ? (
-          <>
-            <div className="print:hidden">
-              <BatchRun current={current} onChange={onBatchChange} />
-            </div>
-
-            <CcCard
-              title={wt('portfolio.viewTitle')}
-              level={2}
-              actions={
-                <span className="flex flex-wrap items-center gap-2 print:hidden">
-                  <CcSelect<string>
-                    label={wt('portfolio.scope')}
-                    value={scope}
-                    options={scopeOptions}
-                    onChange={chooseScope}
-                    data-portfolio-scope=""
-                  />
-                  {scope !== ALL ? (
-                    <CcButton density="compact" variant="ghost" onClick={() => void deleteSelection()}>
-                      {wt('portfolio.selectionDelete')}
-                    </CcButton>
-                  ) : null}
-                </span>
-              }
-            >
-              <p className="m-0 mb-3 text-[12px] font-medium text-cc-ink-muted print:hidden">{wt('portfolio.notSigned')}</p>
-              {viewLoading ? (
-                <p role="status" className="m-0 text-[13px] font-medium text-cc-ink-muted">
-                  {wt('portfolio.viewLoading')}
-                </p>
-              ) : viewError ? (
-                <CcMessageStrip state="error" headline={wt('portfolio.viewFailed')} announce>
-                  {viewError}
-                </CcMessageStrip>
-              ) : overview && overview.view.coverage.projects === 0 ? (
-                <p className="m-0 text-[13px] font-medium text-cc-ink-muted">{wt('portfolio.viewEmpty')}</p>
-              ) : overview ? (
-                <PortfolioOverview view={overview.view} openable={overview.openable} truncated={overview.truncated} title={scopeName} />
-              ) : null}
-            </CcCard>
-
-            <div className="grid grid-cols-1 gap-4 lg:grid-cols-2 print:hidden">
-              <CcCard title={wt('portfolio.selectionTitle')} level={2}>
-                <div className="flex flex-col gap-3" data-portfolio-selection-editor="">
-                  <p className="m-0 text-[12px] font-medium text-cc-ink-muted">{wt('portfolio.selectionLead')}</p>
-                  <CcField label={wt('portfolio.selectionName')}>
-                    {(c) => (
-                      <input
-                        id={c.id}
-                        type="text"
-                        value={selectionName}
-                        maxLength={120}
-                        aria-describedby={c.describedBy}
-                        className={c.className}
-                        data-portfolio-selection-name=""
-                        onChange={(e) => setSelectionName(e.target.value)}
-                      />
-                    )}
-                  </CcField>
-                  {batchProjects.length > 0 ? (
-                    <span>
-                      <CcButton density="compact" onClick={() => setPick(new Set(batchProjects))} data-portfolio-from-batch="">
-                        {wt('portfolio.selectionFromBatch')}
-                      </CcButton>
-                    </span>
-                  ) : null}
-                  <fieldset className="m-0 max-h-64 overflow-y-auto border-0 p-0">
-                    <legend className="mb-1 text-[13px] font-semibold text-cc-ink">{wt('portfolio.selectionPick')}</legend>
-                    {allPrograms.map((p) => (
-                      <CcCheckbox
-                        key={p.projectId}
-                        label={p.name}
-                        checked={pick.has(p.projectId)}
-                        onChange={(next) =>
-                          setPick((prev) => {
-                            const out = new Set(prev);
-                            if (next) out.add(p.projectId);
-                            else out.delete(p.projectId);
-                            return out;
-                          })
-                        }
-                      />
-                    ))}
-                  </fieldset>
-                  {selectionError ? (
-                    <CcMessageStrip state="error" announce>
-                      {selectionError}
-                    </CcMessageStrip>
-                  ) : null}
-                  {selectionUpdated ? (
-                    <CcMessageStrip state="success" announce>
-                      {wt('portfolio.selectionUpdated')}
-                    </CcMessageStrip>
-                  ) : null}
-                  <span className="flex flex-wrap gap-2">
-                    {scope !== ALL ? (
-                      <CcButton
-                        busy={selectionBusy}
-                        disabled={selectionBusy || pick.size === 0}
-                        onClick={() => void updateSelection()}
-                        data-portfolio-selection-update=""
-                      >
-                        {wt('portfolio.selectionUpdate')}
-                      </CcButton>
-                    ) : null}
-                    <CcButton
-                      variant="primary"
-                      busy={selectionBusy}
-                      disabled={selectionBusy || !selectionName.trim() || pick.size === 0}
-                      onClick={() => void saveSelection()}
-                      data-portfolio-selection-save=""
-                    >
-                      {wt('portfolio.selectionSave')}
-                    </CcButton>
-                  </span>
-                </div>
-              </CcCard>
-
-              {scope !== ALL ? (
-                <SharePanel key={`${scope}|${shareVersion}`} selectionId={scope} names={programNames} />
-              ) : (
-                <CcCard title={wt('portfolio.shareTitle')} level={2}>
-                  <p className="m-0 text-[13px] font-medium text-cc-ink-muted" data-portfolio-share-needs-selection="">
-                    {wt('portfolio.shareNeedsSelection')}
-                  </p>
-                </CcCard>
-              )}
-            </div>
-          </>
-        ) : null}
+    <Page data-cc-portfolio="">
+      <div className="print:hidden">
+        <PageTop title={wt('portfolio.title')} sub={wt('portfolio.lead')} actions={<UiButton href="/dashboard">{wt('portfolio.backToWorkspace')}</UiButton>} />
       </div>
-    </div>
+
+      {!authChecked || (user && !access && !accessError) ? <PlainText role="status">{wt('portfolio.loading')}</PlainText> : null}
+      {accessError ? <Strip tone="error" announce>{accessError}</Strip> : null}
+
+      {access && !access.open ? (
+        <Strip
+          data-portfolio-closed={access.reason}
+          title={wt('portfolio.closedTitle')}
+          actions={
+            <UiButton href="/settings#own-key" variant="primary">
+              {wt('portfolio.settingsLink')}
+            </UiButton>
+          }
+        >
+          {access.message}
+        </Strip>
+      ) : null}
+
+      {access?.open ? (
+        <>
+          <div className="print:hidden">
+            <BatchRun current={current} onChange={onBatchChange} />
+          </div>
+
+          <Section
+            title={wt('portfolio.viewTitle')}
+            sub={wt('portfolio.notSigned')}
+            side={
+              <div className="flex flex-wrap items-center gap-2 print:hidden">
+                <SelectField<string> label={wt('portfolio.scope')} showLabel value={scope} options={scopeOptions} onChange={chooseScope} data-portfolio-scope="" />
+                {scope !== ALL ? <TextButton onClick={() => void deleteSelection()}>{wt('portfolio.selectionDelete')}</TextButton> : null}
+              </div>
+            }
+          >
+            {viewLoading ? (
+              <Card pad>
+                <PlainText role="status">{wt('portfolio.viewLoading')}</PlainText>
+              </Card>
+            ) : viewError ? (
+              <Strip tone="error" title={wt('portfolio.viewFailed')} announce>
+                {viewError}
+              </Strip>
+            ) : overview && overview.view.coverage.projects === 0 ? (
+              <Card pad tone="quiet">
+                <PlainText>{wt('portfolio.viewEmpty')}</PlainText>
+              </Card>
+            ) : overview ? (
+              <PortfolioOverview view={overview.view} openable={overview.openable} truncated={overview.truncated} title={scopeName} />
+            ) : null}
+          </Section>
+
+          <div className="print:hidden">
+            <Section title={wt('portfolio.selectionTitle')} sub={wt('portfolio.selectionLead')}>
+              <Columns of={2}>
+                <FormCard
+                  title={wt('portfolio.selectionPick')}
+                  data-portfolio-selection-editor=""
+                  foot={
+                    <>
+                      <UiButton
+                        variant="primary"
+                        busy={selectionBusy}
+                        disabled={selectionBusy || !selectionName.trim() || pick.size === 0}
+                        onClick={() => void saveSelection()}
+                        data-portfolio-selection-save=""
+                      >
+                        {wt('portfolio.selectionSave')}
+                      </UiButton>
+                      {scope !== ALL ? (
+                        <UiButton busy={selectionBusy} disabled={selectionBusy || pick.size === 0} onClick={() => void updateSelection()} data-portfolio-selection-update="">
+                          {wt('portfolio.selectionUpdate')}
+                        </UiButton>
+                      ) : null}
+                    </>
+                  }
+                >
+                  <TextField label={wt('portfolio.selectionName')} type="text" value={selectionName} maxLength={120} data-portfolio-selection-name="" onChange={setSelectionName} />
+                  {batchProjects.length > 0 ? (
+                    <Actions>
+                      <UiButton onClick={() => setPick(new Set(batchProjects))} data-portfolio-from-batch="">
+                        {wt('portfolio.selectionFromBatch')}
+                      </UiButton>
+                    </Actions>
+                  ) : null}
+                  <FieldGap>
+                    <LongList label={wt('portfolio.selectionPick')}>
+                      {allPrograms.map((p) => (
+                        <Tick
+                          key={p.projectId}
+                          label={p.name}
+                          checked={pick.has(p.projectId)}
+                          onChange={(next) =>
+                            setPick((prev) => {
+                              const out = new Set(prev);
+                              if (next) out.add(p.projectId);
+                              else out.delete(p.projectId);
+                              return out;
+                            })
+                          }
+                        />
+                      ))}
+                    </LongList>
+                  </FieldGap>
+                  {selectionError ? <Strip tone="error" announce>{selectionError}</Strip> : null}
+                  {selectionUpdated ? <Strip tone="success" announce>{wt('portfolio.selectionUpdated')}</Strip> : null}
+                </FormCard>
+
+                {scope !== ALL ? (
+                  <SharePanel key={`${scope}|${shareVersion}`} selectionId={scope} names={programNames} />
+                ) : (
+                  <Card pad>
+                    <CardTitle>{wt('portfolio.shareTitle')}</CardTitle>
+                    <Hint>
+                      <span data-portfolio-share-needs-selection="">{wt('portfolio.shareNeedsSelection')}</span>
+                    </Hint>
+                  </Card>
+                )}
+              </Columns>
+            </Section>
+          </div>
+        </>
+      ) : null}
+    </Page>
   );
 }
