@@ -37,6 +37,8 @@ const joined = (parts: string[]): string => (parts.length < 2 ? parts.join('') :
 class StatementWords {
   /** Every name of the source that no English sentence contains by itself. */
   private readonly names: Set<string>;
+  /** The literals of the source, as written: `'U100'` is a value even where a routine is called the same. */
+  private readonly literals: Set<string>;
 
   constructor(private readonly ctx: PlainContext, source: string) {
     const names = new Set<string>();
@@ -46,6 +48,7 @@ class StatementWords {
     }
     for (const name of [...(ctx.words?.types.keys() ?? []), ...(ctx.words?.sources.keys() ?? [])]) names.add(name);
     this.names = names;
+    this.literals = new Set([...source.matchAll(/'([^'\n]*)'/g)].map((m) => m[1]));
   }
 
   private isTable(name: string): boolean {
@@ -81,7 +84,7 @@ class StatementWords {
     if (!bare) return 'empty';
     const constant = this.ctx.constants.get(bare.toLowerCase());
     const literal = constant ?? bare;
-    if (constant === undefined && this.isName(bare)) return this.noun(bare);
+    if (constant === undefined && !this.literals.has(bare) && this.isName(bare)) return this.noun(bare);
     const parts = field.toLowerCase().split('-');
     // A text of the program stays a text, in quotes; a code is read by its field.
     if (/^\s*[\w~]+ (?:IN|EQ|NE|LIKE|BETWEEN|=)\s|~\w+ AS /i.test(literal)) return 'a condition built in the code';
@@ -123,6 +126,7 @@ class StatementWords {
 
   /** A called name: a function module by what it does, anything else by its name. */
   private called(name: string): string {
+    if (/^factory$/i.test(name)) return 'the preparation of the result list';
     const isFunction = /^[A-Z0-9_/]+$/.test(name) && !this.ctx.words?.types.has(name.toLowerCase());
     return step(stepWords(name, this.ctx, isFunction ? 'function' : 'routine'));
   }
@@ -140,14 +144,15 @@ class StatementWords {
   /** `sy-subrc` is said by the statement that set it. */
   private result(operator: string, value: string, line: number | undefined): string {
     const said = this.condition(`sy-subrc ${operator} ${value}`, line);
-    if (said && !/result|return code|zero/i.test(said)) return `the result is "${said}"`;
+    if (said && !/result|return code|zero|previous step/i.test(said)) return `the result is "${said}"`;
     const succeeded = (operator === '=') === (value === '0');
     return value === '0' ? `the step before it ${succeeded ? 'succeeded' : 'did not succeed'}` : `the step before it ${operator === '=' ? 'reports' : 'does not report'} result ${value}`;
   }
 
   private authorization(name: string): string {
     const words = authorizationWords(name.toUpperCase());
-    return words ? lc(words) : 'a company-specific object';
+    // A name of the customer's own range is theirs; any other is one of SAP's this library has no word for.
+    return words ? lc(words) : /^[ZY]/i.test(name) ? 'a company-specific object' : 'a further SAP authorization object';
   }
 
   /** What a routine or method does, as `business-statement.ts` lists it: "reads A and B, calls C and commits with D". */
@@ -199,7 +204,7 @@ class StatementWords {
       .replace(re(String.raw`\b([Tt])he field (ID)\+\d+\(\d+\)?`), (_, t: string, name: string) => `${t === 'T' ? 'A' : 'a'} part of the field ${name}`)
       .replace(re(String.raw`\b(ID)\+\d+\(\d+\)?`), '$1')
       .replace(/^The text (.+) is output\.$/, (_, words: string) => `The text ${said(`"${words}"`)} is shown.`)
-      .replace(/^([^".,\u0001]+?)\s*:\s* is output\.$/, (_, words: string) => `The text ${said(`"${words}"`)} is shown.`)
+      .replace(/^([^".\u0001]+?)\s*:\s* is output\.$/, (_, words: string) => `The text ${said(`"${words}"`)} is shown.`)
       .replace(/^COMMIT WORK persists the change\b/, 'The changes are saved')
       .replace(/^ROLLBACK WORK discards the changes not yet committed\b/, 'The changes not yet saved are undone')
       .replace(/\bthe Native SQL statement\b/g, 'the direct database access')
@@ -213,6 +218,7 @@ class StatementWords {
       })
       .replace(/ via batch input(?: in (?:the )?mode (?:from )?\S+?)?(?: and updated (?:synchronously|asynchronously|locally))?(?=[ .;,])/g, ' by simulated entry')
       .replace(/(\bthe [\w /-]+ of the [\w /-]+) \([A-Z0-9_]+-[A-Z0-9_]+\)/g, '$1')
+      .replace(/^The local child class inherits from the class .*$/, 'A class of the program builds on another class.')
       .replace(/^The report needs the include .*$/, 'The report uses a further part of the source.')
       .replace(/^A field named only at runtime is bound to .*$/, 'A field chosen only at runtime is used.')
       .replace(re(String.raw`^(The local structure|The result) contains (.+)\.$`), (_, what: string, list: string) => `${what.replace('local structure', 'work area')} contains ${said(this.fields(list))}.`)
@@ -229,6 +235,7 @@ class StatementWords {
       .replace(re(String.raw`\bthe message text is placed in ID`), 'a message is prepared')
       .replace(re(String.raw`\b([Tt])he exception (ID) is raised(?:; the message(?: (?!appears)\S+)? appears only if the caller does not handle the exception)?`), (_, t: string, name: string) => `${t}he step ends with the error ${said(`"${lc(humaniseField(name, this.ctx))}"`)}`)
       // What runs.
+      .replace(re(String.raw`; its result is placed in ID`), '')
       .replace(re(String.raw`; it ([^.]+)`), (_, list: string) => `; it ${said(this.effects(list))}`)
       .replace(re(String.raw`\bThe (?:external )?subroutines ([\w/~, ]+?) are called one after another`), (_, list: string) => `One after another, ${said(eachName(list, (n) => this.routine(n)))} run`)
       .replace(/ run, each without parameters/g, ' run')
@@ -261,7 +268,7 @@ class StatementWords {
       .replace(re(String.raw`\bThe rows from (ID)\b`), (_, name: string) => `The ${said(this.rows(name))}`)
       .replace(re(String.raw`\b[Ii]f table (ID) is empty`), (_, name: string) => `If there are no ${said(this.rows(name))}`)
       .replace(re(String.raw`\b[Ii]f table (ID) contains rows`), (_, name: string) => `If there are ${said(this.rows(name))}`)
-      .replace(re(String.raw`\bA row is added to (ID)`), (_, name: string) => `An entry is added to the ${said(this.rows(name))}`.replace('to the entries', 'to a list'))
+      .replace(re(String.raw`\bA row is added to (ID)`), (_, name: string) => (this.entries(name) ? `An entry is added to the ${said(this.rows(name))}` : 'An entry is added to a list'))
       .replace(re(String.raw`\bA matching row is searched for in the table (ID)`), (_, name: string) => `A matching entry is looked up in the ${said(this.rows(name))}`)
       .replace(re(String.raw`\ba matching row exists in (ID)`), (_, name: string) => `there is a matching entry in the ${said(this.rows(name))}`)
       .replace(re(String.raw`\bfor the entries from (ID)`), (_, name: string) => `for the ${said(this.rows(name))}`)
@@ -278,7 +285,7 @@ class StatementWords {
       .replace(/(^|, | and )((?!The |A |An |the |a |an |it )[^,"\u0001.;]*?[A-Za-z]{2}[^,"\u0001.;]*?)\s*:?\s* is output\b/g, (all, before: string, words: string) => (this.isName(words) ? all : `${before}${said(`"${words}"`)} is shown`))
       .replace(/,\s*[;|.:/-]+(?=,| and )/g, '')
       .replace(/\b(is|are) output\b/g, '$1 shown')
-      .replace(/\bis set to ((?!the |an? )[^"\u0001,;]+?)(?=[,;]|\.?$| and (?:the|an?|it)\b)/g, (_, value: string) => `${value === 'X' ? 'is set' : `is set to ${said(this.value('', value))}`}`)
+      .replace(/\bis set to ((?!the |an? )[^"\u0001,;]+?)(?=[,;]|\.?$| and (?:the|an?|it|no further|processing)\b| and \u0001)/g, (_, value: string) => `${value === 'X' ? 'is set' : `is set to ${said(this.value('', value))}`}`)
       // Fields and their values.
       .replace(re(String.raw`\bset the field (ID) to (\S+?)(?=[,;.]|$| and )`), (_, name: string, value: string) => `set ${said(this.noun(name))} to ${said(this.value(name, value))}`)
       .replace(re(String.raw`\b([Tt])he field (ID) is set to (X)?(?=[.,;]|$| and )`), (_, t: string, name: string, x: string | undefined) => `${said(this.at(t, this.noun(name)))} is ${x ? 'set' : 'cleared'}`)
@@ -305,6 +312,8 @@ class StatementWords {
     text = text
       .replace(/\b(the [\w /()-]+?) is not \1(?=[,;:.]| and | or | \()/gi, (_, a: string) => `${a} differs from the other ${a.slice(4)}`)
       .replace(/\b(the [\w /()-]+?) is \1(?=[,;:.]| and | or | \()/gi, (_, a: string) => `${a} is the same as the other ${a.slice(4)}`)
+      // A message text that goes on with a value the text does not hold.
+      .replace(/"([^"]*\b(?:than|is|of|for|from|with|at|von|bis|für|mit|ist))"/g, '"$1 …"')
       .replace(/\breturn code\b/g, 'result');
     return uc(text.replace(/\b([Tt]he) the\b/g, '$1').replace(/\bIf\s+and\b/g, 'If').replace(/\s+([.,;])/g, '$1').replace(/ {2,}/g, ' ').trim())
       .replace(/([.;] )([a-z])/g, (all, stop: string, first: string) => (stop === '. ' ? stop + first.toUpperCase() : all));

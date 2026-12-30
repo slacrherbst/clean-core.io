@@ -111,7 +111,7 @@ const NOT_A_STEP = new Set<SkeletonNode['kind']>([
   'error-boundary',
 ]);
 
-const STOP_PREFIX = /^(stop|stopped|rejected)\s*:\s*/i;
+const STOP_PREFIX = /^(stop|stopped|ends early|rejected)\s*:\s*/i;
 
 interface Item extends StoryStep {
   expands: string | null;

@@ -10,6 +10,8 @@ import { APP_VERSION } from '../version';
 import { engineReads3020Apply } from './engine-reads-3020-gate';
 import { engineReads3021Apply } from './engine-reads-3021-gate';
 import { engineReads310Apply } from './engine-reads-310-gate';
+import { businessValueOf } from '../business-language/fields';
+import { readableDate } from '../business-language/context-words';
 import { customerTextProvenance, type CustomerTexts } from './customer-texts';
 
 /**
@@ -292,9 +294,13 @@ function fieldStem(subject: string | null | undefined): string {
 function subjectWords(p: RuleParameter | undefined, ctx: PlainContext): string {
   if (!p?.subject) return 'the value';
   // A constant's name, not its value; from 3.1.0 with the dictionary (`sap-dictionary.ts`): "Weight unit", not "Gewei".
+  if (ctx.words && operatorOf(p) === 'VALUE' && systemStatusOf(p)) return 'system status';
   if (operatorOf(p) === 'VALUE') return lcFirst(humaniseField(p.subject, ctx.reads310 ? { ...ctx, constants: new Map() } : undefined)) || 'the value';
   return lcFirst(humaniseField(p.subject, ctx)) || 'the value';
 }
+
+/** 3.9.0: the meaning of an SAP system status a constant holds (`I0002` → "released"), or undefined. */
+const systemStatusOf = (p: RuleParameter): string | undefined => businessValueOf('stat', valuesOf(p)[0] ?? '');
 
 /**
  * A subject with its article, once: "the order amount", but "the value" stays "the value" — the fallback of
@@ -303,6 +309,27 @@ function subjectWords(p: RuleParameter | undefined, ctx: PlainContext): string {
  */
 export function theSubject(subject: string): string {
   return /^(?:the|a|an)\s/i.test(subject) ? subject : `the ${subject}`;
+}
+
+const MIRRORED: Readonly<Record<string, string>> = { '<': '>', '<=': '>=', '>': '<', '>=': '<=' };
+
+/**
+ * 3.9.0: a test the source writes with the value first (`gc_limit < amount`) is held with that operator beside the
+ * field, which reads as the opposite ("amount below the limit"). Turned round here, for the words only, while the
+ * operator still is the one of the source.
+ */
+function straightened(p: RuleParameter): RuleParameter {
+  const mirrored = MIRRORED[operatorOf(p)];
+  if (!mirrored || !p.subject) return p;
+  const [, op, right] = /^\S+\s+([<>]=?)\s+(\S+)/.exec(p.conditionText.slice(p.valueOffset)) ?? [];
+  return op === operatorOf(p) && right?.toLowerCase() === p.subject.toLowerCase() ? { ...p, operator: mirrored } : p;
+}
+
+/** Whether a test is one field against one value — `sy-datum - erdat > days` tests a difference, `NOT a > b` the opposite. */
+function comparesPlainly(p: RuleParameter): boolean {
+  let start = 0;
+  const atom = p.conditionText.split(/(\s(?:AND|OR)\s)/i).find((part) => (start += part.length) > p.valueOffset) ?? '';
+  return /^[^\s()]+\s+(?:[<>=]+|EQ|NE|GT|GE|LT|LE)\s+[^\s()]+$/i.test(atom.replace(/^[\s(]+|[\s)]+$/g, ''));
 }
 
 /** The condition parameters — the tests — leaving out the declaration of the constant they read. */
@@ -529,6 +556,8 @@ function endingOf(effects: readonly string[]): 'stop' | 'skip' | null {
 const OPERATOR_WORDS: Record<string, string> = {
   '>': 'above', '>=': 'at or above', '<': 'below', '<=': 'at or below', '=': 'equal to', '<>': 'other than',
 };
+
+const DATE_WORDS: Record<string, string> = { '>': 'after', '>=': 'from', '<': 'before', '<=': 'up to', '<>': 'other than' };
 
 /** "starting with TEST", "ending with -X", "containing DUMMY" — a `CP` pattern in words. */
 function patternWords(value: string): string {
@@ -776,8 +805,10 @@ interface FirstTest {
 }
 
 function firstTestOf(rc: RuleContext, ctx: PlainContext): FirstTest | null {
-  const p = rc.tests[0];
-  if (!p) return null;
+  return rc.tests[0] ? testAt(rc, rc.tests[0], ctx) : null;
+}
+
+function testAt(rc: RuleContext, p: RuleParameter, ctx: PlainContext): FirstTest {
   const op = operatorOf(p);
   const same = rc.tests.filter((q) => q.lineStart === p.lineStart && fieldStem(q.subject) === fieldStem(p.subject) && operatorOf(q) === op);
   const values = [...new Set(same.flatMap(valuesOf))];
@@ -1016,17 +1047,27 @@ function headlineOf(rc: RuleContext, technical: boolean, ctx: PlainContext, hold
   const decl = rc.rule.parameters[0];
   if (!decl || operatorOf(decl) !== 'VALUE') return null;
   const value = valuesOf(decl)[0] ?? '';
-  const name = ucFirst(subjectWords(decl, ctx));
+  const status = ctx.words ? systemStatusOf(decl) : undefined;
+  const plainName = ucFirst(subjectWords(decl, ctx));
+  // "Tolerance 1300: 10" — a name that ends in a number is kept apart from the value.
+  const name = ctx.words && /\d$/.test(plainName) ? `${plainName}:` : plainName;
+  const fixedValue = `${valueWords(value)}${status ? ` (${status})` : ''}`;
   if (ctx.words && isObjectName(value)) {
     const what = /^unexplained/i.test(name) ? 'Fixed technical name' : name;
     if (rc.declarationOnly) return `${what} — declared, not used`;
     if (rc.uses.length > 0 && !technical) return rc.uses.some((u) => u.kind === 'filter') ? `Only one fixed ${lcFirst(what)}` : `${what} — set by the program`;
   }
-  if (rc.declarationOnly) return `${name} ${valueWords(value)} — declared, not used`;
+  if (rc.declarationOnly) return `${name} ${fixedValue} — declared, not used`;
   if (rc.uses.length > 0 && !technical) {
-    return rc.uses.some((u) => u.kind === 'filter') ? `Only ${lcFirst(name)} ${valueWords(value)}` : `${name} ${valueWords(value)} — set by the program`;
+    return rc.uses.some((u) => u.kind === 'filter') ? `Only ${lcFirst(name)} ${fixedValue}` : `${name} ${fixedValue} — set by the program`;
   }
-  const t = firstTestOf(rc, ctx);
+  // 3.9.0: the test this constant stands in, not the first of the condition: "Days above 25,000" named the value of
+  // one comparison and the subject of another. Without such a test the constant keeps its own name.
+  const own = ctx.words ? rc.tests.find((p) => p.viaConstant?.toLowerCase() === decl.subject?.toLowerCase())
+    ?? rc.tests.find((p) => valuesOf(p).includes(value)) : undefined;
+  const t = ctx.words ? (own && comparesPlainly(own) ? testAt(rc, own, ctx) : null) : firstTestOf(rc, ctx);
+  const date = ctx.words ? readableDate(value) : value;
+  if (date !== value) return `${t ? ucFirst(t.subject) : name} ${t ? DATE_WORDS[t.op] ?? '' : ''} ${date}`.replace(/\s+/g, ' ');
   const subject = t ? ucFirst(t.subject) : name;
   if (technical) return `${subject}: ${valueWords(value)} (technical setting)`;
   if (t && OPERATOR_WORDS[t.op] && t.op !== '=' && t.op !== '<>' && isNumeric(value)) {
@@ -1034,7 +1075,7 @@ function headlineOf(rc: RuleContext, technical: boolean, ctx: PlainContext, hold
   }
   // A test that stops every case but one value names the one value it lets through.
   if (t && t.op === '<>') return holdsStops ? `Only ${t.subject} ${valueWords(value)}` : `${subject} other than ${valueWords(value)}`;
-  return `${subject} ${valueWords(value)}`;
+  return `${subject} ${fixedValue}`;
 }
 
 function whereOf(rc: RuleContext, facts: ExplainFacts, ctx: PlainContext): { where: ExplainedSentence; parents: ExplainedSentence[] } {
@@ -1663,7 +1704,8 @@ export function explainBusinessRules(
     hasDemo,
   };
   const asked: QuestionInput[] = [];
-  const rules: RuleExplanation[] = set.rules.map((rule) => {
+  const rules: RuleExplanation[] = set.rules.map((derived) => {
+    const rule = ctx.words ? { ...derived, parameters: derived.parameters.map(straightened) } : derived;
     const rc = contextOf(rule, facts, ctx, reads3020, reads3021);
     const technical = technicalOf(rc, demoIds.has(rule.id));
     const sides = sidesOf(rc, facts, ctx);

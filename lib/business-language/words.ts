@@ -57,6 +57,7 @@ dt|date
 date|date
 tim|time
 ts|time stamp
+goodwill|goodwill
 tstmp|time stamp
 timestamp|time stamp
 yr|year
@@ -160,7 +161,6 @@ filename|file name
 path|file path
 dir|directory
 srv|service
-down|download
 dwnl|download
 upl|upload
 usr|user
@@ -882,5 +882,5 @@ export const TECHNICAL_PREFIXES: ReadonlySet<string> = new Set((
 /** Application prefixes of a customer's own names: where it belongs, not what it does. */
 export const MODULE_PREFIXES: ReadonlySet<string> = new Set((
   'sd mm fi co pp pm qm wm hr ps ca bc cs le im re tr fm ehs gts ewm tm crm srm bw if pa py pt om tv aa gl ap ar cm ml pi ecc cc fico hcm lo '
-  + 'mdg fscm ess mss isu ish vim cux'
+  + 'mon mdg fscm ess mss isu ish vim cux'
 ).split(' '));

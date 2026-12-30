@@ -1579,6 +1579,7 @@ beknz|S=debit;H=credit;L=credit
 lvorm|X=marked for deletion
 loekz|L=deleted;S=blocked;X=marked for deletion
 banpr|05=release completed;03=in release;08=release rejected
+stat|I0001=created;I0002=released;I0009=confirmed;I0010=partially confirmed;I0012=delivered;I0043=locked;I0045=technically completed;I0046=closed;I0068=outstanding notification;I0070=notification in process;I0072=notification completed;I0076=deletion flag set
 procstat|02=active;03=in release;05=release completed;08=rejected
 `;
 

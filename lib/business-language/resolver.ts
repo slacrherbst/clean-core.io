@@ -118,8 +118,8 @@ const NOUN_VERBS: ReadonlySet<string> = new Set(
  */
 export function wordsOfName(name: string, mode: 'field' | 'item' | 'routine'): string | null {
   const routine = mode === 'routine';
-  const parts = name.toLowerCase().split(/[_\s-]+/).filter(Boolean).flatMap((p) => {
-    if (/^\d+$/.test(p)) return [p];
+  const parts = name.toLowerCase().replace(/(^|_)write_(off|down|up)(?=_|$)/g, '$1write-$2').split(/[_\s]+|(?<!write)-/).filter(Boolean).flatMap((p) => {
+    if (/^\d+$|^write-(?:off|down|up)$/.test(p)) return [p];
     if (partWord(p, routine) !== null) return [p];
     const numbered = /^([a-z]{3,}?)(\d{1,2})$/.exec(p);
     if (numbered && partWord(numbered[1], routine) !== null) return [numbered[1], numbered[2]];
@@ -127,7 +127,7 @@ export function wordsOfName(name: string, mode: 'field' | 'item' | 'routine'): s
   });
   if (!parts.length || parts.every((p) => /^\d+$/.test(p))) return null;
   // `no_more_items` says there are none; `item_no` is a number.
-  const known = parts.map((p, i) => (/^\d+$/.test(p) ? p : p === 'no' && i === 0 && parts.length > 1 ? 'no' : partWord(p, routine)));
+  const known = parts.map((p, i) => (/^\d+$/.test(p) ? p : p === 'no' && i === 0 && parts.length > 1 ? 'no' : /^write-/.test(p) ? p : partWord(p, routine)));
   if (known.every((w): w is string => w !== null)) return joinWords(known, routine);
   // One part is no English word and no stem: German, read as German — or not read at all.
   const sources: WordSources = {
@@ -174,6 +174,15 @@ export function wordsOfVariable(name: string, mode: 'field' | 'item' = 'field'):
   if (parts.length === 1 && CURRENCIES.has(parts[0]) && parts[0] !== 'try') return `Amount in ${parts[0].toUpperCase()}`;
   const whole = libraryFieldTerm(parts.join('_'));
   if (whole && !PLAIN_KEYS.has(parts.join('_'))) return whole.singular;
+  // `pv_act`: what is to be done; `act_qty` is the actual quantity.
+  if (parts.length === 1 && parts[0] === 'act') return 'Action';
+  // `gc_act_del`: the action itself; `gc_max_hr`: a limit in hours, not human resources.
+  if (parts.length === 2 && parts[0] === 'act' && /^(?:set|del|delete|none|create|change|block|release|reset|insert|update|skip|send)$/.test(parts[1])) {
+    return `Action ${parts[1] === 'del' ? 'delete' : parts[1]}`;
+  }
+  if (parts.length === 2 && /^(?:max|min)$/.test(parts[0]) && /^hrs?$/.test(parts[1])) return `${parts[0] === 'max' ? 'Maximum' : 'Minimum'} hours`;
+  // `lv_to`, `gv_from`: a preposition names nothing.
+  if (parts.length === 1 && /^(?:to|from|on|by|in|at|of|for|with|and|or|up|is|has|von|bis|zu|an|ab|mit|und|oder)$/.test(parts[0])) return null;
   const said = wordsOfName(parts.join('_'), mode);
   if (said) return said;
   if (parts.length > 1 && parts[0].length <= 3 && partWord(parts[0], false) === null && !hasGermanWord(parts[0], { reads310: true })) {

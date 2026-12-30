@@ -221,7 +221,7 @@ export function preAnsweredQuestion(
 const NEUTRAL = /^(condition met|which case applies)\??$/i;
 /** Words of the code a business reader cannot follow. */
 const TECHNICAL = /sy-subrc|abap_(true|false)|<>|\b[a-z]{2}_[a-z0-9_]+\b/i;
-const STOP_PREFIX = /^(stop|stopped|rejected)\s*:\s*/i;
+const STOP_PREFIX = /^(stop|stopped|ends early|rejected)\s*:\s*/i;
 
 const isPlain = (text: string): boolean => text.length > 0 && !NEUTRAL.test(text) && !TECHNICAL.test(text);
 

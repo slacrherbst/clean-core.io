@@ -692,7 +692,7 @@ function decisionDrafts(ctx: Ctx, coveredGateways: Set<string>): Draft[] {
 
 /* ---- early ends */
 
-const OUTCOME = /^(Stop|Stopped|Rejected)(?::\s*(.+?))?(?:\s*\(([A-Z0-9]+)\))?$/;
+const OUTCOME = /^(Stop|Stopped|Ends early|Rejected)(?::\s*(.+?))?(?:\s*\(([A-Z0-9]+)\))?$/;
 
 function exitDrafts(ctx: Ctx, coveredLines: Set<number>): Draft[] {
   const groups = new Map<string, { nodes: SkeletonNode[]; outcome: string }>();

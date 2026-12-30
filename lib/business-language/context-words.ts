@@ -3,6 +3,7 @@ import type { PlainTerm } from '../abap/plain-glossary';
 import {
   businessAuthorizationOf, businessFunctionOf, businessTransactionOf, callExceptionOf, standardProgramOf,
 } from './activities';
+import { SAP_AUTHORIZATION_OBJECTS } from '../abap/sap-dictionary';
 import { businessValueOf } from './fields';
 import {
   capital, libraryFieldTerm, libraryTableTerm, limitOfName, outcomeOfStep, phraseOfComment, startsWithVerb, UNKNOWN_FLAG, UNKNOWN_VALUE, withUnit,
@@ -176,7 +177,7 @@ export function reportWords(name: string, ctx: SourceWords | undefined): string 
 }
 
 export function authorizationWords(object: string): string | undefined {
-  return businessAuthorizationOf(object);
+  return SAP_AUTHORIZATION_OBJECTS[object.toUpperCase()] ?? businessAuthorizationOf(object);
 }
 
 /** What a value of a field means — by the field, or by its table when the field alone is ambiguous. */

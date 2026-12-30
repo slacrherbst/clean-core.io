@@ -777,7 +777,7 @@ export function programSummaryFactsOf(source: string, readers: ProgramSummaryRea
         }
       : {}),
     // 3.9.0 — the business process its SAP tables belong to, present only from that engine and only when one is clear.
-    ...(wordingEngine(engineVersion) ? areaFacts(reads, writes) : {}),
+    ...(wordingEngine(engineVersion) ? { worded: true as const, ...areaFacts(reads, writes) } : {}),
     ...demoFacts(text, ruleSet, readers.engineVersion),
     // Roadmap 3.0.20 — present only from that engine, so earlier facts stay what they were.
     ...(reads3020 ? purposeFacts(text, calls, actions, reads3021, reads310) : {}),

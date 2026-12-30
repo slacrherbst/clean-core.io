@@ -87,6 +87,8 @@ export interface SummaryFixedList {
 
 export interface ProgramSummaryFacts {
   version: number;
+  /** 3.9.0: the facts are read with the business language library. Absent before. */
+  worded?: true;
   /** 3.9.0: the business process most of its SAP tables belong to (`lib/business-language/areas.ts`). Absent before, and without a clear one. */
   area?: { id: string; name: string; lines: number[] };
   program: string | null;
@@ -224,6 +226,8 @@ const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? o
 const NUMBER_WORDS = ['no', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten', 'eleven', 'twelve'];
 const countWord = (n: number): string => NUMBER_WORDS[n] ?? String(n);
 const capital = (text: string): string => text.charAt(0).toUpperCase() + text.slice(1);
+/** "A report", "An output program" — an engine before 3.9.0 wrote "A" for both, and its runs keep it. */
+const article = (noun: string, f: ProgramSummaryFacts): string => (f.worded && /^[aeiou]/i.test(noun) ? 'An' : 'A');
 const lcFirst = (text: string): string => (/^[A-Z][a-z]/.test(text) ? text.charAt(0).toLowerCase() + text.slice(1) : text);
 const quote = (value: string): string => `“${value}”`;
 
@@ -478,7 +482,7 @@ function purposeLine(f: ProgramSummaryFacts): SummaryLine {
     const own = f.demo ? `; it works on data the program builds itself (demo switch ${f.demo.flag})` : '';
     return {
       key: 'purpose',
-      text: `A ${readOnly}${noun} that reads no database table on the path a run can take${own}${selected}${shown}.`,
+      text: `${article(readOnly + noun, f)} ${readOnly}${noun} that reads no database table on the path a run can take${own}${selected}${shown}.`,
       anchors: anchorsOf([f.demo?.line, f.locked.gate.line]),
       basis: 'reconstructed',
     };
@@ -489,16 +493,16 @@ function purposeLine(f: ProgramSummaryFacts): SummaryLine {
     const words = [...new Set(calls.map((c) => c.word))];
     return {
       key: 'purpose',
-      text: `A ${readOnly}${noun} that gets its data through SAP function calls on ${joinAnd(words.slice(0, 3))} (${calls.slice(0, 4).map((c) => c.name).join(', ')})${selected}${shown}.`,
+      text: `${article(readOnly + noun, f)} ${readOnly}${noun} that gets its data through SAP function calls on ${joinAnd(words.slice(0, 3))} (${calls.slice(0, 4).map((c) => c.name).join(', ')})${selected}${shown}.`,
       anchors: anchorsOf(calls.slice(0, 4).map((c) => c.line)),
       basis: 'reconstructed',
     };
   }
   const text = what
-    ? `A ${readOnly}${noun} on ${what}${selected}${shown}.`
+    ? `${article(readOnly + noun, f)} ${readOnly}${noun} on ${what}${selected}${shown}.`
     : f.inputs.length || f.outputs.list
-      ? `A ${readOnly}${noun} that reads no table by name${selected}${shown}.`
-      : `A ${readOnly}${noun}; the code names no table it reads.`;
+      ? `${article(readOnly + noun, f)} ${readOnly}${noun} that reads no table by name${selected}${shown}.`
+      : `${article(readOnly + noun, f)} ${readOnly}${noun}; the code names no table it reads.`;
   return {
     key: 'purpose',
     text,
@@ -738,7 +742,7 @@ export function programSummary(f: ProgramSummaryFacts, options: ProgramSummaryOp
   // what the program does — a program that keeps its data in its own objects otherwise opened on "A report that reads
   // no table by name", which tells a business reader nothing.
   const named = f.domain ?? f.shape ?? workflowLine(f.workflow);
-  const aim: SummaryLine[] = named && (f.purposeAlways || (namesNoObject && /^A /.test(purpose.text)))
+  const aim: SummaryLine[] = named && (f.purposeAlways || (namesNoObject && /^An? /.test(purpose.text)))
     ? [{ key: 'purpose', text: named.text, anchors: anchorsOf(named.lines), basis: 'reconstructed', aim: true }]
     : [];
   const lines: SummaryLine[] = [...aim, purpose];
@@ -793,7 +797,7 @@ export function businessInShort(summary: ProgramSummary, options: { codes?: bool
   const changes = pick('changes');
   // A purpose that already says what it changes ("Posts goods movements in SAP") needs no second sentence on it.
   const main = summary.lines.find((l) => !l.aim);
-  const changesSaid = !!main?.text && !/^A /.test(main.text) && changes[0]?.basis !== 'not-determined';
+  const changesSaid = !!main?.text && !/^An? /.test(main.text) && changes[0]?.basis !== 'not-determined';
   const lines = [...purpose, ...(changesSaid ? [] : changes), ...pick('result'), ...pick('trigger')];
   return options.codes === false ? lines.map((l) => ({ ...l, text: withoutCodes(l.text) })) : lines;
 }

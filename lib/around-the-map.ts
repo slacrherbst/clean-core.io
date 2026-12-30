@@ -185,7 +185,7 @@ export function doesOf(lines: readonly SummaryLine[], proposal: string | null, l
     engine = lead.sentences.slice(0, DOES_SENTENCES).map((s) => ({ text: period(s.text), anchor: s.anchor }));
     if (engine.length === 1) {
       // What it creates or changes; a "A read-only report on …" head says less than what comes out.
-      const head = said.find((s) => !/^A /.test(s.text) && !isNegativeClause(s.text));
+      const head = said.find((s) => !/^An? /.test(s.text) && !isNegativeClause(s.text));
       const resultSaid = result ? sentencesOfLine(result)[0] : undefined;
       // What comes out, unless it only repeats the lead's output ("… to the application server"); then who starts it.
       const trigger = lines.find((l) => l.key === 'trigger');
