@@ -209,7 +209,8 @@ test.describe('the business rules of a large source', () => {
       const { proxy, reads } = countingStatements(facts.statements);
       const set = deriveBusinessRulesFrom(source, { ...facts, statements: proxy }, skeleton);
       expect(set.rules.length, 'the source really does carry the rules being counted')
-        .toBe(routines * 2 + 18);
+        // 3.9.1: 'EXPORT' and 'ERROR' are rules beside 'BLOCKED' and 'WARN', no longer one rule with them.
+        .toBe(routines * 2 + 20);
       return reads() / facts.statements.length;
     });
 
@@ -291,7 +292,17 @@ test.describe('the business rules of a large source', () => {
       'Z_ORDER_INTEGRITY_CHECK.txt': 'edd82067f5d01799f26d1faebfc64fc540ab74454855d455ade92e43e14df115',
     };
     for (const [name, digest] of Object.entries(pinned390)) {
-      expect(sha(deriveBusinessRules(read(name))), `${name} reads differently now (engine 3.9.0)`).toBe(digest);
+      expect(sha(deriveBusinessRules(read(name), '3.9.0')), `${name} reads differently now (engine 3.9.0)`).toBe(digest);
+    }
+    // **Engine 3.9.1 moved two**, 32 → 36 and 26 → 30 rules: a test in front of a fixed value decides it, and each arm
+    // with a value of its own is a rule. Every rule of 3.9.0 keeps its number (tests/abap-business-rule-set.spec.ts).
+    const pinned391: Record<string, string> = {
+      ...pinned390,
+      'ZLEGACY_ORDER_FULFILLMENT_AUDIT_1000LOC.abap': '3cde69c9c45fb65c4477cbfc3a04bda3fde21ea4f34f28fa1f0a4c22041d0384',
+      'Z_MM_PO_APPROVAL.abap': 'dd345062d5c5b9fbe22befa6741441137cdd600f2521daaf8a23b83eadbbfba8',
+    };
+    for (const [name, digest] of Object.entries(pinned391)) {
+      expect(sha(deriveBusinessRules(read(name))), `${name} reads differently now (engine 3.9.1)`).toBe(digest);
     }
   });
 
@@ -314,9 +325,13 @@ test.describe('the business rules of a large source', () => {
     expect(set310.rules).toHaveLength(818);
     expect(sha(set310)).toBe('5d1498f14ebf7c733dc940dd9d285814c94b003907f48a6ff1e961c591934f30');
     // Engine 3.9.0: the conditions without a fixed value and the filters of the reads of that program are rules too.
-    const set390 = deriveBusinessRules(composite);
+    const set390 = deriveBusinessRules(composite, '3.9.0');
     expect(set390.rules).toHaveLength(833);
     expect(sha(set390)).toBe('94e18b7a2ab148cba33670afb8e7b2530f4be761fa71841c28ec2b9481e9f5d0');
+    // Engine 3.9.1: the four more of the 1.000-line program at its head.
+    const set391 = deriveBusinessRules(composite);
+    expect(set391.rules).toHaveLength(837);
+    expect(sha(set391)).toBe('18153ec55e4f03a246cabf79ba6e5c0eee9a3d251854a865dd45c95aa14a7ef3');
   });
 });
 

@@ -252,6 +252,9 @@ export function processStory(
     }
     return (labels.nodes.get(node.id) || '').trim() || node.label;
   };
+  /** A stop is said at the step it ends: what tells it apart from the same stop elsewhere is not repeated there. */
+  const stopName = (node: SkeletonNode): string =>
+    (businessNames?.get(node.id)?.trim() ? '' : labels.shared?.(node.id) ?? '').trim() || nameOf(node);
 
   const byRegion = new Map<string, SkeletonNode[]>();
   for (const node of skeleton.nodes) byRegion.set(node.region, [...(byRegion.get(node.region) ?? []), node]);
@@ -279,7 +282,7 @@ export function processStory(
           }
         }
       } else if (node.kind === 'end-error' || (node.kind === 'end' && node.detail?.early === true)) {
-        const label = nameOf(node);
+        const label = stopName(node);
         if (STOP_PREFIX.test(label)) {
           const stop = stopOf(node, label);
           if (stop.kind === 'technical') technical += 1;
@@ -336,7 +339,7 @@ export function processStory(
         continue;
       }
       if (node.kind === 'end-error' || (node.kind === 'end' && node.detail?.early === true)) {
-        const label = nameOf(node);
+        const label = stopName(node);
         if (previous && STOP_PREFIX.test(label)) {
           const stop = stopOf(node, label);
           if (stop.kind === 'technical') previous.technical = (previous.technical ?? 0) + 1;

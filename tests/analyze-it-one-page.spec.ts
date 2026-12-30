@@ -165,7 +165,8 @@ test.describe('the page, rendered', () => {
 
     // L3: the page, folds closed, stays within about three screens at 1440.
     const height = await page.evaluate(() => document.documentElement.scrollHeight);
-    expect(height, `the IT page is ${height} px at 1440`).toBeLessThan(900 * 3.6);
+    // 3.9.1: effort, risk and coverage stand side by side in the answer, one more line of text on the page.
+    expect(height, `the IT page is ${height} px at 1440`).toBeLessThan(900 * 3.7);
 
     // A workspace address of IT lands here, at its place, in the open fold.
     await page.goto(`/project/${acct.projectId}?view=it#it-trust`, { waitUntil: 'domcontentloaded' });

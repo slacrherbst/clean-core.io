@@ -821,7 +821,8 @@ test.describe('G4 path 2 — targeted extension (CC-031: side-by-side CAP, sandb
 
     // Negative probe — nobody but the owner runs the suite.
     const foreign = await api(request, stranger).runTests(projectId);
-    expect(foreign.status()).toBe(403);
+    // 3.9.1: the answer for a project that does not exist, so it tells a stranger nothing.
+    expect(foreign.status()).toBe(404);
 
     const res = await a.runTests(projectId);
     expect(res.status(), await res.text()).toBe(200);
