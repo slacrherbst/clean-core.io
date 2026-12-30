@@ -315,7 +315,7 @@ export interface GuardedProductAnswer {
  *
  *   - a percentage or a money figure the knowledge base does not contain is a
  *     made-up metric — the sentence is dropped;
- *   - an in-app path (`/settings`, `/project/<id>/redesign`) whose first part
+ *   - an in-app path (`/settings`, `/project/<id>/redesign`) with a part
  *     the knowledge base never names is a made-up place — dropped;
  *   - a place or offer the product does not have (`ABSENT_PLACES`), named as if
  *     it existed — dropped.
@@ -332,8 +332,10 @@ export function guardProductAnswer(text: string, knowledgeBase: string): Guarded
       ...lower.matchAll(/(?:[$€£]\s?\d[\d.,]*|\d[\d.,]*\s?(?:eur|usd|euros?|dollars?)\b)/g),
     ].map((m) => m[0].replace(/\s/g, ''));
     if (figures.some((f) => !kbCompact.includes(f))) return true;
-    const paths = [...lower.matchAll(/(?<![\w.:/])\/([a-z][a-z0-9-]*)/g)].map((m) => m[1]);
-    if (paths.some((first) => !kb.includes(`/${first}`))) return true;
+    // Every part but the project's own id is held against the knowledge base, not only the first one.
+    const paths = [...lower.matchAll(/(?<![\w.:/])\/[a-z][a-z0-9-]*(?:\/[^\s/),;:!?"'`]+)*/g)].map((m) => m[0].replace(/[.*_]+$/, ''));
+    const parts = paths.flatMap((p) => p.replace(/^\/project\/[^/]+/, '/project').split('/').filter(Boolean));
+    if (parts.some((part) => !kb.includes(`/${part}`))) return true;
     return presentsAbsentPlace(sentence);
   };
 

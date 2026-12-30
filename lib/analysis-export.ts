@@ -32,6 +32,7 @@ import { readModelGaps, gapsUnreadableSentence } from '@/lib/model-gaps';
 import { buildAbapEvidence } from '@/lib/abap/evidence-model';
 import { engineVersionOfProject } from '@/lib/run-engine-version';
 import { SCORE_BANDS_SOURCE, scoreWithBand } from '@/lib/clean-core-score';
+import { sha256Hex } from '@/lib/artefact-digest';
 import { readStoredAnalysis, withoutUnapprovedMoney } from '@/lib/money-honesty';
 import { APP_VERSION } from '@/lib/version';
 import { analysisAuthorshipOf } from '@/lib/ai-authorship';
@@ -430,6 +431,12 @@ export function buildAnalysisExportHtml(input: AnalysisExportInput): string | nu
 
             ${(() => {
               // Evidence Findings table for Confluence export — deduplicated, sorted by severity
+              // Only of the source this analysis was made from: another source has other findings.
+              const signedSha = (project as { inputFingerprint?: { sha256?: string } }).inputFingerprint?.sha256 ?? project.auditMetadata?.inputFingerprint?.sha256;
+              if (legacyCode && signedSha && sha256Hex(legacyCode) !== signedSha) {
+                return `<h2>Evidence Findings</h2>
+              <p class="meta">Not listed: the source changed after this analysis was signed. Run the analysis again to export its findings.</p>`;
+              }
               const evidenceForExport = legacyCode ? buildAbapEvidence(legacyCode, uploadedFileName || 'main.abap', targetDeployment as 'public' | 'private', undefined, engineVersionOfProject(project)).findings : [];
               if (evidenceForExport.length === 0) return '';
               const sevOrd: Record<string, number> = { Critical: 0, High: 1, Medium: 2, Low: 3, Info: 4 };
