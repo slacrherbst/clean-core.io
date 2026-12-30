@@ -17,19 +17,25 @@ import { outcomeOf } from './result';
 export function neverChecked(r: Reading): TalkingPoint[] {
   const { p, acts } = r;
   const open = acts.filter((a) => ['post', 'mail', 'job', 'message'].includes(a.kind) && r.whole.has(a.statement) && p.list[a.statement].kind !== 'MethodCall' && p.list[a.statement].kind !== 'CallMethod' && p.list[a.statement].kind !== 'Assignment' && !outcomeOf(p, a.statement).checked);
-  const byPhrase = new Map<string, Act[]>();
+  const found: Act[] = [];
   for (const a of open) {
     const u = p.units[a.statement];
     // Without `EXCEPTIONS` a function module that fails stops the program; a BAPI and a screen entry never do.
     if (p.list[a.statement].kind === 'CallFunction' && !u.includes('EXCEPTIONS') && !/^BAPI_/.test(a.object ?? '')) continue;
     // Handed on: the result goes to the caller of this source.
     if (p.usesAt(a.statement).some((x) => { const e = declared(p, x.key); return (x.mode === 'open' || x.mode === 'write') && (!e || ['formParameter', 'methodParameter', 'functionParameter', 'attribute'].includes(e.kind)); }) && !p.standalone) continue;
-    (byPhrase.get(a.phrase) ?? byPhrase.set(a.phrase, []).get(a.phrase)!).push(a);
+    // Preparing and closing a tool is no business of its own.
+    if (/^(?:start|open|close|initialize) the /.test(a.phrase) || /^CHANGEDOCUMENT_/.test(a.object ?? '')) continue;
+    found.push(a);
   }
-  return [...byPhrase].map(([phrase, list]) => point(p, 'result-never-checked', list[0].kind === 'mail' ? 2 : 3, list[0].statement, list.map((a) => a.statement),
-    `Nobody notices when the program cannot ${phrase}.`,
+  if (!found.length) return [];
+  const only = found.every((a) => a.kind === 'mail');
+  const lead = found.find((a) => a.kind !== 'mail') ?? found[0];
+  const phrases = [...new Set([lead, ...found].map((a) => a.phrase))].slice(0, 2);
+  return [point(p, 'result-never-checked', only ? 1 : 3, lead.statement, found.map((a) => a.statement),
+    `Nobody notices when the program cannot ${phrases.join(' or ')}.`,
     'The step reports whether it worked, but the program does not look at the answer and goes on as if it had.',
-    'How would somebody find out today that this step failed?'));
+    'How would somebody find out today that this step failed?')];
 }
 
 /**
@@ -42,6 +48,12 @@ export function doneAllTheSame(r: Reading): TalkingPoint[] {
   const { p, acts } = r;
   const out: TalkingPoint[] = [];
   const told = new Set<number>();
+  /** The routine of the step, and those that call it. */
+  const above = (i: number): ReadonlySet<string> => {
+    const seen = new Set([p.routineOf(i)]);
+    for (const k of seen) for (const e of p.callers(k)) seen.add(p.routineOf(e.statement));
+    return seen;
+  };
   for (const b of acts) {
     if (!['post', 'mail', 'file', 'message'].includes(b.kind) || !r.whole.has(b.statement)) continue;
     const end = outcomeOf(p, b.statement);
@@ -76,7 +88,8 @@ export function doneAllTheSame(r: Reading): TalkingPoint[] {
         'Who picks up the cases where this step failed?'));
       continue;
     }
-    const count = both.find((i) => free.has(i) && counts(p, i) && !told.has(i) && !told2(i) && !ownCall(i) && !totalName(p, i) && shown(p, i));
+    const line = above(b.statement);
+    const count = both.find((i) => free.has(i) && counts(p, i) && line.has(p.routineOf(i)) && !told.has(i) && !told2(i) && !ownCall(i) && !totalName(p, i) && shown(p, i));
     if (count !== undefined && !(end.failed.some((i) => counts(p, i)))) {
       told.add(count);
       out.push(point(p, 'count-includes-failures', 2, count, [b.statement, end.at ?? b.statement],
@@ -89,6 +102,6 @@ export function doneAllTheSame(r: Reading): TalkingPoint[] {
 }
 
 const counts = (p: Program, i: number): boolean => p.usesAt(i).some((x) => x.mode === 'fill') && (p.list[i].kind === 'Add' || p.list[i].kind === 'Assignment') && p.units[i].includes('1');
-const totalName = (p: Program, i: number): boolean => /TOT|ALL|READ|GES|SEL|FOUND|LINE|IDX|TABIX|TRY|NR$|STEP/.test(p.usesAt(i).find((x) => x.mode === 'fill')?.name ?? '');
+const totalName = (p: Program, i: number): boolean => /ERR|FEHL|FAIL|BAD|NOK|REJ|TOT|ALL|READ|GES|SEL|FOUND|LINE|IDX|TABIX|TRY|NR$|STEP/.test(p.usesAt(i).find((x) => x.mode === 'fill')?.name ?? '');
 const shown = (p: Program, i: number): boolean => { const k = p.usesAt(i).find((x) => x.mode === 'fill')!.key; return (p.uses.get(k) ?? []).some((x) => x.mode === 'read' && ['Write', 'Message', 'Concatenate', 'Assignment'].includes(p.list[x.statement].kind)); };
 

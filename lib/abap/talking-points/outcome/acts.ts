@@ -109,7 +109,7 @@ export function actsOf(p: Program, words: Words): Act[] {
       else {
         const documented = businessFunctionOf(name);
         const post = /^BAPI_/.test(name) ? !READING_BAPI.test(name) : !!documented && CHANGING.test(documented);
-        if (post) { const said = words.module(name); put('post', said ?? 'make the booking', null, name, true); }
+        if (post) { const said = words.module(name); put('post', said ?? 'carry out a step in SAP', null, name, true); }
       }
     } else if (s.kind === 'OpenDataset' && (u.includes('OUTPUT') || u.includes('APPENDING'))) put('file', 'write a file', 'the file', u[2] ?? null, false);
     else if (s.kind === 'DeleteDataset') put('deleteFile', 'delete a file', 'the file', u[2] ?? null, false);

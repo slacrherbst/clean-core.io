@@ -52,11 +52,11 @@ export function testRun(r: Reading): TalkingPoint[] {
     const lead = still[0];
     const keeps = [...new Set(kept.map((a) => a.phrase))].filter((x) => !phrases.includes(x)).slice(0, 2);
     for (const a of still) said.add(a.statement);
-    const run = o.sort === 'test' ? 'A test run' : 'A run that should only show the result';
+    const run = o.sort === 'test' ? 'A test run' : o.held ? 'Without the option to book or save, the program' : 'A run that should only show the result';
     out.push({
       kind: 'test-run-leaves-traces',
       title: `${run} can still ${listed(top)}.`,
-      detail: `${o.sort === 'test' ? 'The program has an option for a test run' : 'The program has an option that decides whether anything is stored'}.${keeps.length ? ` It keeps the program from going on to ${listed(keeps)}.` : ' It holds back other steps.'} ${still.length > 1 ? 'The steps named above do' : 'This step does'} not depend on it.`,
+      detail: `${o.sort === 'test' ? 'The program has an option for a test run' : o.held ? 'The program has an option that has to be set before it books or saves' : 'The program has an option that only shows the result'}.${keeps.length ? ` It keeps the program from going on to ${listed(keeps)}.` : ' It holds back other steps.'} ${still.length > 1 ? 'The steps named above do' : 'This step does'} not depend on it.`,
       question: o.sort === 'test' ? 'What may a test run leave behind, and does everybody who starts one know about it?' : 'Should a run without storing leave nothing behind, or is this wanted?',
       lineStart: p.row(lead.statement),
       lineEnd: p.list[lead.statement].end.row,

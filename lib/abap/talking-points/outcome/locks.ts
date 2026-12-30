@@ -14,22 +14,24 @@ import { askedBy } from './settled';
 export function lockKept(r: Reading): TalkingPoint[] {
   const { p, acts } = r;
   const out: TalkingPoint[] = [];
-  const dialog = p.graph.routines.some((x) => x.kind === 'module');
+  // In a screen program the way from one screen to the next is not in the source.
+  if (p.graph.routines.some((x) => x.kind === 'module')) return out;
   const object = (name: string | null) => (name ?? '').replace(/^.*?(?:ENQUEUE|DEQUEUE)_|_(?:ENQUEUE|DEQUEUE)$/, '');
+  // A routine of another program that is called to unlock.
+  const elsewhere = p.list.filter((s) => s.kind === 'Perform' && /UNLOCK|RELEASE_?LOCK|DEQ|ENTSPERR/.test(p.units[s.index][1] ?? '')).map((s) => s.index);
   for (const l of acts) {
     if (l.kind !== 'lock' || !l.object || !r.whole.has(l.statement)) continue;
-    const frees = new Set(acts.filter((a) => a.kind === 'commit' || a.kind === 'rollback' || (a.kind === 'unlock' && (object(a.object) === object(l.object) || object(a.object) === 'ALL'))).map((a) => a.statement));
+    const frees = new Set([...elsewhere, ...acts.filter((a) => a.kind === 'commit' || a.kind === 'rollback' || (a.kind === 'unlock' && (object(a.object) === object(l.object) || object(a.object) === 'ALL'))).map((a) => a.statement)]);
     const unlocks = acts.filter((a) => a.kind === 'unlock' && frees.has(a.statement));
     const got = outcomeOf(p, l.statement);
     if (!got.checked) continue;
     const w = p.walk(got.worked, { known: got.known, stop: (i) => frees.has(i) || i === l.statement });
     const leaves = [...w.ends].filter((i) => !frees.has(i)).filter((i) => {
       const kind = p.list[i].kind;
-      if (dialog) return ['LeaveToScreen', 'LeaveScreen', 'LeaveListProcessing'].includes(kind);
-      return !p.standalone && kind !== 'LeaveProgram' && !(kind === 'Message' && !p.units[i].includes('RAISING'));
+      return ['Exit', 'Return', 'Check', 'Raise', 'RaiseException', 'Message'].includes(kind) && !p.standalone && (kind !== 'Message' || p.units[i].includes('RAISING'));
     });
     const again = p.loops(l.statement).find((x) => w.seen.has(x) && p.routineOf(x) === p.routineOf(l.statement));
-    if (!p.standalone && !dialog && !unlocks.length && again !== undefined) {
+    if (!p.standalone && !unlocks.length && again !== undefined) {
       out.push(point(p, 'lock-kept', 2, l.statement, [again],
         'The program locks one record after the other and releases none of them.',
         'It locks each record it looks at, also those it does not use in the end. They stay locked for everybody else until the calling program saves or ends.',
@@ -37,7 +39,7 @@ export function lockKept(r: Reading): TalkingPoint[] {
       continue;
     }
     const early = leaves.length > 0 && unlocks.length > 0;
-    if (p.standalone && !dialog) {
+    if (p.standalone) {
       // In a report: the next record is taken while the lock of this one is still held.
       const loop = p.loops(l.statement)[0];
       if (loop === undefined || !unlocks.length || !w.seen.has(loop)) continue;

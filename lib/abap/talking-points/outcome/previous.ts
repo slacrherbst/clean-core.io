@@ -31,6 +31,8 @@ export function valueOfPrevious(r: Reading): TalkingPoint[] {
     if (!writes.length || !reads.length || onlyYes(p, writes)) continue;
     // A running total or a text that grows, and a value that is compared before it is set.
     if (writes.some((w) => reads.some((x) => x.statement === w.statement) || uses.some((x) => x !== w && x.statement === w.statement) || askedBy(p, w.statement).some((g) => p.usesAt(g).some((x) => x.key === key)))) continue;
+    // Emptied or filled at the start of a group: kept for its records on purpose.
+    if (uses.some((x) => x.mode !== 'read' && x.mode !== 'test' && inGroup(p, x.statement))) continue;
     const hit = found(r, uses, writes, reads, e.scope);
     if (!hit) continue;
     const said = r.words.source ? variableWords(e.name, { ...r.words.source, trace: newTrace() }) : null;
@@ -71,8 +73,8 @@ function found(r: Reading, uses: readonly Use[], writes: readonly Use[], reads: 
       if (p.list[write.statement].kind === 'ReadTable' && read.mode !== 'test' && !['If', 'ElseIf', 'Case', 'Check'].includes(p.list[read.statement].kind)) continue;
       if (looks && !mayBeMissing(p, write.statement)) continue;
       const guards = [...askedBy(p, write.statement), ...(p.routineOf(loop) === p.routineOf(write.statement) ? [] : p.callers(p.routineOf(write.statement)).flatMap((e) => askedBy(p, e.statement)))].filter((g) => p.loops(g).includes(loop) || p.loops(write.statement)[0] === loop);
-      if (!looks && (!guards.length || !guards.every((g) => p.list[g].kind !== 'Case' || fromData(p, g)))) continue;
-      if (inGroup(p, write.statement) || guards.some((g) => p.usesAt(g).some((x) => x.key === write.key || lastSeen(p, x.key, g, loop)))) continue;
+      if (!looks && (!guards.length || guards.every((g) => fixedForRun(p, g)) || !guards.every((g) => p.list[g].kind !== 'Case' || fromData(p, g)))) continue;
+      if (guards.some((g) => p.usesAt(g).some((x) => x.key === write.key || lastSeen(p, x.key, g, loop)))) continue;
       const stop = (i: number) => i === loop || stops.has(i);
       // This pass: filled, then used, and still there when the next one starts.
       const on = p.walk(p.after(write.statement).filter((i) => i >= 0), { stop, up: true, known: r.real.known }).seen;
@@ -108,6 +110,12 @@ function mayBeMissing(p: Program, i: number): boolean {
   return isCustomerName(table) || (where > 0 && u.slice(where).includes('AND'));
 }
 
+/** The question is about an option of the program only: every record of a run gets the same answer. */
+const fixedForRun = (p: Program, i: number): boolean => {
+  const asked = p.usesAt(i);
+  return p.list[i].kind === 'Else' || p.list[i].kind === 'Case' && !asked.length || (asked.length > 0 && asked.every((x) => ['parameter', 'constant'].includes(declared(p, x.key)?.kind ?? '')));
+};
+
 /** The question goes over a field of the data, not over a sign the program sets itself. */
 function fromData(p: Program, i: number): boolean {
   const x = p.units[i][1] ?? '';
@@ -117,7 +125,7 @@ function fromData(p: Program, i: number): boolean {
 /** `SELECT SINGLE` and `READ TABLE`: nothing found, nothing written. An aggregate always gives a row. */
 function mayMiss(p: Program, i: number): boolean {
   const u = p.units[i];
-  if (p.list[i].kind === 'ReadTable') return u.includes('INTO');
+  if (p.list[i].kind === 'ReadTable') return u.includes('INTO') && !u.includes('INDEX');
   return p.list[i].kind === 'Select' && u.includes('SINGLE') && !u.some((x, k) => /^(?:SUM|MAX|MIN|AVG|COUNT)$/.test(x) && u[k + 1] === '(') && !u.includes('COUNT(*)');
 }
 

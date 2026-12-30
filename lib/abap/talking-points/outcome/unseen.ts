@@ -6,6 +6,7 @@ import { keyOf, type Use } from './names';
 import { point } from './point';
 import { LOOPS, type Program } from './program';
 import type { Reading } from './reading';
+import { resultNames } from './result';
 import { sameBranch } from './settled';
 
 /**
@@ -45,6 +46,8 @@ function onlyLooks(r: Reading, use: Use): boolean {
 function used(r: Reading, key: string, depth = 0): boolean | null {
   const { p } = r;
   for (const x of p.uses.get(key) ?? []) {
+    // A list printed behind the end of the program is not printed.
+    if (!r.whole.has(x.statement)) continue;
     if (x.mode === 'read' && !onlyLooks(r, x)) return true;
     if (x.mode !== 'open') continue;
     if (depth > 3) return null;
@@ -72,6 +75,8 @@ function reported(p: Program, i: number): boolean {
 export function neverShown(r: Reading): TalkingPoint[] {
   const { p } = r;
   const out: TalkingPoint[] = [];
+  // Where calls put their messages.
+  const messages = new Set(p.list.flatMap((s) => (['CallFunction', 'CallTransaction'].includes(s.kind) ? resultNames(p, s.index).map((n) => p.key(n, s.index)) : [])));
   const inMacro = new Set(p.list.filter((s) => s.context === 'macro').flatMap((s) => p.units[s.index]));
   for (const [key, uses] of p.uses) {
     const e = declared(p, key);
@@ -84,10 +89,10 @@ export function neverShown(r: Reading): TalkingPoint[] {
     if (used(r, key) !== false) continue;
     // The same text elsewhere: an export, a dynamic access by name, a component of a public structure.
     const looked = uses.some((x) => x.mode === 'test' || x.mode === 'read');
-    const trouble = TROUBLE.test(e.name) || fills.some((x) => /'E'/.test(p.units[x.statement].join(' ')) || afterFailure(p, x.statement));
+    const trouble = TROUBLE.test(e.name) || fills.some((x) => /'E'/.test(p.units[x.statement].join(' ')) || afterFailure(p, x.statement) || p.usesAt(x.statement).some((y) => y.mode === 'read' && messages.has(y.key)));
     const words = r.words.source ? variableWords(e.name, { ...r.words.source, trace: newTrace() }) : null;
     const lead = fills[0].statement;
-    const proof = [e.statement, ...fills.map((x) => x.statement)];
+    const proof = [e.statement, ...fills.map((x) => x.statement), ...uses.filter((x) => x.mode === 'read' && !r.whole.has(x.statement)).map((x) => x.statement)];
     if (table && trouble) {
       out.push(point(p, 'problems-never-shown', 3, lead, proof,
         'The program collects problems in a list that nobody gets to see.',

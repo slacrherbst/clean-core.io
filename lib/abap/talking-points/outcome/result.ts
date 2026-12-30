@@ -44,6 +44,9 @@ export function outcomeOf(p: Program, i: number): Outcome {
   /** Variables a line of the message table was read into. */
   const lines = new Set(keys);
   let flag: string | null = null;
+  /** `SUCCESS = t`: a line in it says that it worked. */
+  const success = p.units[i].indexOf('SUCCESS');
+  const good = success > 0 && isName(p.units[i][success + 2]) ? keyOf(p.graph.symbols, p.units[i][success + 2], i) : null;
   /** What the call gives back when it worked: a document number that is empty when it did not. */
   const given = new Set(p.usesAt(i).filter((x) => x.mode === 'write' && !keys.has(x.key)).map((x) => x.key));
   const giver = (value: string): Known => ({ value: (k) => (given.has(k) ? value : null), empty: () => false });
@@ -102,8 +105,10 @@ export function outcomeOf(p: Program, i: number): Outcome {
       if (kind === 'Case' && (u.includes('SY-SUBRC') || mentions(lines))) return { ...none, checked: true };
       return open();
     }
+    // Shown, noted or handed on: somebody looks at it.
+    if (subrcIs === 'own' && kind !== 'Assignment' && u.includes('SY-SUBRC')) return { ...none, checked: true };
     if (kind === 'ReadTable' && u.some((x) => isName(x) && keys.has(keyOf(p.graph.symbols, x, k)))) {
-      subrcIs = u.some((x) => ERROR_TYPE.test(x)) ? 'foundError' : 'other';
+      subrcIs = u.some((x) => ERROR_TYPE.test(x)) ? 'foundError' : good && u.some((x) => isName(x) && keyOf(p.graph.symbols, x, k) === good) ? 'own' : 'other';
       const into = u.indexOf('INTO');
       if (into > 0 && isName(u[into + 1])) lines.add(keyOf(p.graph.symbols, u[into + 1], k));
     } else if (kind === 'Assignment' && u[2] === 'SY-SUBRC') { flag = keyOf(p.graph.symbols, u[0], k); } else if (SETS_SUBRC.has(kind)) subrcIs = 'other';

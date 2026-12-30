@@ -64,9 +64,18 @@ export function notAwaited(r: Reading): TalkingPoint[] {
  * The rule: an Open SQL change of a table SAP owns runs past the checks, the follow-up updates and the change
  * documents of the SAP application that normally writes it.
  */
+/** `UPDATE likp SET zzwelle = …`: only fields the company added itself. */
+function ownFields(u: readonly string[]): boolean {
+  const from = u.indexOf('SET');
+  if (from < 0) return false;
+  const where = u.indexOf('WHERE');
+  const fields = u.slice(from + 1, where < 0 ? u.length : where).filter((_, i, all) => all[i + 1] === '=');
+  return fields.length > 0 && fields.every((x) => /^(?:ZZ|YY)/.test(x));
+}
+
 export function pastTheStandard(r: Reading): TalkingPoint[] {
   const { p, acts } = r;
-  const at = acts.filter((a) => a.kind === 'store' && a.object && !isCustomerName(a.object) && !/^(?:INDX|TVARVC?|TVARV|NRIV)$/.test(a.object) && r.whole.has(a.statement));
+  const at = acts.filter((a) => a.kind === 'store' && a.object && !isCustomerName(a.object) && !/^(?:INDX|TVARVC?|TVARV|NRIV)$/.test(a.object) && !ownFields(p.units[a.statement]) && r.whole.has(a.statement));
   if (!at.length) return [];
   const things = [...new Set(at.map((a) => a.thing).filter((x): x is string => !!x))].slice(0, 3);
   if (!things.length) return [];
@@ -95,9 +104,9 @@ export function namedPerson(r: Reading): TalkingPoint[] {
   }
   if (users.length) {
     out.push(point(p, 'named-person', 2, users[0], users,
-      'One named person is treated differently from everybody else.',
-      'The user name stands in the program itself. When this person changes job or leaves, the exception stays until a developer changes the program.',
-      'Is this exception still wanted, and for this person?'));
+      'One fixed user is treated differently from everybody else.',
+      `The user name ${/'([^']+)'/.exec(p.units[users[0]].join(' ').split('SY-UNAME')[1] ?? '')?.[1] ?? ''} stands in the program itself. The exception stays until a developer changes the program, whoever uses the name.`,
+      'Is this exception still wanted, and for this user?'));
   }
   if (mails.size && r.acts.some((a) => a.kind === 'mail' && r.whole.has(a.statement))) {
     const [first, ...rest] = [...mails];

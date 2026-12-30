@@ -59,6 +59,7 @@ export function tooEarly(r: Reading): TalkingPoint[] {
     for (const b of later) {
       if (b === a || !ahead.has(b.statement) || b.statement === a.statement || b.object === a.object) continue;
       if (kind === 'saved-before-next-step' && b.kind !== 'post') continue;
+      if (kind === 'file-before-booking' && /\bfile\b/.test(b.phrase)) continue;
       if (b.log && kind !== 'file-before-booking') continue;
       // Both stand in one pass the other way round too: no first and second.
       if (p.walk([b.statement], { stop: (i) => p.loops(b.statement).includes(i) }).seen.has(a.statement)) continue;
@@ -96,6 +97,14 @@ function sameName(p: Program, a: Act, transfer: number): boolean {
  * Two shapes prove it: the way from a change that worked, through the head of the loop, to the rollback of a later pass
  * holds no commit; or the changes of a whole loop are still unsaved when a step outside that loop fails.
  */
+function breaksOff(p: Program, i: number): boolean {
+  for (let at = p.after(i), n = 0; n < 4 && at.length === 1 && at[0] >= 0; n++) {
+    if (p.list[at[0]].kind === 'Message' && p.after(at[0])[0] < 0) return true;
+    at = p.after(at[0]);
+  }
+  return false;
+}
+
 export function takesBackEarlier(r: Reading): TalkingPoint[] {
   const { p, acts } = r;
   const saved = isSaved(r);
@@ -103,6 +112,8 @@ export function takesBackEarlier(r: Reading): TalkingPoint[] {
   const changes = acts.filter((a) => a.undone && (a.kind === 'store' || a.kind === 'post') && r.real.walk.seen.has(a.statement));
   for (const b of acts) {
     if (b.kind !== 'rollback' || !r.whole.has(b.statement)) continue;
+    // The run breaks off with a message: all or nothing, and somebody is told.
+    if (breaksOff(p, b.statement)) continue;
     const loops = p.loops(b.statement);
     const hit = changes.find((a) => {
       const own = p.loops(a.statement);

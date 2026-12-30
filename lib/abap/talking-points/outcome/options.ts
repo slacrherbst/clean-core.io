@@ -11,7 +11,7 @@ const DO = new Set(['POST', 'SAVE', 'UPD', 'UPDATE', 'BUCH', 'BUCHEN', 'WRITE', 
 const SHOW = new Set(['LIST', 'LISTE', 'SHOW', 'DISPLAY', 'ANZEIGE']);
 
 export type Sort = 'test' | 'list';
-export interface Option { key: string; values: Map<string, string>; sort: Sort; statement: number }
+export interface Option { key: string; values: Map<string, string>; sort: Sort; statement: number; /** An option to book or save that is off, not one that says "only show". */ held: boolean }
 
 /** The values of a real run: every option for a test at its other value. */
 export function realRun(p: Program): Map<string, string> {
@@ -53,7 +53,7 @@ export function options(p: Program): Option[] {
     }
     // One reading per group of buttons: the test side first.
     if (out.some((x) => [...values].every(([k, v]) => x.values.get(k) === v))) continue;
-    out.push({ key, values, sort, statement: e.statement });
+    out.push({ key, values, sort, statement: e.statement, held: sort === 'list' && !radio });
   }
   return out;
 }
