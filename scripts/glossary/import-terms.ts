@@ -1,5 +1,5 @@
 /**
- * Writes `lib/business-language/glossary-public.data.ts` from the collected terms (JSON Lines: term, plural, area, kind,
+ * Writes `lib/business-language/glossary-public.data.ts` and `glossary-names.data.ts` from the collected terms (JSON Lines: term, plural, area, kind,
  * synonyms, german, ambiguous, ambiguousWords, sources):
  *
  *   npx tsx scripts/glossary/import-terms.ts <terms.jsonl>
@@ -57,6 +57,8 @@ const claims = new Map<string, Set<string>>();
 for (const c of terms) for (const g of c.german) claims.set(key(g), (claims.get(key(g)) ?? new Set()).add(c.term));
 
 const rows: string[] = [];
+/** Kind and other English names: no label needs them, so they stay out of the file the browser loads. */
+const names: string[] = [];
 let words = 0;
 for (const c of terms) {
   const term = known.get(key(c.term)) ?? c.term;
@@ -75,17 +77,27 @@ for (const c of terms) {
   const synonyms = isKnown ? [] : c.synonyms.map(clean).filter((s) => !known.has(key(s)) && !collected.some((o) => key(o.term) === key(s)));
   const regular = /(?:s|x|ch|sh)$/.test(term) ? `${term}es` : /[^aeiou]y$/.test(term) ? `${term.slice(0, -1)}ies` : `${term}s`;
   const plural = isKnown || c.plural === regular ? '' : c.plural === c.term ? '=' : c.plural;
-  rows.push([isKnown ? `+${term}` : term, plural, AREA[c.area] ?? 'x', KIND[c.kind] ?? c.kind, synonyms.join('; '), german.join('; ')].join('|'));
+  rows.push([isKnown ? `+${term}` : term, plural, AREA[c.area] ?? 'x', german.join('; ')].join('|'));
+  if (!isKnown) names.push([term, KIND[c.kind] ?? c.kind, synonyms.join('; ')].join('|'));
 }
 
-const target = path.join(process.cwd(), 'lib/business-language/glossary-public.data.ts');
-fs.writeFileSync(target, `/**
+const write = (name: string, content: string) => fs.writeFileSync(path.join(process.cwd(), 'lib/business-language', name), content);
+write('glossary-public.data.ts', `/**
  * Business terms from public sources, written by \`scripts/glossary/import-terms.ts\` — do not edit; what the review left
- * out stands in \`scripts/glossary/review.ts\`. Same rows as \`glossary.data.ts\`; a leading \`+\` adds German words to a term
- * that stands there. Only terms and word pairs were taken, no sentence; sources and licences: THIRD-PARTY-NOTICES.md.
+ * out stands in \`scripts/glossary/review.ts\`. One row per term: \`term | several | area | German words\`, marked as in
+ * \`glossary.data.ts\`; a leading \`+\` adds German words to a term that stands there. Only terms and word pairs were
+ * taken, no sentence; sources and licences: THIRD-PARTY-NOTICES.md.
  */
 export const GLOSSARY_PUBLIC_ROWS = \`
 ${rows.join('\n')}
+\`;
+`);
+write('glossary-names.data.ts', `/**
+ * Kind and other English names of the terms in \`glossary-public.data.ts\`, written by the same script — do not edit.
+ * One row per term: \`term | kind | other English names\`. Read by \`glossary-full.ts\` only; no label needs it.
+ */
+export const GLOSSARY_NAME_ROWS = \`
+${names.join('\n')}
 \`;
 `);
 console.log(`${collected.length} collected, ${rows.filter((r) => !r.startsWith('+')).length} new terms, ${rows.filter((r) => r.startsWith('+')).length} known terms with new words, ${words} German words`);

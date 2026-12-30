@@ -70,7 +70,7 @@ advance shipping notice||src|document|ASN; ship notice|Lieferavis; Lieferavise; 
 invoice coding||src|activity||Rechnungskontierung; Vorkontierung
 # --- order to cash ---
 sales order||o2c|document|customer order|Kundenauftrag; Verkaufsauftrag; Terminauftrag; KD-Auftrag
-sales order item||o2c|document||Auftragsposition; Auftragspositionen
+sales order item||o2c|document|order item|Auftragsposition; Auftragspositionen
 inquiry|inquiries|o2c|document|customer inquiry|Kundenanfrage
 quotation||o2c|document|quote; offer|Kundenangebot; Verkaufsangebot
 customer contract||o2c|document||Kundenkontrakt; Kundenvertrag; Mengenkontrakt; Wertkontrakt
@@ -110,10 +110,10 @@ freight surcharge||o2c|measure|freight charge|Frachtzuschlag
 minimum quantity surcharge||o2c|measure|small order surcharge|Mindermengenzuschlag
 customer rebate||o2c|object|sales bonus|Kundenbonus; Bonus; Boni; Jahresbonus
 commission||o2c|measure|sales commission|~Provision; ~Provisionen; Vertreterprovision
-sales representative||o2c|role|sales agent|Vertreter; Handelsvertreter; Außendienstmitarbeiter
+sales representative||o2c|role|sales agent; representative|Vertreter; Handelsvertreter; Außendienstmitarbeiter
 field sales||o2c|role||Außendienst
 inside sales||o2c|role|sales back office|Innendienst
-sold-to party|sold-to parties|o2c|role|ordering customer|Auftraggeber; Besteller Kunde
+sold-to party|sold-to parties|o2c|role|ordering customer; ordering party|Auftraggeber; Besteller Kunde
 ship-to party|ship-to parties|o2c|role|goods recipient|Warenempfänger; Lieferempfänger
 bill-to party|bill-to parties|o2c|role||Rechnungsempfänger
 payer||o2c|role||Regulierer; Zahler
@@ -363,7 +363,7 @@ storage location||wm|object||Lagerort
 putaway|=|wm|activity|stock placement|Einlagerung; Einlagerungen
 stock removal||wm|activity|retrieval|Auslagerung; Auslagerungen
 picking|=|wm|activity|order picking|Kommissionierung; Kommissionierungen; Kommi
-packing|=|wm|activity||Verpackung; Verpacken
+packing|=|wm|activity|packaging|Verpackung; Verpacken
 replenishment|=|wm|activity|refill|Nachschub; Lagernachschub
 stock transfer||wm|activity|stock movement|Umlagerung; Bestandsumlagerung
 stock transport order||wm|document|STO|Umlagerungsbestellung
@@ -460,7 +460,7 @@ applicant||hr|role|candidate|Bewerber; Kandidat; Kandidaten
 job opening||hr|object|vacancy|Stellenausschreibung; Offene Stelle; Vakanz
 position in the organization|positions in the organization|hr|object|headcount position|Planstelle; Planstellen
 organizational unit||hr|object|org unit|Organisationseinheit; Orgeinheit
-line manager||hr|role|supervisor|Vorgesetzte; Vorgesetzter; Führungskraft; Abteilungsleiter
+line manager||hr|role|supervisor; manager|Vorgesetzte; Vorgesetzter; Führungskraft; Abteilungsleiter
 payroll|=|hr|activity|payroll run|Lohnabrechnung; Gehaltsabrechnung; Entgeltabrechnung; Personalabrechnung; Lohn- und Gehaltsabrechnung
 payroll result||hr|object||Abrechnungsergebnis; Abrechnungsergebnisse
 payslip||hr|document|pay statement|Entgeltnachweis; Gehaltszettel; Lohnzettel; Verdienstnachweis
@@ -582,7 +582,7 @@ service charge settlement||ps1|activity|utilities settlement|Nebenkostenabrechnu
 approver||x|role|authorised signatory|Genehmigende; Freigabeberechtigter
 clerk||x|role|person in charge|Sachbearbeitung
 approval request||x|document||Genehmigungsantrag; Freigabeantrag; Freigabeanforderung
-approval limit||x|measure|authorisation limit|Wertgrenze; Freigabegrenze; Genehmigungsgrenze
+approval limit||x|measure|authorisation limit; value limit|Wertgrenze; Freigabegrenze; Genehmigungsgrenze
 escalation||x|activity||Eskalation
 reminder||x|document|follow-up letter|Erinnerung; Erinnerungsschreiben; Wiedervorlage
 deadline||x|measure|due date|Abgabefrist; Abgabetermin; Einreichungsfrist

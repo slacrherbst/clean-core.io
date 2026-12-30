@@ -2718,11 +2718,6 @@ function callSiteName(node: SkeletonNode, c: PlainContext): string {
   if (moves.length) return transitionName(words, moves, c.stateMachine?.() ?? null);
   const list = c.words ? listClassStep(node, own, c) : null;
   if (list) return list;
-  if (c.reads391 && c.words) {
-    const call = statementAt(c, node.anchor?.lineStart);
-    const entry = call ? screenEntryDetail(call.text, call.line, c.statements) : null;
-    if (entry) return entry;
-  }
   // A constructor prepares the object the run works with; its class name is the developer's, not the business's.
   if (method && isConstructorName(node.label)) return 'Prepare the run';
   // Round 2: an interface method named by one word says what it does where the call shows it — a store's
@@ -2884,6 +2879,11 @@ export function stepName(node: SkeletonNode, ctx?: PlainContext): string {
     if (node.kind === 'loop') {
       if (isMultiInstance(node)) return fit(`For each ${itemOf(node.label, c)}`);
       return loopQuestion(node, c);
+    }
+    if (c.reads391 && (isCallSite(node) || node.kind === 'call-opaque')) {
+      const call = statementAt(c, node.anchor?.lineStart);
+      const entry = call ? screenEntryDetail(call.text, call.line, c.statements) : null;
+      if (entry) return entry;
     }
     if (isCallSite(node)) return fit(callSiteName(node, c));
     switch (node.kind) {

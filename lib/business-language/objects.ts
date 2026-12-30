@@ -3,10 +3,12 @@ import { parseRows } from './rows';
 /**
  * Business objects of the library: which SAP table holds what, in business words, and the process area it belongs to.
  *
- * Provenance: every business word in `lib/business-language/` was written by hand for this product from general
- * professional knowledge of SAP processes. Nothing here is copied or paraphrased from SAP documentation, from the short
- * texts of SAP's data dictionary, from a book, from a model archive or from a web site, and nothing was collected by a
- * script. That a table holds the headers of sales orders is a fact; how this file calls them is our own wording.
+ * Provenance: the words of this file, `fields.ts`, `activities.ts`, `words.ts`, `context-words.ts` and `glossary.data.ts`
+ * were written by hand for this product from general professional knowledge of SAP processes; nothing in them was
+ * collected by a script. `glossary-public.data.ts` and `glossary-names.data.ts` hold single terms and German-English word
+ * pairs, partly from the public sources THIRD-PARTY-NOTICES.md names, imported by script and reviewed. Every sentence in
+ * this folder is our own. Nothing here is copied or paraphrased from SAP documentation, from the short texts of SAP's
+ * data dictionary, from a book or from a model archive. That a table holds the headers of sales orders is a fact; how this file calls them is our own wording.
  *
  * One row per table: `table | process area | one of it | several of it`. The plural may be left out where an "s" does it;
  * `=` repeats the singular (stock, data). Pure data, no model, readable by a client component.

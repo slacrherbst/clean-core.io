@@ -2,7 +2,7 @@ import { FIELD_TERMS_EN } from '../abap/plain-glossary';
 import { asciiGerman } from '../abap/german-terms';
 import { GLOSSARY_ROWS } from './glossary.data';
 import { GLOSSARY_PUBLIC_ROWS } from './glossary-public.data';
-import { BUSINESS_OBJECTS, BUSINESS_OBJECTS_391, type ProcessAreaId } from './objects';
+import type { ProcessAreaId } from './objects';
 import { parseRows } from './rows';
 import { ENGLISH_NAME_WORDS, ENGLISH_VERBS } from './words';
 
@@ -19,24 +19,19 @@ import { ENGLISH_NAME_WORDS, ENGLISH_VERBS } from './words';
  * Two files, one entry per term: `glossary.data.ts` is written by hand and wins, `glossary-public.data.ts` holds the terms
  * and word pairs of public sources (THIRD-PARTY-NOTICES.md), imported by script and reviewed.
  *
- * The data is on the server only: no client component may import this file (held by the same test).
+ * The browser words the map itself and loads this file, so it holds only what a label needs; kind, synonyms and the
+ * lookup by any name are in `glossary-full.ts`, which no client component may import (held by the same test).
  */
 export type GlossaryArea = ProcessAreaId | 'sourcing' | 'transport' | 'service' | 'tax' | 'foreign-trade' | 'retail' | 'utilities' | 'public-sector';
-export type GlossaryKind = 'object' | 'document' | 'activity' | 'status' | 'role' | 'measure';
 
 export interface GlossaryEntry {
   term: string;
   plural: string;
   area: GlossaryArea;
-  kind: GlossaryKind;
-  /** Other English names of the same thing. */
-  synonyms: string[];
   /** German words and abbreviations, as a reader writes them. */
   german: string[];
   /** Those of `german` with a second meaning: read only in a program of the same area. */
   ambiguous: string[];
-  /** SAP tables that hold it: those `objects.ts` calls by this term. */
-  tables: string[];
 }
 
 const AREAS: Readonly<Record<string, GlossaryArea>> = Object.freeze({
@@ -48,7 +43,7 @@ const AREAS: Readonly<Record<string, GlossaryArea>> = Object.freeze({
 /** The area a program shows (`areas.ts` knows eleven) for an area only the glossary tells apart. */
 const NEAREST: Partial<Record<GlossaryArea, ProcessAreaId>> = { sourcing: 'purchase-to-pay', transport: 'order-to-cash', service: 'maintenance', retail: 'order-to-cash', tax: 'record-to-report', 'foreign-trade': 'order-to-cash' };
 
-const cells = (cell: string | undefined): string[] => (cell ?? '').split(';').map((c) => c.trim()).filter(Boolean);
+export const cells = (cell: string | undefined): string[] => (cell ?? '').split(';').map((c) => c.trim()).filter(Boolean);
 
 const regularPlural = (term: string): string => (/(?:s|x|ch|sh)$/.test(term) ? `${term}es` : /[^aeiou]y$/.test(term) ? `${term.slice(0, -1)}ies` : `${term}s`);
 
@@ -57,38 +52,35 @@ let entries: readonly GlossaryEntry[] | null = null;
 /** Every entry, in the order of the data. */
 export function glossaryEntries(): readonly GlossaryEntry[] {
   if (entries) return entries;
-  const byWords = new Map<string, string[]>();
-  for (const [table, object] of [...Object.entries(BUSINESS_OBJECTS), ...Object.entries(BUSINESS_OBJECTS_391)]) byWords.set(object.singular, [...(byWords.get(object.singular) ?? []), table]);
   const collected = parseRows(GLOSSARY_PUBLIC_ROWS);
   /** German words the public sources add to a term of our own. */
   const added = new Map<string, string[]>();
-  for (const row of collected) if (row[0].startsWith('+')) added.set(row[0].slice(1), [...(added.get(row[0].slice(1)) ?? []), ...cells(row[5])]);
-  entries = [...parseRows(GLOSSARY_ROWS), ...collected.filter((row) => !row[0].startsWith('+'))].map(([term, plural, area, kind, synonyms, german]) => {
+  for (const row of collected) if (row[0].startsWith('+')) added.set(row[0].slice(1), [...(added.get(row[0].slice(1)) ?? []), ...cells(row[3])]);
+  const own = parseRows(GLOSSARY_ROWS).map(([term, plural, area, , , german]) => [term, plural, area, german]);
+  entries = [...own, ...collected.filter((row) => !row[0].startsWith('+'))].map(([term, plural, area, german]) => {
     const words = [...cells(german), ...(added.get(term) ?? [])];
     return {
-      term, plural: plural === '=' ? term : plural || regularPlural(term), area: AREAS[area], kind: kind as GlossaryKind,
-      synonyms: cells(synonyms), german: words.map((w) => w.replace(/^~/, '')), ambiguous: words.filter((w) => w.startsWith('~')).map((w) => w.slice(1)),
-      tables: byWords.get(term) ?? [],
+      term, plural: plural === '=' ? term : plural || regularPlural(term), area: AREAS[area],
+      german: words.map((w) => w.replace(/^~/, '')), ambiguous: words.filter((w) => w.startsWith('~')).map((w) => w.slice(1)),
     };
   });
   return entries;
 }
 
-interface Index { german: Map<string, GermanHit>; ambiguous: Map<string, GlossaryEntry[]>; names: Map<string, GlossaryEntry>; words: Set<string> }
+interface Index { german: Map<string, GermanHit>; ambiguous: Map<string, GlossaryEntry[]>; words: Set<string> }
 export interface GermanHit { entry: GlossaryEntry; german: string }
 
-const key = (word: string): string => asciiGerman(word).replace(/[^a-z0-9]/g, '');
+export const glossaryKey = (word: string): string => asciiGerman(word).replace(/[^a-z0-9]/g, '');
 
 let index: Index | null = null;
 
 function indexed(): Index {
   if (index) return index;
-  const next: Index = { german: new Map(), ambiguous: new Map(), names: new Map(), words: new Set() };
+  const next: Index = { german: new Map(), ambiguous: new Map(), words: new Set() };
   for (const entry of glossaryEntries()) {
     for (const word of `${entry.term} ${entry.plural}`.toLowerCase().match(/[a-z]{4,}/g) ?? []) next.words.add(word);
-    for (const name of [entry.term, entry.plural, ...entry.synonyms, ...entry.german]) if (!next.names.has(key(name))) next.names.set(key(name), entry);
     for (const word of entry.german) {
-      const k = key(word);
+      const k = glossaryKey(word);
       // A German word that is an English word as well (`bonus`, `rate`) or a field of SAP says nothing by itself.
       if (/\s/.test(word) || ENGLISH_NAME_WORDS.has(k) || ENGLISH_VERBS.has(k) || Object.prototype.hasOwnProperty.call(FIELD_TERMS_EN, k)) continue;
       if (entry.ambiguous.includes(word)) next.ambiguous.set(k, [...(next.ambiguous.get(k) ?? []), entry]);
@@ -99,17 +91,12 @@ function indexed(): Index {
   return next;
 }
 
-/** The term a word, an abbreviation or a synonym leads to, in English or German: "Einkaufswagen" → shopping cart. */
-export function glossaryEntryOf(name: string): GlossaryEntry | undefined {
-  return indexed().names.get(key(name));
-}
-
 export interface GermanTerm { singular: string; plural: string; german: string; many: boolean }
 
 /** A German business noun as one part of a name, also in its plural: `banf`, `einkaufswagen`, `lohnarten`. */
 export function glossaryGerman(word: string): GermanTerm | null {
   const { german } = indexed();
-  const k = key(word);
+  const k = glossaryKey(word);
   const say = (hit: GermanHit, many: boolean): GermanTerm => ({ singular: hit.entry.term, plural: hit.entry.plural, german: many ? word : hit.german, many });
   const exact = german.get(k);
   if (exact) return say(exact, false);
@@ -127,7 +114,7 @@ export function glossaryGermanIn(area: ProcessAreaId | null | undefined): (word:
   return (word) => {
     const known = glossaryGerman(word);
     if (known) return known;
-    const here = (indexed().ambiguous.get(key(word)) ?? []).filter((e) => (NEAREST[e.area] ?? e.area) === area);
+    const here = (indexed().ambiguous.get(glossaryKey(word)) ?? []).filter((e) => (NEAREST[e.area] ?? e.area) === area);
     return here.length === 1 ? { singular: here[0].term, plural: here[0].plural, german: word.toUpperCase(), many: false } : null;
   };
 }
