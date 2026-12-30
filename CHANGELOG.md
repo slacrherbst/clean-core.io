@@ -5,7 +5,7 @@ All notable changes to the Clean-Core.io platform are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [Unreleased] — v3.9.5
+## [v3.9.5] — 2026-12-31
 
 What the engine reads and writes beyond 3.9.4. It applies to new runs; a run signed before keeps its reading.
 
@@ -19,6 +19,7 @@ What the engine reads and writes beyond 3.9.4. It applies to new runs; a run sig
 
 - **A read and the question right behind it are one rule.** "Read the customer from the list; if it is not there, stop" was two entries. The rule keeps the lower number and says both halves with their lines.
 - **Three more kinds of limit are rules**: a question whether a row is in a table (`line_exists`), a record somebody else has locked, and a cap or a floor written as `nmin( )` or `nmax( )`.
+- What a read gives is told as a clause: "when nothing was found", "when no customer was found".
 - A `CASE` that only chooses a colour, and turning a negative amount into a positive one, are not listed as business rules.
 
 ### Added — generated tests that run

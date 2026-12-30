@@ -234,6 +234,18 @@ test.describe('the last row of a folded list', () => {
   });
 });
 
+test('what a read gives is told as a clause', () => {
+  const source = report(`  SELECT SINGLE * FROM zsd_ctl INTO gs_ctl WHERE kunnr = '1'.
+  CLEAR gv_rate.
+  IF sy-subrc <> 0.
+    MESSAGE 'Marked' TYPE 'E'.
+  ENDIF.`);
+  const said = (v: string) => JSON.stringify(explainBusinessRules(source, deriveBusinessRules(source, v), buildProcessFactsFor(source, v), v, null));
+  expect(said(OLD)).toContain('nothing found');
+  expect(said(NEW)).toContain('nothing was found');
+  expect(said(NEW)).not.toMatch(/(?:where|when|When) nothing found/);
+});
+
 test('3.9.4 keeps its reading', () => {
   // Written down from the engine before this release.
   const FROZEN = report(`  SELECT SINGLE * FROM zsd_ctl INTO gs_ctl WHERE kunnr = vbak-kunnr AND zzart = 'A'.

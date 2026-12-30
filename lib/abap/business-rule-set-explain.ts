@@ -640,7 +640,17 @@ const valueWords = (v: string, reads392 = false): string => (isNumeric(v) ? numb
 const MAX_SENTENCE_CONDITION = 180;
 
 /** The condition of a test in words — the engine's phrase, lower-cased, never the code. */
+/**
+ * 3.9.5: "where nothing found" is no sentence. What a read gives is told as a clause of its own: "nothing was found",
+ * "no customer was found", "an entry was found".
+ */
 function phraseOf(condition: string, ctx: PlainContext, line: number): string {
+  const phrase = shortPhraseOf(condition, ctx, line);
+  if (ctx.reads395 !== true) return phrase;
+  return phrase.replace(/^(nothing|no [\w-]+(?: [\w-]+){0,3}|(?:an )?entry|entries) found$/, (_, what: string) => (what === 'entries' ? 'entries were found' : `${what === 'entry' ? 'an entry' : what} was found`));
+}
+
+function shortPhraseOf(condition: string, ctx: PlainContext, line: number): string {
   const phrase = conditionToPhrase(condition, ctx, line);
   // 3.9.0: a label's short form ("…, and 2 more conditions") leaves out what a sentence has room for.
   const cut = !!ctx.words && /\b(?:and|or) \d+ more\b|^Rule on /.test(phrase);
