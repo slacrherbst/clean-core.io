@@ -731,3 +731,10 @@
     transition: none;
   }
 }
+
+/* The library stacks its logo at 100. That order holds inside the picture only, never over the pinned head or the demo's bar. */
+.cc-map-canvas,
+.cc-editor-canvas,
+.cc-tour-canvas {
+  isolation: isolate;
+}

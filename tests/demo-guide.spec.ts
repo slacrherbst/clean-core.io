@@ -169,3 +169,20 @@ test('what needs an account carries a lock and gets one answer', async ({ page }
   await page.keyboard.press('Escape');
   await expect(dialog).toHaveCount(0);
 });
+
+test('a phone: the map never paints over the bar', async ({ page }) => {
+  test.setTimeout(240_000);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto('/demo?step=2', { waitUntil: 'load' });
+  const logo = page.locator('[data-analyze-map] .bjs-powered-by').first();
+  await expect(logo).toBeAttached({ timeout: 90_000 });
+  await expect(bar(page, 2)).toBeVisible();
+  // The library's own logo is brought behind the bar; what the reader meets there is the bar.
+  const top = await logo.evaluate((el) => {
+    const foot = document.querySelector('[data-demo-guide]')!.getBoundingClientRect();
+    window.scrollBy({ top: el.getBoundingClientRect().top - foot.top - 40, behavior: 'instant' });
+    const r = el.getBoundingClientRect();
+    return !!document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2)?.closest('[data-demo-guide]');
+  });
+  expect(top).toBe(true);
+});
