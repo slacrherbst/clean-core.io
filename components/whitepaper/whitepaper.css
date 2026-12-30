@@ -110,8 +110,7 @@
 /* ======================================================================
    Paper — the print edition, and the web page sent to a printer.
    DESIGN.md §7.1: ink on white, cards with a 1 px rule instead of a shadow,
-   nothing split inside a card or a row. The cover keeps the landing's mesh —
-   it is the one page that introduces the look.
+   nothing split inside a card or a row. 
    ====================================================================== */
 @page { size: A4; margin: 14mm 14mm 16mm; }
 

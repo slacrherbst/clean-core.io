@@ -12,11 +12,11 @@ The guideline in one sentence: **adopt SAP Fiori patterns, not the Fiori theme**
 feel "at home" are floorplans, interaction patterns and vocabulary — not colours and the "72" typeface. The
 look stays that of Clean-Core.io.
 
-**Two spaces, one look.** The public pages (landing, knowledge, whitepaper) keep their generous aesthetic —
-large radii, mesh background, green accents. The **workspace** is a tool: dense, calm, and green means only one
-thing there — evidenced. **One look means: the same tokens everywhere** (ADR-051) — public pages too colour only with
-`--cc-*` tokens, never with the Tailwind palette or hex literals; the landing's mesh colours are tokens too. What
-applies only publicly are the large radii (§1.4), mesh and grid as background, and `--cc-space-7`.
+**One look.** The public pages (landing, knowledge, whitepaper), the demo and the tools speak one language since 3.9.3
+(ADR-153): plain ground, white cards with 12 px corners, one accent. Green means only two things: the main action and
+what is evidenced (the logo aside). **One look means: the same tokens and the same parts everywhere** (ADR-051) — colour
+only with `--cc-*` tokens, never with the Tailwind palette or hex literals; parts only from `components/ui393`. A public
+page may be more generous in its spacing (`--cc-space-7`), not in its shapes.
 
 ---
 
