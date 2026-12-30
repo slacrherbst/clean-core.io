@@ -31,9 +31,9 @@ import {
  * A parameter with a production default can.
  *
  * The seam is inert: the route passes nothing, `deps` resolves to the same two
- * accessors the route used to call directly, and nothing outside this module
- * and its spec can reach the parameter — it is not a request field, not a
- * header, not an environment variable.
+ * accessors the route used to call directly, and no request can reach the
+ * parameter — it is not a request field, not a header, not an environment
+ * variable. Server code that imports this module could pass it; none does.
  *
  * The order itself: every state a failure can leave behind must be over-strict,
  * never under-strict. The factor goes first; if that fails, nothing has changed
@@ -144,7 +144,10 @@ export async function retireSecondFactor(
   // up on an account whose requirement is off: the flag stays, every gated route keeps asking for the factor, and the
   // account sets the authenticator up again before the key can be used or removed.
   const cleared = await db.runTransaction(async (tx: Transaction): Promise<'cleared' | 'factor' | 'own-key'> => {
-    const profile = (await tx.get(userRef)).data();
+    const snap = await tx.get(userRef);
+    // No profile, no flag to clear: the write below never brings one back.
+    if (!snap.exists) return 'cleared';
+    const profile = snap.data();
     const record = await (await deps.adminAuth()).getUser(uid);
     if ((record.multiFactor?.enrolledFactors ?? []).length > 0) return 'factor';
     if (mfaRemovalBlockedByOwnKey(profile)) return 'own-key';

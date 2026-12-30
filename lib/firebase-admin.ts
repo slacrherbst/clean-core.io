@@ -555,6 +555,12 @@ export function accountLogRef(uid: string): string {
   return 'acct_' + createHash('sha256').update(String(uid)).digest('hex').slice(0, 16);
 }
 
+/** What went wrong, for a server log: the error's text with the uid replaced by `accountLogRef(uid)`, and no stack or object. */
+export function accountErrorText(uid: string, error: unknown): string {
+  const text = error instanceof Error ? `${error.name}: ${error.message}` : String(error);
+  return uid ? text.split(uid).join(accountLogRef(uid)) : text;
+}
+
 /**
  * F-02: Central account-state gate used by every business API so that a
  * `pending`, `suspended` or `deleted` account — or a stale-Terms account — gets a
@@ -1320,7 +1326,7 @@ export async function deleteUserDataAndAccount(
   //    still stored; deleting them first is what made the retry impossible.
   if (erasureErrors.length > 0) {
     throw new Error(
-      `Account erasure incomplete for ${uid}; profile and sign-in kept so it can be retried: ${erasureErrors.join(' | ')}`,
+      `Account erasure incomplete for ${accountLogRef(uid)}; profile and sign-in kept so it can be retried: ${erasureErrors.join(' | ')}`,
     );
   }
 
@@ -1367,7 +1373,7 @@ export async function deleteUserDataAndAccount(
     await tryDelete('test_run_locks', () => db.collection('test_run_locks').doc(uid).delete());
   }
   if (erasureErrors.length > 0) {
-    throw new Error(`Account erasure incomplete for ${uid}: ${erasureErrors.join(' | ')}`);
+    throw new Error(`Account erasure incomplete for ${accountLogRef(uid)}: ${erasureErrors.join(' | ')}`);
   }
 
   // 6. The Firebase Auth user, last (idempotent — tolerate an already-deleted
@@ -1392,10 +1398,10 @@ export async function deleteUserDataAndAccount(
         try {
           await run();
         } catch (stepErr: any) {
-          console.error(`[erasure] ${step} for ${uid} failed after the sign-in could not be deleted:`, stepErr?.code || stepErr?.message || stepErr);
+          console.error(`[erasure] ${step} for ${accountLogRef(uid)} failed after the sign-in could not be deleted:`, stepErr?.code || accountErrorText(uid, stepErr));
         }
       }
-      throw new Error(`Account erasure incomplete for ${uid}: auth-user: ${e?.message || e}`);
+      throw new Error(`Account erasure incomplete for ${accountLogRef(uid)}: auth-user: ${e?.message || e}`);
     }
   }
   // The sign-in is gone: the marker may now run out. It still has to hold for the hour an ID token outlives the
@@ -1404,7 +1410,7 @@ export async function deleteUserDataAndAccount(
     .collection('erased_accounts')
     .doc(uid)
     .set({ expiresAt: new Date(Date.now() + ERASED_MARKER_MS) }, { merge: true })
-    .catch((err: unknown) => console.error(`[erasure] marker expiry for ${uid} not set:`, err instanceof Error ? err.message : err));
+    .catch((err: unknown) => console.error(`[erasure] marker expiry for ${accountLogRef(uid)} not set:`, accountErrorText(uid, err)));
 }
 
 // `approveUserWithToken` lived here. It backed two HMAC-signed links in the
@@ -1841,14 +1847,16 @@ async function retireTenantApprovalLinks(db: Firestore, targetUid: string): Prom
 export async function adminGrantS4(adminUid: string, targetUid: string) {
   await ensureInitialized();
   const { db } = await getAdminDb();
+  if (!(await db.collection('users').doc(targetUid).get()).exists) throw new QuotaError(PROFILE_GONE, 404);
   await retireTenantApprovalLinks(db, targetUid);
   const regRef = db.collection('tenant_access_requests').doc(targetUid);
   const regSnap = await regRef.get();
   const batch = db.batch();
-  batch.set(db.collection('users').doc(targetUid), {
+  // An update: it fails, and the batch with it, when the profile is gone by the time this commits.
+  batch.update(db.collection('users').doc(targetUid), {
     s4TenantAccessAllowed: true,
     s4TenantAccessRequested: false
-  }, { merge: true });
+  });
   if (regSnap.exists) {
     batch.set(regRef, { status: 'approved' }, { merge: true });
   }
@@ -1859,14 +1867,15 @@ export async function adminGrantS4(adminUid: string, targetUid: string) {
 export async function adminRevokeS4(adminUid: string, targetUid: string) {
   await ensureInitialized();
   const { db } = await getAdminDb();
+  if (!(await db.collection('users').doc(targetUid).get()).exists) throw new QuotaError(PROFILE_GONE, 404);
   await retireTenantApprovalLinks(db, targetUid);
   const regRef = db.collection('tenant_access_requests').doc(targetUid);
   const regSnap = await regRef.get();
   const batch = db.batch();
-  batch.set(db.collection('users').doc(targetUid), {
+  batch.update(db.collection('users').doc(targetUid), {
     s4TenantAccessAllowed: false,
     s4TenantAccessRequested: false
-  }, { merge: true });
+  });
   if (regSnap.exists) {
     batch.set(regRef, { status: 'pending' }, { merge: true });
   }

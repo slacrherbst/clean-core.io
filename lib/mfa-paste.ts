@@ -25,6 +25,6 @@ export type MfaPaste =
 export function classifyMfaPaste(raw: string): MfaPaste {
   const text = raw.trim();
   if (OLD_RECOVERY_CODE.test(text)) return { kind: 'old-recovery-code', message: OLD_RECOVERY_CODE_MESSAGE };
-  if (text.length === 6 && !isNaN(Number(text))) return { kind: 'totp', code: text };
+  if (/^\d{6}$/.test(text)) return { kind: 'totp', code: text };
   return { kind: 'ignore' };
 }

@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { verifyRequestAuth, getAdminDb, QuotaError, getAdminAuth, updateExistingProfile } from '@/lib/firebase-admin';
+import { accountErrorText, verifyRequestAuth, getAdminDb, QuotaError, getAdminAuth, updateExistingProfile } from '@/lib/firebase-admin';
 import { assertRateLimit, getClientIp } from '@/lib/rate-limit';
 
 /**
@@ -23,12 +23,14 @@ import { assertRateLimit, getClientIp } from '@/lib/rate-limit';
  * fact is safe from any valid session of the account.
  */
 export async function POST(request: NextRequest) {
+  let account = '';
   try {
     const decodedToken = await verifyRequestAuth(request, { checkRevoked: true });
     if (!decodedToken) {
       return NextResponse.json({ error: 'Authentication required.' }, { status: 401 });
     }
     const uid = decodedToken.uid;
+    account = uid;
     await assertRateLimit(`mfa-enrolled:${uid}:${getClientIp(request)}`, 10, 10 * 60 * 1000);
 
     const record = await (await getAdminAuth()).getUser(uid);
@@ -62,7 +64,7 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ success: true, factor: 'totp', enrolledAt: totp.enrollmentTime ?? null });
   } catch (error: unknown) {
     if (error instanceof QuotaError) return NextResponse.json({ error: error.message }, { status: error.status });
-    console.error('[mfa/enrolled] Error:', error);
+    console.error('[mfa/enrolled] Error:', accountErrorText(account, error));
     return NextResponse.json({ error: 'Internal Server Error' }, { status: 500 });
   }
 }
