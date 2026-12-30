@@ -63,10 +63,11 @@ export function doneAllTheSame(r: Reading): TalkingPoint[] {
     const told2 = (i: number) => p.usesAt(i).some((x) => onlyBad.has(x.key) || onlyGood.has(x.key));
     const both = [...bad].filter((i) => good.has(i));
     // Statements that depend on what tells the ways apart say something true.
-    if (both.some((i) => ['If', 'ElseIf', 'Check', 'Case'].includes(p.list[i].kind) && told2(i))) continue;
+    const asks = new Set(both.filter((i) => ['If', 'ElseIf', 'Check', 'Case'].includes(p.list[i].kind) && told2(i)));
+    const free = asks.size ? p.walk(end.failed, { known: r.real.known, stop: (i) => stop(i) || asks.has(i) }).seen : bad;
     // A routine both ways call from their own place may be handed something else each time.
     const ownCall = (i: number) => p.callers(p.routineOf(i)).some((e) => bad.has(e.statement) !== good.has(e.statement));
-    const mark = acts.find((m) => ((m.kind === 'store' && !m.log) || (m.kind === 'post' && m.phrase.startsWith('mark '))) && m !== b && both.includes(m.statement) && !told2(m.statement) && !ownCall(m.statement) && p.loops(m.statement).every((x) => loops.has(x)));
+    const mark = acts.find((m) => ((m.kind === 'store' && !m.log) || (m.kind === 'post' && m.phrase.startsWith('mark '))) && m !== b && both.includes(m.statement) && free.has(m.statement) && !told2(m.statement) && !ownCall(m.statement) && p.loops(m.statement).every((x) => loops.has(x)));
     if (mark && !told.has(mark.statement)) {
       told.add(mark.statement);
       out.push(point(p, 'marked-done-although-failed', 3, mark.statement, [b.statement, end.at ?? b.statement],
@@ -75,7 +76,7 @@ export function doneAllTheSame(r: Reading): TalkingPoint[] {
         'Who picks up the cases where this step failed?'));
       continue;
     }
-    const count = both.find((i) => counts(p, i) && !told.has(i) && !told2(i) && !ownCall(i) && !totalName(p, i) && shown(p, i));
+    const count = both.find((i) => free.has(i) && counts(p, i) && !told.has(i) && !told2(i) && !ownCall(i) && !totalName(p, i) && shown(p, i));
     if (count !== undefined && !(end.failed.some((i) => counts(p, i)))) {
       told.add(count);
       out.push(point(p, 'count-includes-failures', 2, count, [b.statement, end.at ?? b.statement],

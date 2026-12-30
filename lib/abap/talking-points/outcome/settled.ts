@@ -42,9 +42,9 @@ export function askedBy(p: Program, i: number): number[] {
   const out: number[] = [];
   for (let b = p.tree.blocks[p.tree.owner[i]]; b && ['if', 'case'].includes(b.kind) || b && b.parent && ['loop', 'do', 'while', 'select', 'try'].includes(b.kind); b = b.parent!) {
     if (b.kind !== 'if' && b.kind !== 'case') continue;
-    const head = b.branches.map((x) => x.head).filter((h): h is number => h !== null && h <= i).at(-1) ?? b.opener;
-    if (head !== null && head !== i) out.push(head);
-    if (b.kind === 'case' && b.opener !== null) out.push(b.opener);
+    // The own branch first, then the questions it is the "else" of.
+    out.push(...b.branches.map((x) => x.head).filter((h): h is number => h !== null && h < i).reverse());
+    if (b.kind === 'case' && b.opener !== null && !out.includes(b.opener)) out.push(b.opener);
   }
   return out;
 }

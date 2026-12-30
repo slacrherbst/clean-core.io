@@ -16,6 +16,12 @@ export function folderOnly(r: Reading): TalkingPoint[] {
   const { p, acts } = r;
   const put = acts.filter((a) => a.kind === 'folder' && r.whole.has(a.statement));
   if (!put.length || p.references.references.some((x) => x.kind === 'program' && x.name === 'RSBDCSUB')) return [];
+  // The record is closed in the same pass, before anything was really entered.
+  const mark = put.flatMap((f) => { const loops = new Set(p.loops(f.statement)); const w = p.walk([f.statement], { known: r.real.known, stop: (i) => loops.has(i) }).seen; return acts.filter((a) => a.kind === 'store' && !a.log && p.list[a.statement].kind === 'Update' && w.has(a.statement)); })[0];
+  if (mark) return [point(p, 'closed-before-entered', 3, mark.statement, put.map((a) => a.statement),
+    'A record is closed although its entry still waits in a folder.',
+    'The entry only goes into a folder (a batch input session) that somebody has to process. The program changes the record at once, so a later run finds it done, even if the entry in the folder fails.',
+    'Who compares the processed folder with the records that are marked as done?')];
   return [point(p, 'folder-only', 2, put[0].statement, put.map((a) => a.statement),
     'The program only prepares entries; somebody still has to have them processed.',
     'The entries go into a folder (a batch input session). Until that folder is processed, nothing is booked or changed, and entries with errors stay in it.',

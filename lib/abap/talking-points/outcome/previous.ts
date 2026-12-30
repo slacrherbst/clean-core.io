@@ -1,5 +1,6 @@
 import type { TalkingPoint } from '../types';
 import { variableWords, newTrace } from '../../../business-language/context-words';
+import { isCustomerName } from '../../../engine4/conventions';
 import { declared } from './assume';
 import type { Use } from './names';
 import { point } from './point';
@@ -28,11 +29,13 @@ export function valueOfPrevious(r: Reading): TalkingPoint[] {
     const writes = uses.filter((x) => x.mode === 'write' && r.whole.has(x.statement));
     const reads = uses.filter((x) => (x.mode === 'read' || x.mode === 'test') && r.whole.has(x.statement) && !uses.some((y) => y.statement === x.statement && y.mode !== 'read' && y.mode !== 'test'));
     if (!writes.length || !reads.length || onlyYes(p, writes)) continue;
+    // A running total or a text that grows, and a value that is compared before it is set.
+    if (writes.some((w) => reads.some((x) => x.statement === w.statement) || uses.some((x) => x !== w && x.statement === w.statement) || askedBy(p, w.statement).some((g) => p.usesAt(g).some((x) => x.key === key)))) continue;
     const hit = found(r, uses, writes, reads, e.scope);
     if (!hit) continue;
     const said = r.words.source ? variableWords(e.name, { ...r.words.source, trace: newTrace() }) : null;
     const what = said && /^[a-z][a-z ]{2,30}$/i.test(said) ? said.toLowerCase() : null;
-    out.push(point(p, 'value-of-previous-record', hit.missed ? 3 : 2, hit.write.statement, [...askedBy(p, hit.write.statement).slice(0, 1), hit.read.statement],
+    out.push(point(p, 'value-of-previous-record', 2, hit.lead, [hit.write.statement, hit.read.statement],
       what ? `A record can be handled with the ${what} of the record before it.` : 'A record can be handled with a value of the record before it.',
       hit.missed ? 'When the program finds nothing for a record, it does not empty the value it read for the record before, and goes on with it.' : 'The program sets this value only in some cases. In the others it goes on with what the record before left behind.',
       hit.missed ? 'What should apply to a record for which nothing is found?' : 'What should apply to a record that fits none of these cases?'));
@@ -50,7 +53,7 @@ function onlyYes(p: Program, writes: readonly Use[]): boolean {
 /** A write of the whole variable, or of the component that is read, or of a part of it. */
 const covers = (write: string, read: string) => write === read || read.startsWith(`${write}-`) || write.startsWith(`${read}-`);
 
-function found(r: Reading, uses: readonly Use[], writes: readonly Use[], reads: readonly Use[], scope: string): { write: Use; read: Use; missed: boolean } | null {
+function found(r: Reading, uses: readonly Use[], writes: readonly Use[], reads: readonly Use[], scope: string): { write: Use; read: Use; missed: boolean; lead: number } | null {
   const { p } = r;
   const local = scope.startsWith('routine:') ? writes[0] && p.routineOf(writes[0].statement) : null;
   for (const read of reads) {
@@ -64,8 +67,11 @@ function found(r: Reading, uses: readonly Use[], writes: readonly Use[], reads: 
       // A local variable starts empty with every call of its routine.
       if (local && p.routineOf(loop) !== local) continue;
       const looks = mayMiss(p, write.statement);
-      const guards = askedBy(p, write.statement).filter((g) => p.loops(g).includes(loop) || p.loops(write.statement)[0] === loop);
-      if (!looks && !guards.length) continue;
+      if (looks && p.list[read.statement].kind === 'Write') continue;
+      if (p.list[write.statement].kind === 'ReadTable' && read.mode !== 'test' && !['If', 'ElseIf', 'Case', 'Check'].includes(p.list[read.statement].kind)) continue;
+      if (looks && !mayBeMissing(p, write.statement)) continue;
+      const guards = [...askedBy(p, write.statement), ...(p.routineOf(loop) === p.routineOf(write.statement) ? [] : p.callers(p.routineOf(write.statement)).flatMap((e) => askedBy(p, e.statement)))].filter((g) => p.loops(g).includes(loop) || p.loops(write.statement)[0] === loop);
+      if (!looks && (!guards.length || !guards.every((g) => p.list[g].kind !== 'Case' || fromData(p, g)))) continue;
       if (inGroup(p, write.statement) || guards.some((g) => p.usesAt(g).some((x) => x.key === write.key || lastSeen(p, x.key, g, loop)))) continue;
       const stop = (i: number) => i === loop || stops.has(i);
       // This pass: filled, then used, and still there when the next one starts.
@@ -82,11 +88,30 @@ function found(r: Reading, uses: readonly Use[], writes: readonly Use[], reads: 
         const miss = end.checked ? end.failed : end.worked;
         bare = missed = p.walk(miss, { stop, known: r.real.known }).seen.has(read.statement);
       }
-      if (!bare || told(p, write.statement, read.statement, guards, looks)) continue;
-      return { write, read, missed };
+      if (!bare || told(p, write.statement, read.statement, looks)) continue;
+      const around = askedBy(p, read.statement);
+      return { write, read, missed, lead: missed ? write.statement : guards.filter((g) => !around.includes(g)).at(-1) ?? write.statement };
     }
   }
   return null;
+}
+
+/**
+ * A setting or a price that nobody maintained is an everyday case; the customer of an existing order is not. Looked at
+ * are own tables and records found by several keys together.
+ */
+function mayBeMissing(p: Program, i: number): boolean {
+  const u = p.units[i];
+  if (p.list[i].kind === 'ReadTable') return true;
+  const where = u.indexOf('WHERE');
+  const table = u[u.indexOf('FROM') + 1] ?? '';
+  return isCustomerName(table) || (where > 0 && u.slice(where).includes('AND'));
+}
+
+/** The question goes over a field of the data, not over a sign the program sets itself. */
+function fromData(p: Program, i: number): boolean {
+  const x = p.units[i][1] ?? '';
+  return /-/.test(x) && !(p.uses.get(p.key(x, i)) ?? []).some((w) => w.mode === 'write' && w.name === x);
 }
 
 /** `SELECT SINGLE` and `READ TABLE`: nothing found, nothing written. An aggregate always gives a row. */
@@ -108,17 +133,27 @@ function lastSeen(p: Program, key: string, guard: number, loop: number): boolean
 }
 
 /** The use stands under a question that goes with the filling one: the two are never apart. */
-function told(p: Program, write: number, read: number, guards: readonly number[], looks: boolean): boolean {
+function told(p: Program, write: number, read: number, looks: boolean): boolean {
   const heads = askedBy(p, read);
-  const { first } = p.range(p.routineOf(read));
-  for (let k = first; k < read; k++) if (p.list[k].kind === 'Check' && sameBranch(p, k, read) || (['Continue', 'Exit', 'Return'].includes(p.list[k].kind) && askedBy(p, k).length && askedBy(p, k).every((a) => a < read && sameBranch(p, a, read) || a < read))) heads.push(k, ...askedBy(p, k));
-  const asked = new Set(heads.flatMap((h) => p.usesAt(h).map((x) => x.key)));
-  if (!asked.size) return false;
-  const linked = new Set<string>(guards.flatMap((g) => p.usesAt(g).map((x) => x.key)));
-  // What is set next to the filling, or right behind the search, says whether it happened.
-  const range = p.range(p.routineOf(write));
-  for (let k = range.first; k <= range.last; k++) if (k !== write && (sameBranch(p, k, write) && guards.length || looks && k > write && k < write + 8)) for (const x of p.usesAt(k)) if (x.mode !== 'read' && x.mode !== 'test') linked.add(x.key);
-  const own = p.usesAt(write).filter((x) => x.mode === 'write').map((x) => x.key);
-  return [...asked].some((k) => linked.has(k) && !own.includes(k));
+  const before = (at: number): void => {
+    for (let k = p.range(p.routineOf(at)).first; k < at; k++) {
+      const leaves = ['Continue', 'Exit', 'Return'].includes(p.list[k].kind) && askedBy(p, k).length > 0;
+      if (leaves || (p.list[k].kind === 'Check' && sameBranch(p, k, at))) heads.push(k, ...askedBy(p, k));
+    }
+  };
+  for (const e of p.callers(p.routineOf(read))) { heads.push(...askedBy(p, e.statement)); before(e.statement); }
+  before(read);
+  // A question around both says nothing about the one without the other.
+  const around = askedBy(p, write);
+  const names = (list: readonly number[]) => list.flatMap((h) => p.usesAt(h).filter((x) => x.mode === 'read' || x.mode === 'test').map((x) => x.name));
+  const asked = new Set(names(heads.filter((h) => !around.includes(h))));
+  const linked = new Set(names(around.filter((h) => !heads.includes(h))));
+  // What is set next to the filling, right behind the search, or as a sign in the same routine says whether it happened.
+  const { first, last } = p.range(p.routineOf(write));
+  for (let k = first; k <= last; k++) {
+    if (k === write) continue;
+    if (fixedValue(p, k) || (sameBranch(p, k, write) && around.length > 0) || (looks && k > write && k < write + 8)) for (const x of p.usesAt(k)) if (x.mode !== 'read' && x.mode !== 'test') linked.add(x.name);
+  }
+  for (const x of p.usesAt(write)) if (x.mode === 'write') linked.delete(x.name);
+  return [...asked].some((k) => linked.has(k));
 }
-
