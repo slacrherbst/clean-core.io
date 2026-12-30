@@ -27,8 +27,10 @@ test('every exported function is in the trace; every unit function maps to its A
   expect(wrapper.owner).toBe('engine');
   expect(trace.functions.find((f) => f.name === 'createApp')).toMatchObject({ owner: 'engine', unitId: null, abap: [] });
   const u02 = trace.units.find((u) => u.unitId === 'U02')!;
-  expect(u02.rules).toEqual([{ id: 'BR-003', decision: 'change', proposal: 'Quotas up to 120 are allowed.' }, { id: 'BR-004', decision: 'open' }]);
-  expect(trace.openRules).toEqual(['BR-002', 'BR-004']);
+  expect(u02.rules).toEqual([{ id: 'BR-003', decision: 'change', proposal: 'Quotas up to 120 are allowed.' }, { id: 'BR-004', decision: 'open' }, { id: 'BR-006', decision: 'open' }]);
+  // BR-006, the sender among the receivers (L58), is a rule since 3.9.0 reads a condition without a fixed value.
+  // BR-008 stands in SET_DEMO_YEAR, a routine of the demo data: it is open too, and no unit carries it.
+  expect(trace.openRules).toEqual(['BR-002', 'BR-004', 'BR-006', 'BR-008']);
   expect(trace.units.every((u) => u.filledBy === 'not-filled')).toBe(true);
 });
 

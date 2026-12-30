@@ -128,6 +128,8 @@ test('shadow against today\'s evidence: every reference counted, the class and e
   expect(k('functionModule').reportedAnywhere).toBeGreaterThanOrEqual(230);
   // What today names and the table does not hold, explained in engine4.md: logical-database nodes (PERAS), names
   // read out of native SQL and AMDP bodies, enhancement and transport names, one CDS call with parameters.
-  expect(Object.keys(r.missed).sort()).toEqual(['enhancement', 'modification', 'standard-table-read', 'table-access']);
-  expect(Object.values(r.missed).reduce((a, b) => a + b, 0)).toBeLessThanOrEqual(11);
+  // Eleven until 3.8.0. Engine 5 names four more objects that no static reference holds: MSEG, VBRK and VBRP read in
+  // native SQL text and the data cluster INDX. The table itself lost none of the eleven.
+  expect(r.missed).toEqual({ 'standard-table-read': 8, 'table-access': 3, enhancement: 3, modification: 1 });
+  expect(r.missedSamples.map((s) => s.name)).toEqual(expect.arrayContaining(['MSEG', 'VBRK', 'VBRP', 'INDX']));
 });

@@ -34,8 +34,9 @@ const EXAMPLE = path.join(ROOT, 'tests', 'fixtures', 'starter-examples-3.0.17', 
 const FREIGHT = path.join(ROOT, 'public', 'starter-examples', 'Z_SD_FREIGHT_RATE_CHECK.abap');
 const read = (file: string) => fs.readFileSync(file, 'utf8');
 
-function prepared(source: string, track: 'node' | 'rap' = 'node'): EngineLedPrepared {
-  const p = prepareEngineLed({ source, track, program: null, decisions: [], contextText: 'PLATFORM KNOWLEDGE (test)' });
+function prepared(source: string, track: 'node' | 'rap' = 'node', engineVersion?: string): EngineLedPrepared {
+  const project = engineVersion ? { activeRunId: 'run', analyzerVersion: engineVersion } : null;
+  const p = prepareEngineLed({ source, track, program: null, decisions: [], contextText: 'PLATFORM KNOWLEDGE (test)', project });
   if (!p.ok) throw new Error(p.reason);
   return p;
 }
@@ -120,13 +121,23 @@ test.describe('the trial run of the 1,000-line starter example (3.0.17 criterion
     const status = fs.readFileSync(path.join(ROOT, 'lib', 'delivery-package.ts'), 'utf8');
     expect(status).toContain("The SELECT's WHERE (its selection, date or row limit) is not applied to rows handed in");
 
-    // The side-by-side example reads its deliveries in a routine folded into the run order: they start the run, as before.
-    const f = prepared(read(FREIGHT));
+    // The side-by-side example reads its deliveries in a routine folded into the run order at 3.8.0: they start the run, as before.
+    const f = prepared(read(FREIGHT), 'node', '3.8.0');
     const contract = fileOf(f.scaffold.files, 'srv/lib/input-contract.ts');
     expect(contract).toMatch(/export function seedOf\(inputs: Inputs\): Partial<Locals> \{\n {2}return \{ gtDeliveries: inputs\.deliveries,/);
     expect(contract).toMatch(/export function handedInOf\(inputs: Inputs\): Partial<Locals> \{\n {2}void inputs;\n {2}return \{\};/);
     const freightTrace = fileOf(withTrace(f.plan, f.scaffold, f.scaffold.files, []).files, 'TRACE.md');
     expect(freightTrace).toContain('deliveries ← GT_DELIVERIES: its rows start the run in the table — the SELECT at L104 is in a routine folded into the run order (runSteps, U00), which has no step of its own');
+
+    // 3.9.0 reads the filter `wbstk <> 'C'` of that SELECT as a rule, so the routine is a step of its own and the rows
+    // reach the table there.
+    const now = prepared(read(FREIGHT));
+    const contractNow = fileOf(now.scaffold.files, 'srv/lib/input-contract.ts');
+    expect(contractNow).toMatch(/export function seedOf\(inputs: Inputs\): Partial<Locals> \{\n {2}return \{ dbKna1: inputs\.kna1,/);
+    expect(contractNow).toMatch(/export function handedInOf\(inputs: Inputs\): Partial<Locals> \{\n {2}return \{ gtDeliveries: inputs\.deliveries \};/);
+    expect(fileOf(withTrace(now.plan, now.scaffold, now.scaffold.files, []).files, 'TRACE.md')).toContain(
+      'deliveries ← GT_DELIVERIES: its rows reach the table where the SELECT fills it (L104 in readDeliveries, U02)',
+    );
   });
 
   test('defect 2: the checks run with the seam granted, the seam refuses without it, and a refusal names the authorization check', () => {
@@ -161,7 +172,7 @@ test.describe('the trial run of the 1,000-line starter example (3.0.17 criterion
           'const denied = guard_G0200(sel, st, null, { sySubrc: authority_L197() });',
           'if (denied) return denied;',
           'if (sel.upd) {',
-          '  const change = guard_G0208(sel, st, null, { sySubrc: authority_L205() });',
+          '  const change = guard_BR_020_G0208(sel, st, null, { sySubrc: authority_L205() });',
           '  if (change) return change;',
           '}',
         ].join('\n'),
@@ -231,8 +242,10 @@ test.describe('the trial run of the 1,000-line starter example (3.0.17 criterion
   test('defect 4: the CAP service names the line once', () => {
     const p = prepared(read(EXAMPLE));
     const guards = fileOf(p.scaffold.files, 'srv/lib/guards.ts');
-    expect(guards).toContain(`message: "L188: p_days LT 0 — MESSAGE e001 WITH 'Days cannot be negative'"`);
-    expect(guards).not.toMatch(/"L(\d+), L\1: /);
+    expect(guards).toContain(`message: "BR-018, L188: p_days LT 0 — MESSAGE e001 WITH 'Days cannot be negative'"`);
+    // Before 3.9.0 the check carried no rule and the line stood alone.
+    expect(fileOf(prepared(read(EXAMPLE), 'node', '3.8.0').scaffold.files, 'srv/lib/guards.ts')).toContain(`message: "L188: p_days LT 0 — MESSAGE e001 WITH 'Days cannot be negative'"`);
+    expect(guards).not.toMatch(/L(\d+), L\1: /);
     expect(fileOf(p.scaffold.files, 'srv/service.ts')).toContain("e.message.startsWith(e.rule + ':') || e.message.startsWith(e.rule + ',') ? e.message : e.rule + ': ' + e.message");
   });
 });

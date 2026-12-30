@@ -170,7 +170,15 @@ test.describe('what the code gives away', () => {
     expect(certain[0].text).toBe('One routine of 3 lines is never called from anywhere in this program. Is it still needed?');
     // One computed PERFORM and nothing is certain.
     const computed = UNCALLED.replace("  PERFORM used.", "  PERFORM used.\n  DATA lv_form TYPE string VALUE 'USED'.\n  PERFORM (lv_form) IN PROGRAM z_uncalled.");
-    expect(allCodeFindings({ source: computed, engineVersion: APP_VERSION }).findings).toEqual([]);
+    expect(allCodeFindings({ source: computed, engineVersion: '3.8.0' }).findings).toEqual([]);
+    // From 3.9.0 a name the source closes is read: LV_FORM is only ever 'USED', so OBSOLETE is still called by nothing.
+    expect(allCodeFindings({ source: computed, engineVersion: APP_VERSION }).findings).toEqual([
+      expect.objectContaining({ reader: 'unreachable-code', anchor: 'L9-11', ask: 'it' }),
+    ]);
+    // Filled from the selection screen, the name may be any FORM.
+    const open = UNCALLED.replace('START-OF-SELECTION.\n  PERFORM used.', 'PARAMETERS p_form TYPE string.\nSTART-OF-SELECTION.\n  PERFORM used.\n  PERFORM (p_form) IN PROGRAM z_uncalled.');
+    expect(open).toContain('p_form');
+    expect(allCodeFindings({ source: open, engineVersion: APP_VERSION }).findings).toEqual([]);
     // A subroutine pool or an include is called from outside.
     expect(allCodeFindings({ source: UNCALLED.replace('REPORT z_uncalled.', ''), engineVersion: APP_VERSION }).findings).toEqual([]);
     // An engine older than 3.0.18 did not read reachability this carefully.

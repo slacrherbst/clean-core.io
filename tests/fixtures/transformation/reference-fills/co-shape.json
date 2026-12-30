@@ -42,7 +42,7 @@
       "let total = '0.00';",
       "const kept: typeof st.local.gtRcv = [];",
       "for (const r of st.local.gtRcv) {",
-      "  if (skip_G0074(sel, st, r)) continue;",
+      "  if (skip_BR_007_G0074(sel, st, r)) continue;",
       "  kept.push(r);",
       "  const share = dec.div(dec.mul(r.amount, r.quota, 6), '100', 2);",
       "  total = dec.add(total, share, 2);",

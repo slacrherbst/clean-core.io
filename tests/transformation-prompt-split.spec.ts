@@ -199,14 +199,16 @@ test('the starter examples, shipped and retired, keep their units, split nothing
     'Z_BUSINESS_PARTNER_SYNC.txt': 4,
     'Z_EMPLOYEE_EXPENSE_VAL.txt': 3,
     'Z_INVOICE_EXTRACTOR.txt': 3,
-    'Z_MATERIAL_STOCK_CALC.txt': 3,
-    'Z_MM_PO_APPROVAL.abap': 22,
+    // 3.9.0: a FORM that carries a rule now (a condition without a fixed value, a filter of a read) is a unit of its own
+    // instead of folded: 3, 22 (CHECK_COST_CENTER, FIND_MANAGER) and 12 (READ_DELIVERIES) before.
+    'Z_MATERIAL_STOCK_CALC.txt': 4,
+    'Z_MM_PO_APPROVAL.abap': 24,
     // 8 since scaffold 17: six methods of three local classes (three were lost by name) and the FORM the process begins at.
     'Z_ORDER_INTEGRITY_CHECK.txt': 8,
     'Z_SALES_ORDER_CREATOR.txt': 3,
     // 3.0.19: the key-user example — two BAdI methods, two FORMs.
     'Z_SD_DELIVERY_PRIORITY.abap': 4,
-    'Z_SD_FREIGHT_RATE_CHECK.abap': 12,
+    'Z_SD_FREIGHT_RATE_CHECK.abap': 13,
   };
   expect(corpusFiles()).toEqual(Object.keys(UNITS).sort());
   for (const [file, count] of Object.entries(UNITS)) {

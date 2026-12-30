@@ -1,12 +1,10 @@
 import { test, expect } from '@playwright/test';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { deriveBusinessRules } from '../lib/abap/business-rule-set';
 import {
   ENGINE_CASE_PREFIX,
   ENGINE_CASES_FILE,
   countEngineCases,
-  deriveEngineCases,
   divRound,
   engineCaseCountsSentence,
   engineCaseOf,
@@ -19,6 +17,7 @@ import {
 import { CASE_ASSESSMENT_WORD, assessCase, assessmentSummary, countAssessments } from '../lib/testing-rule-trace';
 import { testFactsOf } from '../lib/delivery-facts';
 import { createDeliveryBundle } from '../lib/delivery-package';
+import { APP_VERSION } from '../lib/version';
 import { sha256Hex } from '../lib/artefact-digest';
 import { deriveEngineCasesOf, engineCaseProvenance } from '../lib/engine-case-provenance';
 
@@ -119,7 +118,8 @@ START-OF-SELECTION.
   lv_discount = lv_netwr * lv_rate / 100.
 `;
 
-const derive = (src: string) => deriveEngineCases(src, deriveBusinessRules(src).rules).cases;
+/** The product's derivation (`deriveEngineCasesFor`), read with this release's engine. From 3.9.0 a condition without a fixed value is a rule. */
+const derive = (src: string) => deriveEngineCasesOf(src)!.cases;
 const lineOf = (src: string, n: number) => src.split('\n')[n - 1].trim();
 const byKind = (cases: EngineTestCase[], kind: string, field?: string) =>
   cases.filter((c) => c.engineCase.kind === kind && (field === undefined || c.engineCase.trace.field === field));
@@ -206,7 +206,7 @@ test.describe('CO-shaped allocation (P DECIMALS 2 and 6)', () => {
     const quota = negatives.find((c) => c.engineCase.trace.ruleId === 'BR-001')!;
     expect(quota.engineCase.examples[0].input).toMatch(/^GV_QUOTA_SUM = 100\.000001; every other guard satisfied: /);
     expect(quota.engineCase.examples[0].input).toContain('the check at L18 (GT_RECEIVERS filled (not initial))');
-    expect(quota.engineCase.examples[0].input).toContain('the check at L30 (GS_RECEIVER-KOSTL different from P_SENDER)');
+    expect(quota.engineCase.examples[0].input).toContain('BR-002 (GS_RECEIVER-KOSTL different from P_SENDER)');
     expect(quota.engineCase.examples[0].expected).toMatch(/^refused by BR-001 — and by no other check/);
     expect(quota.derivedFrom).toEqual({ kind: 'rule', ref: 'BR-001', lines: [{ start: 25, end: 25 }], quote: 'IF gv_quota_sum > 100.' });
 
@@ -335,9 +335,9 @@ test.describe('SD-shaped discount', () => {
   test('a cap read through a constant is a guard with the constant\'s value', () => {
     const negatives = byKind(cases, 'guard-breaks-one');
     const capCase = negatives.find((c) => c.engineCase.trace.ruleId === 'BR-001')!;
-    expect(capCase.engineCase.examples[0].input).toBe('P_RATE = 30.01; every other guard satisfied: the check at L15 (P_RATE = 0.00)');
+    expect(capCase.engineCase.examples[0].input).toBe('P_RATE = 30.01; every other guard satisfied: BR-002 (P_RATE = 0.00)');
     const negative = negatives.find((c) => c.engineCase.trace.lines[0].start === 15)!;
-    expect(negative.engineCase.trace.ruleId).toBeUndefined();
+    expect(negative.engineCase.trace.ruleId).toBe('BR-002');
     expect(negative.engineCase.examples[0].input).toBe('P_RATE = -0.01; every other guard satisfied: BR-001 (P_RATE = 30.00)');
     const r2 = byKind(cases, 'guard-exclusion-necessary').find((c) => c.engineCase.trace.ruleId === 'BR-001')!;
     expect(r2.engineCase.examples[1]).toMatchObject({ input: 'request R2: R1 with P_RATE = 30.00 only', expected: 'not refused by BR-001: processing goes past L11' });
@@ -346,10 +346,10 @@ test.describe('SD-shaped discount', () => {
   test('a value that fits the declaration but breaks a check is expected to be refused by that check', () => {
     const max = one(cases, 'precision-max', 'p_rate');
     expect(expectedFor(max, 'P_RATE = 999.99')).toBe('fits P(5,2) exactly (999.99), then refused by BR-001 (p_rate > gc_max_discount) as in the original');
-    expect(expectedFor(max, 'P_RATE = -999.99')).toBe('fits P(5,2) exactly (-999.99), then refused by the check at L15 (p_rate < 0) as in the original');
+    expect(expectedFor(max, 'P_RATE = -999.99')).toBe('fits P(5,2) exactly (-999.99), then refused by BR-002 (p_rate < 0) as in the original');
     const round = one(cases, 'precision-rounding', 'p_rate');
     expect(expectedFor(round, 'P_RATE = 0.005')).toBe('kept as 0.01');
-    expect(expectedFor(round, 'P_RATE = -0.005')).toBe('kept as -0.01, then refused by the check at L15 (p_rate < 0) as in the original');
+    expect(expectedFor(round, 'P_RATE = -0.005')).toBe('kept as -0.01, then refused by BR-002 (p_rate < 0) as in the original');
     // the working variable without a check keeps the plain expectation
     expect(expectedFor(one(cases, 'precision-max', 'lv_discount'), 'LV_DISCOUNT = 9999999.99')).toBe('accepted; kept exactly as 9999999.99');
     // the constant itself gets no case
@@ -377,9 +377,9 @@ test.describe('the generated suite carries the engine cases', () => {
     const counts = countEngineCases(withEngineCases(model, engine) as Array<Record<string, unknown>>);
     expect(counts.model).toBe(1);
     expect(counts.engine).toBe(engine.length);
-    expect(counts.byFamily).toEqual({ precision: 20, guard: 6, contract: 4, 'run-identity': 1 });
+    expect(counts.byFamily).toEqual({ precision: 20, guard: 6, contract: 4, 'run-identity': 1, rule: 1 });
     expect(engineCaseCountsSentence(counts)).toBe(
-      `1 case written by the testing model · ${engine.length} derived by Clean-Core.io from the original (20 precision, 6 guard, 4 input contract, 1 run identity)`,
+      `1 case written by the testing model · ${engine.length} derived by Clean-Core.io from the original (20 precision, 6 guard, 4 input contract, 1 run identity, 1 business rule)`,
     );
   });
 
@@ -413,9 +413,15 @@ test.describe('the generated suite carries the engine cases', () => {
 
     // The cases count as derived by Clean-Core.io only against the signed
     // source they reproduce from (QA review of 2e6596ddbbc8, 0297134b3b87).
-    const signed = { activeRunId: 'run-1', legacyCode: CO, inputFingerprint: { sha256: sha256Hex(CO) } };
+    const signed = { activeRunId: 'run-1', analyzerVersion: APP_VERSION, legacyCode: CO, inputFingerprint: { sha256: sha256Hex(CO) } };
     const facts = testFactsOf({ testCases: merged, ...signed } as unknown as Parameters<typeof testFactsOf>[0], []);
-    expect(facts.detail).toContain(`Scenarios: 1 case written by the testing model · ${engine.length} derived by Clean-Core.io from the original (20 precision, 6 guard, 4 input contract, 1 run identity).`);
+    expect(facts.detail).toContain(`Scenarios: 1 case written by the testing model · ${engine.length} derived by Clean-Core.io from the original (20 precision, 6 guard, 4 input contract, 1 run identity, 1 business rule).`);
+    // A run without the stamp was signed by an older engine: its cases are the ones that engine derives, 31.
+    const before = deriveEngineCasesOf(CO, null)!.cases;
+    const old = { ...signed, analyzerVersion: undefined, testCases: withEngineCases(model, before) };
+    expect(testFactsOf(old as unknown as Parameters<typeof testFactsOf>[0], []).detail).toContain(
+      'Scenarios: 1 case written by the testing model · 31 derived by Clean-Core.io from the original (20 precision, 6 guard, 4 input contract, 1 run identity).',
+    );
 
     const page = readFileSync(join(__dirname, '..', 'app', '(app)', 'project', '[projectId]', 'delivery', 'page.tsx'), 'utf8');
     expect(page).toMatch(/bundle\.file\(ENGINE_CASES_FILE, engineCasesJson, 'engine'\)/);

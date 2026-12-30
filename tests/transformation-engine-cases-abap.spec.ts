@@ -161,7 +161,9 @@ test.describe('(7) the engine cases run in ABAP', () => {
         return [name, `${cases.length - skipped}/${cases.length}`];
       }),
     );
-    expect(counts).toEqual({ 'co-shape': '32/41', 'pp-shape': '26/30', 'sd-shape': '20/25', 'PO demo': '24/27' });
+    // 3.9.0 adds two kinds of case the logic class alone cannot run, each skipped with its reason: the original's branch
+    // at the boundary of a rule, and a failing call nothing checks. Every case that ran before still runs.
+    expect(counts).toEqual({ 'co-shape': '32/41', 'pp-shape': '26/32', 'sd-shape': '20/26', 'PO demo': '24/38' });
   });
 
   test('deterministic: the same source gives the same include', () => {

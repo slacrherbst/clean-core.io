@@ -21,15 +21,16 @@ const names = (plan: ReturnType<typeof planOf>['plan']) => plan.units.map((u) =>
 
 test.describe('the PO demo, as measured for the design (§10)', () => {
   // The design was measured on the PO demo as it shipped until 3.0.17, with its twelve routines nothing performed.
-  test('22 reachable of 35 routines, 13 unreachable, 3 folded — 19 fill units and the orchestrator', () => {
+  test('22 reachable of 35 routines, 13 unreachable, 2 folded — 20 fill units and the orchestrator', () => {
     const { plan } = planOf(readExampleAsOf3017('Z_MM_PO_APPROVAL.abap'));
     expect(plan.stats.routines).toBe(35);
     expect(plan.stats.reachable).toBe(22);
     expect(plan.stats.unreachable).toBe(13);
-    expect(plan.stats.folded).toBe(3);
+    // 3.9.0 reads the filter of FIND_MANAGER as a rule, so the FORM is a unit of its own; 3 folded and 19 units before.
+    expect(plan.stats.folded).toBe(2);
     expect(plan.stats.fixtures).toBe(0);
-    expect(plan.stats.routineUnits).toBe(19);
-    expect(plan.stats.units).toBe(20);
+    expect(plan.stats.routineUnits).toBe(20);
+    expect(plan.stats.units).toBe(21);
     expect(plan.units[0]).toMatchObject({ id: 'U00', kind: 'orchestrator', fn: 'runSteps', file: 'srv/process.ts' });
     expect(plan.notCarried.filter((n) => n.reason === 'unreachable')).toHaveLength(13);
     expect(plan.stats.overSoftBudget).toEqual([]);
@@ -49,16 +50,17 @@ test.describe('the PO demo, as measured for the design (§10)', () => {
     expect(planOf(poDemo()).plan.digest).toBe(plan.digest);
   });
 
-  test('since 3.0.18: 25 routines, every one reached, 4 folded — 21 fill units and the orchestrator, every guard carried', () => {
+  test('since 3.0.18: 25 routines, every one reached, 2 folded — 23 fill units and the orchestrator, every guard carried', () => {
     // The ten routines nothing called are cut, and CHECK_REQUISITION calls the material-status and account-assignment
     // checks, so the two guards that stood in unreached code are carried by units now.
     const { plan } = planOf(poDemo());
     expect(plan.stats.routines).toBe(25);
     expect(plan.stats.reachable).toBe(25);
     expect(plan.stats.unreachable).toBe(0);
-    expect(plan.stats.folded).toBe(4);
-    expect(plan.stats.routineUnits).toBe(21);
-    expect(plan.stats.units).toBe(22);
+    // 3.9.0: CHECK_COST_CENTER and FIND_MANAGER carry a rule each, so both are units; 4 folded and 21 units before.
+    expect(plan.stats.folded).toBe(2);
+    expect(plan.stats.routineUnits).toBe(23);
+    expect(plan.stats.units).toBe(24);
     expect(plan.notCarried).toEqual([]);
     expect(plan.stats.guards).toMatchObject({ total: 17, notCarried: 0 });
     expect(plan.stats.overSoftBudget).toEqual([]);
@@ -249,10 +251,11 @@ test.describe('the CO shape', () => {
     const dropped = decided.guards.find((g) => g.rule === 'BR-003')!;
     expect(dropped).toMatchObject({ carried: false, decision: 'drop', unitId: null });
     const validate = decided.units.find((u) => u.routine === 'VALIDATE_POLICY')!;
-    expect(validate.rules).toEqual(['BR-004']);
+    expect(validate.rules).toEqual(['BR-004', 'BR-006']);
     expect(validate.guards).not.toContain(dropped.id);
     expect(decided.digest).not.toBe(open.digest);
-    expect(decided.stats.rules).toEqual({ keep: 0, change: 1, drop: 1, open: 1 });
+    // Open: BR-002, and since 3.9.0 the conditions without a fixed value at L58 (BR-006) and L128 (BR-008).
+    expect(decided.stats.rules).toEqual({ keep: 0, change: 1, drop: 1, open: 3 });
   });
 });
 
