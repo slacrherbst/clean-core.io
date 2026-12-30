@@ -114,7 +114,9 @@ test.describe('Transformation', () => {
     expect(src).toContain('const draftCompany = modelAvailability.known ? providerCompanyOf(modelAvailability.provider) : null;');
     expect(src).toContain('const generateLabel = files.length > 0 ? regenerateDraftLabel(draftCompany) : generateDraftLabel(draftCompany);');
     // The label sits alone in a wrapping span (e5c78bd1): the provider makes it long, and on a phone it wraps.
-    expect(src).toMatch(/onClick=\{startGeneration\}[\s\S]{0,400}data-generate-code=""\s*>\s*<span className="min-w-0 text-left leading-snug whitespace-normal">\{generateLabel\}<\/span>\s*<\/CcButton>/);
+    expect(src).toMatch(/<UiButton[\s\S]{0,900}onClick=\{startGeneration\}[\s\S]{0,400}data-generate-code=""\s*>\s*\{generateLabel\}\s*<\/UiButton>/);
+    // The kit's button wraps by itself: nothing in it keeps a label on one line.
+    expect(read('components/ui393/ui393.css').match(/\.u3-btn \{[^}]*\}/)![0]).not.toContain('nowrap');
     expect(src).toMatch(/<QualityTips[\s\S]*?onGenerate=\{startGeneration\}\s*generateLabel=\{generateLabel\}/);
     expect(code('components/transformation/QualityTips.tsx')).toMatch(/data-generate-now=""\s*>\s*<span className="min-w-0 text-left leading-snug whitespace-normal">\{generateLabel \?\? \(regenerate \? wt\('transformation\.regenerateNow'\) : wt\('transformation\.generateNow'\)\)\}<\/span>\s*<\/CcButton>/);
   });

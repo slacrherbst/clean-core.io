@@ -118,48 +118,17 @@ test.describe('what typed text states', () => {
   });
 });
 
-test.describe('the combobox, from its source', () => {
-  const src = fs.readFileSync(path.resolve(__dirname, '..', 'components/tco/EconomicsChecklist.tsx'), 'utf8');
-  const field = src.slice(src.indexOf('export function CurrencyField'), src.indexOf('export function CadenceField'));
+test.describe('the currency on the page, from its source', () => {
+  // 3.9.3: a native list of every named currency, with "Another currency…" at its end; the combobox is gone.
+  const view = fs.readFileSync(path.resolve(__dirname, '..', 'components/economics/EconomicsView.tsx'), 'utf8');
 
-  test('is a combobox with a listbox of options, and names the active one', () => {
-    expect(field).toContain('role="combobox"');
-    expect(field).toContain('aria-autocomplete="list"');
-    expect(field).toMatch(/aria-expanded=\{expanded\}/);
-    expect(field).toMatch(/aria-controls=\{listId\}/);
-    // The active entry is a listed currency or "Other currency…" (owner, 12.10.2026).
-    expect(field).toMatch(/aria-activedescendant=\{activeId\}/);
-    expect(field).toMatch(/const activeId = activeMatch\s*\? optionId\(activeMatch\.option\.code\)/);
-    // The id it names is the id the active option carries — a listed currency's
-    // and "Other currency…"'s alike (QA 5ec8488a, c2cc1614def3: the assertion the
-    // "Other" change replaced named only the listed half).
-    expect(field).toMatch(/const activeId = activeMatch\s*\? optionId\(activeMatch\.option\.code\)\s*: expanded && active === otherIndex\s*\? otherOptionId\s*: undefined;/);
-    expect(field).toMatch(/const activeMatch = expanded && active >= 0 && active < otherIndex \? matches\[active\] : undefined;/);
-    expect(field).toMatch(/const otherIndex = matches\.length;/);
-    expect(field).toMatch(/id=\{optionId\(m\.option\.code\)\}\s*role="option"[\s\S]*?data-active=\{i === active \? 'true' : undefined\}/);
-    expect(field).toMatch(/id=\{otherOptionId\}\s*role="option"[\s\S]*?data-active=\{active === otherIndex \? 'true' : undefined\}/);
-    expect(field).toContain('const otherOptionId = `${listId}-other`;');
-    expect(field).toContain('const optionId = (code: string) => `${listId}-${code}`;');
-    expect(field).toContain('role="listbox"');
-    expect(field).toContain('role="option"');
-    expect(field).toMatch(/aria-selected=\{selected\}/);
-    // Code, name and sign in every option.
-    expect(field).toContain('{m.option.code}');
-    expect(field).toContain('{m.option.name}');
-    expect(field).toContain('{m.option.symbol}');
-  });
-
-  test('answers the four keys', () => {
-    for (const key of ['ArrowDown', 'ArrowUp', 'Enter', 'Escape']) expect(field, key).toContain(`'${key}'`);
-  });
-
-  test('keeps the field the specs and the save address, and starts from no currency', () => {
-    expect(field).toContain('data-cost-field="currency"');
-    const page = fs.readFileSync(path.resolve(__dirname, '..', 'app/(app)/project/[projectId]/tco/page.tsx'), 'utf8');
-    // One set of assumptions, starting from nothing stated (ADR-128): the currency is '' until the reader picks one.
-    expect(page).toMatch(/\[assumptions, setAssumptions\] = useState<CostAssumptions>\(initialCostAssumptions\)/);
-    // Picking is the only way a listed currency gets in: nothing in the field picks one by itself.
-    expect(field).not.toMatch(/onChange\((['"])[A-Z]{3}\1\)/);
-    expect(field).not.toMatch(/CURRENCY_OPTIONS\[0\]/);
+  test('every listed currency can be picked by name, the stored one stays, and another opens a three-letter field', () => {
+    expect(view).toContain('CURRENCY_OPTIONS.map(');
+    expect(view).toContain('data-cost-field="currency"');
+    expect(view).toContain('data-economics-currency-other=""');
+    expect(view).toContain('data-cost-field="currency-other"');
+    expect(view).toContain('readOtherCurrency(');
+    expect(view).toContain('Its three-letter ISO code.');
+    expect(view).toMatch(/maxLength=\{3\}/);
   });
 });

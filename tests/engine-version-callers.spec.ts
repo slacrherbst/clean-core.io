@@ -38,6 +38,8 @@ const POSITIONAL: Readonly<Record<string, number>> = {
   deriveBusinessRules: 2,
   deriveBusinessRulesFrom: 4,
   // The readings over them that default it for the specs, as the derivation does.
+  // 3.9.3: the Business view is read in the worker; the version is named by whoever asks for it.
+  businessViewOffThread: 2,
   deriveCounterCheckScenarios: 2,
   deriveStandardCoverage: 3,
   deriveUserChange: 3,
@@ -129,7 +131,8 @@ const NEW_RUN = new Set([
   'lib/demo-workspace.ts#buildDemoWorkspace',
   'app/(app)/demo/[stage]/page.tsx#DemoStagePage', // 3.9.3: the demo's Documentation, read on the server by this engine
   'components/demo/DemoTesting.tsx#DemoTesting', // 3.5.0 (ADR-131 S12): the demo's rules and acceptance checks, by this engine
-  'components/demo/DemoAnalyzeManagement.tsx#DemoAnalyzeManagement', // 26.11.2026 (Q8): the demo's Management view, by this engine
+  'lib/demo-analyze.ts#buildDemoAnalyze', // 3.9.3 (ADR-154): the demo's three views, by this engine
+  'components/delivery/DemoDelivery.tsx#DemoDelivery', // 3.9.3: how many cases the demo has, by this engine
   'scripts/diagnose-design-pipeline.ts#main', // a diagnostic over this engine
   // 3.0.18 (`extractDataCoupling`): each reads a source no run has signed yet.
   'app/(app)/project/[projectId]/analyze/page.tsx#handleAnalyze', // the analysis being made

@@ -164,8 +164,10 @@ test.describe('a project starts on its full map (ADR-072)', () => {
     await page.goto(`${here.pathname}?view=management#need`, { waitUntil: 'domcontentloaded' });
     await page.waitForURL(/\/analyze(\?view=business)?#process-map$/, { timeout: 60000 });
     await page.goto(`${here.pathname}/redesign`, { waitUntil: 'domcontentloaded' });
-    await page.locator('[data-decide-option="rebuild"]').click({ timeout: 90000 });
+    await page.locator('[data-u3-way="rebuild"]').click({ timeout: 90000 });
     const line = page.locator('[data-decide-need-process]');
+    // The questions and the process line stand in a fold of the way "Rebuild".
+    await page.locator('[data-decide-questions] summary').click();
     await expect(line).toContainText(`${steps} step`, { timeout: 30000 });
     await expect(line).toContainText(`${decisions} decision point`);
     await expect(line).not.toContainText('Nothing on record');

@@ -5,7 +5,7 @@ import { WithLines } from './LineChip';
 import type { Lines } from './Parts';
 
 /** The ways of the program as four cards, one selected (ink). */
-export function WayPicker<T extends string>({ label, value, options, onPick }: { label: string; value: T; options: ReadonlyArray<{ value: T; title: string; text: string }>; onPick: (value: T) => void }) {
+export function WayTabs<T extends string>({ label, value, options, onPick }: { label: string; value: T; options: ReadonlyArray<{ value: T; title: string; text: string }>; onPick: (value: T) => void }) {
   return (
     <div role="group" aria-label={label} className="u3-wpick">
       {options.map((o) => (

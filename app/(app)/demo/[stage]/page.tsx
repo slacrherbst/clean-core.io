@@ -28,9 +28,12 @@ import { DEMO_PROJECT_TITLE, DEMO_STRIP_NOTICE } from '@/lib/demo-marks';
 export const revalidate = 300;
 
 // `analyze` has its own page since 3.1.0 (`app/(app)/demo/analyze/page.tsx`):
-// the demo opens there, in the Business view, like a project (plan AB-2, O10).
+// the demo opens there, in the Business view, like a project (plan AB-2, O10). `tco` has its own since 3.9.3
+// (`app/(app)/demo/tco/page.tsx`): it feeds the product's own view.
+const OWN_PAGE: ReadonlySet<PhaseKey> = new Set(['analyze', 'tco']);
+
 export function generateStaticParams() {
-  return PHASES.filter((p) => p.key !== 'analyze').map((p) => ({ stage: p.key }));
+  return PHASES.filter((p) => !OWN_PAGE.has(p.key)).map((p) => ({ stage: p.key }));
 }
 
 export const metadata: Metadata = {

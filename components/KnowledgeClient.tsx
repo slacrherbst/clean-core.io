@@ -68,7 +68,7 @@ export default function KnowledgeClient() {
       
       {/* FAQ Section (2/3 width) */}
       <div className="lg:col-span-2 space-y-6">
-        <div className="bg-cc-surface rounded-3xl p-6 sm:p-8 border border-cc-line space-y-6">
+        <div className="bg-cc-surface rounded-cc-card p-6 sm:p-8 border border-cc-line space-y-6">
           <div className="space-y-1">
             <h2 className="text-2xl font-extrabold text-cc-ink flex items-center gap-3">
               <HelpCircle className="text-cc-brand-strong" aria-hidden="true" /> Frequently Asked Questions
@@ -141,7 +141,7 @@ export default function KnowledgeClient() {
 
       {/* Glossary / Definitions Section (1/3 width) */}
       <div className="space-y-6">
-        <div className="bg-cc-surface rounded-3xl p-6 sm:p-8 border border-cc-line space-y-6">
+        <div className="bg-cc-surface rounded-cc-card p-6 sm:p-8 border border-cc-line space-y-6">
           <h2 className="text-xl font-extrabold text-cc-ink flex items-center gap-2">
             <Database size={18} className="text-cc-brand-strong" aria-hidden="true" /> Key Terms
           </h2>

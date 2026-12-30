@@ -108,8 +108,8 @@ test.describe('every choice has one address', () => {
     for (const view of ['DesignBusiness', 'DesignIt', 'DesignManagement']) expect(read(`components/design/${view}.tsx`), view).toContain('id="architect-sign-off"');
     expect(read('components/workspace/DecisionOptions.tsx')).toContain('id="decision-options"');
     expect(read('components/workspace/BusinessRulesEditor.tsx')).toContain("BUSINESS_RULES_ID = 'business-rules'");
-    const tco = read('components/tco/EconomicsObjectPage.tsx');
-    for (const id of ['economics-assumptions', 'economics-effort', 'economics-answer', 'economics-compare']) {
+    const tco = read('components/economics/EconomicsView.tsx');
+    for (const id of ['economics-assumptions', 'economics-effort', 'economics-cadence', 'economics-answer', 'economics-compare']) {
       expect(tco, id).toContain(id);
     }
     expect(read('components/requirements/SpecDocument.tsx')).toContain('id={`req-${r.id}`}');
@@ -129,12 +129,12 @@ test.describe('every choice has one address', () => {
     );
   });
 
-  test('the demo: tools under /demo, the views under /demo/workspace', () => {
+  test('the demo: tools under /demo, the views on its Analyze', () => {
     expect(choiceHref({ base: '/demo', choice: 'design.target-signoff', view: 'management', origin: 'management.rests-on.contract' })).toBe(
       '/demo/design?view=management&origin=management.rests-on.contract#architect-sign-off',
     );
     expect(choiceHref({ base: '/demo', choice: 'management.options', origin: 'delivery.still-needed' })).toBe(
-      '/demo/workspace?view=management&origin=delivery.still-needed#decision-options',
+      '/demo/analyze?view=management&origin=delivery.still-needed#decision-options',
     );
   });
 
@@ -286,7 +286,7 @@ test.describe('the way back goes one level, to the place that asked', () => {
       `${BASE}/analyze?view=business`,
     );
     expect(originBackHref({ base: BASE, origin: 'workspace.status', search: '' })).toBe(`${BASE}/analyze`);
-    expect(originBackHref({ base: '/demo', origin: 'management.options' })).toBe('/demo/workspace?view=management#decision-options');
+    expect(originBackHref({ base: '/demo', origin: 'management.options' })).toBe('/demo/analyze?view=management#decision-options');
     expect(originBackHref({ base: '/demo', origin: 'delivery.next', search: '?view=it' })).toBe('/demo/delivery?view=it#delivery-next');
     expect(originBackHref({ base: BASE, origin: 'evil' as OriginKey })).toBeNull();
   });
@@ -329,7 +329,7 @@ test.describe('the way back goes one level, to the place that asked', () => {
     });
     // The demo's way back to an origin stays in the demo.
     expect(stageBackLink({ projectId: '', search: '?view=it&origin=management.options', demo: true })).toMatchObject({
-      origin: { href: '/demo/workspace?view=management#decision-options' },
+      origin: { href: '/demo/analyze?view=management#decision-options' },
     });
   });
 });

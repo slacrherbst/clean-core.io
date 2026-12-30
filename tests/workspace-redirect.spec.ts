@@ -152,7 +152,7 @@ test.describe('the ways in land there without a hop', () => {
     );
     expect(choiceHref({ base: '/project/p1', choice: 'it.target', view: 'management' })).toBe('/project/p1/analyze?view=it#it-target-profile');
     // The demo keeps its own workspace.
-    expect(choiceHref({ base: '/demo', choice: 'management.confirm', view: 'it' })).toBe('/demo/workspace?view=management#decision-card');
+    expect(choiceHref({ base: '/demo', choice: 'management.confirm', view: 'it' })).toBe('/demo/analyze?view=management#decision-card');
   });
 
   test('the page is the redirect and nothing else: no shell, no read, no write', () => {

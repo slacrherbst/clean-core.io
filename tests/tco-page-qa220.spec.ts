@@ -12,7 +12,7 @@ import { signInViaLanding } from './helpers/sign-in';
  *   - ffddf6b4fee6 — a project read that fails is not a project without a score;
  *   - b23daef11548 — a score from a run of a previous source is not modelled
  *     against the current source's line count;
- *   - 246b1ea24dbc — the line count holds the uploaded size (420 lines here), now under "Model another size";
+ *   - 246b1ea24dbc — the line count holds the uploaded size (420 lines here), now beside the days;
  *   - 2289f335cbb4 belonged to the demonstration forecast's sliders, which left with ADR-128 (2).
  *
  * Needs the app and the emulators.
@@ -110,6 +110,6 @@ test('the line count holds the uploaded size (246b1ea24dbc)', async ({ page }) =
   await page.waitForSelector('[data-economics-page]', { timeout: 30000 });
   // 420 lines used to become 1,000 on a slider with a higher minimum; the count is said as it is.
   await expect(page.locator('[data-economics-rest="lines"]')).toContainText(`${LOC} lines`);
-  await page.locator('[data-economics-model-size-open]').click();
+  // Another size is tried beside the days, and starts from the program's own.
   await expect(page.locator('[data-economics-model-size]')).toHaveValue(String(LOC));
 });

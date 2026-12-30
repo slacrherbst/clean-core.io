@@ -3,7 +3,7 @@ import { seedStageProject, signInThroughForm } from './helpers/seed-project';
 import { adminGetDoc, adminMergeDoc } from './helpers/admin-seed';
 
 /**
- * The controls of the architecture picture on Design's IT view, and the one confirmation.
+ * The controls of the architecture picture on Design's IT view, and where a target is recorded.
  *
  * Owner, 02.10.2026 (translated): "the buttons in design don't work properly, ... make sure everything can be navigated
  * cleanly". The zoomed drawing with its full screen is gone since 3.9.3 (DESIGN.md §2.13): the parts of the target are
@@ -11,12 +11,10 @@ import { adminGetDoc, adminMergeDoc } from './helpers/admin-seed';
  * part is reached by pointer and by keyboard, nothing lies over it, the panel names the part picked, and the parts it
  * uses lead on from there.
  *
- *   "when I press confirm target in design, a small dialog box has to open so that I confirm it, otherwise it is easy
- *   to click by mistake"
+ * Design confirms no target (ADR-145): the decision is recorded on the Decide page, with one click that can be taken
+ * back (3.9.3).
  *
- * The decision asks first (ADR-145). Cancel and Escape write nothing; only the box's own button records.
- *
- * `DESIGNCTL_SHOTS=<dir>` writes screenshots of the picture and the question at 1440 and 390 px.
+ * `DESIGNCTL_SHOTS=<dir>` writes screenshots of the picture and of Decide at 1440 and 390 px.
  */
 
 const SHOTS = process.env.DESIGNCTL_SHOTS;
@@ -49,7 +47,6 @@ async function openDesign(page: Page, prefix: string, view: 'it' | 'management' 
   }
   return seeded;
 }
-
 
 test('every part of the picture is picked by pointer and keyboard, says what it is, and leads to the parts it uses', async ({ page }) => {
   test.setTimeout(300_000);
@@ -103,64 +100,42 @@ test('every part of the picture is picked by pointer and keyboard, says what it 
   await expect(contract).toContainText('Rejected: ');
 });
 
-test('the one confirmation asks first: Cancel and Escape write nothing, its own button records the decision (ADR-145)', async ({ page }) => {
+test('one click on the Decide page records the decision; Design never confirms a target (ADR-145, 3.9.3)', async ({ page }) => {
   test.setTimeout(300_000);
   const seeded = await openDesign(page, 'dctl-confirm', 'management');
   // Design no longer confirms a target: the route is recorded with the decision on the Decide page.
   await expect(page.locator('[data-design-confirm]')).toHaveCount(0);
   await page.goto(`/project/${seeded.projectId}/redesign`, { waitUntil: 'domcontentloaded' });
   await expect(page.locator('[data-decide-state="choosing"]')).toBeVisible({ timeout: 120_000 });
-  const opener = page.locator('[data-decide-record]');
-  const box = page.locator('[data-cc-message-box]');
-  // The rich fixture's contract carries a blocking limit: a Rebuild on its route cannot be confirmed, and the button
-  // says so before a click instead of offering one the server refuses (decision-blocked).
-  await page.locator('[data-decide-option="rebuild"]').click();
-  await expect(page.locator('[data-decide-bar-summary]')).toContainText('A limit of the architecture contract blocks a Rebuild on this route', { timeout: 120_000 });
-  await expect(opener).toBeDisabled();
-  // Retire, with its reason, is recordable.
-  await page.locator('[data-decide-option="retire"]').click();
+  const record = page.locator('[data-decide-record]');
+  // The rich fixture's contract carries a blocking limit: a Rebuild on its route cannot be recorded, and the page says
+  // so beside the button before a click instead of offering one the server refuses (decision-blocked).
+  await page.locator('[data-u3-way="rebuild"]').click();
+  await expect(page.locator('[data-decide-pick]')).toContainText('A limit of the architecture contract blocks a rebuild there', { timeout: 120_000 });
+  await expect(record).toBeDisabled();
+
+  // Looking at a way records nothing; Retire, with its sentence, is recordable.
+  await page.locator('[data-u3-way="retire"]').click();
+  await expect(record).toBeDisabled();
   await page.locator('[data-decide-reason] textarea').fill('The plant that ran it closed; nobody needs the report.');
-  await expect(opener).toBeEnabled({ timeout: 120_000 });
-
-  // Small, named, and it lists what is recorded.
-  await opener.click();
-  await expect(box).toBeVisible();
-  await expect(box.getByRole('heading', { name: 'Record: Retire?' })).toBeVisible();
-  await expect(box).toContainText('A self-declaration by the signed-in account, not an organisational mandate.');
-  await expect(box.locator('[data-decide-dialog-lines]')).toContainText('Retire: nothing is built');
-  expect((await box.boundingBox())!.width).toBeLessThanOrEqual(520);
-  if (SHOTS) await page.screenshot({ path: `${SHOTS}/decide-confirm-1440.png` });
-
-  // Cancel: nothing written, nothing changed.
-  await box.getByRole('button', { name: 'Cancel' }).click();
-  await expect(box).toHaveCount(0);
-  await expect(opener).toBeFocused();
+  await expect(record).toBeEnabled({ timeout: 120_000 });
   expect((await adminGetDoc('projects', seeded.projectId))?.approvedByArchitect ?? false).toBe(false);
+  if (SHOTS) await page.screenshot({ path: `${SHOTS}/decide-choose-1440.png` });
 
-  // Escape: the same.
-  await opener.click();
-  await expect(box).toBeVisible();
-  await page.keyboard.press('Escape');
-  await expect(box).toHaveCount(0);
-  expect((await adminGetDoc('projects', seeded.projectId))?.approvedByArchitect ?? false).toBe(false);
-
-  // At phone width it is the same small box, inside the screen.
+  // At phone width the button and its sentence stay inside the screen.
   await page.setViewportSize({ width: 390, height: 844 });
-  await opener.scrollIntoViewIfNeeded();
-  await opener.click();
-  await expect(box).toBeVisible();
-  const phone = (await box.boundingBox())!;
+  await record.scrollIntoViewIfNeeded();
+  const phone = (await record.boundingBox())!;
   expect(phone.x).toBeGreaterThanOrEqual(0);
   expect(phone.x + phone.width).toBeLessThanOrEqual(390);
-  if (SHOTS) await page.screenshot({ path: `${SHOTS}/decide-confirm-390.png` });
-  await page.keyboard.press('Escape');
+  if (SHOTS) await page.screenshot({ path: `${SHOTS}/decide-choose-390.png` });
   await page.setViewportSize({ width: 1440, height: 900 });
 
-  // Only the box's own button records, through the one command.
-  await opener.click();
-  await box.getByRole('button', { name: 'Record the decision', exact: true }).click();
+  // One click records, through the one command; no second dialog (3.9.3). It can be taken back.
+  await record.click();
   await expect(page.locator('[data-decide-state="decided"][data-decide-result-option="retire"]')).toBeVisible({ timeout: 60_000 });
-  await expect(box).toHaveCount(0);
+  await expect(page.locator('[data-cc-message-box]')).toHaveCount(0);
+  await expect(page.locator('[data-decide-withdraw]')).toBeVisible();
   const stored = await adminGetDoc('projects', seeded.projectId);
   expect(stored?.approvedByArchitect).toBe(true);
   expect(stored?.targetArchitecture).toBe('retire');

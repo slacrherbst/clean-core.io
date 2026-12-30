@@ -55,9 +55,12 @@ const weightOf = (kind, sign) => {
   return Math.max(1, Math.round(9 * (0.65 * rare(inPrograms) + 0.35 * rare(inLibrary))));
 };
 
+// The product says the current name of the edition (`lib/sap-naming.ts`), whatever an author wrote.
+const named = (text) => String(text).replace(/\b(?:the )?private edition\b/gi, 'SAP Cloud ERP Private').replace(/\b(?:the )?public edition\b/gi, 'SAP Cloud ERP');
+
 const functions = entries.map((e) => ({
-  id: e.id, area: e.area, task: e.task.replace(/\.$/, ''), does: e.does, name: e.name, where: e.where, editions: e.editions,
-  gaps: e.typicalGaps ?? [], check: e.check ?? [], sources: e.evidence.slice(0, 2).map(sourceOf),
+  id: e.id, area: e.area, task: named(e.task).replace(/\.$/, ''), does: named(e.does), name: e.name, where: named(e.where), editions: e.editions,
+  gaps: (e.typicalGaps ?? []).map(named), check: (e.check ?? []).map(named), sources: e.evidence.slice(0, 2).map(sourceOf),
   signs: Object.fromEntries(Object.keys(lists).map((k) => [k, signsOf(e)[k].map((s) => [s, weightIn(e, k, s)])])),
 })).sort((a, b) => a.id.localeCompare(b.id));
 fs.mkdirSync('lib/generated', { recursive: true });

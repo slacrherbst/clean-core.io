@@ -141,7 +141,6 @@ test.describe('the demo Design stage on screen', () => {
   test('nothing in the demo confirms a target: Delivery keeps it pending', async ({ page }) => {
     test.setTimeout(240_000);
     await openStage(page, 'design?view=management');
-    await page.getByTestId('demo-reset').click();
     await expect(page.locator('[data-design-confirm], [data-testid="demo-confirm-target"]')).toHaveCount(0);
     await openStage(page, 'delivery');
     await expect(page.locator('[data-demo-delivery]')).toContainText('Pending sign-off');

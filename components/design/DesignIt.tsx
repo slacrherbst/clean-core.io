@@ -481,7 +481,7 @@ export default function DesignIt({ ctx, board, decisions }: { ctx: DesignViewCon
           {contract ? (
             <Fold title={`Architecture contract ${contract.contractId}`} note={`${contract.status}, ${contract.fields.length} fields`} data-design-contract={contract.contractId}>
               <DefList
-                rows={contract.fields.map((f) => {
+                items={contract.fields.map((f) => {
                   const lines = [...new Set(f.citations.map((c) => c.line).filter((l): l is number => typeof l === 'number'))].slice(0, 4);
                   return {
                     term: f.label,
@@ -498,7 +498,7 @@ export default function DesignIt({ ctx, board, decisions }: { ctx: DesignViewCon
                   };
                 })}
               />
-              <DefList rows={contract.alternatives.map((a) => ({ term: `${a.verdict === 'chosen' ? 'Chosen' : a.verdict === 'rejected' ? 'Rejected' : 'Not assessed'}: ${calmText(a.label)}`, text: calmText(a.reason) }))} />
+              <DefList items={contract.alternatives.map((a) => ({ term: `${a.verdict === 'chosen' ? 'Chosen' : a.verdict === 'rejected' ? 'Rejected' : 'Not assessed'}: ${calmText(a.label)}`, text: calmText(a.reason) }))} />
             </Fold>
           ) : (
             <Fold title="Architecture contract" note="not available">
@@ -507,7 +507,7 @@ export default function DesignIt({ ctx, board, decisions }: { ctx: DesignViewCon
           )}
           <Fold id="requirements" title="Requirements" note={requirements.state} data-spec-card={requirements.kind}>
             <DefList
-              rows={[
+              items={[
                 ...(r?.functional ? [{ term: `${r.functional.total} from the code`, text: `${r.functional.must} of them must be met. One per rule, decision, exit, effect and input, each with its lines. ${plural(r.functional.open, 'point is', 'points are')} open.` }] : []),
                 { term: 'Your rule answers', text: board.answered > 0 ? `${board.kept} kept, ${board.changed} changed, ${board.dropped} dropped, ${board.open} open.` : board.total > 0 ? `None yet. All ${board.total} rules stand as the code has them.` : 'The code sets no rule.' },
                 { term: 'What it is', text: 'One document an external team can build from: every requirement with its reason, its acceptance criteria and its lines. Word, Markdown and Confluence. Not part of the signed audit pack.' },

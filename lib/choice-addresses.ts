@@ -30,7 +30,7 @@
  */
 import { isWorkspaceView, VIEW_LABELS, type WorkspaceView } from '@/lib/workspace-model';
 import { PHASES, type PhaseKey, type PhaseState } from '@/lib/workflow-steps';
-import { DEMO_ROUTE, DEMO_WORKSPACE_ROUTE } from '@/lib/demo-marks';
+import { DEMO_ROUTE, DEMO_ANALYZE_ROUTE } from '@/lib/demo-marks';
 import { nav, navViewLabel, type NavigationMessageKey } from '@/lib/messages/navigation';
 import { OPEN_QUESTION_ACTIONS, type OpenQuestionAction } from '@/lib/open-questions';
 import { stageHref } from '@/lib/workspace-back-href';
@@ -352,9 +352,9 @@ export function isChoiceBase(base: unknown): base is string {
   return id !== '.' && id !== '..' && !/[/\\]/.test(id);
 }
 
-/** The workspace page under a base: `/project/<id>`, or `/demo/workspace` for the demo's `/demo`. */
+/** The workspace page under a base: `/project/<id>`, or `/demo/analyze` for the demo's `/demo`. */
 function workspaceOf(base: string): string {
-  return base === DEMO_ROUTE ? DEMO_WORKSPACE_ROUTE : base;
+  return base === DEMO_ROUTE ? DEMO_ANALYZE_ROUTE : base;
 }
 
 function viewHref(base: string, view: WorkspaceView | null, origin: OriginKey | null, anchor: string | null): string {
@@ -364,7 +364,7 @@ function viewHref(base: string, view: WorkspaceView | null, origin: OriginKey | 
   const query = params.toString();
   const hash = anchor && PLACE_ID.test(anchor) ? `#${anchor}` : '';
   // A project's workspace page dissolved into Analyze's views (AB-11): the place goes where the one redirect table
-  // sends it, without the extra hop. The demo keeps its workspace.
+  // sends it, without the extra hop. The demo's workspace is its Analyze.
   if (base !== DEMO_ROUTE) return workspaceRedirectFrom(base, query, hash);
   return `${workspaceOf(base)}${query ? `?${query}` : ''}${hash}`;
 }

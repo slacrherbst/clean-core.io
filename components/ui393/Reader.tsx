@@ -203,9 +203,9 @@ export function Figure({ caption, children }: { caption: React.ReactNode; childr
 }
 
 /** Numbered steps, one line each, that open in place. `open` and `onOpen` let a picture open one. */
-export function StepList({ steps, open, onOpen }: { steps: ReadonlyArray<{ n: number; id: string; title: string; mark?: React.ReactNode; note: string; rows: ReadonlyArray<{ term: string; text: React.ReactNode }>; data?: { [data: `data-${string}`]: string } }>; open: number | null; onOpen: (n: number | null) => void }) {
+export function StepFolds({ steps, open, onOpen }: { steps: ReadonlyArray<{ n: number; id: string; title: string; mark?: React.ReactNode; note: string; rows: ReadonlyArray<{ term: string; text: React.ReactNode }>; data?: { [data: `data-${string}`]: string } }>; open: number | null; onOpen: (n: number | null) => void }) {
   return (
-    <div className="u3-steps">
+    <div className="u3-stepfolds">
       {steps.map((s) => (
         <details
           key={s.id}

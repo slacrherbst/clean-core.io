@@ -12,7 +12,7 @@ import { generatedCodeLints, lintCountLine, packedDecimalFields } from '@/lib/ge
 import { useParams, useRouter } from 'next/navigation';
 import { loadProjectAndHydrate, withStoredGeneration } from '@/lib/project-loader';
 import { enforceActiveRun } from '@/lib/run-guard';
-import { Code2, ArrowRight, RefreshCw, FileCode2, Terminal, CheckCircle2, Folder, Lock, Unlock, Layers, Download, ChevronRight } from 'lucide-react';
+import { Code2, ArrowRight, RefreshCw, FileCode2, Terminal, CheckCircle2, Folder, Lock, Unlock, Layers, Download, ListChecks, PencilLine, UserRound } from 'lucide-react';
 import clsx from 'clsx';
 import StageFooter from '@/components/StageFooter';
 import CodeHighlighter from '@/components/CodeHighlighter';
@@ -64,6 +64,7 @@ import BuiltOnCard from '@/components/transformation/BuiltOnCard';
 import { duplicatePaths } from './duplicate-paths';
 import { matchCdsView } from '@/lib/abap/cds-catalog';
 import { extractSelects, parseSelect } from '@/lib/abap/select-parser';
+import { Actions, Opening, SourceDialog, UiButton } from '@/components/ui393';
 import StageHeader from '@/components/StageHeader';
 import { useJourneyNext } from '@/hooks/useJourneyNext';
 import { shownStep } from '@/lib/journey-next';
@@ -2003,11 +2004,28 @@ ${CODE_DRAFT_BUSINESS_RULES}${originalFacts}
   // the step list the engine built; nothing is generated, leased or filled.
   if (keyUserWhole) return (
     <StageFrame stage="transformation">
-      <StageHeader stage="transformation" tools={{ steps: phases, current: 'transformation' }} project={project}>
-        <span data-track-lead="" data-key-user-lead="">
-          The decision is key-user extensibility: no code is generated. A key user configures the program in the system from the step list the engine built from the signed run.
-        </span>
-      </StageHeader>
+      <StageHeader opening stage="transformation" tools={{ steps: phases, current: 'transformation' }} project={project} />
+      <Opening
+        eyebrow={`What became of ${familyTitleOf(project)?.programId ?? project?.name ?? 'the program'}?`}
+        title="No new code is needed. A key user sets it up."
+        lead={
+          <span data-track-lead="" data-key-user-lead="">
+            The decision is key-user extensibility: no code is generated. A key user configures the program in the system from the step list the engine built from the signed run.
+          </span>
+        }
+        actions={
+          <UiButton href={`/project/${encodeURIComponent(String(projectId))}/testing`} variant="primary" iconEnd={<ArrowRight size={20} aria-hidden={true} />}>
+            Go to Testing
+          </UiButton>
+        }
+        factsTitle="How it works"
+        facts={[
+          { icon: <ListChecks size={20} aria-hidden={true} />, title: 'The step list', text: 'Read from the program, in the order of the work.' },
+          { icon: <UserRound size={20} aria-hidden={true} />, title: 'A key user does it', text: 'In your SAP system, with SAP’s own tools.' },
+          { icon: <CheckCircle2 size={20} aria-hidden={true} />, title: 'Each step has a check', text: 'Testing lists them.' },
+        ]}
+        linked
+      />
       {/* An invited reader is told once, by the project frame's reader strip (roadmap 3.0.21 (13)). */}
       <StaleNotice title={`Built for ${previousBasis(project)}`} reasons={blockers} />
       {evidenceFailed ? (
@@ -2261,10 +2279,12 @@ ${CODE_DRAFT_BUSINESS_RULES}${originalFacts}
   const { hard: hardFailures } = readinessFailures(checks);
   const codeNotReady = hasPackage && !generating && (hardFailures.length > 0 || transformationPhase?.state === 'partial');
   const generatePrimary = !hasPackage || codeNotReady;
+  /** The step the journey names, where it is another one than the next tool. */
+  const wayOnElsewhere = wayOn && !generating && hasPackage && !codeNotReady && !wayOn.quiet && wayOn.path && wayOn.path !== 'documentation' ? wayOn : null;
   const generateButton = (
-    <CcButton
-      variant={generatePrimary ? 'primary' : 'ghost'}
-      icon={<RefreshCw size={16} aria-hidden="true" />}
+    <UiButton
+      variant={generatePrimary ? 'primary' : 'secondary'}
+      icon={<PencilLine size={20} aria-hidden={true} />}
       busy={busy}
       // Disabled only while something is missing, and then the reason
       // stands as text above the answer (`data-generation-prerequisites`)
@@ -2273,12 +2293,10 @@ ${CODE_DRAFT_BUSINESS_RULES}${originalFacts}
       // code, a contract refusal or the error strip.
       onClick={startGeneration}
       disabled={!canStart}
-      aria-describedby={!canGenerate && isOwner && (prerequisites.length > 0 || modelOff) ? 'tf-generate-why' : undefined}
       data-generate-code=""
     >
-      {/* Names the provider (legal review 06.11.2026): long, so it wraps on a phone. */}
-      <span className="min-w-0 text-left leading-snug whitespace-normal">{generateLabel}</span>
-    </CcButton>
+      {generateLabel}
+    </UiButton>
   );
   /** The trace's open rules, for "Still open". */
   const openRules = packageTrace?.openRules ?? null;
@@ -2287,24 +2305,7 @@ ${CODE_DRAFT_BUSINESS_RULES}${originalFacts}
     <StageFrame stage="transformation">
       {/* ADR-129 (1): one page for every reader — no view switch; the note stands in its place. The next step is the
           answer's, not the header's: the header carries no action. */}
-      <StageHeader tools={{ steps: phases, current: 'transformation' }}
-        stage="transformation"
-        project={project}
-        view="one-page"
-      >
-        {/* The track decides the words (roadmap 0.2, UX-037): the in-app
-            track generates RAP artefacts, and the lead used to promise
-            Node.js over them anyway. */}
-        <span data-track-lead>{track.lead}</span>
-        {/* Which contract this stand followed, roadmap 8.3. A declared
-            deviation is named here, not only applied: a deviation nobody is
-            shown is applied but not held. */}
-        {contractTrack && (
-          <span className="block mt-1 cc-text-cell text-cc-ink-muted" data-contract-sentence>
-            {contractTrack.sentence}
-          </span>
-        )}
-      </StageHeader>
+      <StageHeader opening stage="transformation" tools={{ steps: phases, current: 'transformation' }} project={project} />
 
       <ReplaceStoredBox
         open={replaceCodeAsk}
@@ -2431,6 +2432,21 @@ ${CODE_DRAFT_BUSINESS_RULES}${originalFacts}
           strip says the read failed, and only the code beside the source is offered. */}
       {evidenceFailed ? (
         <div className="mb-6 flex flex-col gap-6" data-transformation-evidence-failed="">
+          <Opening
+            eyebrow={`What became of ${familyTitleOf(project)?.programId ?? project?.name ?? 'the program'}?`}
+            title="The analysis could not be read just now."
+            lead="Without it this page would show wrong numbers, so it shows none."
+            actions={
+              <UiButton variant="primary" icon={<RefreshCw size={20} aria-hidden={true} />} onClick={() => window.location.reload()}>
+                Read it again
+              </UiButton>
+            }
+            factsTitle="What still holds"
+            facts={[
+              { icon: <FileCode2 size={20} aria-hidden={true} />, title: files.length > 0 ? 'The draft is on record' : 'No draft yet', text: files.length > 0 ? `${files.length} files, unchanged.` : 'Nothing was lost.' },
+              { icon: <CheckCircle2 size={20} aria-hidden={true} />, title: 'The signed analysis is unchanged', text: 'Only this page could not load it.' },
+            ]}
+          />
           <CcMessageStrip
             state="error"
             announce
@@ -2455,7 +2471,7 @@ ${CODE_DRAFT_BUSINESS_RULES}${originalFacts}
           files={files}
           program={familyTitleOf(project)?.programId ?? project?.name ?? null}
           legacySource={legacySource}
-          openSignOffs={openSignOffs}
+          engineVersion={engineVersionOfProject(project)}
           onOpenAudit={() => setDrawerOpen(true)}
           checks={checks}
           openRules={openRules}
@@ -2465,34 +2481,18 @@ ${CODE_DRAFT_BUSINESS_RULES}${originalFacts}
               : `/project/${encodeURIComponent(String(projectId))}/${action}`
           }
           generation={generating ? { written: board?.written ?? null, total: board?.total ?? null, remaining: fillsRemaining } : null}
-          action={
-            generating ? null : hasPackage && !codeNotReady && wayOn && !wayOn.quiet && wayOn.path ? (
-              <CcLinkButton
-                variant="primary"
-                href={`/project/${encodeURIComponent(String(projectId))}/${wayOn.path}`}
-                icon={<ArrowRight size={16} aria-hidden="true" />}
-                data-transformation-next={wayOn.kind}
-              >
-                {wayOn.label}
-              </CcLinkButton>
-            ) : (
-              generateButton
-            )
-          }
+          action={generating ? null : generateButton}
           actionNote={
             generating
               ? 'Cancel the run below while it runs. Nothing is stored until the last check ran; cancelling stores nothing.'
-              : hasPackage && !codeNotReady && wayOn && !wayOn.quiet && wayOn.path
-                ? 'The next step of this program. Generate again here whenever the design or the rules change.'
-                : codeNotReady
-                  ? 'The stored package is replaced only when the new one is stored.'
-                  : null
+              : codeNotReady
+                ? 'The stored draft is replaced only when the new one is stored.'
+                : null
           }
-          moreActions={!generating && hasPackage && !codeNotReady && wayOn && !wayOn.quiet && wayOn.path ? generateButton : null}
           running={
             generating ? (
-              // The generation runs inside the page (ADR-129 (5)): the answer says how far it is, and the generation's
-              // screen — what it builds on, the stages that run, the functions — stands first in the main column.
+              // The generation runs inside the page (ADR-129 (5)): the opening card says how far it is, and the
+              // generation's screen (what it builds on, the stages that run, the functions) stands right under it.
               <GenerationChain
                 program={project?.name}
                 slots={currentSlots}
@@ -2507,27 +2507,47 @@ ${CODE_DRAFT_BUSINESS_RULES}${originalFacts}
                 cancelling={cancelling}
                 remaining={fillsRemaining}
               />
-            ) : (
-              // Roadmap 3.0.12 — what would raise the quality of the code, before the run; never blocking, one line
-              // when nothing is open. With a package on record it moves, folded, below the result (dev acceptance
-              // 14.10.2026 — after the run the result comes first).
-              <>{showTips && !hasPackage ? tipsPanel : null}</>
-            )
+            ) : showTips && !hasPackage ? (
+              // Roadmap 3.0.12: what would raise the quality of the code, before the run; never blocking. With a
+              // package on record it stands folded with "writing it again" (dev acceptance 14.10.2026).
+              tipsPanel
+            ) : null
           }
+          about={
+            <>
+              {/* The track decides the words (roadmap 0.2, UX-037): the in-app track writes RAP artefacts. */}
+              <p data-track-lead>{track.lead}</p>
+              {/* Which contract this stand followed, roadmap 8.3. A declared deviation is named here, not only applied. */}
+              {contractTrack ? <p data-contract-sentence>{contractTrack.sentence}</p> : null}
+            </>
+          }
+          closing={{
+            title: wayOnElsewhere ? 'Next: one step comes first' : 'Next: describe it in words',
+            text: wayOnElsewhere ? 'It is still missing on the way to the handover. The draft can go to your developers as it is, with its open points.' : hasPackage ? 'Documentation explains old and new in a text your team can keep. The draft can go to your developers as it is, with its open points.' : 'Documentation explains the old program in a text your team can keep. It does not need the draft.',
+            actions: (
+              <>
+                <UiButton href={`/project/${encodeURIComponent(String(projectId))}/design`} variant="secondary">
+                  Back to Design
+                </UiButton>
+                {wayOnElsewhere ? (
+                  <UiButton href={`/project/${encodeURIComponent(String(projectId))}/${wayOnElsewhere.path}`} variant="primary" iconEnd={<ArrowRight size={20} aria-hidden={true} />} data-transformation-next={wayOnElsewhere.kind}>
+                    {wayOnElsewhere.label}
+                  </UiButton>
+                ) : (
+                  <UiButton href={`/project/${encodeURIComponent(String(projectId))}/documentation`} variant="primary" iconEnd={<ArrowRight size={20} aria-hidden={true} />} data-transformation-next={wayOn?.kind}>
+                    Go to Documentation
+                  </UiButton>
+                )}
+              </>
+            ),
+          }}
           packageActions={
-            <CcButton icon={<Code2 size={16} aria-hidden="true" />} onClick={() => setAllCodeOpen(true)} data-open-all-code="">
+            <UiButton icon={<Code2 size={20} aria-hidden={true} />} onClick={() => setAllCodeOpen(true)} data-open-all-code="">
               All code side by side
-            </CcButton>
+            </UiButton>
           }
-          emptyPackage={
-            <div className="rounded-cc-row border border-dashed border-cc-line bg-cc-surface p-4">
-              <p className="m-0 cc-text-h3 text-cc-ink">No transformed code yet</p>
-              <p className="m-0 mt-1 cc-text-cell text-cc-ink-muted">
-                {whyNotGenerated ?? 'The model proposes the code from the signed analysis and the approved design when you choose Generate code.'}
-              </p>
-            </div>
-          }
-          checkDetails={
+          emptyPackage={<p>No draft yet. {whyNotGenerated ?? 'A language model writes it from the signed analysis and the approved design.'}</p>}
+          checkDetails={literalFindings.length > 0 || codeLintFindings.length > 0 ? (
             <>
               {literalFindings.length > 0 && (
                 <div className="mt-3" data-hard-coded-literals={literalFindings.length}>
@@ -2564,7 +2584,7 @@ ${CODE_DRAFT_BUSINESS_RULES}${originalFacts}
                 </div>
               )}
             </>
-          }
+          ) : null}
           builtOn={
             // Roadmap 3.0.12, step E (design §15.4, §18): what the stored package was built on, from its binding.
             files.length > 0 && !unsavedDraft && !generating && typeof project?.generatedCode === 'string' && project.generatedCode ? (
@@ -2572,16 +2592,12 @@ ${CODE_DRAFT_BUSINESS_RULES}${originalFacts}
             ) : null
           }
           codePhase={phases.find((p) => p.key === 'transformation') ?? null}
-          after={
-            showTips && hasPackage && !generating ? (
-              <details className="group rounded-cc-card border border-cc-line bg-cc-surface shadow-cc" data-generate-again="">
-                <summary className="flex min-w-0 cursor-pointer list-none flex-wrap items-center gap-x-2 gap-y-1 px-4 py-3 cc-text-h3 text-cc-ink [&::-webkit-details-marker]:hidden">
-                  <ChevronRight size={16} aria-hidden={true} className="shrink-0 transition-transform group-open:rotate-90" />
-                  Generate again
-                  <span className="min-w-0 basis-full cc-text-meta font-medium text-cc-ink-muted sm:basis-auto">what a new run would use, what could still raise its quality, its plan and limits</span>
-                </summary>
-                <div className="border-t border-cc-line p-4">{tipsPanel}</div>
-              </details>
+          again={
+            hasPackage && !generating ? (
+              <>
+                <p>A new run replaces the stored draft only when the new one is stored. Write it again whenever the design or the rules change.</p>
+                {showTips ? tipsPanel : <Actions>{generateButton}</Actions>}
+              </>
             ) : null
           }
         />
@@ -2771,6 +2787,7 @@ ${CODE_DRAFT_BUSINESS_RULES}${originalFacts}
       </CcDialog>
 
       <StageFooter />
+      <SourceDialog source={legacySource} />
     </StageFrame>
   );
 }

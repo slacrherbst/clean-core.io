@@ -130,8 +130,8 @@ test.describe('an incomplete generation is delivered and says so first', () => {
     expect(travelsOpen(PROJECT, view, { incomplete })[0]).toMatchObject({ key: 'incomplete-generation', title: 'Incomplete generation - 2 of 7 units failing' });
     const page = fs.readFileSync(path.join(__dirname, '..', 'app/(app)/project/[projectId]/delivery/page.tsx'), 'utf8');
     expect(page).toContain('deliveryZipName(project.name, finished.incomplete)');
-    expect(page.indexOf('data-import-blockers=""')).toBeGreaterThan(page.indexOf('id="import-into-sap"'));
-    expect(page.indexOf('data-import-blockers=""')).toBeLessThan(page.indexOf('Import with abapGit</span>'));
+    expect(page.indexOf('data-import-blockers=""')).toBeGreaterThan(page.indexOf('const importSteps: ReactNode[] = ['));
+    expect(page.indexOf('data-import-blockers=""')).toBeLessThan(page.indexOf('<b>Import with abapGit</b>'));
   });
 });
 

@@ -106,9 +106,14 @@ test.describe('Q6 — the pack chain says the status of this project', () => {
 
   test('the page draws the rows, not the coverage kinds', () => {
     const src = read('app/(app)/project/[projectId]/delivery/page.tsx');
-    const chain = src.slice(src.indexOf('data-pack-chain=""'), src.indexOf('</CcDisclosure>', src.indexOf('data-pack-chain=""')));
-    expect(chain).toContain('packChainRows(hp, packChain)');
-    expect(chain).not.toContain("s.coverage === 'attested'");
+    expect(src).toContain('packChainRows(hp, packChain)');
+    expect(src).not.toContain("s.coverage === 'attested'");
+    // Since 3.9.3 the shared view draws them (`p.chain.pack`), state in words.
+    const view = read('components/delivery/DeliveryView.tsx');
+    const chain = view.slice(view.indexOf('data-pack-chain=""'), view.indexOf('</Fold>', view.indexOf('data-pack-chain=""')));
+    expect(chain).toContain('p.chain.pack.map(');
+    expect(chain).toContain("'data-pack-chain-status': s.provenance");
+    expect(chain).not.toContain('coverage');
   });
 });
 

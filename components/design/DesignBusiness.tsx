@@ -2,7 +2,7 @@
 
 import React, { useMemo, useState } from 'react';
 import { AppWindow, ArrowLeftRight, ArrowRight, ChevronDown, CircleDashed, CircleHelp, ClipboardCheck, Database, FileQuestion, KeyRound, ListChecks, ListOrdered, LogIn, PencilLine, Printer, Route, ScrollText, SlidersHorizontal, User, UserCheck, Users, Workflow } from 'lucide-react';
-import { AnswerField, AnswerRow, Closing, CompareTable, Fold, FootNotes, Honest, LineChip, Meter, Opening, Question, Questions, RestHead, Section, StepPicture, TalkCards, TextButton, UiButton, WayPicker, Why, jumpTo, type OptionItem, type TalkItem } from '@/components/ui393';
+import { AnswerField, AnswerRow, Closing, CompareTable, Fold, FootNotes, Honest, LineChip, AnsweredMeter, Opening, Question, Questions, RestHead, Section, StepPicture, TalkCards, TextButton, UiButton, WayTabs, Why, jumpTo, type OptionItem, type TalkItem } from '@/components/ui393';
 import CcMessageStrip from '@/components/cc/MessageStrip';
 import { WordedChip } from '@/components/workspace/WordedText';
 import { MAX_STATE_NOTE } from '@/lib/process-states';
@@ -328,7 +328,7 @@ export default function DesignBusiness({ ctx, board }: { ctx: DesignViewContext;
         facts={facts}
       />
 
-      <Section id="design-questions" title={board.total > 0 ? `${plural(board.total, 'rule', 'rules')}: keep, change or drop` : 'The rules of the program'} sub={board.total > 0 ? `One click each. What you leave open is built as it works today and marked as open. ${rules.note ?? 'You can change an answer at any time.'}` : undefined}>
+      <Section id="design-questions" data-shot="design-question" title={board.total > 0 ? `${plural(board.total, 'rule', 'rules')}: keep, change or drop` : 'The rules of the program'} sub={board.total > 0 ? `One click each. What you leave open is built as it works today and marked as open. ${rules.note ?? 'You can change an answer at any time.'}` : undefined}>
         <div id={RULE_QUESTIONS_ID} data-rule-questions="" data-answered={board.answered} data-total={board.total}>
           {rules.error ? (
             <div className="mb-4">
@@ -346,7 +346,7 @@ export default function DesignBusiness({ ctx, board }: { ctx: DesignViewContext;
           ) : (
             <Questions
               meter={
-                <Meter
+                <AnsweredMeter
                   done={board.answered}
                   of={board.total}
                   label={`of ${plural(board.total, 'rule', 'rules')} answered`}
@@ -398,7 +398,7 @@ export default function DesignBusiness({ ctx, board }: { ctx: DesignViewContext;
 
       <Section id="design-board" title="Old way and new way, side by side" sub={words.sub}>
         <div id="architect-sign-off">
-          <WayPicker<DesignWay>
+          <WayTabs<DesignWay>
             label="The four ways"
             value={way}
             onPick={setWay}

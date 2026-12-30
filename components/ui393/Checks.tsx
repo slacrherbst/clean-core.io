@@ -100,24 +100,10 @@ export function SolutionCards({ items }: { items: ReadonlyArray<{ title: string;
   );
 }
 
-/** Terms and what they say, one under the other. */
-export function DefList({ rows }: { rows: ReadonlyArray<{ term: React.ReactNode; text: React.ReactNode }> }) {
-  return (
-    <dl className="u3-dl">
-      {rows.map((r, i) => (
-        <div key={i}>
-          <dt>{r.term}</dt>
-          <dd>{r.text}</dd>
-        </div>
-      ))}
-    </dl>
-  );
-}
-
 /** Plain lines inside a fold: an icon, a sentence with its lines, who it belongs to at the right. */
 export function NoteRows({ rows }: { rows: ReadonlyArray<{ icon: React.ReactNode; text: string; lines?: Lines; side?: string | null; open?: boolean }> }) {
   return (
-    <ul className="u3-notes">
+    <ul className="u3-noterows">
       {rows.map((r, i) => (
         <li key={i} data-open={r.open ? '' : undefined}>
           {r.icon}

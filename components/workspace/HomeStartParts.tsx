@@ -7,7 +7,7 @@ import { ArrowRight, Clipboard, PlayCircle, Upload, Workflow, Wrench } from 'luc
 import type { UserProfile } from '@/hooks/useUserProfile';
 import { OWN_KEY_ACTION, OWN_KEY_HREF, quotaExhausted, quotaSpentSentence, COMMUNITY_QUOTA_FALLBACK } from '@/lib/run-quota-rule';
 import { leaveHomeStart } from '@/lib/home-start-handoff';
-import { DEMO_WORKSPACE_ROUTE } from '@/lib/demo-marks';
+import { DEMO_ANALYZE_ROUTE } from '@/lib/demo-marks';
 import { homeDemoBody, sourceSizeLimit, wt } from '@/lib/workspace-messages';
 import { ANALYSED_SOURCE_MAX_BYTES } from '@/lib/source-limit';
 import CcButton from '@/components/cc/Button';
@@ -205,7 +205,7 @@ export function DemoLine({ objectName }: { objectName: string }) {
       <p className="m-0 min-w-0 flex-[1_1_calc(100%-44px)] text-[13px] leading-normal font-medium text-cc-ink-muted min-[601px]:flex-1">
         <b className="font-semibold text-cc-ink">{wt('home.demoAsk')}</b> {homeDemoBody(objectName)}
       </p>
-      <Link href={DEMO_WORKSPACE_ROUTE} data-home-open-demo="" className={`${HOME_LINK} flex-none pl-11 min-[601px]:pl-0`}>
+      <Link href={DEMO_ANALYZE_ROUTE} data-home-open-demo="" className={`${HOME_LINK} flex-none pl-11 min-[601px]:pl-0`}>
         {wt('home.openDemo')}
         <ArrowRight size={14} aria-hidden={true} />
       </Link>

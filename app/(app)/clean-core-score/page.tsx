@@ -152,28 +152,26 @@ const FIGURES = [
  * product does not have.
  */
 const PAGE = 'mx-auto max-w-5xl space-y-12 px-4 py-10 text-cc-ink sm:px-6';
-const HERO = 'relative overflow-hidden rounded-3xl border border-cc-line bg-cc-surface p-8 shadow-cc sm:p-12';
-const HERO_MESH =
-  'radial-gradient(38% 42% at 10% 12%,var(--cc-seq-3) 0%,transparent 70%),radial-gradient(34% 40% at 90% 10%,var(--cc-brand) 0%,transparent 70%),radial-gradient(46% 40% at 55% 62%,var(--cc-chart-3) 0%,transparent 72%)';
+const HERO = 'relative overflow-hidden rounded-cc-card border border-cc-line bg-cc-surface p-8 shadow-cc sm:p-12';
 const EYEBROW =
-  'inline-flex items-center gap-2 rounded-full border border-cc-line bg-cc-brand-surface px-4 py-1 text-xs font-bold uppercase tracking-[0.08em] text-cc-brand-strong';
+  'inline-flex items-center gap-2 text-[13px] font-bold text-cc-accent';
 const H1 = 'text-4xl font-extrabold leading-none tracking-[-0.035em] text-cc-ink sm:text-6xl';
 const H2 = 'text-3xl font-extrabold tracking-[-0.03em] text-cc-ink';
 const BODY = 'font-medium leading-relaxed text-cc-ink';
 const CHECK_TOP = 'mt-1 shrink-0 text-cc-brand-strong';
-const SIDE_CARD = 'rounded-3xl border border-cc-line p-6';
+const SIDE_CARD = 'rounded-cc-card border border-cc-line p-6';
 const SIDE_TITLE = 'text-lg font-bold text-cc-ink';
 const SIDE_LIST = 'space-y-3 text-sm font-semibold text-cc-ink';
 const SIDE_LABEL = 'cc-text-label text-cc-ink-muted';
 const LINK =
   'font-semibold text-cc-brand-strong underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-cc-focus';
 const SIDE_LINK = `block ${LINK}`;
-const FAQ_BOX = 'space-y-6 rounded-3xl border border-cc-line bg-cc-surface-muted p-8';
+const FAQ_BOX = 'space-y-6 rounded-cc-card border border-cc-line bg-cc-surface-muted p-8';
 const FAQ_TITLE = 'text-2xl font-extrabold text-cc-ink';
 const FOOTER_LINE =
   'border-t border-cc-line pt-10 text-center font-cc-mono text-xs font-semibold uppercase tracking-wider text-cc-ink-muted';
 
-const PILLAR = 'space-y-2 rounded-2xl border border-cc-line bg-cc-surface-muted p-6';
+const PILLAR = 'space-y-2 rounded-cc-card border border-cc-line bg-cc-surface-muted p-6';
 const PILLAR_TEXT = 'text-sm font-medium leading-relaxed text-cc-ink-muted';
 
 export default function CleanCoreScorePage() {
@@ -260,7 +258,6 @@ export default function CleanCoreScorePage() {
 
       {/* Hero Banner */}
       <div className={HERO}>
-        <div aria-hidden="true" className="pointer-events-none absolute inset-0 opacity-[0.18]" style={{ background: HERO_MESH }} />
         <div className="relative max-w-4xl space-y-6">
           <div className={EYEBROW}>
             <Activity size={14} aria-hidden="true" /> Code Metric
@@ -322,7 +319,7 @@ export default function CleanCoreScorePage() {
               endorsed, certified or reviewed this score.
             </p>
 
-            <div className="rounded-2xl border border-cc-line bg-cc-surface px-2 pt-3">
+            <div className="rounded-cc-card border border-cc-line bg-cc-surface px-2 pt-3">
               <CcTable
                 caption="The Clean Core Score next to SAP's three published figures"
                 columns={[
@@ -351,7 +348,7 @@ export default function CleanCoreScorePage() {
               />
             </div>
 
-            <div className="flex gap-3 rounded-2xl border border-cc-warning-border bg-cc-warning-bg p-5">
+            <div className="flex gap-3 rounded-cc-card border border-cc-warning-border bg-cc-warning-bg p-5">
               <ArrowLeftRight className="mt-1 shrink-0 text-cc-warning" size={18} aria-hidden="true" />
               <p className="text-sm font-medium leading-relaxed text-cc-ink">
                 The one that catches people out: a <strong>high</strong> Clean Core Score is good news,
@@ -406,7 +403,7 @@ export default function CleanCoreScorePage() {
               {UNASSESSED_POINTS_PER_KIND} more points (at most {UNASSESSED_POINTS_CAP}), because what was not
               read cannot count as clean.
             </p>
-            <div className="rounded-2xl border border-cc-line bg-cc-surface px-2 pt-3">
+            <div className="rounded-cc-card border border-cc-line bg-cc-surface px-2 pt-3">
               <CcTable
                 caption="Points taken off the Clean Core Score per kind of construct"
                 columns={[

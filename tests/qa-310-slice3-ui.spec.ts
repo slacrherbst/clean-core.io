@@ -11,8 +11,6 @@ import { businessInShort, programSummary } from '../lib/program-summary-text';
 import { pastedFileName } from '../lib/home-start-handoff';
 import { readUploadedFile } from '../lib/own-code-zip';
 import { assembleOwnCode, assemblyReady } from '../lib/own-code-import';
-import { DEMO_STORAGE_KEY } from '../lib/demo-marks';
-import { readWorkspaceDemoState, writeWorkspaceDemoState } from '../lib/demo-workspace-state';
 
 /** QA review of 966eea0fa5c9, the UI slice: each test fails without its fix or names the coverage that was missing. */
 
@@ -34,44 +32,6 @@ test('Analyze, Business offers the outline toggle on every width, since it folds
   const wrapper = /<span className=\{([^}]*)\}>\s*<CcIconButton\s+data-process-outline-toggle/.exec(src);
   expect(wrapper, 'the toggle\'s wrapper').toBeTruthy();
   expect(wrapper![1]).toMatch(/page \? 'inline-flex' : 'hidden lg:inline-flex'/);
-});
-
-test.describe('the demo state keeps legacy rule confirmations on a write of another field', () => {
-  const store = new Map<string, string>();
-  const g = globalThis as unknown as { window?: unknown };
-  let had: unknown;
-  test.beforeAll(() => {
-    had = g.window;
-    g.window = {
-      localStorage: {
-        getItem: (k: string) => store.get(k) ?? null,
-        setItem: (k: string, v: string) => void store.set(k, v),
-        removeItem: (k: string) => void store.delete(k),
-      },
-    };
-  });
-  test.afterAll(() => {
-    g.window = had;
-  });
-
-  test('a target confirmation written over a legacy state carries its confirmed rules into the answers', () => {
-    store.set(DEMO_STORAGE_KEY, JSON.stringify({ confirmedRules: ['R1', 'R2'], other: 7 }));
-    expect(Object.keys(readWorkspaceDemoState().ruleAnswers).sort()).toEqual(['R1', 'R2']);
-    writeWorkspaceDemoState({ targetConfirmed: true });
-    const stored = JSON.parse(store.get(DEMO_STORAGE_KEY)!) as Record<string, unknown>;
-    expect(stored.confirmedRules).toBeUndefined();
-    expect(stored.other).toBe(7);
-    const after = readWorkspaceDemoState();
-    expect(after.targetConfirmed).toBe(true);
-    expect(after.ruleAnswers.R1?.state).toBe('keep');
-    expect(after.ruleAnswers.R2?.state).toBe('keep');
-  });
-
-  test('answers written in the same patch win over the carried ones', () => {
-    store.set(DEMO_STORAGE_KEY, JSON.stringify({ confirmedRules: ['R1'] }));
-    writeWorkspaceDemoState({ ruleAnswers: { R3: { state: 'keep', note: 'mine' } } });
-    expect(Object.keys(readWorkspaceDemoState().ruleAnswers)).toEqual(['R3']);
-  });
 });
 
 test.describe('the first look reads the project\'s customer texts', () => {

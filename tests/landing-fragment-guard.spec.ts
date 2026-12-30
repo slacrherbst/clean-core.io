@@ -22,9 +22,9 @@ import { FEATURE_SLUGS } from '../lib/features-content';
 const ROOT = path.resolve(__dirname, '..');
 const read = (rel: string) => fs.readFileSync(path.resolve(ROOT, rel), 'utf8');
 
-/** The ids the landing's source declares, literal `id="…"` attributes. */
+/** The ids the landing's source declares, literal `id="…"` attributes; the footer it ends with brings its own. */
 function landingIds(): Set<string> {
-  return new Set([...read('app/page.tsx').matchAll(/\bid="([\w-]+)"/g)].map((m) => m[1]));
+  return new Set([...(read('app/page.tsx') + read('components/SiteFooter.tsx')).matchAll(/\bid="([\w-]+)"/g)].map((m) => m[1]));
 }
 
 function sourceFiles(dir: string, out: string[] = []): string[] {

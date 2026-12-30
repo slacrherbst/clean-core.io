@@ -12,11 +12,11 @@ The guideline in one sentence: **adopt SAP Fiori patterns, not the Fiori theme**
 feel "at home" are floorplans, interaction patterns and vocabulary — not colours and the "72" typeface. The
 look stays that of Clean-Core.io.
 
-**Two spaces, one look.** The public pages (landing, knowledge, whitepaper) keep their generous aesthetic —
-large radii, mesh background, green accents. The **workspace** is a tool: dense, calm, and green means only one
-thing there — evidenced. **One look means: the same tokens everywhere** (ADR-051) — public pages too colour only with
-`--cc-*` tokens, never with the Tailwind palette or hex literals; the landing's mesh colours are tokens too. What
-applies only publicly are the large radii (§1.4), mesh and grid as background, and `--cc-space-7`.
+**One look.** The public pages (landing, knowledge, whitepaper), the demo and the tools speak one language since 3.9.3
+(ADR-155): plain ground, white cards with 12 px corners, one accent. Green means only two things: the main action and
+what is evidenced (the logo aside). **One look means: the same tokens and the same parts everywhere** (ADR-051) — colour
+only with `--cc-*` tokens, never with the Tailwind palette or hex literals; parts only from `components/ui393`. A public
+page may be more generous in its spacing (`--cc-space-7`), not in its shapes.
 
 ---
 
@@ -154,11 +154,11 @@ A 4 px grid as tokens; there are no other spacings.
 
 | | Workspace | Public pages |
 |---|---|---|
-| Radius card/panel | **12 px** | 22–28 px |
-| Radius row, field, button | **8 px** | Pill |
+| Radius card/panel | **12 px** | the same (ADR-155; 22–28 px before 3.9.3) |
+| Radius row, field, button | **8 px** | the same (ADR-155; a pill before 3.9.3) |
 | Radius chip/tag | Pill | Pill |
-| Shadow | `0 1px 2px rgb(0 0 0 / .04)`; dialog `0 16px 48px rgb(11 28 48 / .18)` | as today |
-| Background | plain `--cc-page` — **no mesh, no grid** | Mesh and grid, `opacity ≤ .18` |
+| Shadow | `0 1px 2px rgb(0 0 0 / .04)`; dialog `0 16px 48px rgb(11 28 48 / .18)` | the same |
+| Background | plain `--cc-page` — **no mesh, no grid** | the same: plain, no mesh, no grid (ADR-155) |
 
 ### 1.5 Buttons — exactly four
 
@@ -169,7 +169,7 @@ A 4 px grid as tokens; there are no other spacings.
 | `ghost` | Surface white, border `--cc-field-border`, text `--cc-ink` (ADR-140 W3; `--cc-ink-muted` before 3.5.0) | Cancel, secondary actions; destructive with `error` text |
 | `dark` | Surface `#030712`, text white | **only** for the binding confirmation (decision) in the message box or the edit footer — never next to a `primary` in the same bar |
 
-Height 32 px *compact*, 40 px *cozy*, 44 px in the kit's cards (`UiButton`, 3.9.3); a long label wraps balanced inside the button and grows it by the line (ADR-140 W3). Destructive actions go through a **message box** (§2.6), never through `window.confirm`.
+Height 32 px *compact*, 40 px *cozy*, 44 px in the kit's cards and on the public pages (`UiButton`, 3.9.3); a long label wraps balanced inside the button and grows it by the line (ADR-140 W3). Destructive actions go through a **message box** (§2.6), never through `window.confirm`.
 
 Not buttons in the sense of this rule, but with a fixed appearance:
 
@@ -201,8 +201,12 @@ radius like the element. Never `outline: none` without this substitute. The focu
   the views stage runs once, everything else moves only on the visitor's action.
 - **Focus on the dark code surface:** the ring takes `--cc-code-name` `#93c5fd` (11.2 : 1 on `#030712`) instead of
   `--cc-focus`, which would be invisible there.
-- **Public pages:** `SectionHeader` keeps pill, size and lead; with 3.0 the weights follow the scale from §1.2
-  (at most 800) — roadmap 3.0.6 adjusts `tests/landing-style-guard.spec.ts` accordingly.
+- **Public pages (ADR-155, 3.9.3):** built from the same kit as the tools (`components/ui393`; what only they need is
+  `Public.tsx`). `SectionHeader` is left aligned: eyebrow 13 px / 700 in the accent, heading 25 → 30 px / 800, lead 16 px
+  in at most 82 characters; no pill, no second tone. Every row has the width of the tools (`lib/family-frame.ts`). The
+  landing page shows pictures of the real screens, taken from the demo by `scripts/capture-landing-shots.ts`, never
+  drawn; `tests/landing-pictures.spec.ts` says when they are out of date. Header and footer are one each
+  (`PublicHeader`, `SiteFooter`); the footer is light.
 
 ### 1.8 Charts
 
@@ -366,7 +370,23 @@ tool row — and is described in §2.12. Every stage stands in the **same frame*
 row, title and content start at the same x on all seven tools and the demo at every width; a stage sets no width of its
 own, a narrower block is left-aligned to the frame. The seven-circle stepper, its rail and the "Proceed to …" footer are
 gone (ADR-061). A tool with more than one section carries the **"On this page" bar** (ADR-091, ADR-126 (3)),
-`PageAnchorBar`, the same on every tool (§2.12).
+`PageAnchorBar`, the same on every tool (§2.12). Decide and Economics have none (3.9.3): their opening card carries
+the two jumps that matter.
+
+**Decide and Economics** (3.9.3; mock-ups `decide.html` and `economics.html`). One page each for everybody, no view
+switch, built from the kit (`components/ui393`), one pure view for the product and the demo
+(`components/decide/DecideView.tsx`, `components/economics/EconomicsView.tsx`).
+*Decide*: the four ways at the left, the reasons of the one looked at on the right (speaks for it, speaks against it, not
+known yet). Looking and choosing are two things: the way looked at is ink, and only the one green button records it, in
+one click without a dialog, because it can be taken back with one click. Beside the button stands what the click does, or
+the one thing that is still missing. A sentence is asked for only where the record needs it: against the evidence, or
+another place to build than the analysis names. The three answers about the program live on the page only and are never
+stored. What a choice rests on, its history and the self-declaration are one fold away.
+*Economics*: an answer on the first look. A figure nobody entered is a typical one, calculated with at once and named as
+typical under its control, in the opening card and in print; a figure the reader enters is marked as theirs and is never
+overwritten. Nothing is stored by looking: the figures become part of the project with the first change, or when they are
+kept. The exact fields (days per way, prices, size) are in the fold "Change the effort in days". A save that works is
+said in one quiet line; a save that failed stands above the answer until it succeeds.
 
 **The Design tool shows a different page per view, from the program decision** (ADR-130, replacing ADR-106's canvas
 first; `docs/roadmap/design-next-mockup.html`). Every view opens on the family's answer card (the decided program
@@ -523,18 +543,28 @@ option, route, run, answers, limits and reason. After it the result: *What happe
 next action (Rebuild: Design to write the design, then Transformation; the others: *Done*, Design optional), *Withdraw
 the decision…*, and the record's bindings and timeline folded. Every "go on" link of Analyze leads here; Economics is
 never the next step.
-**Transformation in the frame** (ADR-129, `docs/roadmap/transformation-next-mockup.html`): one page for every reader
-(`view="one-page"`). The answer card asks *What became of <program>?* and answers per state (nothing yet, writing,
-written, not ready, demo); facets *Target* (aims at level A, never "is"), *Released target* (a successor or the project
-route; the rest is open, `releasedTargets`), *Code written*, *Checks*. The next step: Generate while nothing is written
-or the package is not ready, else *Continue in Documentation* (the next tool). *On this page*: Findings · Open ·
-Package · Checks · Trace. Sections: one flow finding → target → object (the object from `traceability.json`), *Still
-open* as one numbered list with one action each, the package by object with its functions and a **Code drawer** (old
-ABAP beside the new function, every line marked engine or model in the gutter), one **Checks** table (check, who ran
-it, check passed / check failed / not run here; the personal checklist a row, never counted), the trace folded. Side
-column: Status of the code, Built on, Not carried over and why. Strips only for what stops the page (prerequisites,
-stale, refused contract, error, unsaved draft); while the code is written the generation screen stands first in the
-main column of the same page. All code side by side is a side drawer (`CcDialog` side + wide, 1040 px).
+**Transformation, Testing and Delivery on the screen kit (3.9.3)**: each is one page for every reader, built from
+`components/ui393/` and nothing else, one pure view for product and demo (`TransformationObjectPage.tsx`,
+`TestingView.tsx`, `DeliveryView.tsx`; data from `lib/transformation-screen.ts`, `lib/testing-screen.ts`,
+`lib/delivery-screen.ts`). They replace the answer card, the facets and the *On this page* bar of these three tools:
+the opening card carries the title, one main action and four facts; sections follow in reading order; long detail is
+folded under *For developers*; the closing card leads to the next tool.
+- **Transformation** (contents after ADR-129): *Where the code stands*, a strip Draft written · Checked on this site ·
+  Activated in SAP (the last is never done here); *What was written* from left to right (page, service, business
+  object, rules, connector, SAP standard, the tests beside them); *Old and new, side by side*, one routine at a time;
+  what the new code does differently, only where the old program does it and the frame of the package enforces it; one
+  table of checks in three groups (on this site, by a person, only in SAP); what is open, with who settles it. Folded:
+  where each finding went, all files, how the draft was made and writing it again, what is not carried over. Generated
+  code is a **draft** everywhere; a check on this site is never called an activation. An empty routine is a warning,
+  not an error; a package with one still opens with "not ready". The code drawer stays (every line marked engine or
+  model).
+- **Testing**: cases to try, one at a time (what to enter, what has to happen, with lines), and two answers, *Worked
+  like this* and *Different*. The marks live on the open page only and travel in the list of cases; nothing is stored
+  and the page says so. Then what a result is worth by where it comes from, what is not proven, and folded for
+  developers: the written tests, where they ran, rules tested, checks by hand, acceptance, closure.
+- **Delivery**: one row per step of the handover, the package by folder with the real file names, what proves what,
+  the signed audit pack with its chain, importing, the timeline, checking a package. States are words in chips, never
+  only an icon.
 
 **Widths** (ADR-140 W1, UX review Q9): the shell bar and the slim one-line footer stand at 1536 px on every page; the
 content of a tool at 1536 px, of a list or reading page at 1280 px, the gutter 16 / 24 / 32 px. A tool's frame starts 16
@@ -1334,49 +1364,32 @@ browser):
   `warning` with "Run again" and "Open the earlier result"; for own code *"Uses 1 of your 5 free analysis runs (4
   left)"* or the own Gemini key.
 
-### 6.1.2 The demo project — warm up, then start yourself
+### 6.1.2 The demo — the product on an example, with a guide (3.9.3, ADR-154)
 
-Every account finds in "My workspace" a **fully worked demo project** that it can click through without risk;
-everywhere in it stands the invitation to start an example or own code now (ADR-041, Sonny 15.09.2026).
-Goal: keep lowering the threshold to the first own use.
+`/demo` is public and needs no account. It is the product itself on one shipped example: every page draws **the same
+view as a project's page** (§2.13), with data from the example's own engine run. No screen, drawing or figure exists for
+the demo alone.
 
-- **Clearly marked.** In the list the first row with tag *Demo* and *"Fully worked example · fictitious code"*;
-  in the project at the top a Message Strip `information`: *"Demo project — fully worked, fictitious code. Nothing you do here
-  is saved."* with "Reset demo". The demo project can never be mistaken for an own project: its title begins
-  with "Demo ·"; if the account starts the same example itself, the own project carries the example's name without
-  this prefix.
-- **Fully worked.** Every stage and every view has content: analysis with a signed run, confirmed rules,
-  standard fit with evidence levels, costs as *Simulation* with assumption revision, a confirmed decision,
-  handover package. **Everything from a real run** of an example — no invented numbers; if the engine or
-  rule version changes, the demo is regenerated with the release.
-- **Clicking without consequences.** Confirming, deciding, filtering and editing work; the state lives only in the
-  browser and disappears with "Reset demo". Nothing is saved, nothing counts against the quota.
-- **One demo for everyone, no copy per account.** The account stays unchanged, no data per user is created, and
-  the demo is always at the product's current state — also for accounts that already exist.
-- **It opens like a project** (v3.1.0, plan AB-2, O10). The demo opens on its Analyze, Business (`/demo/analyze`): the
-  same composition as a project's — the stage header with the way back to My workspace, "What this program does" with
-  "Walk me through it" and "I'll look around myself", the map first, the First insights and "Next step" below it until
-  v3.2.0 — on the demo's data, with no model and no write. What only the demo has stays on that page: the strip, the
-  tour's Business stations, the map's levels, the open questions and its own rules card. `/demo/workspace` keeps IT
-  and Management and sends Business there; the tour moves between the two pages. Like the demo workspace, the
-  Business view needs an account; the demo's Analyze stage in IT stays public.
-- **A new demo, not the old one carried on** (ADR-052). The demo's stages (today `/demo/[stage]`) are rebuilt according to
-  this file: the same stage headers (§2.3), tokens, chips and messages as in an own project. The demo
-  stays a separate route without a path to signing, quota and export — what is new is the look, not this boundary.
-- **The tour** — more coach marks than in an own project, because this is where one learns: around twelve stations along the
-  way — reveal · process map and source column · layers of a large process · Not determined · confirming a
-  rule · standard fit · IT chain · Management view · four buckets · costs as simulation · decision ·
-  handover (views in the order Business · IT · Management, ADR-044). A station appears only when one arrives at its place; only ever one; *"3 of 12"* as text; "Next",
-  "Pause tour", "End tour". Progress only in the browser (ADR-036).
-- **The invitation again and again — without pushing:**
-  - permanently in the demo strip: *"Try an example or your own code"* as a link to "New project";
-  - at the end of every third tour station and at the end of the tour a card *"Your turn: start with an example (free) or
-    your own code"* with `primary` "New project";
-  - in "My workspace", as long as no own project exists next to the demo, a card above the list with the same
-    invitation.
-  - At most **one** invitation per screen, never as a dialog, never blocking — if the card stands at the end of a
-    station, the link in the demo strip steps back for that time. As soon as the account has started an example or own code,
-    only the link in the demo strip remains.
+- **Clearly marked.** The head of the window says *Example program › Emergency purchase approval* and carries the pill
+  *Demo, no account*; the foot of every page says the code is fictitious, nothing is saved and nothing is signed. The
+  title of a demo page never reads as a project of the reader's own.
+- **Everything from a real run.** No invented numbers; where a model would write, the page says that the demo calls none
+  (*"The demo stops where the model begins."*). When the engine or the rule version changes, the demo is regenerated
+  with the release (`lib/demo-release.json`).
+- **What works, works; the rest has one answer.** Views, map, walk-through, rules to try, ticks, sliders and code work.
+  What needs an account keeps its place and its name, carries a lock, and opens one dialog, *"Sign in to do this"*. There
+  is no path to a run, a signature, the quota, an export or a write.
+- **The guide: seven steps in one bar.** What it does · its process · try a rule · the same for IT · four ways · old code
+  and what has to change · what you hand over. The bar is docked at the foot of the window; the page gets its height as
+  room below, so nothing stands under it. It carries the step (*"Tour, 3 of 7"*), a title, one or two sentences, *Leave
+  the tour*, *Copy link*, *Back* and *Next*. The part a step is about gets an indigo outline and stands under the pinned
+  head. A figure in a sentence is read from the run.
+- **The place is in the address, nothing in the browser.** `?step=4` while the guide runs, `?at=4` after it was left; the
+  tools keep it, and the head offers *"Resume the tour, 4 of 7"*. No local or session storage. `/demo?step=5` is the
+  link to share; `/demo#step=N` from before 3.9.3 leads to the step that shows the same.
+- **The end** (`/demo/end`) says what an account adds and what happens to the code, and leads to sign-up. Nothing asks
+  for it before, and nothing opens by itself. No duration is claimed anywhere.
+- **In "My workspace"** the demo is a row or a door; it leads to the same pages.
 
 ### 6.1.3 Own code — trust before uploading
 

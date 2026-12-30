@@ -21,7 +21,7 @@ import {
   Reader,
   SapName,
   Section,
-  StepList,
+  StepFolds,
   UiButton,
   WithLines,
   jumpTo,
@@ -331,7 +331,7 @@ export default function DocumentationView(p: DocumentationViewProps) {
                     <DocFigure figure={page.figure} open={open} onStep={pick} />
                   </Figure>
                 ) : null}
-                <StepList steps={steps} open={open} onOpen={setOpen} />
+                <StepFolds steps={steps} open={open} onOpen={setOpen} />
               </>
             ) : (
               <Honest title="No step could be read" text="The code has no main flow the reading could follow. The appendix holds every statement that was read." />

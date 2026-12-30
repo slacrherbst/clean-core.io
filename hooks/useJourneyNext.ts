@@ -71,7 +71,7 @@ export function useJourneyNext({
 
   return useMemo(() => {
     if (!steps || !loaded) return null;
-    // The demo reads the way on as if its reading were signed, as its Decide page does (`DemoRedesign`).
+    // The demo reads the way on as if its reading were signed, as its Decide page does (`DemoDecide`).
     const ways = demo ? steps.map((s) => (s.key === 'analyze' ? { ...s, state: 'done' as const, done: true } : s)) : steps;
     // The read is the account's own too: `canDecide` of another account signed in before never names this one's step.
     const own = ownDecisionRead(read, projectId, getAuthIfStarted()?.currentUser?.uid ?? null, runId);

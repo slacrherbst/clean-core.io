@@ -91,21 +91,19 @@ export const ROUTES: RouteDef[] = [
   { key: 'clean-core-explained', route: '/clean-core-explained', session: 'public', url: '/clean-core-explained', ready: ['h1'] },
   { key: 'trust', route: '/trust', session: 'public', url: '/trust', ready: ['h1'] },
   { key: 'how-to', route: '/how-to', session: 'public', url: '/how-to', ready: ['h1'] },
-  // The demo opens like a project since v3.1.0 (AB-2, O10): its Analyze, Business is the map page and needs
-  // an account like the demo workspace; the public Analyze stage is its IT view.
+  // The demo is the product's own pages, public since 3.9.3 (ADR-154).
   { key: 'demo-analyze', route: '/demo/analyze (IT)', session: 'public', url: '/demo/analyze?view=it', ready: ['h1'] },
   {
     key: 'demo-analyze-business',
     route: '/demo/analyze (Business)',
-    session: 'signed-in',
+    session: 'public',
     url: '/demo/analyze',
     ready: ['[data-analyze-business="ready"][data-demo-ready="true"] h1', `${FIRST_LOOK_DONE}`],
   },
   // ADR-078: the Design tool's requirements workspace, in the demo and on the seeded project.
   { key: 'demo-requirements', route: '/demo/[stage]/requirements', session: 'public', url: '/demo/design/requirements', ready: ['[data-spec-workspace][data-spec-state="ready"]'] },
-  // Every signed-in account's since 3.0.1; a visitor is sent to sign in and back (DemoWorkspaceShell).
-  // IT and Management only since v3.1.0: a Business address goes on to `/demo/analyze`.
-  { key: 'demo-workspace', route: '/demo/workspace (IT)', session: 'signed-in', url: '/demo/workspace?view=it', ready: ['[data-demo-workspace="it"][data-demo-ready="true"] h1'] },
+  { key: 'demo-analyze-management', route: '/demo/analyze (Management)', session: 'public', url: '/demo/analyze?view=management', ready: ['[data-demo-ready="true"] h1'] },
+  { key: 'demo-end', route: '/demo/end', session: 'public', url: '/demo/end', ready: ['h1'] },
   { key: 'settings', route: '/settings', session: 'signed-in', url: '/settings', ready: ['h1'] },
   { key: 'admin-workspace', route: '/admin/workspace', session: 'signed-in', url: '/admin/workspace', ready: ['h1'] },
   { key: 'dashboard', route: '/dashboard', session: 'signed-in', url: '/dashboard', ready: ['h1'] },

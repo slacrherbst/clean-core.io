@@ -173,13 +173,13 @@ export default function FirstRunPage() {
       </div>
 
       {/* Header */}
-      <div className="bg-cc-surface rounded-3xl p-8 sm:p-12 border border-cc-line">
+      <div className="bg-cc-surface rounded-cc-card p-8 sm:p-12 border border-cc-line">
         <div className="max-w-3xl space-y-5">
           <div className="flex flex-wrap items-center gap-3">
-            <span className="inline-flex items-center gap-2 bg-cc-brand-surface border border-cc-brand px-4 py-1 rounded-full text-xs font-bold text-cc-brand-strong tracking-wide uppercase">
+            <span className="inline-flex items-center gap-2 text-[13px] font-bold text-cc-accent">
               <MousePointerClick size={14} aria-hidden="true" /> Step by step
             </span>
-            <span className="inline-flex items-center gap-2 bg-cc-surface-muted border border-cc-line px-4 py-1 rounded-full text-xs font-bold text-cc-ink-muted tracking-wide uppercase">
+            <span className="inline-flex items-center gap-2 text-[13px] font-bold text-cc-accent">
               <Clock size={14} aria-hidden="true" /> About 15 minutes
             </span>
           </div>
@@ -201,7 +201,7 @@ export default function FirstRunPage() {
           { icon: FileCode2, t: 'Free', d: `${consentText(CONSENT_TEXTS.startRun.free, 'en').replace('{Anzahl}', String(COMMUNITY_QUOTA_FALLBACK))} A starter example does not count the first time you run it, and the six stages after the analysis are included.` },
           { icon: Clock, t: 'How long', d: 'About fifteen minutes end to end, most of it spent reading the output rather than waiting.' },
         ].map((c) => (
-          <div key={c.t} className="bg-cc-surface border border-cc-line rounded-2xl p-5">
+          <div key={c.t} className="bg-cc-surface border border-cc-line rounded-cc-card p-5">
             <c.icon className="w-5 h-5 text-cc-brand-strong mb-3" aria-hidden="true" />
             <h2 className="text-sm font-extrabold text-cc-ink uppercase tracking-wide mb-2">{c.t}</h2>
             <p className="text-sm text-cc-ink-muted leading-relaxed">{c.d}</p>
@@ -212,10 +212,10 @@ export default function FirstRunPage() {
       {/* The steps */}
       <ol className="space-y-4 list-none p-0 m-0">
         {STEPS.map((step) => (
-          <li key={step.n} className="bg-cc-surface border border-cc-line rounded-2xl overflow-hidden">
+          <li key={step.n} className="bg-cc-surface border border-cc-line rounded-cc-card overflow-hidden">
             <div className="flex gap-5 p-6">
               <div className="shrink-0">
-                <div className="w-11 h-11 rounded-2xl bg-cc-surface-dark text-cc-on-dark flex items-center justify-center font-extrabold text-lg tabular-nums">
+                <div className="w-11 h-11 rounded-cc-card bg-cc-surface-dark text-cc-on-dark flex items-center justify-center font-extrabold text-lg tabular-nums">
                   {step.n}
                 </div>
               </div>
@@ -255,7 +255,7 @@ export default function FirstRunPage() {
       </ol>
 
       {/* Which example */}
-      <div className="bg-cc-surface border border-cc-line rounded-3xl p-8">
+      <div className="bg-cc-surface border border-cc-line rounded-cc-card p-8">
         <h2 className="text-2xl font-extrabold text-cc-ink tracking-tight mb-2">Which example should I pick?</h2>
         <p className="text-sm text-cc-ink-muted leading-relaxed mb-6 max-w-3xl">
           Each one is built around a different Clean Core problem. Start small; the thousand-line
@@ -276,7 +276,7 @@ export default function FirstRunPage() {
 
       {/* Help + next */}
       <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-        <div className="bg-cc-surface border border-cc-line rounded-2xl p-7 flex flex-col">
+        <div className="bg-cc-surface border border-cc-line rounded-cc-card p-7 flex flex-col">
           <h2 className="flex items-center gap-2 text-base font-extrabold text-cc-ink uppercase tracking-wide mb-3">
             <Mail size={16} className="text-cc-brand-strong" aria-hidden="true" /> Something not working?
           </h2>
@@ -292,7 +292,7 @@ export default function FirstRunPage() {
           </a>
         </div>
 
-        <div className="bg-cc-surface border border-cc-line rounded-2xl p-7 flex flex-col">
+        <div className="bg-cc-surface border border-cc-line rounded-cc-card p-7 flex flex-col">
           <h2 className="flex items-center gap-2 text-base font-extrabold text-cc-ink uppercase tracking-wide mb-3">
             <BookOpen size={16} className="text-cc-brand-strong" aria-hidden="true" /> Want the background first?
           </h2>

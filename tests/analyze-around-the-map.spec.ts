@@ -352,7 +352,7 @@ test.describe('rendered (static markup)', () => {
 test.describe('the page (source guards)', () => {
   const business = read('components/analyze/AnalyzeBusiness.tsx');
   const view = read('components/analyze/view/BusinessView.tsx');
-  const demo = read('components/demo/DemoAnalyzeBusiness.tsx');
+  const demo = read('components/demo/DemoAnalyze.tsx');
 
   test('summary, map, text, then the closing card — in that order; the interim First insights blocks are gone', () => {
     // Since 3.9.3 (ADR-153) the page is one pure view, `BusinessView`; the component hands it the map and the readings.
@@ -375,12 +375,9 @@ test.describe('the page (source guards)', () => {
     expect(view).toContain("aria-current={at === i ? 'step' : undefined}");
   });
 
-  test('the demo shows the same components, asks no model, and its basket line names no Design', () => {
-    expect(demo).toContain('<WhatThisProgramDoes');
-    expect(demo).toContain("useAroundTheMap({ project, projectId: 'demo', owner: false, model: false, source })");
-    // AB-4 drives "you are here" with `here`, as in a project.
-    expect(demo).toContain('<AroundTheMap text={around.text} state={around.state} designHref={null} here={here} onAnchor={openAnchor} />');
-    expect(demo).not.toMatch(/<FirstLook\b/);
+  test('the demo shows the same view and asks no model', () => {
+    expect(demo).toContain('<BusinessView');
+    expect(demo).not.toMatch(/useAroundTheMap|fetch\(|gemini/);
   });
 
   test('only the owner\'s visit may ask for a plain wording; the model text is the narrative already signed', () => {

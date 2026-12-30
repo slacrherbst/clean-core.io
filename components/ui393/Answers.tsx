@@ -7,10 +7,10 @@ import type { Lines } from './Parts';
 type Data = { [data: `data-${string}`]: string | undefined };
 
 /** How many of all are answered, and how: a figure, a bar in the accent steps, a legend. Announced when it changes. */
-export function Meter({ done, of, label, parts, open }: { done: number; of: number; label: string; parts?: ReadonlyArray<{ key: 'keep' | 'change' | 'drop'; count: number; label: string }>; open?: { count: number; label: string } }) {
+export function AnsweredMeter({ done, of, label, parts, open }: { done: number; of: number; label: string; parts?: ReadonlyArray<{ key: 'keep' | 'change' | 'drop'; count: number; label: string }>; open?: { count: number; label: string } }) {
   const width = (n: number) => `${of ? (100 * n) / of : 0}%`;
   return (
-    <div className="u3-meter" data-legend={parts ? '' : undefined}>
+    <div className="u3-answered" data-legend={parts ? '' : undefined}>
       <strong aria-live="polite">
         {done} <small>{label}</small>
       </strong>

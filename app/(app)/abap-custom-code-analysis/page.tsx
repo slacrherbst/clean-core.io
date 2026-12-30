@@ -119,11 +119,9 @@ const faqs = [
  * product does not have.
  */
 const PAGE = 'mx-auto max-w-5xl space-y-12 px-4 py-10 text-cc-ink sm:px-6';
-const HERO = 'relative overflow-hidden rounded-3xl border border-cc-line bg-cc-surface p-8 shadow-cc sm:p-12';
-const HERO_MESH =
-  'radial-gradient(38% 42% at 10% 12%,var(--cc-seq-3) 0%,transparent 70%),radial-gradient(34% 40% at 90% 10%,var(--cc-brand) 0%,transparent 70%),radial-gradient(46% 40% at 55% 62%,var(--cc-chart-3) 0%,transparent 72%)';
+const HERO = 'relative overflow-hidden rounded-cc-card border border-cc-line bg-cc-surface p-8 shadow-cc sm:p-12';
 const EYEBROW =
-  'inline-flex items-center gap-2 rounded-full border border-cc-line bg-cc-brand-surface px-4 py-1 text-xs font-bold uppercase tracking-[0.08em] text-cc-brand-strong';
+  'inline-flex items-center gap-2 text-[13px] font-bold text-cc-accent';
 const H1 = 'text-4xl font-extrabold leading-none tracking-[-0.035em] text-cc-ink sm:text-6xl';
 const H2 = 'text-3xl font-extrabold tracking-[-0.03em] text-cc-ink';
 const H3 = 'text-lg font-bold text-cc-ink';
@@ -133,14 +131,14 @@ const STEP_ICON =
 const STEP_TEXT = 'mt-1 text-sm font-medium text-cc-ink-muted';
 const CHECK = 'shrink-0 text-cc-brand-strong';
 const CHECK_TOP = 'mt-1 shrink-0 text-cc-brand-strong';
-const SIDE_CARD = 'rounded-3xl border border-cc-line p-6';
+const SIDE_CARD = 'rounded-cc-card border border-cc-line p-6';
 const SIDE_TITLE = 'text-lg font-bold text-cc-ink';
 const SIDE_LIST = 'space-y-3 text-sm font-semibold text-cc-ink';
 const SIDE_LABEL = 'cc-text-label text-cc-ink-muted';
 const LINK =
   'font-semibold text-cc-brand-strong underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-cc-focus';
 const SIDE_LINK = `block ${LINK}`;
-const FAQ_BOX = 'space-y-6 rounded-3xl border border-cc-line bg-cc-surface-muted p-8';
+const FAQ_BOX = 'space-y-6 rounded-cc-card border border-cc-line bg-cc-surface-muted p-8';
 const FAQ_TITLE = 'text-2xl font-extrabold text-cc-ink';
 const FOOTER_LINE =
   'border-t border-cc-line pt-10 text-center font-cc-mono text-xs font-semibold uppercase tracking-wider text-cc-ink-muted';
@@ -183,7 +181,6 @@ export default function AbapAnalysisPage() {
 
       {/* Hero Banner */}
       <div className={HERO}>
-        <div aria-hidden="true" className="pointer-events-none absolute inset-0 opacity-[0.18]" style={{ background: HERO_MESH }} />
         <div className="relative max-w-4xl space-y-6">
           <div className={EYEBROW}>
             <ScanSearch size={14} aria-hidden="true" /> Core Technology
@@ -348,7 +345,7 @@ export default function AbapAnalysisPage() {
             Which tool answers which question — as of {TOOL_COMPARISON_AS_OF}. Each row states what the tool&apos;s own public documentation says; check it there for your version. They are not alternatives to each other so much as answers to different questions, and several of them belong in the same programme.
           </p>
         </div>
-        <div className="rounded-2xl border border-cc-line bg-cc-surface px-2 pt-3">
+        <div className="rounded-cc-card border border-cc-line bg-cc-surface px-2 pt-3">
           <CcTable
             caption={`ABAP static analysis tools compared, as of ${TOOL_COMPARISON_AS_OF}`}
             columns={TOOL_COLUMNS}

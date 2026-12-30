@@ -291,7 +291,7 @@ test.describe('the Excel export survives the ids a model writes', () => {
     // message appeared, and the button looked broken.
     const block = page.slice(page.indexOf('const exportTestCasesToExcel'));
     expect(block.slice(0, block.indexOf('\n  };'))).toContain('setExportError(');
-    expect(page, 'the message is set but never rendered').toMatch(/\{exportError &&/);
+    expect(page, 'the message is set but never rendered').toMatch(/\{exportError (?:&&|\?)/);
     expect(page).toContain('data-export-error');
   });
 });

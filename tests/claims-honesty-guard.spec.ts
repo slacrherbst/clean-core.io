@@ -22,6 +22,7 @@
  * imported by nothing in the app, so no route could render it, and D.22c
  * removed it; that one is read from the whole source tree, and says so.
  */
+import { openFold } from './helpers/folds';
 import { test, expect, Page } from './helpers/test';
 import fs from 'fs';
 import path from 'path';
@@ -320,7 +321,9 @@ test.describe('a signed-in account reading its own project', () => {
     await page.goto(`/project/${BTP}/analyze?view=it`, { waitUntil: 'domcontentloaded' });
     // Folded under "Why this route" since the stage became a tool page (§2.11);
     // it was a CcTab before, an aria-pressed button before that.
-    await page.getByRole('button', { name: /Why this route/ }).click({ timeout: 60000 });
+    // Since 3.9.3 the route stands in a fold of its own; its decision path is one action deeper, as before.
+    await openFold(page, '[data-route-why]');
+    await page.locator('[data-route-why]').getByRole('button', { name: /Why this route/ }).click({ timeout: 60000 });
     await page.waitForSelector('text=Extensibility Decision Matrix', { timeout: 60000 });
 
     // One for the checkpoints, one for the track comparison: the panel says twice

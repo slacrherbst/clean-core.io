@@ -15,15 +15,7 @@
  * one of them — tests/public-no-google-before-signin-guard.spec.ts derives the
  * routes from the files and fails on a page in neither list or in both.
  *
- * `/demo/workspace` is public although it needs an account: without the hint
- * it sends the visitor to the public demo showcase (`/demo`, never the sign-in
- * dialog, owner go 26.11.2026) without starting Auth on the way
- * (components/demo/DemoWorkspaceShell.tsx). `/demo/analyze` is the same in its
- * Business view, where the demo opens since 3.1.0
- * (components/demo/DemoAnalyzeBusiness.tsx); its IT and Management views are
- * the public Analyze stage as before. A returning reader whose browser
- * holds a session but not yet the hint finds the session there and comes back
- * (components/LandingModals.tsx).
+ * The whole demo is public since 3.9.3 (ADR-154): no page of it asks who is reading, and nothing is stored.
  *
  * No imports: the module is read by the shell before it decides to load
  * Firebase, and by server-free specs.
@@ -37,12 +29,13 @@ export const PUBLIC_SHELL_ROUTES: readonly string[] = [
   '/admin/design-system/first-render',
   '/clean-core-explained',
   '/clean-core-score',
-  // `/demo` itself is the public showcase since 3.5.0, outside the shell (app/demo/page.tsx).
+  '/demo',
   '/demo/[stage]',
   '/demo/[stage]/requirements',
   '/demo/analyze',
+  '/demo/end',
   '/demo/redesign',
-  '/demo/workspace',
+  '/demo/tco',
   '/first-run',
   '/how-it-works',
   '/how-to',

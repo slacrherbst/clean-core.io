@@ -133,7 +133,8 @@ export function checksTable(input: ChecksInput): ChecksTable {
     rows.push(pending('guards', 'Body guards', BROWSER_GEN));
   } else if (engine) {
     const guards = engine.checks.filter((c) => c.kind === 'guards');
-    const notWritten = engine.notWritten.length + (engine.empty?.length ?? 0);
+    // A record may count fewer written functions than it has without naming them; that is not a pass either.
+    const notWritten = Math.max(engine.notWritten.length + (engine.empty?.length ?? 0), engine.units - engine.written);
     rows.push({
       key: 'guards',
       check: 'Body guards',
@@ -152,7 +153,9 @@ export function checksTable(input: ChecksInput): ChecksTable {
       outcome: notWritten > 0 ? 'failed' : 'passed',
       failure: `${errors(notWritten, 'function')} left empty`,
       says:
-        notWritten > 0
+        notWritten > 0 && engine.notWritten.length + (engine.empty?.length ?? 0) === 0
+          ? `${engine.written} of ${engine.units} written. The record does not name the empty ones; STATUS.md of the package does.`
+          : notWritten > 0
           ? `${engine.written} of ${engine.units} written. Not written: ${[...engine.notWritten, ...(engine.empty ?? [])].slice(0, 4).map((n) => `${n.unitId} ${n.title}`).join(', ')}${notWritten > 4 ? ` and ${notWritten - 4} more` : ''}. Each reason is in STATUS.md and TRACE.md of the package.`
           : `${engine.written} of ${engine.units} written${engine.repaired ? `, ${engine.repaired} after a repair round` : ''}.`,
     });

@@ -9,7 +9,7 @@ import { adminGetDoc, adminMergeDoc, adminSetDoc } from './helpers/admin-seed';
 import { seedStageProject, signInThroughForm, type SeededProject } from './helpers/seed-project';
 import { decisionBasisOf } from '../lib/decide';
 import { ECONOMICS_START_INPUTS, serializeEconomics } from '../lib/economics-record';
-import { initialCostAssumptions } from '../components/tco/OptionComparison';
+import { initialCostAssumptions } from '../lib/cost-options';
 
 /**
  * QA review of 374ee7134c8e, the test gaps of the Decide page (ADR-145), executed against the running app and the
@@ -18,7 +18,7 @@ import { initialCostAssumptions } from '../components/tco/OptionComparison';
  *   - the `decide` command itself: a basis that moved between the page's read and the commit (figures saved in
  *     Economics, a withdrawn record) is refused with 409 and writes nothing; a non-owner and a caller without a token
  *     are refused;
- *   - "Record and write the design (sends answers to …)" really starts the design's model call, once, and only on the
+ *   - recording a Rebuild calls no model; Design's own button starts the design's model call, once, and only on the
  *     click; a failed call leaves the decision recorded and says so;
  *   - Design, Management after a recorded Rebuild without a design offers "Write the design";
  *   - "Generate draft (sends code to …)" on the result starts the generation, once, and only on the click: one lease
@@ -167,44 +167,56 @@ test('the decide command: a basis that moved since the read is refused whole; no
   expect((stored?.decision as { status?: string }).status).toBe('withdrawn');
 });
 
-test('Record and write the design starts the design once, on the click; a failure keeps the decision; Management offers to write it', async ({ page, request }) => {
+/** Records the Rebuild of the analysed project with the one click of the Decide page. */
+async function recordRebuild(page: Page, projectId: string) {
+  await page.goto(`/project/${projectId}/redesign`, { waitUntil: 'domcontentloaded' });
+  await expect(page.locator('[data-decide-state="choosing"]')).toBeVisible({ timeout: 120_000 });
+  await page.locator('[data-u3-way="rebuild"]').click();
+  const record = page.locator('[data-decide-record="rebuild"]');
+  await expect(record).toBeEnabled({ timeout: 120_000 });
+  await record.click();
+  await expect(page.locator('[data-decide-state="decided"][data-decide-result-option="rebuild"]')).toBeVisible({ timeout: 120_000 });
+}
+
+test('recording a Rebuild calls no model; Design writes it once, on the click; a failure keeps the decision', async ({ page, request }) => {
   test.setTimeout(420_000);
   const { seeded } = await analysed(request, 'decide-write');
   const gemini = await intercept(page, '**/api/gemini**');
   await page.setViewportSize({ width: 1440, height: 1000 });
   await signInThroughForm(page, seeded);
-  await page.goto(`/project/${seeded.projectId}/redesign`, { waitUntil: 'domcontentloaded' });
-  await expect(page.locator('[data-decide-state="choosing"]')).toBeVisible({ timeout: 120_000 });
-  await page.locator('[data-decide-option="rebuild"]').click();
-  const record = page.locator('[data-decide-record]');
-  await expect(record).toBeEnabled({ timeout: 120_000 });
-  await record.click();
-  const box = page.getByRole('dialog');
-  await expect(box.locator('[data-decide-model-hint]')).toContainText('two model calls to');
-  expect(gemini.count(), 'a model call before the click').toBe(0);
-  await box.getByRole('button', { name: /^Record and write the design \(sends answers to / }).click();
-
-  // On Design, the design's first model call goes out once; refused here, so the second never follows.
-  await page.waitForURL(/\/design\?view=business/, { timeout: 120_000 });
-  await expect.poll(() => gemini.count(), { timeout: 120_000 }).toBe(1);
-  await expect(page.getByText('Your decision is recorded. The design could not be written; open Design to try again.')).toBeVisible({ timeout: 120_000 });
-  await page.waitForTimeout(3000);
-  expect(gemini.count()).toBe(1);
-  const stored = await adminGetDoc('projects', seeded.projectId);
-  expect((stored?.decision as { status?: string }).status).toBe('confirmed');
-  expect(stored?.solutionDesign ?? '').toBe('');
-
-  // A reload starts nothing: the request was taken.
-  await page.reload({ waitUntil: 'domcontentloaded' });
-  await expect(page.locator('[data-design-opening]')).toBeVisible({ timeout: 120_000 });
-  await page.waitForTimeout(5000);
-  expect(gemini.count()).toBe(1);
+  await recordRebuild(page, seeded.projectId);
 
   // Design, Management: the recorded Rebuild without a design offers to write it, in the IT view, where the document stands (3.9.3).
   await page.goto(`/project/${seeded.projectId}/design?view=management`, { waitUntil: 'domcontentloaded' });
   await expect(page.locator('[data-design-opening="management"]')).toContainText(/Recorded: Rebuild (on|beside) your SAP system/, { timeout: 120_000 });
   await expect(page.locator('[data-design-write-link]')).toHaveText('Write the design');
   await expect(page.locator('[data-design-write-link]')).toHaveAttribute('href', `/project/${seeded.projectId}/design?view=it#design-document`);
+
+  // The way on from Decide opens Design, which starts nothing by itself.
+  await page.goto(`/project/${seeded.projectId}/redesign`, { waitUntil: 'domcontentloaded' });
+  await page.locator('[data-decide-next="design"]').click();
+  await page.waitForURL(/\/design/, { timeout: 120_000 });
+  await page.locator('[data-design-write-link]').click();
+  const write = page.locator('[data-design-generate], [data-design-generate-without]').last();
+  await expect(write).toBeVisible({ timeout: 120_000 });
+  await page.waitForTimeout(3000);
+  expect(gemini.count(), 'a model call before the click').toBe(0);
+
+  // The design's first model call goes out once; refused here, so the second never follows.
+  await write.click();
+  await expect.poll(() => gemini.count(), { timeout: 120_000 }).toBe(1);
+  await expect(page.getByText('Generation failed.')).toBeVisible({ timeout: 120_000 });
+  await page.waitForTimeout(3000);
+  expect(gemini.count()).toBe(1);
+  const stored = await adminGetDoc('projects', seeded.projectId);
+  expect((stored?.decision as { status?: string }).status).toBe('confirmed');
+  expect(stored?.solutionDesign ?? '').toBe('');
+
+  // A reload starts nothing.
+  await page.reload({ waitUntil: 'domcontentloaded' });
+  await expect(page.locator('[data-design-opening]')).toBeVisible({ timeout: 120_000 });
+  await page.waitForTimeout(5000);
+  expect(gemini.count()).toBe(1);
 });
 
 /**
@@ -222,7 +234,9 @@ test('answers accepted and the decision recorded in one go: the own revision is 
   await expect(page.locator('[data-decide-state="choosing"]')).toBeVisible({ timeout: 120_000 });
   // The Stand was read before the answers: nothing reconstructed yet.
   await expect(page.locator('[data-workspace-revision]')).toHaveAttribute('data-workspace-revision', 'none', { timeout: 60_000 });
-  await page.locator('[data-decide-option="rebuild"]').click();
+  await page.locator('[data-u3-way="rebuild"]').click();
+  // The questions stand in a fold of the way "Rebuild"; open it as a reader would.
+  await page.locator('[data-decide-questions] > summary').click();
   await expect(page.locator('[data-question-pick="yes"]').first()).toBeVisible({ timeout: 60_000 });
   const stored = page.waitForResponse((r) => r.url().includes('/process-states') && r.request().method() === 'POST', { timeout: 120_000 });
   // Clicked at once: an answer given while the page still reads the states is kept as well.
@@ -232,17 +246,16 @@ test('answers accepted and the decision recorded in one go: the own revision is 
   await expect(page.locator('[data-workspace-revision-banner]')).toHaveCount(0);
 
   await page.locator('[data-decide-record]').click();
-  await page.getByRole('dialog').getByRole('button', { name: /^(Record only|Record the decision)$/ }).first().click();
   await expect(page.locator('[data-decide-state="decided"][data-decide-result-option="rebuild"]')).toBeVisible({ timeout: 120_000 });
   expect(((await adminGetDoc('projects', seeded.projectId))?.decision as { status?: string }).status).toBe('confirmed');
 });
 
 /**
- * QA review of 1a7d3bf25cfe (908405df8b1e): the success path of "Record and write the design". Both model calls are
+ * QA review of 1a7d3bf25cfe (908405df8b1e): the success path of writing the design after the decision. Both model calls are
  * answered — the design (a usable one, `checkDesignResponse`) and its non-functional proposals — so the test sees the
  * whole write: exactly two calls, both stored in one write, and nothing more after it settles or on a reload.
  */
-test('Record and write the design, answered: exactly two model calls, the design and its proposals stored, none on reload', async ({ page, request }) => {
+test('the design written after the decision: exactly two model calls, the design and its proposals stored, none on reload', async ({ page, request }) => {
   test.setTimeout(420_000);
   const { seeded } = await analysed(request, 'decide-write-ok');
   const NFR = 'Migrate open sales orders once, at cutover, from the legacy tables.';
@@ -258,15 +271,13 @@ test('Record and write the design, answered: exactly two model calls, the design
   });
   await page.setViewportSize({ width: 1440, height: 1000 });
   await signInThroughForm(page, seeded);
-  await page.goto(`/project/${seeded.projectId}/redesign`, { waitUntil: 'domcontentloaded' });
-  await expect(page.locator('[data-decide-state="choosing"]')).toBeVisible({ timeout: 120_000 });
-  await page.locator('[data-decide-option="rebuild"]').click();
-  await expect(page.locator('[data-decide-record]')).toBeEnabled({ timeout: 120_000 });
-  await page.locator('[data-decide-record]').click();
+  await recordRebuild(page, seeded.projectId);
+  await page.goto(`/project/${seeded.projectId}/design?view=business`, { waitUntil: 'domcontentloaded' });
+  await page.locator('[data-design-write-link]').click();
+  const write = page.locator('[data-design-generate], [data-design-generate-without]').last();
+  await expect(write).toBeVisible({ timeout: 120_000 });
   expect(calls, 'a model call before the click').toBe(0);
-  await page.getByRole('dialog').getByRole('button', { name: /^Record and write the design \(sends answers to / }).click();
-
-  await page.waitForURL(/\/design\?view=business/, { timeout: 120_000 });
+  await write.click();
   await expect.poll(async () => String((await adminGetDoc('projects', seeded.projectId))?.solutionDesign ?? ''), { timeout: 180_000 }).toContain('approachDescription');
   const stored = await adminGetDoc('projects', seeded.projectId);
   expect((stored?.nonFunctionalRequirements as { dataMigration?: string } | undefined)?.dataMigration, 'the proposals stored with the design').toBe(NFR);
@@ -337,10 +348,9 @@ test('Generate draft on the result starts the generation once, on the click, and
   await signInThroughForm(page, seeded);
   await page.goto(`/project/${seeded.projectId}/redesign`, { waitUntil: 'domcontentloaded' });
   await expect(page.locator('[data-decide-state="choosing"]')).toBeVisible({ timeout: 120_000 });
-  await page.locator('[data-decide-option="rebuild"]').click();
+  await page.locator('[data-u3-way="rebuild"]').click();
   await expect(page.locator('[data-decide-record]')).toBeEnabled({ timeout: 120_000 });
   await page.locator('[data-decide-record]').click();
-  await page.getByRole('dialog').getByRole('button', { name: /^(Record only|Record the decision)$/ }).first().click();
   await expect(page.locator('[data-decide-state="decided"][data-decide-result-option="rebuild"]')).toBeVisible({ timeout: 120_000 });
 
   // A design on record, as Design writes it; then the result offers the approved button.
@@ -384,9 +394,10 @@ test('Generate draft on the result starts the generation once, on the click, and
   const other = recordedCode === 'rap' ? 'cap' : 'rap';
   await adminMergeDoc('projects', seeded.projectId, { targetArchitecture: other });
   await page.goto(`/project/${seeded.projectId}/redesign`, { waitUntil: 'domcontentloaded' });
-  const result = page.locator('[data-decide-state="decided"] [data-decide-result]');
-  await expect(result).toContainText(`Decided: Rebuild, ${recordedCode === 'rap' ? 'On-stack, RAP' : 'Side-by-side, CAP'}`, { timeout: 120_000 });
-  await expect(result).not.toContainText(`Decided: Rebuild, ${other === 'rap' ? 'On-stack, RAP' : 'Side-by-side, CAP'}`);
+  // What was decided is in the record's fold and in the way's own line, never the project's newer route.
+  const kept = page.locator('[data-decide-state="decided"] [data-decide-record-fold]');
+  await expect(kept).toContainText(`Rebuild, ${recordedCode === 'rap' ? 'On-stack, RAP' : 'Side-by-side, CAP'}`, { timeout: 120_000 });
+  await expect(kept).not.toContainText(`Rebuild, ${other === 'rap' ? 'On-stack, RAP' : 'Side-by-side, CAP'}`);
 });
 
 /**
@@ -397,7 +408,7 @@ test('Generate draft on the result starts the generation once, on the click, and
  * Rebuild, the route choice stands open and recording is unavailable; choose a route, record, and the recorded route
  * is the one chosen.
  */
-test('a Rebuild whose run and analysis name no route: the choice is shown, recording waits for it, and the chosen route is recorded', async ({ page, request }) => {
+test('a Rebuild whose run and analysis name no route: the choice stands open, recording waits for it, and the chosen route is recorded', async ({ page, request }) => {
   test.setTimeout(420_000);
   const { seeded } = await analysed(request, 'decide-no-route');
   const run = await adminGetDoc('projects', seeded.projectId);
@@ -417,38 +428,36 @@ test('a Rebuild whose run and analysis name no route: the choice is shown, recor
   await signInThroughForm(page, seeded);
   await page.goto(`/project/${seeded.projectId}/redesign`, { waitUntil: 'domcontentloaded' });
   await expect(page.locator('[data-decide-state="choosing"]')).toBeVisible({ timeout: 120_000 });
-  await page.locator('[data-decide-option="rebuild"]').click();
+  await page.locator('[data-u3-way="rebuild"]').click();
 
   // No route: none shown as chosen, the choice open, and the one button records nothing.
-  const routeLine = page.locator('[data-decide-needs="rebuild"] [data-decide-route]');
+  const routeLine = page.locator('[data-decide-route]');
   await expect(routeLine).toHaveAttribute('data-decide-route', '', { timeout: 120_000 });
-  await expect(routeLine).toContainText('Not determined');
-  const picks = page.locator('[data-decide-route-pick]');
+  await expect(routeLine).toContainText('Not chosen yet');
+  const picks = routeLine.getByRole('group', { name: 'Where it is built' }).getByRole('button');
   await expect(picks.first()).toBeVisible({ timeout: 60_000 });
   expect(await picks.count()).toBeGreaterThan(1);
-  await expect(page.locator('[data-decide-route-pick][aria-checked="true"]')).toHaveCount(0);
+  await expect(routeLine.locator('[aria-pressed="true"]')).toHaveCount(0);
   const record = page.locator('[data-decide-record]');
   await expect(record).toBeDisabled();
-  await expect(page.locator('[data-decide-bar]')).toContainText('Choose the route for the Rebuild: the analysis names none.', { timeout: 60_000 });
+  await expect(page.locator('[data-decide-pick]')).toContainText('First choose above where it is built. The analysis names no way.', { timeout: 60_000 });
 
   // A route chosen: recordable once the business questions are read.
-  await page.locator('[data-decide-route-pick="rap"]').click();
-  // The choice closes on the chosen route, marked as the reader's own.
+  await picks.filter({ hasText: 'On-stack, RAP' }).click();
   await expect(routeLine).toHaveAttribute('data-decide-route', 'rap');
   await expect(routeLine).toContainText('On-stack, RAP');
   await expect(record).toBeEnabled({ timeout: 120_000 });
   await record.click();
-  await page.getByRole('dialog').getByRole('button', { name: /^(Record only|Record the decision)$/ }).first().click();
 
   // The result answers with the chosen route, and the record binds it.
   await expect(page.locator('[data-decide-state="decided"][data-decide-result-option="rebuild"]')).toBeVisible({ timeout: 120_000 });
-  await expect(page.locator('[data-decide-result]')).toContainText('Decided: Rebuild, On-stack, RAP');
+  await expect(page.locator('[data-decide-record-fold]')).toContainText('Rebuild, On-stack, RAP');
   const stored = await adminGetDoc('projects', seeded.projectId);
   expect(stored?.targetArchitecture).toBe('rap');
   const record_ = (stored?.decision ?? {}) as { status?: string; bindings?: Array<{ key: string; revision: string | null }> };
   expect(record_.status).toBe('confirmed');
   expect((record_.bindings ?? []).find((b) => b.key === 'option')?.revision ?? '').toMatch(/^rap( · |$)/);
   // The way on is the one rule table's: the design is written next.
-  await expect(page.locator('[data-decide-next="design"]')).toHaveText(/Write the design/);
+  await expect(page.locator('[data-decide-next="design"]')).toHaveText('Continue to Design');
 });
 
