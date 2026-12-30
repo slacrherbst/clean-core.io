@@ -5,9 +5,9 @@ All notable changes to the Clean-Core.io platform are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [Unreleased] — 3.9.3
+## [v3.9.3] — 2026-12-30
 
-New screens. Only the interface changes: runs, signatures, scores and the engine's readings stay as they are.
+New screens. The interface changes; runs, signatures and scores stay as they are. One sentence of the rule register is corrected (see Fixed).
 
 ### Changed — Analyze in its three views (ADR-153)
 
@@ -58,6 +58,12 @@ New screens. Only the interface changes: runs, signatures, scores and the engine
 - Pictures of the real screens in the hero and on every step after Analyze, taken from the demo; a click opens them larger. A check says when a screen has changed and its picture has not.
 - The steps stand in the order of the tool bar: Decide comes before Economics.
 - The public pages have the look of the tools: one width, the same cards, chips and buttons, one header with a menu on phones, one light footer. A signed-out reader of the knowledge and how-to pages now sees the same header as on the landing page.
+
+### Fixed
+
+- The rule register says what a branch does when it saves for good, takes changes back or starts another program. It used to say that such a branch does nothing a business reader would see. Runs of older engines keep what they signed.
+- A text the original writes only under a condition is named in the drafted routine, with the decision it leaves open.
+- On phones the arrow keys and swipes move the process map only, and a chosen row stays readable under the pointer in every list.
 
 ## [v3.9.2] — 2026-12-30
 
