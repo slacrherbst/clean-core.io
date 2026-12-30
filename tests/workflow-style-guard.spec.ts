@@ -187,6 +187,7 @@ test.describe('every stage renders its title identically', () => {
       // measured there. Both boxes in one read: since roadmap 3.0.1 the way back stands from the
       // first render, and a stage that swaps its loading header for the loaded
       // one between two separate reads would compare a detached element.
+      await page.setViewportSize({ width: 390, height: 844 });
       await expect
         .poll(
           () =>
@@ -198,6 +199,7 @@ test.describe('every stage renders its title identically', () => {
           { message: `${stage}: "Back to workspace" is not above the title`, timeout: 15000 },
         )
         .toBe(true);
+      await page.setViewportSize({ width: 1440, height: 1000 });
 
       // An icon, where a stage has one, stands neutral: no surface, --cc-ink-muted. Since 3.5.0 it is the eyebrow's
       // mark before "Tool · …", 16 px (DESIGN.md §2.12, the family frame), no longer a 20 px header icon.
@@ -339,7 +341,8 @@ test.describe('the "On this page" bar stands in the same place on every tool', (
     await page.setViewportSize({ width: 1440, height: 1000 });
     await signInThroughForm(page, { email: seeded.email, password: seeded.password });
 
-    const WITH_BAR = ['analyze', 'design', 'transformation', 'testing', 'tco', 'delivery'];
+    // Analyze and Economics have none since 3.9.3: one column with the answer first (DESIGN.md, "Decide and Economics").
+    const WITH_BAR = ['design', 'transformation', 'testing', 'delivery'];
     const offSpec: string[] = [];
     for (const stage of STAGES) {
       await page.goto(`/project/${seeded.projectId}/${stage}${stage === 'analyze' ? '?view=it' : ''}`, { waitUntil: 'domcontentloaded', timeout: 120_000 });
