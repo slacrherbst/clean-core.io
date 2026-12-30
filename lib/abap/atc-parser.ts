@@ -239,7 +239,8 @@ export function withDeclaredRunDate(report: AtcReport, day: string): AtcReport {
   const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(day.trim());
   if (!m) return report;
   const at = new Date(Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3])));
-  if (at.getUTCDate() !== Number(m[3]) || at.getTime() > Date.now()) return report;
+  const sameDay = at.toISOString().slice(0, 10) === `${m[1]}-${m[2]}-${m[3]}`;
+  if (!sameDay || at.getTime() > Date.now()) return report;
   return { ...report, runAt: at.toISOString(), runAtSource: 'declared' };
 }
 

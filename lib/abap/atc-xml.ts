@@ -19,7 +19,8 @@
  * documented, openly published structures; nothing here fetches anything. The
  * XML is scanned, not evaluated: no DTD, no entity beyond the five predefined
  * ones and numeric references, no external reference — so a file cannot make
- * the browser load or expand anything.
+ * the browser load or expand anything. Comments and CDATA sections are taken out
+ * first, so markup written inside one is not read as an element.
  *
  * Personal data: the worklist names a person on every finding (`processor`,
  * `lastChangedBy`) and every object (`author`). None of it is read into a
@@ -71,6 +72,26 @@ function decodeEntities(value: string): string {
 function localName(qualified: string): string {
   const colon = qualified.indexOf(':');
   return (colon < 0 ? qualified : qualified.slice(colon + 1)).toUpperCase();
+}
+
+/** The markup without comments and CDATA sections; an unclosed one runs to the end of the file. */
+function withoutCommentsAndCdata(xml: string): string {
+  let out = '';
+  let at = 0;
+  while (at < xml.length) {
+    const open = xml.indexOf('<!', at);
+    if (open < 0) break;
+    const close = xml.startsWith('<!--', open) ? '-->' : xml.startsWith('<![CDATA[', open) ? ']]>' : null;
+    if (close === null) {
+      out += xml.slice(at, open + 2);
+      at = open + 2;
+      continue;
+    }
+    out += xml.slice(at, open);
+    const end = xml.indexOf(close, open + (close === '-->' ? 4 : 9));
+    at = end < 0 ? xml.length : end + close.length;
+  }
+  return out + xml.slice(at);
 }
 
 /** Every start tag whose local name is one of `names`, in document order. */
@@ -134,7 +155,14 @@ export function adtLocation(uri: string | undefined): { object?: string; include
   const line = start ? lineOf(start) : undefined;
   const segment = (rx: RegExp) => {
     const raw = rx.exec(path)?.[1];
-    return raw ? decodeURIComponent(raw).toUpperCase() : undefined;
+    if (!raw) return undefined;
+    // A malformed escape is kept as written: one bad address must not refuse the whole file, and dropping the
+    // segment would move an include's line into its main program.
+    try {
+      return decodeURIComponent(raw).toUpperCase();
+    } catch {
+      return raw.toUpperCase();
+    }
   };
   const include =
     segment(/\/programs\/includes\/([^/?#]+)/i) ??
@@ -264,7 +292,8 @@ function readCheckstyle(xml: string): AtcXmlRead {
  * Read an ATC result in one of the two XML shapes. Throws a sentence a reader
  * can act on when the XML is neither.
  */
-export function parseAtcXmlText(xml: string): AtcXmlRead {
+export function parseAtcXmlText(text: string): AtcXmlRead {
+  const xml = withoutCommentsAndCdata(text);
   if (/<!DOCTYPE|<!ENTITY/i.test(xml)) {
     throw new Error('This XML declares a document type or entities, which an ATC export does not. It was not read.');
   }

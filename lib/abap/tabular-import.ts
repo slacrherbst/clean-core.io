@@ -30,7 +30,8 @@ export function cellToString(v: unknown): string {
 }
 
 function sniffDelimiter(text: string): string {
-  const firstLine = text.split(/\r?\n/)[0] || '';
+  // Outside quotes only: a separator inside a quoted heading separates nothing.
+  const firstLine = (splitCsvRecords(text)[0] || '').replace(/"(?:[^"]|"")*"/g, '');
   const tabCount = (firstLine.match(/\t/g) || []).length;
   const semiCount = (firstLine.match(/;/g) || []).length;
   const commaCount = (firstLine.match(/,/g) || []).length;
@@ -92,6 +93,22 @@ function splitCsvRecords(text: string): string[] {
   return records;
 }
 
+/**
+ * Two columns of one name are one key in a row, and the later value would silently replace the earlier one. The
+ * names are not repeated in the message: a heading may be personal data (`usage-parser.ts`). Empty headings name nothing.
+ */
+function refuseDuplicateHeaders(headers: readonly (string | undefined)[]): void {
+  const columns = new Map<string, number>();
+  headers.forEach((header, index) => {
+    if (!header) return;
+    const first = columns.get(header);
+    if (first !== undefined) {
+      throw new Error(`Columns ${first + 1} and ${index + 1} have the same heading, so one would replace the other. Rename or remove one of them and upload the file again.`);
+    }
+    columns.set(header, index);
+  });
+}
+
 /** CSV/TSV text, delimiter sniffed from the header line, headers upper-cased. */
 export async function parseCsvRows(file: File): Promise<Record<string, string>[]> {
   const text = await file.text();
@@ -101,6 +118,7 @@ export async function parseCsvRows(file: File): Promise<Record<string, string>[]
   if (lines.length < 2) return [];
 
   const headers = splitCsvLine(lines[0], delimiter).map((h) => h.trim().toUpperCase());
+  refuseDuplicateHeaders(headers);
   const rows: Record<string, string>[] = [];
 
   for (let i = 1; i < lines.length; i++) {
@@ -134,6 +152,8 @@ export async function parseXlsxRows(file: File): Promise<Record<string, string>[
   sheet.getRow(1).eachCell({ includeEmpty: true }, (cell, col) => {
     headers[col] = cellToString(cell.value).toUpperCase().trim();
   });
+
+  refuseDuplicateHeaders(headers);
 
   const rows: Record<string, string>[] = [];
   sheet.eachRow({ includeEmpty: false }, (row, rowNumber) => {

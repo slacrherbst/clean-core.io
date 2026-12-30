@@ -219,9 +219,28 @@ function detectQuirks(model: SelectModel): SqlQuirk[] {
   return q;
 }
 
+/**
+ * The statement with each run of literal text replaced by a mark, and the way back. A clause word inside a literal
+ * (`WHERE name = 'ORDER BY'`) is data: read as syntax it ended the condition there.
+ */
+function withoutLiteralText(statement: string): { text: string; restore: (part: string) => string } {
+  const masked = maskLiterals(statement);
+  const kept: string[] = [];
+  let text = '';
+  for (let i = 0; i < statement.length; ) {
+    if (masked[i] === statement[i]) { text += statement[i]; i += 1; continue; }
+    const from = i;
+    while (i < statement.length && masked[i] !== statement[i]) i += 1;
+    text += `\uE000${kept.length}\uE001`;
+    kept.push(statement.slice(from, i));
+  }
+  return { text, restore: (part) => part.replace(/\uE000(\d+)\uE001/g, (_, n: string) => kept[Number(n)]) };
+}
+
 export function parseSelect(text: string, file: string, line: number): SelectModel {
   const source: SourceRef = { file, line };
-  const t = text.replace(/\s+/g, ' ').trim();
+  const literals = withoutLiteralText(text.replace(/\s+/g, ' ').trim());
+  const t = literals.text;
 
   // 1. Parse INTO segment first regardless of its location (before or after FROM)
   const intoM = t.match(/\bINTO\s+(CORRESPONDING\s+FIELDS\s+OF\s+)?(TABLE\s+)?(@?\w[\w-]*)/i);
@@ -256,6 +275,11 @@ export function parseSelect(text: string, file: string, line: number): SelectMod
     bypassingBuffer: /\bBYPASSING\s+BUFFER\b/i.test(statementWithoutInto),
     quirks: [],
   };
+  for (const field of model.fields) field.raw = literals.restore(field.raw);
+  for (const join of model.joins) join.on = literals.restore(join.on);
+  if (model.where) model.where = literals.restore(model.where);
+  model.groupBy = model.groupBy.map(literals.restore);
+  model.orderBy = model.orderBy.map(literals.restore);
   model.quirks = detectQuirks(model);
   return model;
 }

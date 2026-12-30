@@ -21,7 +21,8 @@ export function buildClassModel(
   let root = 'MAIN';
   if (allNodes.length > 0) {
     const mainNode = allNodes.find(n => n.key === 'LCL_MAIN' || n.key === 'MAIN' || n.key === 'ZCL_MAIN');
-    root = mainNode ? mainNode.key : allNodes[0].key;
+    // The first class, not the first node: an interface written above the classes is no root of theirs.
+    root = (mainNode ?? allNodes.find(n => n.kind === 'class') ?? allNodes[0]).key;
   }
 
   // 3. Compute missing dependencies and resolution tree
@@ -102,19 +103,23 @@ export function buildClassModel(
     }
   }
 
-  // A class that is its own ancestor (A inherits B, B inherits A) has no
-  // hierarchy to resolve: the walk above stops at the cycle and still lists the
-  // nodes, so a linearization exists, but it is not a resolved one.
-  const cyclic = allNodes.some((node) => {
-    const chain = new Set<string>([node.key]);
-    let parent = node.superClass;
-    while (parent && nodesMap[parent]) {
-      if (chain.has(parent)) return true;
-      chain.add(parent);
-      parent = nodesMap[parent].superClass;
-    }
-    return false;
-  });
+  // A type that is its own ancestor (A inherits B, B inherits A; or two
+  // interfaces that include each other) has no hierarchy to resolve: the walk
+  // above stops at the cycle and still lists the nodes, so a linearization
+  // exists, but it is not a resolved one.
+  const settled = new Set<string>();
+  const onPath = new Set<string>();
+  const closesCycle = (key: string): boolean => {
+    const node = nodesMap[key];
+    if (!node || settled.has(key)) return false;
+    if (onPath.has(key)) return true;
+    onPath.add(key);
+    const found = [...(node.superClass ? [node.superClass] : []), ...node.interfaces].some(closesCycle);
+    onPath.delete(key);
+    settled.add(key);
+    return found;
+  };
+  const cyclic = allNodes.some((node) => closesCycle(node.key));
 
   const resolved = !cyclic && missing.filter(m => m.impact === 'blocks-resolution').length === 0;
 

@@ -152,6 +152,11 @@ export async function parseUsage(file: File, options: UsageImportOptions | Usage
   rawRows.forEach((row, index) => {
     const rowNumber = index + 2; // header is row 1
     const objectName = normalizeObjectName(String(row[mapping.objectName!] || ''));
+    // A cell that no object name looks like may be a person's name or address, so it is counted by its row, never copied.
+    if (/[@,;]/.test(objectName)) {
+      quarantined.push({ row: rowNumber, objectName: '—', reason: 'not an ABAP object name' });
+      return;
+    }
     const reject = (reason: string) => quarantined.push({ row: rowNumber, objectName: objectName || '—', reason });
 
     if (!objectName) {
@@ -162,7 +167,7 @@ export async function parseUsage(file: File, options: UsageImportOptions | Usage
     const callCountRaw = mapping.callCount ? row[mapping.callCount] : undefined;
     const callCount = parseCallCount(callCountRaw);
     if (callCount !== undefined && callCount < 0) {
-      reject(`negative call count (${String(callCountRaw).trim()})`);
+      reject(`negative call count (${callCount})`);
       return;
     }
     if (callCount === undefined && callCountRaw !== undefined && String(callCountRaw).trim() !== '') {
@@ -362,8 +367,7 @@ function detectSource(headers: string[], _rows: Record<string, string>[]): Usage
 // ── Helper functions ──────────────────────────────────────────────
 
 function normalizeObjectName(name: string): string {
-  // Strip leading namespace (e.g., /NAMESPACE/ZPROGRAM → ZPROGRAM for matching)
-  // but keep the full name for display
+  // The namespace stays: `/ABC/ZPROGRAM` and `ZPROGRAM` are two objects, and matching them would add their calls.
   return name.toUpperCase().trim();
 }
 
@@ -466,10 +470,12 @@ export function parseUsageDate(raw: unknown, locale?: UsageDateLocale): UsageDat
   const str = String(raw).trim();
   if (str === '') return null;
 
+  // The reason is stored with the report, so it repeats the cell only when the cell can be nothing but a date.
+  const shown = /^[\d./: T+Z-]+$/.test(str) ? `'${str}' ` : '';
   const fail = (reason: string): UsageDateResult => ({ ok: false, reason });
   const ok = (y: number, m: number, d: number): UsageDateResult => {
     const iso = isoFromParts(y, m, d);
-    return iso ? { ok: true, value: iso } : fail(`date '${str}' does not exist`);
+    return iso ? { ok: true, value: iso } : fail(`date ${shown}does not exist`);
   };
 
   const iso = str.match(/^(\d{4})-(\d{2})-(\d{2})(?:[T ][\d:.]+(?:Z|[+-]\d{2}:?\d{2})?)?$/);
@@ -480,15 +486,15 @@ export function parseUsageDate(raw: unknown, locale?: UsageDateLocale): UsageDat
 
   const separated = str.match(/^(\d{1,2})([./-])(\d{1,2})\2(\d{2,4})$/);
   if (separated) {
-    if (separated[4].length !== 4) return fail(`date '${str}' has a two-digit year`);
-    if (!locale) return fail(`date '${str}' is ambiguous — declare the export's date format`);
-    if (locale === 'iso') return fail(`date '${str}' is not ${FORMAT_LABEL.iso}, the declared format`);
+    if (separated[4].length !== 4) return fail(`date ${shown}has a two-digit year`);
+    if (!locale) return fail(`date ${shown}is ambiguous — declare the export's date format`);
+    if (locale === 'iso') return fail(`date ${shown}is not ${FORMAT_LABEL.iso}, the declared format`);
     const [a, b, y] = [+separated[1], +separated[3], +separated[4]];
     const result = locale === 'en-US' ? ok(y, a, b) : ok(y, b, a);
-    return result.ok ? result : fail(`date '${str}' is not a valid ${FORMAT_LABEL[locale]} date`);
+    return result.ok ? result : fail(`date ${shown}is not a valid ${FORMAT_LABEL[locale]} date`);
   }
 
-  return fail(`date '${str}' is not a recognised date`);
+  return fail(`date ${shown}is not a recognised date`);
 }
 
 /**
@@ -550,13 +556,12 @@ function detectPeriod(records: UsageRecord[]): { observedSpanDays?: number; obse
     .sort();
 
   if (dates.length === 0) return {};
-  // One date is still the last execution seen, which the join's dormancy rule
-  // falls back to; it is no span, so none is reported.
-  if (dates.length === 1) return { observedFrom: dates[0], observedTo: dates[0] };
-
+  // One day is still the last execution seen, which the join's dormancy rule
+  // falls back to; it is no span, however many records name it, so none is reported.
   const from = dates[0];
   const to = dates[dates.length - 1];
-  const observedSpanDays = Math.max(1, inclusiveDays(from, to) - 1);
+  if (from === to) return { observedFrom: from, observedTo: to };
+  const observedSpanDays = inclusiveDays(from, to) - 1;
 
   return { observedSpanDays, observedFrom: from, observedTo: to };
 }

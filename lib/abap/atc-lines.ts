@@ -98,6 +98,8 @@ export function compareAtcByLine(
 
   const byState: Record<AtcLineState, number> = { 'same-line': 0, 'atc-only': 0, outside: 0, 'no-line': 0 };
   const checked = new Set<string>();
+  /** Objects with at least one result on a line of this source: only there can a missing line mean anything. */
+  const compared = new Set<string>();
   const placedLines = new Set<number>();
   const rows: AtcLineRow[] = atc.findings.map((finding) => {
     const object = (finding.include ?? finding.objectName).toUpperCase();
@@ -113,16 +115,18 @@ export function compareAtcByLine(
       return { finding, state: 'outside', line: null, engineFindingIds: [] };
     }
     placedLines.add(line);
+    if (where) compared.add(where);
     const ids = onLine(line);
     const state: AtcLineState = ids.length > 0 ? 'same-line' : 'atc-only';
     byState[state] += 1;
     return { finding, state, line, engineFindingIds: ids };
   });
 
-  // Engine findings ATC is silent on — only within objects ATC's results name,
-  // because an object ATC never mentions may simply not have been checked.
+  // Engine findings ATC is silent on — only within objects ATC placed a result
+  // in: an object it never mentions may not have been checked, and one it names
+  // without a line cannot be compared line by line.
   const engineOnly: string[] = [];
-  if (checked.size > 0) {
+  if (compared.size > 0) {
     for (const f of findings) {
       const end = typeof f.lineEnd === 'number' ? f.lineEnd : f.lineStart;
       let touched = false;
@@ -130,7 +134,7 @@ export function compareAtcByLine(
       if (touched) continue;
       const at = anchors.joined ? anchors.at[f.lineStart - 1] : null;
       const object = at ? (at.object ?? mainObject) : mainObject;
-      if (checked.has(object)) engineOnly.push(f.id);
+      if (compared.has(object)) engineOnly.push(f.id);
     }
   }
 

@@ -64,7 +64,7 @@ export interface UsageRecord {
   lastUsed?: string;
   /** Which SAP tool exported this data */
   source: UsageSource;
-  /** Measurement window length in days */
+  /** Days between the first and last execution seen — not the monitoring window, which the report declares. */
   observedSpanDays?: number;
 }
 
