@@ -376,6 +376,8 @@ export default function EvidenceFindingsTable({
 
   const main = (
         <div className="flex min-w-0 flex-col gap-6">
+          {/* On the IT view the same picks are the section above the list, "to solve first". */}
+          {layout === 'list' ? null : (
           <ObjectSection
             id="analyze-focus"
             title={
@@ -399,6 +401,7 @@ export default function EvidenceFindingsTable({
               onOpenLine={canShowSource ? openSource : undefined}
             />
           </ObjectSection>
+          )}
 
           {map.length > 0 && sourceLines > 0 ? (
             <ObjectSection

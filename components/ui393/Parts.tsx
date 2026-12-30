@@ -402,7 +402,9 @@ export function BeforeAfter({ code, after }: { code: string; after: React.ReactN
     <div className="u3-ba">
       <div>{code}</div>
       <ArrowRight size={20} aria-label="becomes" />
-      <div>{after}</div>
+      <div>
+        <span>{typeof after === 'string' ? after.split(/(?<=_)/).map((part, i) => (i ? <React.Fragment key={i}><wbr />{part}</React.Fragment> : part)) : after}</span>
+      </div>
     </div>
   );
 }

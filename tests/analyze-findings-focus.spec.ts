@@ -30,13 +30,16 @@ test('focus first, groups by kind, progressive disclosure, calm titles', async (
   await openFold(page, '[data-analysis-findings]', 120_000);
   await expect(list).toBeVisible({ timeout: 120000 });
 
-  // Focus first: at most three cards, above the groups.
-  const focus = list.locator('[data-findings-focus]');
+  // Focus first: at most four cards, above the list. Since 3.9.3 they are the page's own section, "to solve first"
+  // (ADR-153), by the same rules (`lookHereFirst`); the list stands in a card right under them.
+  const focus = page.locator('[data-analyze-solve]');
   await expect(focus).toBeVisible();
+  expect((await focus.locator('[data-focus-kind]').last().boundingBox())!.y).toBeLessThan((await list.boundingBox())!.y);
+  await expect(list.locator('[data-findings-focus]'), 'the picks stand twice').toHaveCount(0);
   const cards = focus.locator('[data-focus-kind]');
   const nCards = await cards.count();
   expect(nCards).toBeGreaterThan(0);
-  expect(nCards).toBeLessThanOrEqual(3);
+  expect(nCards).toBeLessThanOrEqual(4);
   const kinds = await cards.evaluateAll((els) => els.map((e) => e.getAttribute('data-focus-kind')));
   expect(new Set(kinds).size, 'one card per kind').toBe(kinds.length);
 

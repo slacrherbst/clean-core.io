@@ -40,6 +40,7 @@ export interface ItNote {
 }
 export interface ItSolve {
   key: string;
+  kind: string;
   severity: EvidenceFinding['severity'];
   title: string;
   text: string;
@@ -265,6 +266,7 @@ export function buildItView(input: {
     const n = noteOf(f, 0);
     return {
       key: f.id,
+      kind: f.kind,
       severity: f.severity,
       title: n.title,
       text: n.text || cut(f.cleanCoreImpact),

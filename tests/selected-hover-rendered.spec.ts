@@ -6,7 +6,7 @@ import { test, expect } from './helpers/test';
  * chosen control of the screen kit on every demo page, which draws the product's own views, is hovered here, and each of
  * its texts must keep a contrast of 4.5 to the ground it stands on.
  */
-const PAGES = ['analyze', 'analyze?view=it', 'analyze?view=management', 'redesign', 'tco', 'design', 'design?view=it', 'design?view=management', 'transformation', 'documentation', 'documentation/requirements', 'testing', 'delivery'];
+const PAGES = ['analyze', 'analyze?view=it', 'analyze?view=management', 'redesign', 'tco', 'design', 'design?view=it', 'design?view=management', 'transformation', 'documentation', 'design/requirements', 'testing', 'delivery'];
 const CHOSEN = "main :is(button, a, [role='radio'], [role='tab']):is([aria-current]:not([aria-current='false']), [aria-pressed='true'], [aria-checked='true'], [aria-selected='true'])";
 
 test('every chosen control of the demo pages stays readable while the pointer is on it', async ({ page }) => {

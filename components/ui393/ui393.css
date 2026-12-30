@@ -532,6 +532,12 @@
     padding: 0 26px 22px;
     font-size: 14px;
   }
+  .u3-fold[data-process-map-about] > :is(summary, div) {
+    padding-inline: 0;
+  }
+  .u3-fold[data-process-map-about] > div {
+    padding-bottom: 4px;
+  }
 
   /* ---- table with groups ---- */
   .u3-table {

@@ -224,7 +224,7 @@ export function compareLines(reading: DesignReading, way: DesignWay, board: Rule
       ...after(s),
     });
   }
-  return rows;
+  return rows.map((r) => showAmountsIn(r));
 }
 
 export const WAY_WORDS: Readonly<Record<DesignWay, { title: string; head: string; sub: string; means: readonly string[] }>> = Object.freeze({
