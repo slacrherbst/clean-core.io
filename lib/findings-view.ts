@@ -193,17 +193,27 @@ export interface FindingTotals {
   findings: number;
   /** How many places in the code they stand at. */
   places: number;
+  /** The findings by severity; they add up to `findings`. */
+  bySeverity: Partial<Record<EvidenceFinding['severity'], number>>;
 }
 
 /** The two figures of the findings: the rows, and the places in the code behind them. */
 export function findingTotals(findings: readonly EvidenceFinding[]): FindingTotals {
-  return { findings: findingRows(findings).length, places: findings.length };
+  const rows = findingRows(findings);
+  const bySeverity: FindingTotals['bySeverity'] = {};
+  for (const r of rows) bySeverity[r.finding.severity] = (bySeverity[r.finding.severity] ?? 0) + 1;
+  return { findings: rows.length, places: findings.length, bySeverity };
 }
 
 /** "31 findings at 39 places", "1 finding"; without the noun "31 at 39 places". Said the same on every page. */
-export function findingsAtPlaces({ findings, places }: FindingTotals, noun = true): string {
+export function findingsAtPlaces({ findings, places }: Pick<FindingTotals, 'findings' | 'places'>, noun = true): string {
   const at = places > findings ? ` at ${places} places` : '';
   return `${findings}${noun ? (findings === 1 ? ' finding' : ' findings') : ''}${at}`;
+}
+
+/** "1 critical, 6 high, 12 low": the findings by severity, worst first, the empty ones left out. */
+export function severitySplit({ bySeverity }: Pick<FindingTotals, 'bySeverity'>): string {
+  return (['Critical', 'High', 'Medium', 'Low', 'Info'] as const).filter((s) => bySeverity[s]).map((s) => `${bySeverity[s]} ${s === 'Info' ? 'for information' : s.toLowerCase()}`).join(', ');
 }
 
 /** Most severe first; within a severity, more occurrences first, then the earlier line. */

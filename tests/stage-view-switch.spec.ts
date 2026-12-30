@@ -43,10 +43,10 @@ test.describe('the view switch of a tool', () => {
     expect(pin.indexOf('data-stage-toolbar=""')).toBeGreaterThan(-1);
     expect(pin.indexOf('<StageViewSwitch')).toBeGreaterThan(pin.indexOf('data-stage-toolbar=""'));
     // The way back stands under the pin and names where it leads (familyBackLink): My workspace, the workspace's place,
-    // or the demo workspace. Only a project or the demo has one.
+    // or the demo workspace. The demo's own pages draw none (ADR-154), except back to the page that asked for a choice.
     const row = header.slice(header.indexOf('u3-pin-gap'));
     expect(row).toContain('data-stage-back={way.to}');
-    expect(row).toMatch(/back\.kind === 'link' && way\.kind === 'link' \? \(\s*<div data-stage-head-row/);
+    expect(row).toMatch(/back\.kind === 'link' && way\.kind === 'link' && \(!demo \|\| back\.origin \|\| backTo\) \? \(\s*<div data-stage-head-row/);
     const sw = read('components/StageViewSwitch.tsx');
     expect(sw).toContain('<ViewSwitch');
     // The kit's switch: one radio group, the arrow keys, the names alone as the accessible names, the question as the

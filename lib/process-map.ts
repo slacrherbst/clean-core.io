@@ -1,3 +1,4 @@
+import { showAmounts, showAmountsIn } from './format';
 import { CC_NAMESPACE, type BpmnExport } from './bpmn/export';
 import { UNANCHORED, type NamedProcess, type NamingState } from './process-naming';
 import { isProvenanceValue, provenance, type ProvenanceValue } from './provenance';
@@ -784,7 +785,17 @@ export function engineAccessibleName(element: Omit<ProcessMapElement, 'accessibl
 export function xmlWithShownNames(model: Pick<ProcessMapModel, 'xml' | 'elements'>): string {
   const names = new Map<string, string>();
   for (const e of model.elements) if (e.businessName) names.set(e.id, e.businessName);
-  return xmlWithNames(model.xml, names);
+  return xmlWithShownAmounts(xmlWithNames(model.xml, names));
+}
+
+/** The names drawn on the canvas with their amounts as every page shows them (`showAmounts`); a quoted value stays the code's. */
+function xmlWithShownAmounts(xml: string): string {
+  return xml.replace(/(\sname=")([^"]*\d\.\d[^"]*)(")/g, (_, a: string, name: string, z: string) => a + showAmounts(name.replace(/&apos;/g, "'")) + z);
+}
+
+/** The model as a reader sees it: the plain names with readable amounts. The file, drafts and downloads keep the code's. */
+export function shownModel(model: ProcessMapModel): ProcessMapModel {
+  return { ...model, xml: xmlWithShownAmounts(model.xml), elements: showAmountsIn(model.elements), planes: showAmountsIn(model.planes) };
 }
 
 const XML_ATTR_ESCAPE: Readonly<Record<string, string>> = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' };

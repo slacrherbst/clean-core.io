@@ -43,7 +43,7 @@ out and keeps the title block.
 | `Opening` | `eyebrow`, `title`, `lead`, `actions`, `factsTitle`, `facts[{icon,title,text,lines}]`, `linked` | first card of every page, once |
 | `Section` | `id`, `title`, `sub`, `side` | every block with a heading (`h2`) |
 | `Card` | `pad`, `tone="quiet" \| "info"` | a white card; headings inside are `h3` |
-| `Columns` | `of={2 \| 3}` | cards side by side |
+| `Columns` | `of={2 \| 3}`, `aligned` | cards side by side; `aligned`: cards of four parts (pills, title, text, boxes) whose parts stand at one height |
 | `TalkCards` | `items[{picture,title,text,lines,ask,askLabel}]` | statements worth a conversation; needs a picture each |
 | `StepPicture`, `LimitPicture` | `nodes`, `links` / `bars` | the picture of a talking card |
 | `Figures` | `items[{value,title,text,lines}]`, children `Fold` | 2 to 4 figures that matter |
@@ -52,7 +52,7 @@ out and keeps the title block.
 | `To`, `None` | children | a named successor, or none, in a table cell |
 | `Pill`, `Pills` | `tone` neutral, error, warning, info, proven, draft | one-word state |
 | `Tile` | `size`, `tone` | square mark before a row |
-| `LineChip`, `WithLines` | `lines` (`325`, `"325-327"`, `{lineStart,lineEnd}`) | the source lines of a statement; opens `SourceDialog` |
+| `LineChip`, `WithLines` | `lines` (`325`, `"325-327"`, `{lineStart,lineEnd}`), `together` keeps all chips on one line | the source lines of a statement; opens `SourceDialog` |
 | `SourceDialog` | `source`, `fileName` | once per page |
 | `UiButton` | `variant` primary, secondary, ghost; `href`, `jump`, `onClick`, `icon`, `iconEnd`, `account`, `busy` | one `primary` per card |
 | `ChipButton`, `TextButton` | `icon`, `pressed` | tool bar of a card; an underlined action |
@@ -63,12 +63,12 @@ out and keeps the title block.
 | `PlayStrip` | `items`, `active` | which of several cases this program is |
 | `AskList` | `items[{title,text,who \| side,mark}]` | questions only people can answer |
 | `BeforeAfter` | `code`, `after` | today's code and what replaces it |
-| `Fold`, `FoldList` | `title`, `note` | details one click away |
+| `Fold`, `FoldList` | `title`, `note`, `call{icon,text,show,hide}` | details one click away; with `call` a card with its own button, for a list nobody may overlook |
 | `SideVerdict` | `title`, children | the answer beside controls when it is a text, not a figure |
 | `PickList`, `Records` | see `Explore.tsx` | a list at the left, what was picked at the right; the same record as label and value rows |
-| `CodeExplorer` | routines, source, notes | the code one routine at a time, with what was found in it; one per page |
+| `CodeExplorer` | routines, source, notes, `start` (only a line somebody asked for) | the code one routine at a time, from the top, with what was found in it; one per page |
 | `ScoreMoves` | `base`, points | the score and the ticks that would raise it |
-| `Statements`, `MapCard` | see `Explore.tsx` | sentences with their lines; the frame around the process map |
+| `Statements`, `MapCard` | see `Explore.tsx`; `lit`/`onLight` make a heading light the map | sentences with their lines; the frame around the process map |
 | `Honest`, `Why` | `title`, `text`, `lines`, `next` / `reasons` | missing, unreadable, not possible: say it, never drop the block |
 | `WayPicker`, `WayDetail` | `ways[{key,icon,title,sub,note}]`, `value`, `onPick` / `groups[{kind,title,items}]` | look at one of several ways and weigh its reasons |
 | `PickRow`, `PickedBox` | `action`, children / `title`, `text`, `actions` | the one button that records a choice; what was chosen and the way back |
@@ -101,6 +101,11 @@ out and keeps the title block.
 | `ViewSwitch`, `ViewGuide` | drawn by `StageHeader`; the guide by the page (`onPoint`, `onBack`, `headingRef` for a page with its own jumps) | the three views |
 | `TourBar`, `TourButton` | `step`, `of`, `title`, `text`, `onLeave`, `onCopy`, `onBack`, `onNext` / `at`, `of`, `onClick` | the demo's guide at the foot of the window; the way into it. One per page, from `DemoGuide` |
 | `ForReaders`, `ForItFold`, `LinkRow`, `LinkStrip`, `LevelMark`, `MarkRows`, `PublicClosing` | see `Public.tsx` | what only public pages need |
+
+A chosen entry keeps its dark ground under the pointer: a hover rule always excludes the chosen state
+(`:not([aria-current='true']):hover`), held by `tests/selected-hover-rendered.spec.ts`.
+
+Findings are said with `findingsAtPlaces`, amounts with `showAmounts` (`lib/format.ts`), routines with `routineNamer`.
 
 A `Fold` opens by itself when something inside it is jumped to (`jumpTo`, an address with `#id`). `showLines({…})` opens
 the code dialog from an element that is not a chip.

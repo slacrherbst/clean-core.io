@@ -21,6 +21,10 @@ import {
   type ProjectTrack,
   type TraceRow,
 } from './transformation-view';
+import { routineNamer, type RoutineNamer } from './routine-names';
+
+/** Without a source beside them, a routine's own words: "Check price". */
+const OWN_WORDS = routineNamer('', null);
 
 export interface Range {
   lineStart: number;
@@ -68,9 +72,6 @@ const cap = (s: string) => (s ? s.charAt(0).toUpperCase() + s.slice(1) : s);
 /** The screen's texts carry no long dashes. */
 const plain = (s: string) => s.replace(/\s+[—–]\s+/g, ': ');
 const at = (n: number): Range => ({ lineStart: n, lineEnd: n });
-
-/** `CHECK_PRICE` as a person says it: "Check price". */
-export const routineTitle = (name: string) => cap(name.replace(/[_\s]+/g, ' ').trim().toLowerCase());
 
 /** Which part of the new code a file belongs to; `null` for the package's own documents and settings. */
 export function partOfFile(path: string, track: ProjectTrack): PartKey | null {
@@ -196,7 +197,7 @@ function targetWords(r: TraceRow): string {
 }
 
 /** One routine at a time: the old lines, and the draft where there is one. */
-export function screenRoutines({ files, trace, rows, routines, totalLines }: { files: readonly GeneratedFile[] | null; trace: Trace | null; rows: readonly TraceRow[]; routines: ReadonlyArray<{ name: string } & Range>; totalLines: number }): ScreenRoutine[] {
+export function screenRoutines({ files, trace, rows, routines, totalLines, nameOf = OWN_WORDS }: { /** The product's plain names, the same as on Analyze and Design (`routineNamer`). */ nameOf?: RoutineNamer; files: readonly GeneratedFile[] | null; trace: Trace | null; rows: readonly TraceRow[]; routines: ReadonlyArray<{ name: string } & Range>; totalLines: number }): ScreenRoutine[] {
   const different = (ranges: readonly Range[], state: ScreenRoutine['state']) => {
     const hit = rows.filter((r) => r.lines.some((l) => ranges.some((x) => l >= x.lineStart && l <= x.lineEnd)));
     if (hit.length === 0) return state === 'none' ? 'Nothing here has to change its way of working.' : 'Nothing here had to change its way of working. The draft should do the same.';
@@ -208,13 +209,13 @@ export function screenRoutines({ files, trace, rows, routines, totalLines }: { f
     return fns.map((fn, i) => {
       const ranges = rangesOf(fn, trace);
       const state = isEmpty(fn) ? 'empty' : 'draft';
-      return { key: `${fn.file}#${fn.name}#${i}`, title: fn.title || routineTitle(fn.name), state, why: fn.note ? plain(fn.note) : null, ranges, fn, different: different(ranges, state) };
+      return { key: `${fn.file}#${fn.name}#${i}`, title: fn.title || nameOf(fn.name), state, why: fn.note ? plain(fn.note) : null, ranges, fn, different: different(ranges, state) };
     });
   const state = files && files.length > 0 ? 'unknown' : 'none';
   const list = routines.length > 0 ? routines : totalLines > 0 ? [{ name: 'The whole program', lineStart: 1, lineEnd: totalLines }] : [];
   return list.map((r, i) => {
     const ranges = [{ lineStart: r.lineStart, lineEnd: r.lineEnd }];
-    return { key: `${r.name}#${i}`, title: routineTitle(r.name), state, why: null, ranges, fn: null, different: different(ranges, state) };
+    return { key: `${r.name}#${i}`, title: nameOf(r.name), state, why: null, ranges, fn: null, different: different(ranges, state) };
   });
 }
 
@@ -250,7 +251,7 @@ export interface ScreenOpen {
 const WHO: Readonly<Record<string, string>> = { custom: 'An SAP architect', 'no-successor': 'An SAP architect', 'ui-output': 'Your SAP developers', 'route-other': 'An SAP architect', unassessed: 'Whoever has the source code', rules: 'The department' };
 
 /** What is still open, in the order it matters: first what keeps the draft from running, then what needs a decision. */
-export function screenOpen({ files, trace, items, track }: { files: readonly GeneratedFile[] | null; trace: Trace | null; items: readonly OpenItem[]; track: ProjectTrack }): ScreenOpen[] {
+export function screenOpen({ files, trace, items, track, nameOf = OWN_WORDS }: { nameOf?: RoutineNamer; files: readonly GeneratedFile[] | null; trace: Trace | null; items: readonly OpenItem[]; track: ProjectTrack }): ScreenOpen[] {
   const out: ScreenOpen[] = [];
   const links = connectionsToLink(files ?? [], track);
   if (links > 0) out.push({ key: 'connections', title: links === 1 ? 'One connection to SAP is not linked' : `${links} connections to SAP are not linked`, text: 'The connector names each one with the old statement and what to use. Until it is linked, the draft stops there with a message.', lines: [], who: 'Your SAP developers', where: 'in the connector, one by one', item: null });
@@ -259,7 +260,7 @@ export function screenOpen({ files, trace, items, track }: { files: readonly Gen
     out.push({
       key: 'empty',
       title: empty.length === 1 ? 'One routine is empty' : `${empty.length} routines are empty`,
-      text: `${empty.slice(0, 4).map((f) => f.title || routineTitle(f.name)).join(', ')}${empty.length > 4 ? ` and ${empty.length - 4} more` : ''}. The language model gave no text the checks would keep.`,
+      text: `${empty.slice(0, 4).map((f) => f.title || nameOf(f.name)).join(', ')}${empty.length > 4 ? ` and ${empty.length - 4} more` : ''}. The language model gave no text the checks would keep.`,
       lines: empty.slice(0, 4).flatMap((f) => rangesOf(f, trace).slice(0, 1)),
       who: 'Your SAP developers',
       where: 'write it by hand, or write the draft again',

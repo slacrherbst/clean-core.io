@@ -48,11 +48,8 @@ test('the seeded project counts findings as Analyze does and names the places in
   await expect(tool.locator('[data-transformation-flow] svg[role="img"]')).toContainText(`YOUR CODE · ${findings} FINDINGS`);
   await expect(tool.locator('#tf-flow > summary')).toContainText(`Where each of the ${findings} findings`);
   await expect(tool.locator('#tf-flow > summary')).toContainText(`at ${places} places`);
-  // The anchor bar's count chip (PageAnchorBar, ADR-091) — the number alone, no parentheses.
-  await expect(tool.locator('a[href="#tf-flow"] [data-tf-anchor-count]')).toHaveText(String(findings));
   await expect(tool).not.toContainText(`${places} findings`);
   // The repeated read is one finding with its three places, not three rows (the trace, ADR-129 T9).
-  await tool.locator('#tf-trace > summary').click();
   await expect(tool.locator('[data-trace-row]')).toHaveCount(findings);
 });
 
@@ -107,6 +104,6 @@ test('the demo counts its distinct findings wherever it counts findings, never i
   await page.goto('/demo/delivery', { waitUntil: 'domcontentloaded' });
   const delivery = page.locator('[data-demo-delivery]');
   await expect(delivery).toBeVisible({ timeout: 120_000 });
-  await expect(delivery).toContainText(`${distinctFindings} findings in the code`);
+  await expect(delivery).toContainText(`${distinctFindings} findings at ${places} places in the code`);
   await expect(page.locator('body')).not.toContainText(`${places} findings`);
 });

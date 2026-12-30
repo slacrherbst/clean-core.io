@@ -1,6 +1,7 @@
 'use client';
 
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { showAmountsIn } from '@/lib/format';
 import Link from 'next/link';
 import { ArrowRight, BookOpen, Check, CircleDashed, Download, FileDown, FileText, Hash, ListChecks, ScanLine, UserRound, Workflow } from 'lucide-react';
 import FamilyChip from '@/components/family/FamilyChip';
@@ -52,8 +53,8 @@ export interface DocumentationViewProps {
   title: string;
   /** Null while the source is read. */
   reading: DocumentationReading | null | 'failed';
-  /** The roles are still being read. */
-  rolesPending?: boolean;
+  /** How far the reading of the roles is; the chapter says so until they stand. */
+  rolesState?: 'reading' | 'ready' | 'failed';
   sourceLine?: string | null;
   exports: {
     kinds: readonly DocExportKind[];
@@ -144,7 +145,10 @@ function formats(p: DocumentationViewProps): FormatItem[] {
 }
 
 export default function DocumentationView(p: DocumentationViewProps) {
-  const { page, document: doc, analyzeHref } = p;
+  const { analyzeHref } = p;
+  // Amounts as every page shows them; the files keep the code's own writing.
+  const page = useMemo(() => showAmountsIn(p.page), [p.page]);
+  const doc = useMemo(() => showAmountsIn(p.document), [p.document]);
   const reading = p.reading === 'failed' ? null : p.reading;
   const [open, setOpen] = useState<number | null>(null);
   const root = useRef<HTMLDivElement | null>(null);
@@ -353,7 +357,7 @@ export default function DocumentationView(p: DocumentationViewProps) {
             {dataGroups.some((g) => g.rows.length) ? <FoldingTable label="What it changes and what it reads" columns={['What', 'When', 'Program line']} widths={[1.5, 1.3, 0.55]} groups={dataGroups} /> : null}
           </Chapter>
 
-          <Chapter {...ch('roles')} text={page.roles.length ? `${plural(page.roles.length, 'role appears', 'roles appear')} in the code. Names and departments do not.` : p.rolesPending ? 'Who takes part is being read from the code.' : 'The code names no role. Who does which part is left to your department and to your own standard.'}>
+          <Chapter {...ch('roles')} text={page.roles.length ? `${plural(page.roles.length, 'role appears', 'roles appear')} in the code. Names and departments do not.` : p.rolesState === 'reading' ? 'Who takes part is being read from the code.' : p.rolesState === 'failed' ? 'Who takes part could not be read from the code.' : 'The code names no role. Who does which part is left to your department and to your own standard.'}>
             {page.roles.length ? (
               <div data-doc-roles="">
                 <FoldingTable label="Who is involved" columns={['Role', 'What the program expects', 'Program line']} widths={[1, 1.9, 0.5]} groups={[{ key: 'roles', title: '', rows: page.roles.map((r, i) => ({ key: `r${i}`, cells: [r.role, upper(r.text), chip(r.anchors)] })) }]} />

@@ -30,7 +30,7 @@
     text-align: left;
     cursor: pointer;
   }
-  .u3-waylist > button:hover {
+  .u3-waylist > button:not([aria-pressed='true']):hover {
     border-color: var(--cc-field-border);
   }
   .u3-waylist .u3-tile {

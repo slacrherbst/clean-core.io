@@ -6,6 +6,7 @@
  * product cannot know (whether SAP standard covers a step, who the approver is). And an open point is named as open;
  * the design then carries on as the code works today.
  */
+import { showAmounts, showAmountsIn } from './format';
 import type { RuleExplanation, RuleSetExplanation, ExplainedSentence, RuleProposalKind } from './abap/business-rule-set-explain';
 import type { StateChoiceInput, StateEntry } from './process-states';
 import { decisionKindOf } from './rule-decision-flow';
@@ -90,9 +91,9 @@ export function ruleBoard(explanation: RuleSetExplanation | null, entries: Reado
     key,
     ruleIds,
     kind: q ? 'question' : lead.basket.kind === 'technical' ? 'technical' : 'undetermined',
-    title: q ? q.statement : lead.protects,
-    ask: q ? q.ask : null,
-    reason: lead.proposal.reason,
+    title: showAmountsIn(q ? q.statement : lead.protects),
+    ask: q ? showAmounts(q.ask) : null,
+    reason: showAmountsIn(lead.proposal.reason),
     // The strongest suggestion of the question's rules: one rule to change makes it a question that changes something.
     proposal: ruleIds.map((id) => byId.get(id)?.proposal.kind ?? 'keep').find((k) => k !== 'keep') ?? 'keep',
     answer: questionAnswerOf({ ruleIds }, entries),
@@ -223,7 +224,7 @@ export function compareLines(reading: DesignReading, way: DesignWay, board: Rule
       ...after(s),
     });
   }
-  return rows;
+  return rows.map((r) => showAmountsIn(r));
 }
 
 export const WAY_WORDS: Readonly<Record<DesignWay, { title: string; head: string; sub: string; means: readonly string[] }>> = Object.freeze({

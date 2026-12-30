@@ -143,7 +143,7 @@ test.describe('the demo Transformation renders the Object Page', () => {
     // No generated file is shown in a demo.
     await expect(tool.locator('[data-package-file]')).toHaveCount(0);
     // The trace, folded: every finding with its own target, among them a released successor (ADR-129, T9).
-    await tool.locator('#tf-trace > summary').click();
+    await tool.locator('#tf-trace summary').last().click();
     await expect(tool.locator('[data-finding-target="successor"]').first()).toBeVisible();
     const kinds = await tool.locator('[data-finding-target]').evaluateAll((els) => els.map((e) => e.getAttribute('data-finding-target')));
     expect(new Set(kinds).size).toBeGreaterThan(1);

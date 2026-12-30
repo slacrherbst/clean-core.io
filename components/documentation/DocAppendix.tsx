@@ -1,6 +1,7 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useMemo, useState } from 'react';
+import { showAmountsIn } from '@/lib/format';
 import CcAnchor from '@/components/cc/Anchor';
 import CcDisclosure from '@/components/cc/Disclosure';
 import CcTable from '@/components/cc/Table';
@@ -157,7 +158,8 @@ function AppendixSteps({ doc }: { doc: ProcessDocument }) {
  * layer and the map; the exports keep the same order (A.1 opens with the same
  * summary table).
  */
-export function ProcessDocumentAppendix({ document: doc, children }: { document: ProcessDocument | null; children: React.ReactNode }) {
+export function ProcessDocumentAppendix({ document, children }: { document: ProcessDocument | null; children: React.ReactNode }) {
+  const doc = useMemo(() => showAmountsIn(document), [document]);
   return (
     <section id="pd-appendix" data-doc-section="appendix" aria-labelledby="pd-appendix-title" className="min-w-0 scroll-mt-28">
       <h2 id="pd-appendix-title" className="m-0 cc-text-h2 text-cc-ink">{sectionTitle('appendix')}</h2>

@@ -477,7 +477,8 @@ test.describe('phone: every map moves under a finger', () => {
       await page.waitForTimeout(300);
       const box = (await picture.locator('[data-lane-part]').nth(1).boundingBox())!;
       const before = await page.evaluate(() => window.scrollY);
-      await cdp.send('Input.synthesizeScrollGesture', { x: Math.round(box.x + box.width / 2), y: Math.round(box.y + box.height / 2), yDistance: -120, gestureSourceType: 'touch' });
+      const at = { x: Math.round(box.x + box.width / 2), y: Math.round(box.y + box.height / 2) };
+      await touchSwipe(cdp, at, { x: at.x, y: at.y - 120 });
       await page.waitForTimeout(300);
       if ((await page.evaluate(() => window.scrollY)) <= before) broken.push(`a swipe over a part does not move the page at ${width} px`);
     }

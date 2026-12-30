@@ -58,6 +58,7 @@ const RENDERERS: Record<keyof typeof PAGE_ANCHOR_IDS, { real: string[] | null; d
   analyze: {
     // The project page draws no bar since 3.9.3 (ADR-153); its places are held by `tests/analyze-it-one-page.spec.ts`.
     real: null,
+    // The demo draws the product's own IT view (ADR-154), so its sections stand there.
     demo: ['components/demo/DemoAnalyze.tsx', 'components/analyze/view/ItView.tsx', 'components/analyze/EvidenceFindingsTable.tsx'],
     // The demo has no model summary, and so no anchor for it. No anchor for the
     // score: it is the hero above the bar, the page's top (ADR-093).

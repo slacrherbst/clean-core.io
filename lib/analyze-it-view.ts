@@ -6,7 +6,8 @@
  */
 import type { EvidenceFinding } from '@/lib/abap/evidence-model';
 import type { CloudReadinessGrade } from '@/lib/abap/abcd-classification';
-import { businessTableTerm, humaniseRoutine, wordingEngine } from '@/lib/abap/plain-language';
+import { businessTableTerm, wordingEngine } from '@/lib/abap/plain-language';
+import { routineNamer } from '@/lib/routine-names';
 import { countSourceLines } from '@/lib/source-lines';
 import { SCORE_BANDS, scoreBand, type ScoreBreakdown } from '@/lib/clean-core-score';
 import { scoreRuleFor } from '@/lib/score-rule';
@@ -39,6 +40,7 @@ export interface ItNote {
 }
 export interface ItSolve {
   key: string;
+  kind: string;
   severity: EvidenceFinding['severity'];
   title: string;
   text: string;
@@ -80,8 +82,6 @@ export interface ItViewData {
   /** `null` while the objects are read or where they could not be. */
   objects: ItObjectGroup[] | null;
   unread: ItUnread[];
-  /** Where the code explorer opens: the weightiest finding. */
-  startLine: number | null;
 }
 
 /** What a kind of finding means and what takes its place, in words a developer new to clean core follows. */
@@ -147,7 +147,8 @@ const ROUTINE = /^\s*(FORM|FUNCTION|MODULE|METHOD)\s+([\w/~=>]+)/i;
 const ROUTINE_END = /^\s*(ENDFORM|ENDFUNCTION|ENDMODULE|ENDMETHOD)\b/i;
 
 /** The program in pieces a reader can take in one at a time: every routine, and the code between them. Covers every line. */
-export function routinesOf(source: string): ItRoutine[] {
+export function routinesOf(source: string, engineVersion: string | null): ItRoutine[] {
+  const nameOf = routineNamer(source, engineVersion);
   const lines = source.split(/\r\n|\r|\n/);
   const out: ItRoutine[] = [];
   let from = 1;
@@ -170,14 +171,14 @@ export function routinesOf(source: string): ItRoutine[] {
       }
     } else if (ROUTINE_END.test(l)) {
       const o: { name: string; from: number } = open;
-      out.push({ key: `${o.name}@${o.from}`, title: humaniseRoutine(o.name) || o.name, name: o.name.toUpperCase(), from: o.from, to: n });
+      out.push({ key: `${o.name}@${o.from}`, title: nameOf(o.name), name: o.name.toUpperCase(), from: o.from, to: n });
       from = n + 1;
       open = null;
     }
   });
   if (open) {
     const o: { name: string; from: number } = open;
-    out.push({ key: `${o.name}@${o.from}`, title: humaniseRoutine(o.name) || o.name, name: o.name.toUpperCase(), from: o.from, to: lines.length });
+    out.push({ key: `${o.name}@${o.from}`, title: nameOf(o.name), name: o.name.toUpperCase(), from: o.from, to: lines.length });
   } else loose(lines.length);
   return out;
 }
@@ -265,6 +266,7 @@ export function buildItView(input: {
     const n = noteOf(f, 0);
     return {
       key: f.id,
+      kind: f.kind,
       severity: f.severity,
       title: n.title,
       text: n.text || cut(f.cleanCoreImpact),
@@ -308,12 +310,11 @@ export function buildItView(input: {
     lead,
     score: addsUp ? { value: score, base: 100 - points.reduce((n, p) => n + p.points, 0), points } : null,
     signedScore: score,
-    routines: source.trim() ? routinesOf(source) : [],
+    routines: source.trim() ? routinesOf(source, engineVersion) : [],
     notes,
     solve,
     objects,
     unread,
-    startLine: solve[0]?.lines[0] ?? notes[0]?.line ?? null,
   };
 }
 

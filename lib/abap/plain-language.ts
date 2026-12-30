@@ -134,6 +134,8 @@ export interface PlainContext {
   /** From 3.9.1: a constant named after its value has no meaning beside it, and every rule asks its own question. A step
    * says what it works on (`step-detail.ts`), and two steps of one name are told apart. */
   readonly reads391?: boolean;
+  /** From 3.9.3: a commit, a rollback, a started program and a method call are told as what a branch does. */
+  readonly reads393?: boolean;
   /** From 3.9.2: a step reads its own statement where several stand on one line, and says what it is about (`step-context.ts`). */
   readonly reads392?: boolean;
   /** 3.9.2: what the rows of an internal table are, where the WHERE that fills it fixes the document category. */

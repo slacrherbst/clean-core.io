@@ -9,6 +9,7 @@
  *
  * Every sentence comes from an engine reading and carries its lines. Nothing here is stored or signed.
  */
+import { showAmounts, showAmountsIn } from './format';
 import { talkingPoints, type TalkingPoint } from '@/lib/abap/talking-points';
 import { engineReads391Apply } from '@/lib/abap/engine-reads-391-gate';
 import { explainBusinessRules, type ExplainedSentence, type RuleExplanation } from '@/lib/abap/business-rule-set-explain';
@@ -258,13 +259,13 @@ export function readBusinessView(input: { source: string; engineVersion: string 
   follow.sort((a, b) => KIND_ORDER[a.control.kind] - KIND_ORDER[b.control.kind]);
   const facts = programSummaryFactsOf(source, { engineVersion: input.engineVersion });
   return {
-    text,
+    text: showAmountsIn(text),
     reading,
     talkRead: engineReads391Apply(input.engineVersion),
-    talk: talkingPoints(source, { engineVersion: input.engineVersion }),
-    follow,
-    rules: [...lines.values()],
-    limits: limitsOf(ruleSet.rules, lines, explained.order, technical),
+    talk: showAmountsIn(talkingPoints(source, { engineVersion: input.engineVersion })),
+    follow: follow.map((f) => ({ ...f, title: showAmounts(f.title), holds: showAmountsIn(f.holds), otherwise: showAmountsIn(f.otherwise) })),
+    rules: [...lines.values()].map(showAmountsIn),
+    limits: limitsOf(ruleSet.rules, lines, explained.order, technical).map((l) => ({ ...l, title: showAmounts(l.title), text: showAmounts(l.text) })),
     words: wordsOf(facts),
     facts,
   };

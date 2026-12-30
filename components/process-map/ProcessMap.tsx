@@ -7,6 +7,7 @@ import { Code2, Keyboard, List, Map as MapIcon, PanelLeftClose, PanelLeftOpen, P
 import CcIconButton from '@/components/cc/IconButton';
 import CcSegmentedControl from '@/components/cc/SegmentedControl';
 import CcMessageStrip from '@/components/cc/MessageStrip';
+import Fold from '@/components/ui393/Fold';
 import CcButton from '@/components/cc/Button';
 import OwnerOnlyNote from '@/components/OwnerOnlyNote';
 import { useProcessRules } from '@/hooks/useProcessRules';
@@ -14,7 +15,7 @@ import { useProcessOverlays } from '@/hooks/useProcessOverlays';
 import type { CatalogLookupTarget } from '@/lib/assessment-target';
 import type { UsageReport } from '@/lib/abap/usage-model';
 import { UNANCHORED } from '@/lib/process-naming';
-import { EARLY_END_WORD, elementsOfPlane, engineAccessibleName, technicalView, type ProcessMapElement, type ProcessMapModel } from '@/lib/process-map';
+import { EARLY_END_WORD, elementsOfPlane, engineAccessibleName, shownModel, technicalView, type ProcessMapElement, type ProcessMapModel } from '@/lib/process-map';
 import { spotlightSet, type MapSpotlight } from '@/lib/process-map-spotlight';
 import type { MapNameArrival } from '@/lib/naming-arrival';
 import NamingStatusLine from './NamingStatusLine';
@@ -335,7 +336,7 @@ export default function ProcessMap({
    * outline, search), so the two never show different processes.
    */
   const [technical, setTechnical] = useState(false);
-  const model = useMemo(() => (technical ? technicalView(modelProp) : modelProp), [modelProp, technical]);
+  const model = useMemo(() => (technical ? technicalView(modelProp) : shownModel(modelProp)), [modelProp, technical]);
   // On a phone the canvas draws the same process laid out narrower, built
   // from this source for the canvas only (ADR-072, amended 04.10.2026). The
   // editor, drafts, revisions and downloads go on reading `model.xml`.
@@ -886,6 +887,28 @@ export default function ProcessMap({
       {traceability}
     </div>
   );
+  /** What reads about the map: the counts per status, whose names it shows. */
+  const aboutMap = (
+    <>
+      <ProcessMapLegend
+        entries={model.legend}
+        unanchored={model.traceability.unanchored}
+        unanchoredLabel={UNANCHORED}
+      />
+
+      {modelProp.technicalXml && !technical ? (
+        <p data-process-map-plain-note className="text-[12px] font-medium text-cc-ink-muted">
+          {wt('map.plainNamesNote')}
+        </p>
+      ) : null}
+
+      {model.naming.notice ? (
+        <CcMessageStrip state="neutral" headline={wt('map.businessNames')}>
+          {model.naming.notice}
+        </CcMessageStrip>
+      ) : null}
+    </>
+  );
   const viewSwitch = (
     <CcSegmentedControl<ProcessMapView>
       label={wt('map.viewLabel')}
@@ -1107,25 +1130,8 @@ export default function ProcessMap({
       {/* Analyze, Business: the two modes stand under the canvas, beside what reads about the map — the canvas's row
           keeps the mockup's tools, so it stays one row beside the code panel (mockup state 7). */}
       {toolsInCanvas ? <div data-process-map-modes="" className="flex flex-wrap items-center gap-2">{modeButtons}</div> : null}
-      {page ? titleBlock : null}
       {stage ? traceability : null}
-      <ProcessMapLegend
-        entries={model.legend}
-        unanchored={model.traceability.unanchored}
-        unanchoredLabel={UNANCHORED}
-      />
-
-      {modelProp.technicalXml && !technical ? (
-        <p data-process-map-plain-note className="text-[12px] font-medium text-cc-ink-muted">
-          {wt('map.plainNamesNote')}
-        </p>
-      ) : null}
-
-      {model.naming.notice ? (
-        <CcMessageStrip state="neutral" headline={wt('map.businessNames')}>
-          {model.naming.notice}
-        </CcMessageStrip>
-      ) : null}
+      {page ? null : aboutMap}
 
       {model.lanes.length > 0 ? (
         <p data-process-map-lanes className="flex flex-wrap items-center gap-x-2 text-[12px] font-medium text-cc-ink-muted">
@@ -1142,7 +1148,20 @@ export default function ProcessMap({
           </span>
         </p>
       ) : null}
-      {page ? levelLine : null}
+      {/* Business readers do not need the small print open (3.9.3): one closed
+          line. What must be read stands above the map: reconstructed from the code, not evidence of production. */}
+      {page ? (
+        <Fold title={wt('map.about')} data-process-map-about="">
+          <div className="flex flex-col gap-2">
+            <p data-process-map-overview className="m-0 text-[13px] font-medium text-cc-ink-muted">
+              {model.overview}
+            </p>
+            {traceability}
+            {aboutMap}
+            {levelLine}
+          </div>
+        </Fold>
+      ) : null}
       </div>
 
       <div className={slot('order-2 flex flex-col gap-2')}>

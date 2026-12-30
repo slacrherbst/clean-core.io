@@ -1,5 +1,6 @@
 'use client';
 
+import { showAmountsIn } from '@/lib/format';
 import CcProvenanceChip from '@/components/cc/ProvenanceChip';
 import CcTable, { type CcTableColumn } from '@/components/cc/Table';
 import {
@@ -55,7 +56,7 @@ const STEP_COLUMNS: readonly CcTableColumn[] = [
  * stored proposal for this source, the page is what it was.
  */
 export default function ProcessDocumentationView({
-  doc,
+  doc: given,
   proposal,
   appendix = false,
   proposalPanel = true,
@@ -84,6 +85,7 @@ export default function ProcessDocumentationView({
    */
   appendix?: boolean;
 }) {
+  const doc = showAmountsIn(given);
   const statementById = new Map(doc.statements.map((s) => [s.id, s]));
   const proposals = proposal?.view?.state === 'proposed' ? proposal.view.statements : [];
   // Each sentence once in the appendix; the first statement with a text keeps it.

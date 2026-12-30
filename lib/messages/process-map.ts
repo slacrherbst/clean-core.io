@@ -10,6 +10,7 @@ export const PROCESS_MAP_MESSAGES = {
   // ProcessMap
   'map.sectionLabel': 'Process reconstructed from code',
   'map.title': 'Process — reconstructed from code',
+  'map.about': 'About this map',
   'map.viewLabel': 'Process view',
   'map.canvasTools': 'Level, zoom and full screen',
   'map.viewMap': 'Map',
