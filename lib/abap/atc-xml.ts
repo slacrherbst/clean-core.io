@@ -74,7 +74,7 @@ function localName(qualified: string): string {
   return (colon < 0 ? qualified : qualified.slice(colon + 1)).toUpperCase();
 }
 
-/** The markup without comments and CDATA sections; an unclosed one runs to the end of the file. */
+/** The markup without comments and CDATA sections. One that is never closed hides what follows: the file is refused. */
 function withoutCommentsAndCdata(xml: string): string {
   let out = '';
   let at = 0;
@@ -89,7 +89,8 @@ function withoutCommentsAndCdata(xml: string): string {
     }
     out += xml.slice(at, open);
     const end = xml.indexOf(close, open + (close === '-->' ? 4 : 9));
-    at = end < 0 ? xml.length : end + close.length;
+    if (end < 0) throw new Error('This XML has a comment or CDATA section that is never closed, so the findings behind it cannot be read. Export the ATC result again.');
+    at = end + close.length;
   }
   return out + xml.slice(at);
 }

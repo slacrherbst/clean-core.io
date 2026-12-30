@@ -169,6 +169,8 @@ export interface EngineCaseReading {
   notCarried: readonly LinesNotCarried[];
   /** From engine 3.9.1: a rule that stands in a filter has a case as well. */
   filters?: boolean;
+  /** From engine 3.9.2: of the checks without a rule, the ones on a call's result come first: a case can run them, a check on an own switch it cannot. */
+  resultChecksFirst?: boolean;
 }
 
 /* ---------------------------------------------------------------- limits */
@@ -1182,7 +1184,8 @@ export function deriveEngineCases(source: string, rules: readonly BusinessRule[]
   const drafted: Array<Omit<EngineTestCase, 'id'>> = [];
 
   // Guards: checks with a business-rule id first, then source order; two cases each, up to the cap.
-  const guardOrder = [...guards.filter((g) => g.ruleId), ...guards.filter((g) => !g.ruleId)];
+  const onResult = (g: GuardCase) => reading?.resultChecksFirst === true && /^sy-subrc$/i.test(g.subject ?? '');
+  const guardOrder = [...guards.filter((g) => g.ruleId), ...guards.filter((g) => !g.ruleId && onResult(g)), ...guards.filter((g) => !g.ruleId && !onResult(g))];
   const guardBudget = Math.floor(MAX_GUARD_CASES / 2);
   const chosenGuards = new Set(guardOrder.slice(0, guardBudget));
   const droppedGuards = guardOrder.slice(guardBudget);

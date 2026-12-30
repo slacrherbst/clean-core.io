@@ -18,6 +18,7 @@ import { callGemini } from '@/lib/gemini';
 import { OPTION_COMPARISON_RULE, SAP_REFERENCE_PROMPT_RULES } from '@/lib/sap-reference-check';
 import { OPTION_COMPARISON_PROMPT_RULE, OPTION_COMPARISON_SCHEMA } from '@/lib/design-option-comparison';
 import { CUSTOM_ENTITY_AUTH_NOTE, DESIGN_CONSISTENCY_PROMPT_RULE, RAP_TEMPLATE_PROMPT_RULE, prePostingPromptRule, programOfSource, rapDeliveredFromSource, rapObjectNamesPromptRule } from '@/lib/design-post-checks';
+import { engineVersionOfProject } from '@/lib/run-engine-version';
 import type { Project, DesignData } from '@/lib/types';
 import { buildRouteString } from '@/lib/build-route';
 import { useUserProfile } from '@/hooks/useUserProfile';
@@ -405,7 +406,7 @@ export default function DesignPage() {
       const isAbapCloud = !isSideBySideRoute(route);
       // 3.0.18 item 13 (QM-07, FI-F02): the RAP variant the package will be — a custom entity has no table, BDEF or DCL.
       const designSource = engineEvidenceRef.current.source ?? projData?.legacyCode ?? null;
-      const rapVariant = isAbapCloud ? rapDeliveredFromSource(designSource)?.variant ?? null : null;
+      const rapVariant = isAbapCloud ? rapDeliveredFromSource(designSource, engineVersionOfProject(projData))?.variant ?? null : null;
 
       const prompt = isAbapCloud 
         ? `Act as a Senior SAP Enterprise Architect. Analyze the engine evidence (and the analysis narrative, where there is one) and design a modern, clean SAP RAP (RESTful Application Programming Model) Developer Extensibility target architecture.

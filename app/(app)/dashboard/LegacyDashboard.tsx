@@ -31,6 +31,7 @@ import {
 } from '@/lib/run-quota-rule';
 import { signInLinkFor } from '@/lib/return-path';
 import { formatAnalysisToMarkdown, formatDesignToMarkdown, formatDocumentationToMarkdown, formatPresentationToMarkdown } from '@/lib/markdownFormatter';
+import { engineVersionOfProject } from '@/lib/run-engine-version';
 import { renderMarkdownSafe } from '@/lib/sanitize-html';
 import { saveAs } from '@/lib/fileSaver';
 import { aiAuthorshipFactsOf, dashboardDeliverableAuthorship, withProjectExportAiGeneration } from '@/lib/ai-authorship';
@@ -900,7 +901,7 @@ function ProjectDeliverables({
   const deliverables = [
     { id: 'legacy', title: '1. Original ABAP Source', content: project.legacyCode, type: 'code', ext: '.abap', isExport: false },
     { id: 'analysis', title: '2. Business Analysis Report', content: formatAnalysisToMarkdown(project.analysis, { code: project.legacyCode }), type: 'markdown', ext: '.md', isExport: false },
-    { id: 'design', title: '3. Solution Design Specification', content: formatDesignToMarkdown(project.solutionDesign, { code: project.legacyCode }), type: 'markdown', ext: '.md', isExport: false },
+    { id: 'design', title: '3. Solution Design Specification', content: formatDesignToMarkdown(project.solutionDesign, { code: project.legacyCode, engineVersion: engineVersionOfProject(project) }), type: 'markdown', ext: '.md', isExport: false },
     {
       id: 'code',
       title: isAbapCloud ? '4. Transformed RAP ABAP Code' : '4. Transformed Node.js Code',

@@ -1,5 +1,6 @@
 import { decidingReading, type DecidingCondition, type RangeFill, type ValueFlow } from './deciding-conditions';
 import { engineReads391Apply } from './engine-reads-391-gate';
+import { engineReads392Apply } from './engine-reads-392-gate';
 import { engineReads380Apply } from './engine-reads-380-gate';
 import { engineReads390Apply } from './engine-reads-390-gate';
 import {
@@ -427,9 +428,12 @@ function caveatFor(subject: string | null, value: string): Caveat | null {
 function classOf(
   subject: string | null,
   values: string[],
-  operator: string,
+  written: string,
   inValueSet: boolean,
+  /** From 3.9.2 an excluded list or range is one like the list or range itself. */
+  reads392 = false,
 ): RuleClass {
+  const operator = reads392 ? written.replace(/^NOT /, '') : written;
   if (values.some(looksLikeDate) || hits(subject, DATE_FIELD)) return 'datumsgrenze';
   if (hits(subject, ORG_UNIT)) return 'organisationseinheit';
   if (hits(subject, MASTER_DATA)) return 'stammdatenschlüssel';
@@ -485,6 +489,38 @@ interface ConstantIndex {
   byName: Map<string, DeclaredConstant | null>;
 }
 
+/** The statements the rule reading asks for by kind, by their place in the source. */
+export interface StatementsByKind {
+  constants: readonly number[];
+  /** Every `CHECK` and `WHILE`. */
+  guards: readonly number[];
+  /** Every statement with a `WHERE`. */
+  filters: readonly number[];
+}
+
+const byKindOf = new WeakMap<AbapStatement[], StatementsByKind>();
+
+/**
+ * The places of these statements, found in one walk. The rules of one source are read once per engine whose numbers
+ * they keep (`deriveBusinessRulesFrom`), so without this every reading walked the whole source several times.
+ */
+export function statementsByKind(statements: AbapStatement[]): StatementsByKind {
+  const known = byKindOf.get(statements);
+  if (known) return known;
+  const constants: number[] = [];
+  const guards: number[] = [];
+  const filters: number[] = [];
+  for (let i = 0; i < statements.length; i++) {
+    const statement = statements[i];
+    if (statement.keyword === 'CONSTANTS') constants.push(i);
+    if (statement.keyword === 'CHECK' || statement.keyword === 'WHILE') guards.push(i);
+    if (/\bWHERE\b/i.test(statement.text)) filters.push(i);
+  }
+  const out = { constants, guards, filters };
+  byKindOf.set(statements, out);
+  return out;
+}
+
 function readConstants(
   statements: AbapStatement[],
   structure: BlockStructure,
@@ -492,9 +528,8 @@ function readConstants(
   const declared: DeclaredConstant[] = [];
   const byName = new Map<string, DeclaredConstant | null>();
 
-  for (let i = 0; i < statements.length; i++) {
+  for (const i of statementsByKind(statements).constants) {
     const statement = statements[i];
-    if (statement.keyword !== 'CONSTANTS') continue;
     if (statement.nativeSql) continue;
     if (structure.enclosing[i]?.some((block) => block.kind === 'define')) continue;
 
@@ -566,6 +601,8 @@ interface Reader {
   constants: ConstantIndex;
   /** From engine 3.8.0 (`ENGINE_READS_380_FROM`): every constant a condition names reaches a candidate of it. */
   reads380: boolean;
+  /** From engine 3.9.2: a list keeps the constants its members name, and one with a member of unknown value states none. */
+  reads392: boolean;
   /** Candidates for constants no other candidate carries, kept until every condition is read (3.8.0). */
   unread: Draft[];
 }
@@ -625,7 +662,7 @@ function weigh(
   left: Token | null,
   operatorToken: Token,
   right: Token | null,
-  extraValues?: { literal: string; values: string[]; offset: number; negated?: boolean },
+  extraValues?: { literal: string; values: string[]; offset: number; negated?: boolean; viaConstant?: Valued['viaConstant']; technicalConstant?: boolean },
 ): void {
   const operator = operatorOf(operatorToken);
   if (!operator) return;
@@ -645,7 +682,7 @@ function weigh(
 
   if (extraValues) {
     subjectToken = left;
-    valued = { literal: extraValues.literal, values: extraValues.values };
+    valued = { literal: extraValues.literal, values: extraValues.values, viaConstant: extraValues.viaConstant, technicalConstant: extraValues.technicalConstant };
     offset = extraValues.offset;
   } else if (rightValue && !leftValue) {
     subjectToken = left;
@@ -740,6 +777,11 @@ function negatedAt(tokens: Token[], at: number): boolean {
   return Boolean(before && !before.literal && before.text.toUpperCase() === 'NOT');
 }
 
+/** What the members of a list or range say of their constants: the first one named, and whether all are technical. */
+function constantsOf(members: readonly Valued[]): Pick<Valued, 'viaConstant' | 'technicalConstant'> {
+  return { viaConstant: members.find((m) => m.viaConstant && !m.technicalConstant)?.viaConstant, technicalConstant: members.every((m) => m.technicalConstant) };
+}
+
 /** Every comparison in one condition. */
 function readCondition(
   reader: Reader,
@@ -772,11 +814,13 @@ function readCondition(
         .map((m) => valueOf(m, reader.constants))
         .filter((v): v is Valued => v !== null);
       if (!valuedMembers.length) continue;
+      if (reader.reads392 && valuedMembers.length < members.length) continue;
       weigh(reader, context, subjectBefore(tokens, t), tokens[t], null, {
         literal: members.map((m) => m.text).join(', '),
         values: valuedMembers.flatMap((v) => v.values),
         offset: members[0].start,
         negated: negatedAt(tokens, t),
+        ...(reader.reads392 ? constantsOf(valuedMembers) : {}),
       });
       t = close;
       continue;
@@ -793,6 +837,7 @@ function readCondition(
         values: [...valuedLower.values, ...valuedUpper.values],
         offset: lower.start,
         negated: negatedAt(tokens, t),
+        ...(reader.reads392 ? constantsOf([valuedLower, valuedUpper]) : {}),
       });
       t += 3;
       continue;
@@ -958,7 +1003,8 @@ export function readBusinessRulesFrom(
   parsed: ParsedSource | null = null,
 ): BusinessRuleReport {
   const { declared, index } = readConstants(statements, structure);
-  const reader: Reader = { rejected: [], drafts: [], constants: index, unread: [], reads380: engineReads380Apply(engineVersion) };
+  const reads392 = engineReads392Apply(engineVersion);
+  const reader: Reader = { rejected: [], drafts: [], constants: index, unread: [], reads380: engineReads380Apply(engineVersion), reads392 };
 
   for (const branch of controlFlow.branches) {
     for (const arm of branch.arms) {
@@ -981,10 +1027,9 @@ export function readBusinessRulesFrom(
     }
   }
 
-  for (let i = 0; i < statements.length; i++) {
+  for (const i of statementsByKind(statements).guards) {
     const statement = statements[i];
     if (statement.nativeSql) continue;
-    if (statement.keyword !== 'CHECK' && statement.keyword !== 'WHILE') continue;
     if (structure.enclosing[i]?.some((block) => block.kind === 'define')) continue;
     const condition = afterKeyword(statement);
     if (!condition) continue;
@@ -1028,7 +1073,7 @@ export function readBusinessRulesFrom(
     });
   }
 
-  const candidates = finish(reader.drafts);
+  const candidates = finish(reader.drafts, 0, reads392);
   // The engine 4 statements and the ones here are two views of one text; without that a line proves nothing.
   let more: Pick<BusinessRuleReport, 'flows' | 'screenRows' | 'meanings'> = {};
   if (parsed && parsed.compat.length === statements.length && engineReads390Apply(engineVersion)) {
@@ -1036,7 +1081,7 @@ export function readBusinessRulesFrom(
     const reading = decidingReading(parsed, engineVersion);
     more = { flows: reading.flows, screenRows: reading.screenRows, meanings: reading.meanings };
     const known = new Set(reader.drafts.map((d) => placeKey(d.origin, d.lineStart, d.conditionText)));
-    candidates.push(...finish(readDeciding(reading.conditions, parsed, statements, structure, controlFlow, index, declared, known, reads391), candidates.length));
+    candidates.push(...finish(readDeciding(reading.conditions, parsed, statements, structure, controlFlow, index, declared, known, reads391), candidates.length, reads392));
   }
 
   return {
@@ -1135,7 +1180,7 @@ function byPlace(a: SourceRange, b: SourceRange): number {
  * is looking for. Relational comparisons never form one: two thresholds on one
  * field are two thresholds.
  */
-function finish(drafts: Draft[], numberedBefore = 0): RuleCandidate[] {
+function finish(drafts: Draft[], numberedBefore = 0, reads392 = false): RuleCandidate[] {
   const ordered = [...drafts].sort(
     (a, b) => byPlace(a, b) || a.valueOffset - b.valueOffset,
   );
@@ -1180,7 +1225,7 @@ function finish(drafts: Draft[], numberedBefore = 0): RuleCandidate[] {
       values: draft.values,
       subject: draft.subject,
       subjectKind: draft.subjectKind,
-      ruleClass: classOf(draft.classifyName, draft.values, draft.operator, inValueSet),
+      ruleClass: classOf(draft.classifyName, draft.values, draft.operator, inValueSet, reads392),
       selectorAt: draft.selectorAt,
       viaConstant: draft.viaConstant,
       repeatOf: first,

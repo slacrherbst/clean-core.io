@@ -64,6 +64,11 @@ out and keeps the title block.
 | `AskList` | `items[{title,text,who \| side,mark}]` | questions only people can answer |
 | `BeforeAfter` | `code`, `after` | today's code and what replaces it |
 | `Fold`, `FoldList` | `title`, `note` | details one click away |
+| `SideVerdict` | `title`, children | the answer beside controls when it is a text, not a figure |
+| `PickList`, `Records` | see `Explore.tsx` | a list at the left, what was picked at the right; the same record as label and value rows |
+| `CodeExplorer` | routines, source, notes | the code one routine at a time, with what was found in it; one per page |
+| `ScoreMoves` | `base`, points | the score and the ticks that would raise it |
+| `Statements`, `MapCard` | see `Explore.tsx` | sentences with their lines; the frame around the process map |
 | `Honest`, `Why` | `title`, `text`, `lines`, `next` / `reasons` | missing, unreadable, not possible: say it, never drop the block |
 | `Meter`, `Questions`, `Question`, `AnswerField`, `RestHead`, `AnswerRow` | `options[{key,label,text,onPick}]`, `picked`, `effect` | numbered questions with two or three answers; without `onPick` the options are shown to read, not to choose |
 | `WayPicker`, `CompareTable` | `options`, `value`, `onPick` / `heads`, `rows` | today and new side by side, one row per step |
@@ -73,7 +78,10 @@ out and keeps the title block.
 | `Reader`, `Chapter`, `KeyValues`, `Figure`, `StepList`, `FoldingTable`, `SapName`, `Appendix` | see `Reader.tsx` | a document with contents, find in page and SAP names on demand |
 | `FormatPicker`, `ContainsFree` | `items` / `contains`, `free` | the formats a document can be taken away in |
 | `Closing`, `FootNotes` | `title`, `text`, `actions` / `items` | end of every page |
-| `ViewSwitch`, `ViewGuide` | drawn by `StageHeader`; the guide by the page | the three views |
+| `ViewSwitch`, `ViewGuide` | drawn by `StageHeader`; the guide by the page (`onPoint`, `onBack`, `headingRef` for a page with its own jumps) | the three views |
+
+A `Fold` opens by itself when something inside it is jumped to (`jumpTo`, an address with `#id`). `showLines({…})` opens
+the code dialog from an element that is not a chip.
 
 ## Rules
 

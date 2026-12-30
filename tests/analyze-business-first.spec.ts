@@ -25,6 +25,7 @@ import { BUSINESS_MAP_ID } from '../lib/business-layers';
 const ROOT = path.resolve(__dirname, '..');
 const read = (rel: string) => fs.readFileSync(path.join(ROOT, rel), 'utf8').replace(/\r\n/g, '\n');
 const BUSINESS = read('components/analyze/AnalyzeBusiness.tsx');
+const VIEW = read('components/analyze/view/BusinessView.tsx');
 const ROUTE = read('app/(app)/project/[projectId]/analyze/page.tsx');
 
 test.describe('the entry: where /project/<id> goes, and what a line address opens', () => {
@@ -94,22 +95,29 @@ test.describe('the source: Business on Analyze is the map, not the score', () =>
   });
 
   test('one primary button: "Walk me through it"; the start run is signed here on a first visit', () => {
-    const primaries = BUSINESS.match(/variant="primary"/g) ?? [];
-    expect(primaries).toHaveLength(1);
-    const at = BUSINESS.indexOf('variant="primary"');
-    expect(BUSINESS.slice(at, at + 200)).toContain('data-analyze-walk=""');
+    // Since 3.9.3 (ADR-153) the buttons stand in the pure view: one filled button in the opening card, the invitation;
+    // a second one only in the closing card at the page's end, the one way on.
+    expect(BUSINESS).not.toContain('variant="primary"');
+    const opening = VIEW.slice(VIEW.indexOf('<Opening'), VIEW.indexOf('<MapCard'));
+    expect(opening.match(/variant="primary"/g) ?? []).toHaveLength(1);
+    const at = opening.indexOf('variant="primary"');
+    expect(opening.slice(at, at + 200)).toContain('data-analyze-walk=');
+    const rest = VIEW.slice(VIEW.indexOf('<MapCard'));
+    expect(rest.match(/variant="primary"/g) ?? []).toHaveLength(1);
+    expect(rest.indexOf('variant="primary"')).toBeGreaterThan(rest.indexOf('<Closing'));
     expect(BUSINESS).toContain("auto: state === 'ready' && autoStart === true");
     expect(BUSINESS).toContain('setAutoStart(first && !firstLookSeen(projectId));');
   });
 
-  test('since 3.2.0 the text around the map stands where the First insights blocks stood; the two endings under it (AB-4)', () => {
+  test('since 3.2.0 the text around the map stands where the First insights blocks stood; the closing card under it (AB-4)', () => {
     // The interim of v3.1.0 (`FirstLook` with `BusinessOpening` below the map) gave way to AB-6's text around the
     // map: "What this program does" above it, the four blocks below it (tests/analyze-around-the-map.spec.ts).
-    const summary = BUSINESS.indexOf('<WhatThisProgramDoes');
-    const map = BUSINESS.indexOf('<WorkspaceProcess');
-    const around = BUSINESS.indexOf('<AroundTheMap');
+    // Since 3.9.3 (ADR-153) the order stands in `BusinessView`; the component hands it the map.
+    const summary = VIEW.indexOf('data-analyze-summary=""');
+    const map = VIEW.indexOf('{p.map}');
+    const around = VIEW.indexOf('id="try-a-rule"');
     // AB-4: the endings in full replaced "Next step" under the text; the bar and its module are gone.
-    const next = BUSINESS.indexOf('data-analyze-what-next-show');
+    const next = VIEW.indexOf('data-analyze-endings="full"');
     expect(BUSINESS).not.toContain('<BusinessNextStep');
     expect(summary).toBeGreaterThan(-1);
     expect(map).toBeGreaterThan(summary);
@@ -144,7 +152,7 @@ test.describe('the source: Business on Analyze is the map, not the score', () =>
 });
 
 /**
- * The reading order as drawn: the summary, the map, the two charts under it, then the text around the map, each
+ * The reading order as drawn: the summary, the map, the limits, what the program leaves behind, the closing card, each
  * starting below the one before, and the keyboard reaching them in the same order. The source guard
  * (`tests/a11y-source-guard.spec.ts`) holds the DOM order; this holds what the reader sees.
  *
@@ -154,7 +162,7 @@ test.describe('the source: Business on Analyze is the map, not the score', () =>
  * visit). The source test above holds the same order in `AnalyzeBusiness.tsx`.
  */
 async function expectReadingOrder(page: Page): Promise<void> {
-  const blocks = ['[data-analyze-summary]', '[data-analyze-map]', '[data-fact-charts]', '[data-around-the-map]'];
+  const blocks = ['[data-analyze-summary]', '[data-analyze-map]', '#limits', '[data-fact-charts]', '[data-analyze-endings]'];
   for (const sel of blocks) await expect(page.locator(sel).first(), `${sel} is not shown`).toBeVisible({ timeout: 60000 });
   const tops = await Promise.all(blocks.map(async (sel) => (await page.locator(sel).first().boundingBox())?.y ?? NaN));
   for (let i = 1; i < tops.length; i++) {
@@ -220,8 +228,7 @@ test.describe('rendered: the seeded PO approval project in Analyze, Business', (
     await expect(page.locator('[data-analysis-answer]')).toHaveCount(0);
     await expect(page.locator('[data-analyze-code-panel]')).toHaveCount(0);
 
-    // One primary button in the first screen: the invitation — and, since 3.2.0 (AB-4), on the whole page: the
-    // "Next step" bar with its own primary is gone, and the endings that replaced it are secondary.
+    // One primary button in the first screen: the invitation. The only other one closes the page (3.9.3, ADR-153).
     const primaries = await page.evaluate(() =>
       [...document.querySelectorAll('main [data-cc-button="primary"]')]
         .filter((el) => {
@@ -231,7 +238,8 @@ test.describe('rendered: the seeded PO approval project in Analyze, Business', (
         .map((el) => el.hasAttribute('data-analyze-walk')),
     );
     expect(primaries).toEqual([true]);
-    await expect(page.locator('main [data-cc-button="primary"]:visible')).toHaveCount(1);
+    await expect(page.locator('main [data-cc-button="primary"]:visible')).toHaveCount(2);
+    await expect(page.locator('[data-analyze-endings="full"] [data-cc-button="primary"]')).toHaveCount(1);
     await expect(page.locator('main [data-next-step]')).toHaveCount(0);
 
     // `#L42` opens the code beside the map, never over it; its button closes it.

@@ -277,10 +277,14 @@ test.describe('what went in exchange (source guards)', () => {
   });
 
   test('Analyze, IT shows the one list, and the line everywhere else', () => {
-    // The workspace page dissolved with 3.5.0 (AB-11): the list stands in Analyze's IT side column, `#not-determined`.
+    // The workspace page dissolved with 3.5.0 (AB-11): the list stands in Analyze's IT view, "What could not be read"
+    // (`#not-determined`), handed to the view as `openDetail` since 3.9.3.
     const it = read('components/analyze/AnalyzeIt.tsx');
     expect(it.match(/<OpenQuestions\b/g) ?? []).toHaveLength(1);
-    expect(it).toContain('id={ANALYZE_IT_IDS.notDetermined}');
+    expect(it).toMatch(/openDetail=\{\s*<NotDeterminedSide/);
+    const view = read('components/analyze/view/ItView.tsx');
+    const open = view.slice(view.indexOf('<Section id={ANALYZE_IT_IDS.notDetermined}'));
+    expect(open.slice(0, open.indexOf('</Section>'))).toContain('{p.openDetail}');
     // StandardFitTable.tsx went with the IT Standard fit table (owner decision 22.10.2026). The First insights' line
     // left with them in 3.2.0 (AB-6); Analyze's IT page keeps the line.
     expect(fs.existsSync(path.join(ROOT, 'components/workspace/FirstLook.tsx'))).toBe(false);

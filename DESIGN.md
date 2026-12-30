@@ -45,6 +45,10 @@ build.
 | `--cc-brand-strong` | `#15803d` | Surface of the primary action, green text on light green | 5.0 : 1 with white |
 | `--cc-brand-deep` | `#006b2c` | Hover/pressed of the primary action, brand gradient | 6.7 : 1 with white |
 | `--cc-focus` | `#1d4ed8` | Focus ring (§1.6) | 6.7 : 1 on surface |
+| `--cc-ink-body` | `#334155` | Running text beside a bold line (3.9.3) | 10.4 : 1 on surface |
+| `--cc-accent` | `#4f46e5` | The one accent, indigo (3.9.3, §2.13): marks, links, sliders, the line being read | 6.3 : 1 on surface |
+| `--cc-accent-deep` | `#3730a3` | Accent text on its own wash | 10 : 1 on surface |
+| `--cc-accent-wash`, `-soft`, `-line` | `#eef2ff`, `#e0e7ff`, `#a5b4fc` | Surfaces and frames of the accent, never text | accent on wash 5.6 : 1 |
 
 **Semantic states** — the Fiori categories, mapped onto our own palette:
 
@@ -119,6 +123,10 @@ focus rings and field boundaries stay visible.
 | Micro label | 11 px / **600**, CAPITALS, `0.08em` | Column headers, facet label |
 | Hero figure (`cc-text-hero`) — Analyze's Clean Core Score, once (ADR-093) | 64 px / **800**, `-0.03em`, tabular (56 px on a phone) | "37" |
 
+**On the tool pages since 3.9.3** (§2.13) the kit in `components/ui393/` sets the sizes: page title 34 px / 800,
+`-0.035em` (28 px on a phone); section title 22 px; card title 16 px / 700; running text 15 px / 500; the opening
+screen's title 44 px. The table above stays for controls, tables, dialogs and every page not built from the kit.
+
 **Lower limit 11 px.** No content in capitals, only labels. 900 does not exist in the workspace — it flattens the
 hierarchy. **12 px is a step of its own** (ADR-047), not the gap between 11 and 13: chips, identifiers, tags,
 meta lines and field hints, always 600 — never for body text and table cells. The stage header (`StageHeader`) follows
@@ -161,7 +169,7 @@ A 4 px grid as tokens; there are no other spacings.
 | `ghost` | Surface white, border `--cc-field-border`, text `--cc-ink` (ADR-140 W3; `--cc-ink-muted` before 3.5.0) | Cancel, secondary actions; destructive with `error` text |
 | `dark` | Surface `#030712`, text white | **only** for the binding confirmation (decision) in the message box or the edit footer — never next to a `primary` in the same bar |
 
-Height 32 px *compact*, 40 px *cozy*; a long label wraps balanced inside the button and grows it by the line (ADR-140 W3). Destructive actions go through a **message box** (§2.6), never through `window.confirm`.
+Height 32 px *compact*, 40 px *cozy*, 44 px in the kit's cards (`UiButton`, 3.9.3); a long label wraps balanced inside the button and grows it by the line (ADR-140 W3). Destructive actions go through a **message box** (§2.6), never through `window.confirm`.
 
 Not buttons in the sense of this rule, but with a fixed appearance:
 
@@ -186,7 +194,7 @@ radius like the element. Never `outline: none` without this substitute. The focu
   continuous motion, no blinking, no pulsing dots without text. Three stagings are allowed because they explain
   something: the build-up — nodes grow out of their line (§5.1) —, the three views in "New project" (§6.1.1), and
   since 13.12.2026 Analyze's opening screen (ADR-146, §5.4): the engine's four stages replayed from the signed run on
-  the first open of a project, about five seconds. All three run once and stand still under reduced motion; the first
+  the first open of a project, over the time the page loads. All three run once and stand still under reduced motion; the first
   two can be skipped, Analyze's opening deliberately not (ADR-149, owner 24.12.2026: it builds its arc and ends when
   the page is there). **On the public home page**
   (mockup `docs/roadmap/clean-core-landing-v3_0.html`, accepted) the same rules apply to its interactions:
@@ -493,9 +501,9 @@ Sizes come from §1.2, not from the mock-ups (owner, 22.11.2026).
 
 | Part | Component | What it is |
 |---|---|---|
-| Head row | `components/StageHeader.tsx` | `‹ My workspace · <program>` — one way back (`familyBackLink` in `lib/workspace-back-href.ts`: My workspace by default and on the project's entry; the workspace's view and layer while the address carries one; the demo workspace on a demo tool; a choice's `?origin=` keeps `ChoiceBackLink`). Right: the view switch on **Analyze and Design** only, on the five others the note *One page for every reader: business, IT and management* (`lib/family-frame.ts`; the view stays in the address). Beside it **Invite to view** for the owner (`components/family/InviteToView.tsx`, the existing invitation dialog). |
-| Tool row | `StageToolBar` (`components/workspace/ToolBar.tsx`, `FamilyToolStrip`) | One row on every tool and width: "Tools", the seven tools in the order of `PHASES` (Analyze → Economics → Design → Transformation → Documentation → Testing → Delivery, ADR-128) with their marks, and at the end an "i" that opens the legend "done · started · out of date" on request, at every width (release 3.5.4, Q4). Overflow scrolls sideways with a fade; the current tool filled in ink and scrolled into view. On S "2 of 7" where "Tools" stands; 44 px targets on S and under a coarse pointer. No menu, no hint line. **On Analyze and on Re-design** (ADR-143) the six tools after Analyze stand inside one group, *Re-design ›*, whose label opens `/project/[id]/redesign` (dashed outline; solid ink on the Re-design page, where the label is the current item); the demo keeps the plain row. |
-| Title block | `StageHeader` | Eyebrow: the tool's icon (16 px, muted) and *Tool · Economics* (micro label), chips beside it. `h1`: the program's business name (`lib/family-title.ts`: the source header's title the engine read for the active run, else the project name). Under it the technical name in mono (12 px / 600). Then the lead (14 px / 500) — on every tool, the page's own or the tool's from `TOOL_LEADS` in `lib/family-frame.ts` (release 3.5.4, Q2). Beside the eyebrow the page's one *From the engine* chip (Q5). Stage-wide actions right. Scrolled, the head row (way back, view switch or one-page note, *Invite to view*) and the tool row stay pinned under the shell bar, the title block scrolls away; on a phone (below 640 px) only the tool row stays. The "On this page" bar sticks right under them (`--cc-stage-pin`, ADR-148, replacing the slim one-line head of 3.5.4, M1); on a phone the pinned tool row starts with the view's name. Held by `tests/stage-head-density.spec.ts` and `tests/stage-head-pinned.spec.ts`. |
+| Head row | `components/StageHeader.tsx` | `‹ My workspace` — one way back (`familyBackLink` in `lib/workspace-back-href.ts`: My workspace by default and on the project's entry; the workspace's view and layer while the address carries one; the demo workspace on a demo tool; a choice's `?origin=` keeps `ChoiceBackLink`). Since 3.9.3 (§2.13) the shell bar's path is the way back from 640 px up; the line stands under the pinned rows on a phone, in the demo, on a page under a tool and for a choice. The view switch stands in the pinned head under the tool row on **Analyze and Design** only (`lib/family-frame.ts`; the view stays in the address); **Invite to view** for the owner at the end of the tool row (`components/family/InviteToView.tsx`, the existing invitation dialog). |
+| Tool row | `StageToolBar` (`components/workspace/ToolBar.tsx`, `FamilyToolStrip`) | One row on every tool and width: "Tools", the seven tools in the order of `PHASES` (Analyze → Economics → Design → Transformation → Documentation → Testing → Delivery, ADR-128) with their marks, and at the end an "i" that opens the legend "done · started · out of date" on request, at every width (release 3.5.4, Q4). Overflow scrolls sideways with a fade; the current tool filled in ink and scrolled into view. The bar is pinned at every width (§2.13); 44 px targets on S and under a coarse pointer. No menu, no hint line. **On Analyze and on Re-design** (ADR-143) the six tools after Analyze stand inside one group, *Re-design ›*, whose label opens `/project/[id]/redesign` (dashed outline; solid ink on the Re-design page, where the label is the current item); the demo keeps the plain row. |
+| Title block | `StageHeader` | Eyebrow: the tool's icon (16 px, muted) and *Tool · Economics* (micro label), chips beside it. `h1`: the program's business name (`lib/family-title.ts`: the source header's title the engine read for the active run, else the project name). Under it the technical name in mono (12 px / 600). Then the lead (14 px / 500) — on every tool, the page's own or the tool's from `TOOL_LEADS` in `lib/family-frame.ts` (release 3.5.4, Q2). Beside the eyebrow the page's one *From the engine* chip (Q5). Stage-wide actions right. Scrolled, the tool row and the view switch stay pinned under the shell bar at every width, the title block scrolls away (3.9.3). The "On this page" bar sticks right under them (`--cc-stage-pin`, ADR-148, replacing the slim one-line head of 3.5.4, M1). Held by `tests/stage-head-density.spec.ts` and `tests/stage-head-pinned.spec.ts`. |
 | Answer card | `components/family/AnswerCard.tsx` | The first card on every tool. Props: `question`, `chips`, `answer` (one or two sentences, 15 px / 700), `condition` (13 px / 500), `after`, `action` (the page's one primary), `actionNote`, `moreActions`, `facets` (four `FacetProps`), `children`, `id`. Action column drops under the answer below 900 px. |
 | Facets | `Facet`, `Facets` (same file) | `FacetProps`: `label`, `value` (22 px / 800 tabular), `unit`, `note`, `chip`, `href` (jump) or `onClick` (open), `id`. Four columns under a rule, two below 1100 px. |
 | On this page | `components/PageAnchorBar.tsx` | ADR-126 (3): a 48 px sticky white strip under the shell bar reaching over the frame's gutter, *On this page* (13 px / 600, sentence case), items 15 px / 500 in ink with a 3 px brand bar under the current one, at most six (`PAGE_ANCHOR_MAX`), counts as quiet grey badges (`tone: 'open'` amber for open questions), one optional `action` at the right end, a sideways row with fade on S, focus moves to the section heading, no bar for a single section. |
@@ -558,6 +566,35 @@ folding tables; the questions use the words of Design and lead there. Under the 
 for the company's own standard. The files carry the same Figure 1, cut for A4 in parts at gaps between shapes, at one
 scale (`figureParts`, `figureScale`). No input and no sign-off on the page: the RACI is read-only, the map editor stays
 in Analyze.
+
+### 2.13 The screen kit (3.9.3, ADR-153)
+
+Since 3.9.3 every tool page is built from one set of parts, `components/ui393/` (its README lists them with their props
+and says when to use which). It replaces the answer card, the facets and the "On this page" bar of §2.12 on every page
+built from it; the pinned head, the way back and the frame are in §2.12.
+
+- **The shape of a page:** `Opening` (what the page answers in one sentence, one main action, three or four facts with
+  their lines; it carries the `h1`), then `Section`s with the one thing to try out first and the details after it, long
+  ones in a `Fold`, then `Closing`, which leads to the next tool. No page writes a card, a heading or a button of its own.
+- **Every statement carries its lines** (`LineChip`); a click opens the code in one dialog, on every page.
+- **Who is reading?** On Analyze and Design the view switch stands in the pinned head under the tool row, as large as the
+  tools: three views, each with the question it answers there (`VIEW_ASKS`). The other tools are one page for every
+  reader and draw neither a switch nor a note. *Decide* stands in the tool row between Analyze and Economics.
+- **Colour:** one accent, indigo (§1.1). Green is the main action, the logo and what is proven. Amber and red signal.
+  Selected is ink.
+- **What is missing is said** (`Honest`): a block that has nothing to show stays and says why in one sentence.
+- **Product and demo render the same view** with data built by the same pure function; an action that needs an account
+  opens "Sign in to do this" there.
+- **One width:** shell bar, lists, tools and footer stand in the same 1360 px column (it was 1536 and 1280 px), gutter
+  16 px, 3 % of the window from 640 px up.
+
+**Analyze from the kit.** *Business*: what the program does for the department, the process map with its tool bar and the
+walk through it, a rule to try out (change what it looks at and see what the program does), what is worth talking about
+(the engine's talking points, the first five shown, the rest folded), what stops the work, what it leaves behind, the
+limits built in, questions, the process in words. *IT*: the score with the points that would raise it, the code routine
+by routine with its findings, what to solve first, the objects and their successors, what could not be read. *Management*:
+what it is and what is at stake, *Could SAP standard do this?*, what the four ways cost, what happens if nothing changes,
+what is needed from the reader. No code in Management, no score in Business.
 
 ### 2.11 Show less, lose nothing
 
@@ -888,7 +925,7 @@ and the end state never waits for a model — the map's place says what is still
 tile, or right after a start — an opening screen lies over Analyze for a few seconds and shows only what the engine
 did with this program: read the code, rebuild the process, find the rules, sign the run, then the three views and
 *Open the analysis*. Opening an analysed project has nothing left to compute, so it **replays the stored run at a fixed
-pace of about five seconds** — the one accepted exception to "no artificial minimum durations", because every frame
+pace** (3.9.3: about thirteen seconds, over the time the page loads) — the one accepted exception to "no artificial minimum durations", because every frame
 shows the run's real content (lines, the map's own elements with their lines, the rules with their lines, the findings
 by severity) and nothing waits for a model; after a start the last phase ends when the run is signed. Never on a deep
 link or a later open. **No Skip and no Esc — the one exception to "Skip always visible"** (ADR-149, owner 24.12.2026:
@@ -902,6 +939,17 @@ left out. On the first project opened in a browser a **guide through the three v
 between the title and the answer, numbered markers on the page's own elements, covering nothing, ended at every stop,
 brought back from Help; while it runs the view switch says what each view answers. Remembered in the browser only
 (`cc.analyze.opened.<projectId>`, `cc.analyze.guide.done`). It is not a coach mark: those stay retired (ADR-109 (5)).
+
+**What it shows since 3.9.3** (owner, 30.12.2026, mockup `start-screen.html`; ADR-153). One picture instead of panels:
+every line of the program in small strokes while a beam reads it, with a glass on one real place and what it decides; the
+lines fly into the steps they belong to and the process draws itself; the rules are counted where they stand; the
+signature runs over it and the fingerprint of exactly this code fills in. Beside it four counters, under it the rail.
+A line belongs to a step when the step's anchor holds it or the step calls the routine it stands in; a line no step
+reaches fades (`lib/analyze-opening-scene.ts`). A map of more than twenty shapes shows its first fifteen steps in a
+plain grid, and so does a narrow screen. **The replay covers the loading, it does not add to it:** the page loads behind
+it from second 0, the beam reads slower while the engine is still at work, and at the end stands one handover of under a
+second. When the page is not complete by then, the title says *Almost there* and the line above the rail names the piece
+of work still running and how many are ready.
 
 ### 5.5 What is there afterwards
 

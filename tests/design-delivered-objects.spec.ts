@@ -46,6 +46,27 @@ test.describe('the design describes the RAP package that is delivered (3.0.18 it
     }
   });
 
+  // The design named a business object with a table for a program whose only write no run reaches; the package has none.
+  test('a write no run reaches makes no business object, and a FORM another program calls keeps its access layer', () => {
+    const body = (lines: string) => `REPORT zdead.\nCONSTANTS gc_on TYPE abap_bool VALUE abap_false.\nSTART-OF-SELECTION.\n  PERFORM a.\nFORM a.\n${lines}\nENDFORM.\n`;
+    const write = "UPDATE zfoo SET x = 'A' WHERE id = '1'.";
+    const sources: Array<[string, 'custom-entity' | 'managed-bo', 'custom-entity' | 'managed-bo']> = [
+      [body(`  WRITE / 'x'.\n  RETURN.\n  ${write}`), 'custom-entity', 'managed-bo'],
+      [body(`  IF gc_on = abap_true.\n    ${write}\n  ENDIF.`), 'custom-entity', 'managed-bo'],
+      [body(`  ${write}`), 'managed-bo', 'managed-bo'],
+      [fs.readFileSync(path.join(ROOT, 'tests/fixtures/retired-starter-examples/Z_ORDER_INTEGRITY_CHECK.txt'), 'utf8'), 'custom-entity', 'custom-entity'],
+    ];
+    for (const [source, now, before] of sources) {
+      for (const [engine, variant] of [[undefined, now], ['3.8.0', before]] as const) {
+        const facts = readEngineFacts(source, engine);
+        const scaffold = buildRapScaffold(planUnits(source, { engineVersion: engine }, facts), facts);
+        const derived = rapDeliveredFromSource(source, engine)!;
+        expect(derived.variant, source).toBe(variant);
+        expect(derived.objects.map(key).sort()).toEqual(rapObjectsOfFiles(scaffold.files.map((f) => f.path)).map(key).sort());
+      }
+    }
+  });
+
   test('a read-only program is a custom entity: no table, no BDEF, no DCL — the query class is delivered, never "not in the package"', () => {
     const source = starter(REPORT_FILE);
     const n = rapDesignNames(programOfSource(source));

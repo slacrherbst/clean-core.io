@@ -88,7 +88,7 @@ test.describe('coverage', () => {
     const none = coverageReading({ gaps: [], points: 0, statements: 6, missing: [] });
     expect(coverageNote(none)).toBe('Every construct read was within the engine’s checks.');
     // The deductions do not add up to the signed score: the points are not stated.
-    expect(coverageNote({ ...none, places: 1, kinds: 1, points: null })).toBe('1 kind, which takes points off the score.');
+    expect(coverageNote({ ...none, places: 1, kinds: 1, points: null })).toBe('1 kind. The effect on the signed score is not known.');
     expect(coverageNote({ ...none, missing: ['ZCL_A'] })).toContain('Not in the upload: ZCL_A.');
     expect(statementsRead('', 'v3.9.1')).toBeNull();
     expect(statementsRead(null, null)).toBeNull();

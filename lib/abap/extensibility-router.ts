@@ -11,6 +11,7 @@ import { engineReads340Apply } from './engine-reads-340-gate';
 import { engineReads359Apply } from './engine-reads-359-gate';
 import { engineReads380Apply } from './engine-reads-380-gate';
 import { engineReads390Apply } from './engine-reads-390-gate';
+import { engineReads392Apply } from './engine-reads-392-gate';
 import { MATERIAL_COVERAGE_GAPS } from './coverage';
 import type { KeyUserBlockerCode, KeyUserReading, KeyUserScope, KeyUserTool } from './key-user-candidates';
 
@@ -768,8 +769,13 @@ export function routeExtensibility(
   const recommendedRoute = routeBtp ? SIDE_BY_SIDE_ROUTE : IN_APP_ROUTE;
 
   const btpTriggerList = drivers.map((d) => d.label).join(', ');
+  // From 3.9.2 a field exit and an IDoc inbound function are findings of the hook kind too: the words fit them all.
+  const reads392 = engineReads392Apply(engineVersion);
+  const labelOf = (kind: string): string => (reads392 && kind === 'hook-implementation' && findings.some((f) => f.kind === kind && /^(?:Field exit|IDoc inbound function)\b/.test(f.title))
+    ? 'code SAP calls at a fixed place (exits, BAdIs, IDoc functions)'
+    : labelFor(kind));
   const presentCategories = [...new Set(findings.map((f) => f.kind))]
-    .map((k) => (k === 'commit-work' && reads390 && findings.some((f) => f.kind === k && !f.title.endsWith('(COMMIT WORK)')) ? 'explicit transaction control' : labelFor(k)))
+    .map((k) => (k === 'commit-work' && reads390 && findings.some((f) => f.kind === k && !f.title.endsWith('(COMMIT WORK)')) ? 'explicit transaction control' : labelOf(k)))
     .join(', ');
 
   // A direct write to SAP's rows is not a side-by-side trigger in Private
@@ -917,12 +923,14 @@ export function routeExtensibility(
   let namedNotRead = false;
   // Set by the branches whose sentence is about the standard-table writes.
   let rationaleNamesStandardWrites = false;
+  let rationaleNamesEnhancements = false;
   if (modifications.length > 0) {
     rationale = `Detected ${modifications.length} core modification(s) to SAP standard code. Modifications are clean core level D: they must be reset to standard via SPAU and the requirement rebuilt on a released extension point before any cloud target is reachable.`;
     // `!needsBtp` for the same reason the two private branches moved below the
     // triggers: this sentence recommends an on-stack target, so it may not be
     // the explanation of a side-by-side route.
   } else if (enhancements.length > 0 && !needsBtp && customWrites.length === 0 && standardWrites.length === 0) {
+    rationaleNamesEnhancements = true;
     rationale = `Detected ${enhancements.length} enhancement implementation(s) or enhancement point(s). These are not-recommended technologies under the clean core level concept; re-point them to a released BAdI or API, which ABAP Cloud (RAP) supports on-stack.`;
   } else if (customPersistenceForcesBtp) {
     // What this sentence may not claim. It used to read "the strict SaaS model
@@ -1006,6 +1014,11 @@ export function routeExtensibility(
     rationale = routeBtp
       ? `${rationale} The ${standardWrites.length} direct write(s) to SAP standard tables are not fixed by this route: a side-by-side service cannot write SAP's tables either, so each is replaced by ${standardWriteRemedy}.`
       : `${rationale} The ${standardWrites.length} direct write(s) to SAP standard tables are not clean core in any edition: each is replaced on-stack by ${standardWriteRemedy}.`;
+  }
+  // From 3.9.2 an enhancement is named whichever finding took the rationale: beside a write to a custom table it went
+  // unsaid, although it is what has to move before the code runs in ABAP Cloud.
+  if (reads392 && enhancements.length > 0 && !rationaleNamesEnhancements) {
+    rationale = `${rationale} The ${enhancements.length} enhancement implementation(s) or enhancement point(s) are not recommended under the clean core level concept: each is moved to a released BAdI or API${needsBtp ? '' : ', which ABAP Cloud (RAP) supports on-stack'}.`;
   }
   // From 3.0.12: what native SQL, BDC and a local RFC mean for the route,
   // whichever branch chose it — each names its finding and line and says what
@@ -1093,7 +1106,7 @@ export function routeExtensibility(
     rationale = `Recommended side-by-side on ${BTP} because the program's owner states it as a binding requirement — stated in the source, not read from the code: ${statedQuotes(stated.binding)}. No construct in the code forces the program on-stack, so the stated target is followed. Read from the code alone, the route would be on-stack: ${rationale}`;
   } else if (stated && statedConflict && stated.target === 'side-by-side') {
     const first = inProcess.reduce((min, f) => Math.min(min, f.lineStart), inProcess[0].lineStart);
-    const kinds = [...new Set(inProcess.map((f) => labelFor(f.kind)))].join(', ');
+    const kinds = [...new Set(inProcess.map((f) => labelOf(f.kind)))].join(', ');
     rationale = `${rationale} The program's owner states side-by-side on ${BTP} as the target — stated in the source, not read from the code: ${statedQuotes(stated.binding)}. The code contradicts it: the ${kinds} (from line ${first}) run inside SAP's own processing and do not move off the stack as they stand, so the route stays with the code. The conflict has to be settled on the requirement.`;
   } else if (stated && statedConflict) {
     rationale = `${rationale} The program's owner states on-stack as the target — stated in the source, not read from the code: ${statedQuotes(stated.binding)}. The code contradicts it: ${btpTriggerList} (from line ${drivers[0].firstLine}) force a side-by-side split, so the route stays with the code. The conflict has to be settled on the requirement.`;

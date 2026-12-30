@@ -312,7 +312,9 @@ test.describe('every decision gets both arms', () => {
     // more than two arms is one rule per arm since 3.0.7, so BR-007 — the
     // `WHEN 'K'` arm — tests one value, on both arms.
     expect(forRule(po, 'BR-007').map((s) => s.combination)).toEqual(['single', 'single']);
-    expect(forRule(legacy, 'BR-008').map((s) => s.combination)).toEqual(['any', 'all']);
+    expect(forRule(deriveCounterCheckScenarios(example(LEGACY), '3.9.0'), 'BR-008').map((s) => s.combination)).toEqual(['any', 'all']);
+    // 3.9.1: 'BLOCKED' and 'EXPORT' are a rule each, so BR-008 tests one value.
+    expect(forRule(legacy, 'BR-008').map((s) => s.combination)).toEqual(['single', 'single']);
     // And where AND meets OR, no combination is stated at all: the precedence is
     // the code's, and a guess would hand somebody a record that produces the
     // other case.
@@ -350,7 +352,7 @@ test.describe('every decision gets both arms', () => {
     // 3.9.0: a condition without a fixed number is a rule with two scenarios as well, and every constant of the two
     // programs belongs to a condition that reads it. Blocked are the ones the engine reads in part: mostly a WHERE
     // that also names the key (`k~lifnr = @gs_eban-flief`), and the budget check, whose left side is a sum.
-    const po390 = deriveCounterCheckScenarios(example(PO));
+    const po390 = deriveCounterCheckScenarios(example(PO), '3.9.0');
     expect(po390.counts).toEqual({
       rules: 26,
       scenarios: 52,
@@ -360,7 +362,7 @@ test.describe('every decision gets both arms', () => {
       dataNeeds: 58,
       withCapability: 50,
     });
-    expect(deriveCounterCheckScenarios(example(LEGACY)).counts).toEqual({
+    expect(deriveCounterCheckScenarios(example(LEGACY), '3.9.0').counts).toEqual({
       rules: 32,
       scenarios: 64,
       runnable: 52,
@@ -368,6 +370,37 @@ test.describe('every decision gets both arms', () => {
       withoutScenario: 0,
       dataNeeds: 116,
       withCapability: 64,
+    });
+
+    // 3.9.1: four rules more in each program, every one of them with two scenarios that can run.
+    expect(deriveCounterCheckScenarios(example(PO), '3.9.1').counts).toEqual({
+      rules: 30,
+      scenarios: 60,
+      runnable: 44,
+      blocked: { 'subject-not-named': 2, 'value-not-named': 0, 'condition-partly-read': 14 },
+      withoutScenario: 0,
+      dataNeeds: 66,
+      // A return code names no subject to file the scenario under.
+      withCapability: 54,
+    });
+    // 3.9.2: three rules more in the first example (block list, budget, notification): found and not found, both run.
+    expect(deriveCounterCheckScenarios(example(PO)).counts).toEqual({
+      rules: 33,
+      scenarios: 66,
+      runnable: 50,
+      blocked: { 'subject-not-named': 2, 'value-not-named': 0, 'condition-partly-read': 14 },
+      withoutScenario: 0,
+      dataNeeds: 72,
+      withCapability: 54,
+    });
+    expect(deriveCounterCheckScenarios(example(LEGACY)).counts).toEqual({
+      rules: 36,
+      scenarios: 72,
+      runnable: 60,
+      blocked: { 'subject-not-named': 0, 'value-not-named': 0, 'condition-partly-read': 12 },
+      withoutScenario: 0,
+      dataNeeds: 120,
+      withCapability: 68,
     });
   });
 
