@@ -112,8 +112,10 @@ test.describe('on screen', () => {
     await page.setViewportSize({ width: 1440, height: 900 });
     await signInViaLanding(page, seeded.email, PASSWORD);
     await page.goto(`/project/${seeded.projectId}/design`, { waitUntil: 'domcontentloaded' });
-    // Since 3.9.3 (ADR-153) the write action stands with its document in the IT view; Business leads to it.
-    await page.locator('[data-design-write-link]').first().click({ timeout: 120_000 });
+    // Since 3.9.3 (ADR-153) the write action stands with its document in the IT view; with no decision on record the
+    // Business view names the decision as the next step.
+    await expect(page.locator('[data-design-decide-first]')).toHaveAttribute('href', new RegExp(`/project/${seeded.projectId}/redesign`), { timeout: 120_000 });
+    await page.locator('[data-stage-view-switch] [role="radio"][aria-label="IT"]').click();
     await expect(page).toHaveURL(/view=it/);
     // Owner decision 22.10.2026: nothing on opening; the example asks the business no question, so the action is enabled once read.
     await expect(page.locator('[data-design-write-gate]')).toHaveAttribute('data-design-write-gate', 'ready', { timeout: 120_000 });

@@ -31,6 +31,9 @@ function watchModelWork(page: Page): string[] {
   return seen;
 }
 
+/** The button that writes the draft (again), wherever the page offers it. */
+const AGAIN = '[data-transformation-object-page] [data-generate-code], [data-transformation-object-page] [data-generate-now]';
+
 test('a direct visit to Transformation and a reload of it send nothing to a model', async ({ page }) => {
   test.setTimeout(300_000);
   const seeded = await seedStageProject({ prefix: 'no-start-tf', acceptTerms: true, rich: true });
@@ -38,14 +41,14 @@ test('a direct visit to Transformation and a reload of it send nothing to a mode
   await signInThroughForm(page, seeded);
   const seen = watchModelWork(page);
   await page.goto(`/project/${seeded.projectId}/transformation`, { waitUntil: 'domcontentloaded' });
-  // A stored draft folds "writing it again" (ADR-153): the page is ready once the button is there to be opened.
-  await openFold(page, '[data-generate-code]', 120_000);
-  await expect(page.locator('[data-generate-code]')).toBeVisible({ timeout: 120_000 });
+  // A stored draft folds "writing it again" (ADR-153), with its own button: the page is ready once that stands there.
+  await openFold(page, AGAIN, 120_000);
+  await expect(page.locator(AGAIN)).toBeVisible({ timeout: 120_000 });
   await page.waitForTimeout(6000);
   await page.reload({ waitUntil: 'domcontentloaded' });
-  // A stored draft folds "writing it again" (ADR-153): the page is ready once the button is there to be opened.
-  await openFold(page, '[data-generate-code]', 120_000);
-  await expect(page.locator('[data-generate-code]')).toBeVisible({ timeout: 120_000 });
+  // A stored draft folds "writing it again" (ADR-153), with its own button: the page is ready once that stands there.
+  await openFold(page, AGAIN, 120_000);
+  await expect(page.locator(AGAIN)).toBeVisible({ timeout: 120_000 });
   await page.waitForTimeout(6000);
   expect(seen).toEqual([]);
 });

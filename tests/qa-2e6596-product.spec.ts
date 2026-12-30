@@ -1,3 +1,4 @@
+import { openFold } from './helpers/folds';
 import { test, expect, type Page } from './helpers/test';
 import { seedStageProject, signInThroughForm, type SeededProject } from './helpers/seed-project';
 import { adminMergeDoc } from './helpers/admin-seed';
@@ -98,6 +99,8 @@ test.describe('0019c1b57d65, rendered — the Testing page labels a session verd
     await signInThroughForm(page, account);
     await page.goto(`/project/${account.projectId}/testing`, { waitUntil: 'domcontentloaded' });
     await expect(page.locator('[data-testing-flow]')).toBeVisible({ timeout: 90000 });
+    // Since 3.9.3 the run stands in the fold that says where it ran.
+    await openFold(page, '[data-testing-results]');
     await page.locator('[data-testing-results]').getByRole('button', { name: /against SAP mocks$/ }).click();
     const row = page.locator('[data-scenario-id="TC_ENG_01"]');
     await expect(row.locator('[data-scenario-verdict="pass"]')).toBeVisible({ timeout: 60000 });

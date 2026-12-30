@@ -74,7 +74,7 @@ New screens. The interface changes; runs, signatures and scores stay as they are
 - Design and Documentation name the one next step at their end: the decision first while none is on record, and "Retire builds nothing" after a decision to retire.
 - Management explains the clean core Levels A to D of the case where it says how far it is from clean core. Every view of the demo's Analyze says that it is a demo and never signed.
 - Economics has its way back at the foot of the page again. The map of the demo can no longer be switched into editing. The IT view of Analyze names the program in the system.
-- Two ways to start the same example no longer carry the same name for screen readers.
+- Two ways to start the same example no longer carry the same name for screen readers. With a contrast theme of the system the chosen view and the current tool are marked again.
 
 ## [v3.9.2] — 2026-12-30
 

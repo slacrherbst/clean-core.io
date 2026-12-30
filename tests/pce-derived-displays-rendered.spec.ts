@@ -152,7 +152,9 @@ test.describe('a PCE project shows the core result on Analyze, Transformation an
     const places = page.locator('[data-transformation-places]');
     await expect(places).toHaveAttribute('data-transformation-places', String(figures.places), { timeout: 60000 });
     // The line that opens them counts the same findings (3.9.3).
-    await expect(page.locator('#tf-flow > summary')).toContainText(`each of the ${figures.findings} findings`);
+    await expect(page.locator('#tf-flow > summary')).toContainText(
+      figures.findings === 1 ? 'Where the one finding' : `Where each of the ${figures.findings} findings`,
+    );
     await expect(page.locator('[data-transformation-object-page]')).not.toContainText(PCE_ONLY);
   });
 
@@ -162,6 +164,8 @@ test.describe('a PCE project shows the core result on Analyze, Transformation an
     await signInThroughForm(page, acct);
     await page.goto(`/project/${acct.projectId}/analyze?view=management`);
 
+    // The levels stand folded with the distance to clean core since 3.9.3.
+    await openFold(page, '[data-management-levels]');
     const mix = page.locator('[data-management-levels]');
     await expect(mix).toBeVisible({ timeout: 60000 });
     const shown = await mix.locator('[data-cc-level-trigger]').evaluateAll((els) => els.map((e) => (e.textContent ?? '').replace(/\s+/g, ' ').trim()));

@@ -326,10 +326,9 @@ test.describe('Clean-Core.io End-to-End Pipeline & Safe Examples Verification', 
     // action writes it and names them as open. Its document opens on the group
     // "What we build", which holds the blueprint.
     // Since 3.9.3 (ADR-153) the design is written and read in the IT view, where its document stands; the Business view
-    // holds the business questions and leads there.
+    // holds the business questions.
     const viewRadio = (name: string) => page.locator(`[data-stage-view-switch] [role="radio"][aria-label="${name}"]`);
-    await viewRadio('Business').click({ timeout: 60000 });
-    await page.locator('[data-design-write-link]').first().click({ timeout: 120_000 });
+    await viewRadio('IT').click({ timeout: 60000 });
     await expect(page).toHaveURL(/view=it/);
     const gate = page.locator('[data-design-write-gate]');
     await expect(gate).toHaveAttribute('data-design-write-gate', /^(ready|open)$/, { timeout: 120_000 });

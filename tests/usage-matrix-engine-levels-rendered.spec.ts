@@ -1,4 +1,3 @@
-import { openFold } from './helpers/folds';
 import { test, expect } from './helpers/test';
 import type { Page, Request } from '@playwright/test';
 import { adminGetDoc, adminMergeDoc } from './helpers/admin-seed';

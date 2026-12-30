@@ -198,7 +198,7 @@ test('the Analyze stage says "not generated" and shows the evidence instead of a
   // `innerText` is what the reader sees, so it carries `text-transform` — the
   // labels are rendered uppercase. Matched case-insensitively rather than
   // written out in capitals, which would break on the next styling change.
-  for (const held of ['[data-score-breakdown]', '[data-route-why]']) await openFold(page, held);
+  for (const held of ['[data-score-breakdown]', '[data-route-card]']) await openFold(page, held);
   const text = await report.innerText();
   expect(text.length, 'the evidence-only report is a caption over nothing').toBeGreaterThan(400);
   expect(text).toMatch(/Clean Core Score/i);
