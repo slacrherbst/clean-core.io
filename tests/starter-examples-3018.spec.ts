@@ -126,6 +126,8 @@ test.describe('what the engine says about the shipped examples since 3.0.18 (pri
   // The freight check's test run mark is no rule any more: it only writes a line on the list.
   // 3.9.2 moves the rules only (RULES_AT_391 keeps the count before): the block list and the notification setting of the PO demo,
   // the valid entry of the rate card, and in the 1,000-line example the customer record a first large order is read from (L868).
+  // 3.9.5 moves the freight check only (RULES_AT_394): the read of the valid rate and the answer NO_RATE when there is none
+  // (L247 to L255) are one rule, with the condition of the read and the consequence of the miss.
   const EXPECTED: Record<string, { findings: number; rows: number; score: number; route: string; rules: number }> = {
     'Z_MATERIAL_STOCK_CALC.txt': { findings: 5, rows: 5, score: 90, route: 'In-App (ABAP Cloud)', rules: 4 },
     'Z_INVOICE_EXTRACTOR.txt': { findings: 10, rows: 8, score: 80, route: 'In-App (ABAP Cloud)', rules: 1 },
@@ -134,7 +136,7 @@ test.describe('what the engine says about the shipped examples since 3.0.18 (pri
     'Z_SD_DELIVERY_PRIORITY.abap': { findings: 5, rows: 5, score: 92, route: 'In-App (ABAP Cloud)', rules: 6 },
     'Z_MM_PO_APPROVAL.abap': { findings: 39, rows: 31, score: 38, route: 'In-App (ABAP Cloud)', rules: 25 },
     // Side-by-side since 3.8.0 by the operating requirement its header states, no longer by its RFC.
-    'Z_SD_FREIGHT_RATE_CHECK.abap': { findings: 19, rows: 16, score: 78, route: 'Side-by-Side (SAP BTP)', rules: 22 },
+    'Z_SD_FREIGHT_RATE_CHECK.abap': { findings: 19, rows: 16, score: 78, route: 'Side-by-Side (SAP BTP)', rules: 21 },
     // On-stack since 3.8.0: its RFC and its batch input are work on either target and choose no route.
     [LEGACY]: { findings: 54, rows: 38, score: 34, route: 'In-App (ABAP Cloud)', rules: 69 },
   };
@@ -162,6 +164,9 @@ test.describe('what the engine says about the shipped examples since 3.0.18 (pri
     'Z_MM_PO_APPROVAL.abap': 23, 'Z_SD_FREIGHT_RATE_CHECK.abap': 21, [LEGACY]: 68,
   };
 
+  /** Rules of a run signed by 3.9.4, where 3.9.5 reads another number. */
+  const RULES_AT_394: Record<string, number> = { 'Z_SD_FREIGHT_RATE_CHECK.abap': 22 };
+
   test('one row per shipped example', () => {
     expect(Object.keys(EXPECTED).sort()).toEqual(STARTER_EXAMPLES.map((e) => e.file).sort());
     expect(Object.keys(AT_380).sort()).toEqual(Object.keys(EXPECTED).sort());
@@ -179,6 +184,7 @@ test.describe('what the engine says about the shipped examples since 3.0.18 (pri
         route: route.recommendedRoute,
         rules: readSource(source).ruleSet.rules.length,
       }).toEqual(want);
+      expect(readSource(source, '3.9.4').ruleSet.rules.length).toBe(RULES_AT_394[file] ?? want.rules);
       expect(readSource(source, '3.9.1').ruleSet.rules.length).toBe(RULES_AT_391[file]);
       expect(readSource(source, '3.9.0').ruleSet.rules.length).toBe(RULES_AT_390[file]);
       const before = buildAbapEvidence(source, file, 'private', undefined, '3.8.0');
