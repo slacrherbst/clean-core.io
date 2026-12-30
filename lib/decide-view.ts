@@ -118,7 +118,8 @@ export function readingOf(source: ItFindingsSource | null): DecideReading {
   const sapWrites = of('standard-table-write');
   return {
     rules: source?.rulesDerived ?? 0,
-    serious: rows.filter((r) => r.severity === 'Critical' || r.severity === 'High').length,
+    // One per pattern and object, as Analyze counts them.
+    serious: new Set(rows.filter((r) => r.severity === 'Critical' || r.severity === 'High').map((r) => `${r.kind}::${r.objectName || r.title}`)).size,
     sapWrites,
     // The finding names the table in its title, not as its object.
     unlocked: rows.some((r) => r.kind === 'runtime-risk' && /without a lock/i.test(r.title) && sapWrites.some((w) => w.objectName !== null && r.title.includes(w.objectName))),

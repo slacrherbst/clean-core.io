@@ -14,6 +14,7 @@ import { deliveryFolders, firstPage, plainDash, type DeliveryFolder, type Delive
 import { buildTestingScreen } from '@/lib/testing-screen';
 import { REDESIGN_LABEL } from '@/lib/redesign';
 import type { DemoProject } from '@/lib/demo-project';
+import { findingsAtPlaces } from '@/lib/findings-view';
 import type { HandoverProject } from '@/lib/handover';
 import DeliveryView, { deliveryFacts, type FileExtra } from './DeliveryView';
 
@@ -39,7 +40,7 @@ export default function DemoDelivery({ demo }: { demo: DemoProject }) {
   const route = routeLabel(demo.design.recommendedRoute);
   const screen = useMemo(() => buildTestingScreen(demo.analyze.source, APP_VERSION, demo.analyze.coverage), [demo]);
   const steps: DeliveryStep[] = [
-    { key: 'analyze', done: true, detail: `${demo.analyze.distinctFindings} findings in the code. Clean Core Score ${scoreWithBand(demo.analyze.cleanCoreScore)}.` },
+    { key: 'analyze', done: true, detail: `${findingsAtPlaces({ findings: demo.analyze.distinctFindings, places: demo.analyze.findings.length })} in the code. Clean Core Score ${scoreWithBand(demo.analyze.cleanCoreScore)}.` },
     { key: 'documentation', done: true, detail: `${screen.rules} rules and the steps of the program, each with its lines.` },
     { key: 'tco', done: false, detail: 'Typical figures only. Nobody has entered their own.' },
     { key: 'transformation', done: false, detail: 'A language model writes it in a real project. The demo has none.' },

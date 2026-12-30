@@ -37,7 +37,7 @@ import { BUSINESS_MAP_ID } from '@/lib/business-layers';
 import type { DemoAnalyzeData } from '@/lib/demo-analyze';
 import { DEMO_END_ROUTE } from '@/lib/demo-guide';
 import { DEMO_ROUTE } from '@/lib/demo-marks';
-import { accessUseOfKind } from '@/lib/findings-view';
+import { accessUseOfKind, findingTotals } from '@/lib/findings-view';
 import { useBrowserReady } from '@/hooks/useBrowserReady';
 import { useFollowHash } from '@/hooks/useFollowHash';
 import { stageViewOf, useLocationSearch } from '@/lib/location-search';
@@ -212,7 +212,7 @@ function It({ data }: { data: DemoAnalyzeData }) {
             </Actions>
           </div>
         }
-        findingsCount={findings.length}
+        findingsTotals={findingTotals(findings)}
         findingsDetail={
           <EvidenceFindingsTable
             layout="list"
