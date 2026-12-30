@@ -124,7 +124,7 @@ test('with the stage off, opening it sends no model request (6c4734f60aa8)', asy
   page.on('request', (req) => {
     if (req.url().includes('/api/gemini')) modelCalls.push(req.url());
   });
-  await openDesign(page, UNDESIGNED, EMAIL_OFF);
+  await openDesign(page, UNDESIGNED, EMAIL_OFF, 'it');
   // The stage names why nothing was generated. Without any key the page names
   // that reason instead (correctly), so a server started without
   // GEMINI_API_KEY fails here with a reason, not on a missing sentence.
