@@ -111,12 +111,15 @@ test('the last line of a page stands above the bar', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto('/demo?step=1', { waitUntil: 'load' });
   await expect(bar(page, 1)).toBeVisible({ timeout: 90_000 });
-  const gap = await page.evaluate(() => {
-    window.scrollTo({ top: document.body.scrollHeight, behavior: 'instant' });
-    const foot = document.querySelector('footer')!.getBoundingClientRect().bottom;
-    return document.querySelector('[data-demo-guide]')!.getBoundingClientRect().top - foot;
-  });
-  expect(gap).toBeGreaterThanOrEqual(0);
+  // The room under the page is the bar's measured height, set once the page is alive.
+  await expect
+    .poll(() =>
+      page.evaluate(() => {
+        window.scrollTo({ top: document.body.scrollHeight, behavior: 'instant' });
+        const foot = document.querySelector('footer')!.getBoundingClientRect().bottom;
+        return document.querySelector('[data-demo-guide]')!.getBoundingClientRect().top - foot;
+      }), { timeout: 60_000 })
+    .toBeGreaterThanOrEqual(0);
 });
 
 test('left and resumed: the place stays in the address across the tools', async ({ page }) => {
