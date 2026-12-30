@@ -64,6 +64,8 @@ New screens. The interface changes; runs, signatures and scores stay as they are
 - The rule register says what a branch does when it saves for good, takes changes back or starts another program. It used to say that such a branch does nothing a business reader would see. Runs of older engines keep what they signed.
 - A text the original writes only under a condition is named in the drafted routine, with the decision it leaves open.
 - On phones the arrow keys and swipes move the process map only, and a chosen row stays readable under the pointer in every list.
+- On a phone the process map uses the full width again, and the names of the programs in My workspace are large enough to tap.
+- Testing: when a result from your SAP system cannot be read, the page opens that part and offers *Retry*.
 
 ## [v3.9.2] — 2026-12-30
 
