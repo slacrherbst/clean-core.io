@@ -446,6 +446,7 @@ export default function EconomicsView(p: EconomicsViewProps) {
       </Section>
 
       <Section title="What these figures leave out" sub="We cannot price these from the code. Add them in your own business case.">
+        <div className="u3-stay">
         <Columns of={3}>
           <Card pad>
             <Tile>
@@ -473,6 +474,7 @@ export default function EconomicsView(p: EconomicsViewProps) {
             <p className="u3-small mt-1">Moving old data over, and showing people a new way to work.</p>
           </Card>
         </Columns>
+        </div>
       </Section>
 
       <Section title="Behind the figures" sub={editable ? 'Change the days, or read how every amount is made.' : 'The days behind the amounts, and how every amount is made.'}>

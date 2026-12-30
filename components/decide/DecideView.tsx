@@ -249,9 +249,11 @@ export default function DecideView(p: DecideViewProps) {
                 </ol>
                 <p className="u3-prose mt-3">Which functions your company uses, and what your licence includes, is not in the code. Nothing here says that SAP standard covers the work.</p>
                 {p.checkHref ? (
-                  <UiButton href={p.checkHref} iconEnd={<ArrowRight />} data-standard-note-check="">
-                    Prepare the check
-                  </UiButton>
+                  <div className="mt-4">
+                    <UiButton href={p.checkHref} iconEnd={<ArrowRight />} data-standard-note-check="">
+                      Prepare the check
+                    </UiButton>
+                  </div>
                 ) : null}
               </Fold>
             ) : null}

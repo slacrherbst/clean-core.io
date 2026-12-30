@@ -192,7 +192,9 @@ export function saysEconomics(a: CostAssumptions, span: number, owner: 'your' | 
   else if (!best && doers.every((w) => w.part)) lead.push('No way that keeps the work done is clearly the cheapest.');
 
   const marked = new Set(a.typical ?? []);
-  const allTypical = SHARED_FIGURES.every((f) => marked.has(f)) && a.options.filter((o) => !optionLeftOpen(o)).every((o) => (o.typical ?? []).includes('effort'));
+  // A figure somebody entered: there, and not marked as a typical one. A missing figure is nobody's.
+  const own = (o: CostOption) => ((o.oneOff !== null || o.perRelease !== null) && !o.typical?.includes('effort')) || (o.maintenanceBaselinePerYear !== null && !o.typical?.includes('baseline'));
+  const allTypical = SHARED_FIGURES.every((f) => marked.has(f)) && a.options.filter((o) => !optionLeftOpen(o)).every((o) => !own(o));
   const someTypical = usesTypical(a);
 
   /* ---- the cards under the chart ---- */
@@ -246,8 +248,8 @@ export function saysEconomics(a: CostAssumptions, span: number, owner: 'your' | 
       pay,
       cheapest: best ? `${shortTitle(best)} is the cheapest that does the work` : 'No clear cheapest way that does the work',
       cheapestText: best?.kind === 'standard' ? 'Only if it covers your tasks. This is not checked here.' : 'Retiring is left out here, because the work would stop.',
-      figures: allTypical ? 'All figures are typical ones' : someTypical ? `${owner === 'your' ? 'Your' : 'The owner’s'} figures are in` : `All figures are ${owner} own`,
-      figuresText: allTypical ? 'None was measured in your company.' : someTypical ? 'The rest are typical figures. None was measured.' : 'Estimates, not measured by this product.',
+      figures: allTypical ? (priced ? 'All figures are typical ones' : 'The days are missing') : someTypical ? `${owner === 'your' ? 'Your' : 'The owner’s'} figures are in` : `All figures are ${owner} own`,
+      figuresText: allTypical ? (priced ? 'None was measured in your company.' : 'The prices are typical ones. No way has an amount yet.') : someTypical ? 'The rest are typical figures. None was measured.' : 'Estimates, not measured by this product.',
     },
     cards,
     drivers,

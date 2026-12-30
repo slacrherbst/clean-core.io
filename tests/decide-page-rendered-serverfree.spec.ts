@@ -4,6 +4,7 @@ import { test, expect, type Page } from './helpers/test';
 import { openUi, sideways } from './helpers/ui393-harness';
 import { buildDemoWorkspace } from '../lib/demo-workspace';
 import { demoDecideFacts } from '../lib/demo-decide';
+import { standardAnswerOf } from '../lib/standard-library';
 import { decideCostLine } from '../lib/decide';
 import { initialCostAssumptions } from '../components/tco/OptionComparison';
 import { proposeEffort, proposeMaintenanceBaseline } from '../lib/cost-assumptions';
@@ -122,6 +123,24 @@ test.describe('Decide, rendered', () => {
     await page.locator('[data-u3-way="retire"]').click();
     await expect(page.locator('[data-decide-record]')).toHaveCount(0);
     await expect(page.locator('[data-decide-pick]')).toContainText('Only the owner');
+  });
+
+  test('Move to SAP standard names the functions our library finds, with their lines and what to check', async ({ page }) => {
+    const answer = standardAnswerOf(source, '3.9.2');
+    expect(answer.matches.length).toBeGreaterThan(0);
+    await openProject(page, { at: 'standard', facts: { ...base.facts, findings: { ...facts.findings, standard: answer } } });
+    const fold = page.locator('[data-decide-standard]');
+    await fold.locator('summary').click();
+    await expect(fold.locator('[data-decide-known] > li')).toHaveCount(answer.matches.length);
+    await expect(fold).toContainText(answer.matches[0].name);
+    await expect(fold).toContainText('Nothing here says that SAP standard covers the work.');
+    await expect(fold.locator('[data-standard-note-check]')).toBeVisible();
+    // On a run read before that, and where nothing matches, the page says so.
+    await openProject(page, { at: 'standard', facts: { ...base.facts, findings: { ...facts.findings, standard: undefined } } });
+    await expect(page.locator('[data-decide-known="0"]')).toContainText('made before we compared programs with SAP functions');
+    await openProject(page, { at: 'standard', facts: { ...base.facts, findings: { ...facts.findings, standard: answer } } });
+    await page.locator('[data-decide-standard] summary').click();
+    await page.screenshot({ path: path.join(SHOTS, 'standard-1440.png'), fullPage: true });
   });
 
   test('a program without findings, rules, costs or a route still says what it knows', async ({ page }) => {

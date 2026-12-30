@@ -213,7 +213,7 @@ export function reasonsOf(way: DecisionOption, f: DecideFacts, a: Answers, r: De
     if (a.standard === 'n') out.against.push({ title: 'SAP standard does not do the work', text: 'Your answer. This way needs it.' });
     if (a.used === 'n') out.against.push({ title: 'Nobody needs the work any more', text: 'Then switching it off is enough.' });
     out.against.push({ title: 'People have to change how they work', text: 'The standard has its own steps and messages.' });
-    if (a.standard === '?') out.open.push({ title: 'Whether it does the work well enough', text: `${familiar(f) ?? 'The code cannot say.'} Nothing was checked in your system.`, lines: linesOfKnown(f) });
+    if (a.standard === '?') out.open.push({ title: 'Whether it does the work well enough', text: `${familiar(f) ?? 'The code cannot say.'} Nothing was checked in your system.` });
     if (rules) out.open.push({ title: rules === 1 ? 'Whether its one rule has a counterpart' : `Which of its ${rules} rules have a counterpart`, text: 'Your process owners and your SAP consultant can compare them.' });
     out.open.push({ title: 'Whether your licence includes these functions', text: 'The code does not say. Your SAP contact can.' });
   }
@@ -252,11 +252,6 @@ export function knownFunctions(f: Pick<DecideFacts, 'findings'>): KnownFunction[
     lines: single([...new Set(m.signs.flatMap((s) => s.lines.slice(0, 1)))].sort((x, y) => x - y)).slice(0, 4),
   }));
 }
-
-const linesOfKnown = (f: DecideFacts): DecideLines | undefined => {
-  const all = knownFunctions(f).flatMap((k) => k.lines);
-  return all.length > 0 ? single([...new Set(all.map((l) => l[0]))].sort((x, y) => x - y)) : undefined;
-};
 
 /** What is known about SAP standard doing the work, or `null`: a hint, never "covered". */
 function familiar(f: DecideFacts): string | null {

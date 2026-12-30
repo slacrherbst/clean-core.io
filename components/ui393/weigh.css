@@ -170,7 +170,7 @@
   .u3-waybody > .u3-fold > div {
     padding-inline: 32px;
   }
-  .u3-pick {
+  .u3-choose {
     display: flex;
     flex-wrap: wrap;
     align-items: center;
@@ -179,27 +179,27 @@
     border-top: 1px solid var(--cc-line);
     padding-top: 20px;
   }
-  .u3-pick > p {
+  .u3-choose > p {
     flex: 1 1 260px;
     margin: 0;
     color: var(--cc-ink-muted);
     font-size: 13px;
   }
-  .u3-pick > .u3-field {
+  .u3-choose > .u3-field {
     flex: 1 1 100%;
   }
-  .u3-pick[data-picked] {
+  .u3-choose[data-picked] {
     margin-top: 8px;
     border: 1px solid var(--cc-accent-line);
     border-radius: 12px;
     padding: 16px 18px;
     background: var(--cc-accent-wash);
   }
-  .u3-pick[data-picked] > p {
+  .u3-choose[data-picked] > p {
     color: var(--cc-ink-body);
     font-size: 14px;
   }
-  .u3-pick[data-picked] b {
+  .u3-choose[data-picked] b {
     display: block;
     color: var(--cc-ink);
     font-size: 16px;
@@ -672,6 +672,9 @@
   }
 
   @media (max-width: 1080px) {
+    .u3-stay > .u3-three {
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+    }
     .u3-weigh {
       grid-template-columns: minmax(0, 1fr);
     }
@@ -725,7 +728,16 @@
   }
   @media (max-width: 640px) {
     .u3-ask > li:has(.u3-choice) {
-      grid-template-columns: 44px minmax(0, 1fr);
+      grid-template-columns: minmax(0, 1fr);
+    }
+    .u3-ask > li:has(.u3-choice) > :first-child {
+      display: none;
+    }
+    .u3-ask > li:has(.u3-choice) > :nth-child(3) {
+      grid-column: 1;
+    }
+    .u3-stay > .u3-three {
+      grid-template-columns: minmax(0, 1fr);
     }
     .u3-waylist {
       padding: 10px;
@@ -767,7 +779,7 @@
     .u3-reasons {
       grid-template-columns: minmax(0, 1fr);
     }
-    .u3-pick .u3-btn {
+    .u3-choose .u3-btn {
       width: 100%;
     }
     .u3-next {
@@ -844,7 +856,7 @@
 
 @media print {
   .u3-waylist,
-  .u3-pick:not([data-picked]) {
+  .u3-choose:not([data-picked]) {
     display: none !important;
   }
   .u3-weigh {

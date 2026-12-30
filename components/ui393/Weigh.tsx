@@ -98,7 +98,7 @@ export function WayDetail({ title, badge, lead, groups, children }: { title: str
 /** The row that records a choice: the one green button and what it does. */
 export function PickRow({ action, children, ...data }: { action: React.ReactNode; children?: React.ReactNode } & Data) {
   return (
-    <div {...data} className="u3-pick">
+    <div {...data} className="u3-choose">
       {action}
       {children ? <p>{children}</p> : null}
     </div>
@@ -108,7 +108,7 @@ export function PickRow({ action, children, ...data }: { action: React.ReactNode
 /** What was chosen, with the way back. Announced when it appears. */
 export function PickedBox({ title, text, actions, ...data }: { title: string; text: React.ReactNode; actions?: React.ReactNode } & Data) {
   return (
-    <div {...data} className="u3-pick" data-picked="" role="status">
+    <div {...data} className="u3-choose" data-picked="" role="status">
       <p>
         <b>{title}</b>
         {text}

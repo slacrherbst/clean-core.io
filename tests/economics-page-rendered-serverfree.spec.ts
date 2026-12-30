@@ -2,6 +2,8 @@ import fs from 'fs';
 import path from 'path';
 import { test, expect, type Page } from './helpers/test';
 import { openUi, sideways } from './helpers/ui393-harness';
+import { buildDemoWorkspace } from '../lib/demo-workspace';
+import { economicsWhereNext } from '../lib/next-step-rule';
 import { economicsPlanOf } from '../lib/economics-plan';
 
 /**
@@ -30,7 +32,7 @@ function App() {
 createRoot(document.getElementById('page')!).render(<App />);`;
 
 const openDemo = (page: Page, width = 1440) =>
-  openUi(page, { name: 'economics-demo', entry: DEMO, pathname: '/demo/tco', width, props: { title: 'Demo', programName: 'Emergency purchase approval', rail: [], source: 'REPORT z.\n'.repeat(552), loc: 552, score: 40, route: 'In-App (ABAP Cloud)', missingFiles: { count: 2, lines: [363, 396] } } });
+  openUi(page, { name: 'economics-demo', entry: DEMO, pathname: '/demo/tco', width, props: { title: 'Demo', programName: 'Emergency purchase approval', rail: buildDemoWorkspace().demo.rail, source: 'REPORT z.\n'.repeat(552), loc: 552, score: 40, route: 'In-App (ABAP Cloud)', missingFiles: { count: 2, lines: [363, 396] } } });
 const base = {
   programName: 'Emergency purchase approval',
   loc: 552,
@@ -45,7 +47,7 @@ const base = {
   decideHref: '/project/p/redesign',
   designHref: '/project/p/design',
   chosen: null,
-  whereNext: 'After the decision.',
+  whereNext: economicsWhereNext(null),
 };
 const openView = (page: Page, over: object, width = 1440) => openUi(page, { name: 'economics-view', entry: VIEW, pathname: '/project/p/tco', width, props: { ...base, ...over } });
 
