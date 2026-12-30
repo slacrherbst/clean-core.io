@@ -224,17 +224,31 @@ test.describe('a catalogue link is worth at most E1', () => {
 
     // 3.9.0 reads more decisions: conditions without a fixed value, and the filters of the reads, which stand on the
     // table they filter. The budget check of the first example adds two fields up, so its subject stays unnamed.
-    const po390 = deriveStandardCoverage(example(PO), { catalog: REAL_CATALOG });
+    const po390 = deriveStandardCoverage(example(PO), { catalog: REAL_CATALOG }, '3.9.0');
     expect(po390.counts.byLevel).toEqual({ E0: 15, E1: 7, E2: 0, E3: 0, E4: 0 });
     expect([po390.counts.capabilities, po390.counts.withCandidate, po390.counts.notDetermined]).toEqual([22, 7, 22]);
     expect(po390.unassigned.map((u) => `${u.ruleId} ${u.reason}`)).toEqual(['BR-020 subject-not-derivable']);
     // In the 1,000-line example the four pointers of before stood on a read of VBAK at L703, which no run comes to.
-    const legacy390 = deriveStandardCoverage(example(LEGACY), { catalog: REAL_CATALOG });
+    const legacy390 = deriveStandardCoverage(example(LEGACY), { catalog: REAL_CATALOG }, '3.9.0');
     expect(legacy390.counts.byLevel).toEqual({ E0: 26, E1: 3, E2: 0, E3: 0, E4: 0 });
     expect(legacy390.capabilities.filter((c) => c.level === 'E1').map((c) => [c.key, c.candidates.map((x) => x.object)])).toEqual([
       ['ERDAT', ['VBAK']], ['BUKRS', ['KNA1', 'KNB1']], ['<FS_ITEM>-LABST', ['MARD']],
     ]);
     expect(capabilityOf(legacy390, 'LV_DAYS_OLD').ruleIds).toEqual(['BR-009', 'BR-010']);
+
+    // 3.9.1: the emergency mark and the limit check are two more subjects in the first example. A read that finds
+    // nothing is a rule, but a return code is no subject: two different reads never become one capability.
+    const po391 = deriveStandardCoverage(example(PO), { catalog: REAL_CATALOG }, '3.9.1');
+    expect(po391.counts.byLevel).toEqual({ E0: 17, E1: 7, E2: 0, E3: 0, E4: 0 });
+    expect(po391.unassigned.map((u) => u.ruleId)).toEqual(['BR-020', 'BR-028', 'BR-030']);
+    // 3.9.2: the three records asked of own tables are rules on a return code too, so the subjects stay the same.
+    const po392 = deriveStandardCoverage(example(PO), { catalog: REAL_CATALOG });
+    expect(po392.counts.byLevel).toEqual(po391.counts.byLevel);
+    expect(po392.unassigned.map((u) => u.ruleId)).toEqual(['BR-020', 'BR-028', 'BR-030', 'BR-031', 'BR-032', 'BR-033']);
+    const legacy391 = deriveStandardCoverage(example(LEGACY), { catalog: REAL_CATALOG });
+    expect(legacy391.counts.byLevel).toEqual({ E0: 26, E1: 3, E2: 0, E3: 0, E4: 0 });
+    expect(legacy391.capabilities.filter((c) => c.level === 'E1').map((c) => c.key)).toEqual(['ERDAT', 'BUKRS', '<FS_ITEM>-LABST']);
+    expect(legacy391.unassigned.map((u) => u.ruleId)).toEqual(['BR-034', 'BR-035']);
   });
 });
 

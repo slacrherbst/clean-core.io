@@ -17,6 +17,7 @@ export interface Palette {
   faint: string;
   accent: string;
   accentSoft: string;
+  line: string;
   surface: string;
   canvas: string;
   arrow: string;
@@ -195,7 +196,7 @@ export class OpeningPainter {
       g.beginPath();
       g.roundRect(-b.w / 2, -b.h / 2, b.w, b.h, 9);
       if (!hot) {
-        g.shadowColor = 'rgb(11 28 48 / 0.1)';
+        g.shadowColor = c.line;
         g.shadowBlur = 14;
         g.shadowOffsetY = 4;
       }

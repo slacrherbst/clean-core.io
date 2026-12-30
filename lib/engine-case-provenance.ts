@@ -3,6 +3,7 @@ import { deriveBusinessRules, type BusinessRule } from './abap/business-rule-set
 import { readCallGraphFrom } from './abap/call-graph';
 import { engineReads390Apply } from './abap/engine-reads-390-gate';
 import { engineReads391Apply } from './abap/engine-reads-391-gate';
+import { engineReads392Apply } from './abap/engine-reads-392-gate';
 import { readOriginalContract } from './abap/original-contract';
 import { readReachability, unreachedInRoutine } from './abap/reachability';
 import { readStatements } from './abap/statement-reader';
@@ -89,7 +90,7 @@ function casesOfCarriedCode(source: string, rules: readonly BusinessRule[], fact
     const why = unreachedInRoutine(r.why);
     if (why) notCarried.push({ lineStart: r.lineStart, lineEnd: r.lineEnd, why: `L${r.lineStart}–L${r.lineEnd} ${why}, so the rebuild does not carry it` });
   }
-  return deriveEngineCases(source, rules, { notCarried, ...(engineReads391Apply(engineVersion) ? { filters: true } : {}) });
+  return deriveEngineCases(source, rules, { notCarried, ...(engineReads391Apply(engineVersion) ? { filters: true } : {}), ...(engineReads392Apply(engineVersion) ? { resultChecksFirst: true } : {}) });
 }
 
 function readRoutineFacts(source: string, engineVersion: string | null): RoutineFacts {

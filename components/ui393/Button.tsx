@@ -66,13 +66,13 @@ export default function UiButton(props: UiButtonProps) {
   );
   if (href && !held && !disabled) {
     return (
-      <Link {...data} href={href} onClick={onClick} aria-label={label} data-variant={variant} className="u3-btn">
+      <Link {...data} href={href} onClick={onClick} aria-label={label} data-cc-button={variant} data-variant={variant} className="u3-btn">
         {inner}
       </Link>
     );
   }
   return (
-    <button {...data} type={type} onClick={click} disabled={disabled && !held} data-u3-held={held ? '' : undefined} aria-busy={busy || undefined} aria-label={label} data-variant={variant} className="u3-btn">
+    <button {...data} type={type} onClick={click} disabled={disabled && !held} data-u3-held={held ? '' : undefined} aria-busy={busy || undefined} aria-label={label} data-cc-button={variant} data-variant={variant} className="u3-btn">
       {inner}
     </button>
   );

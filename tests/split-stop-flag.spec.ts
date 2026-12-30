@@ -24,7 +24,7 @@ import { fileUrl, runInPackage, typecheck, writePackage } from './helpers/transf
  *     text, named in TRACE.md, instead of leaving it silently.
  */
 
-/** A FORM of about 490 lines — split into two parts — that rejects in part 1 with a RETURN and accepts at the end of part 2. */
+/** A FORM of about 330 lines, one rule per IF since 3.9.1 (three parts at 490 lines, two before) — split into two parts — that rejects in part 1 with a RETURN and accepts at the end of part 2. */
 function splitSource(): string {
   const lines = [
     'REPORT zfx_split_stop.',
@@ -42,7 +42,7 @@ function splitSource(): string {
     '    RETURN.',
     '  ENDIF.',
   ];
-  for (let i = 0; i < 120; i++) lines.push(`  IF gv_total = ${i}.`, `    lv_count = lv_count + ${i}.`, '    gv_total = gv_total + 1.', '  ENDIF.');
+  for (let i = 0; i < 80; i++) lines.push(`  IF gv_total = ${i}.`, `    lv_count = lv_count + ${i}.`, '    gv_total = gv_total + 1.', '  ENDIF.');
   lines.push("  lv_code = 'LINE_ACCEPTABLE'.", '  gv_result = lv_code.', 'ENDFORM.');
   return lines.join('\n');
 }
@@ -197,10 +197,12 @@ test('Node: the parent stops after a part that ended the routine, and part 2 run
   expect(p.scaffold.stopFlags?.[two.id]).toBe('ccRoutineEnded');
   const req = p.fillUnits.find((u) => u.unitId === one.id)!;
   expect(req.types).toContain('write local.ccRoutineEnded = true; directly before the return');
+  // The check is named after its rule where it has one.
+  const stop = p.scaffold.files.flatMap((f) => /export function (stop_\w*G0010)\(/.exec(f.content)?.[1] ?? [])[0];
   const bodies = [
     {
       regionId: one.id,
-      body: "lvCount = st.local.gvTotal * 2;\nif (checked(st, () => stop_G0010(sel, st, null, { lvCount }))) {\n  lvCode = 'AMOUNT_TOO_HIGH';\n  st.local.gvResult = lvCode;\n  local.ccRoutineEnded = true;\n  return;\n}",
+      body: "lvCount = st.local.gvTotal * 2;\nif (checked(st, () => " + stop + "(sel, st, null, { lvCount }))) {\n  lvCode = 'AMOUNT_TOO_HIGH';\n  st.local.gvResult = lvCode;\n  local.ccRoutineEnded = true;\n  return;\n}",
     },
     { regionId: two.id, body: "lvCode = 'LINE_ACCEPTABLE';\nst.local.gvResult = lvCode;" },
     { regionId: p.plan.guards.find((g) => g.id === 'G-0010')!.regionId!, body: 'return values.lvCount > 100;' },
@@ -330,10 +332,13 @@ test('a program that is not split generates exactly as before the stop flag, on 
   expect(rapDigest('3.8.0')).toBe('6304fc02c0493fa5a23fe44414debc917be15816462873a11daebda573088902');
   // 3.9.0 reads `p_limit <= 0`, `ls_line-qty > 0` and `gv_sum > p_limit` as rules: the same frame and the same checks,
   // three of the guards now named after BR-001 to BR-003, and one more generated check.
-  expect(rapDigest()).toBe('120066a494317d27c7e07bb7f214e20a4006f28992db20a23f78784eafb7064f');
+  expect(rapDigest('3.9.0')).toBe('120066a494317d27c7e07bb7f214e20a4006f28992db20a23f78784eafb7064f');
+  // 3.9.1 reads `gv_sum = 0` as BR-004: the same check at L20, named after its rule.
+  expect(rapDigest()).toBe('fe4200e01aee67a5b5f25461c7454386368a897f9ce16615d3454403e05fc9da');
   // Re-pinned for 3.9.0's testing part: the package ships the engine-case runtime (test/engine-runtime.mjs), whose text
   // gained the check of `CONTRACT.guards`. With the runtime of 3.8.0 in its place the digest was still
   // f146362ac8b94346d66fc5bdc80502851dd5fbdb21c2e1b6916520fce04f863a, so nothing else of the package moved.
   expect(digestOf(prep('node', smallSource(), '3.8.0'))).toBe('33c7ad48bac509079444811b3bb1d8fa84362b77ea1fd4b4affbafab204c9a77');
-  expect(digestOf(prep('node', smallSource()))).toBe('c3e65dd3c6f16002492a48c6bf9e28cc675ad9ebfd493377d44c4eadb57c34f9');
+  expect(digestOf(prep('node', smallSource(), '3.9.0'))).toBe('c3e65dd3c6f16002492a48c6bf9e28cc675ad9ebfd493377d44c4eadb57c34f9');
+  expect(digestOf(prep('node', smallSource()))).toBe('af793b53fca6cab65a984b14b44d8b71e4dc4742008e5860c58686638bd76cb5');
 });

@@ -1,4 +1,5 @@
 import { maskLiterals, type AbapStatement } from '../statement-reader';
+import { steersTheRun } from '../../engine4/process-lookups';
 import type { Block, BlockStructure } from '../block-structure';
 import type { ControlFlowReport } from '../control-flow';
 import { databaseWriteIn, writesDatabaseOnly, type SqlWrite } from '../open-sql-discrimination';
@@ -296,7 +297,7 @@ function gradesByLimit(input: EffectsInput, block: Block): boolean {
   return input.control.branches.some((branch) => branch.kind === 'if' && branch.openIndex > block.openIndex && branch.closeIndex < block.closeIndex
     && branch.arms.some((arm, k) => {
       const condition = maskLiterals(arm.condition);
-      if (!/(?:^|\s)(?:<=?|>=?|LT|LE|GT|GE)(?=\s)(?!\s+0(?:\s|$))/i.test(condition) || /\bsy-(?:tabix|index|dbcnt|subrc)\b|\b(?:lines|strlen)\s*\(/i.test(condition)) return false;
+      if (!/(?:^|\s)(?:<=?|>=?|LT|LE|GT|GE)(?=\s)(?!\s+0(?:\s|$))/i.test(condition) || /\bsy-(?:tabix|index|dbcnt|subrc)\b|\b(?:lines|strlen)\s*\(/i.test(condition) || steersTheRun(condition)) return false;
       const end = branch.arms[k + 1]?.headerIndex ?? branch.closeIndex;
       return input.statements.slice(arm.headerIndex + 1, end).some((s) => /^(?:ADD|SUBTRACT|MOVE|PERFORM)\b|^[\w<>/~-]+(?:->[\w~]+)?(?:\([^)]*\))?\s*[-+*/]?=\s/i.test(s.text));
     }));

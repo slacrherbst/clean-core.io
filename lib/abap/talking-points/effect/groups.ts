@@ -2,6 +2,7 @@ import { typeOf, type SymbolTable } from './program';
 import type { TypeUse } from './program';
 import type { TalkingPoint } from '../types';
 import { around, body, programOf, unitAround, type Program } from './program';
+import { runOrder } from '../../run-order';
 import { word } from './words';
 
 /**
@@ -55,7 +56,7 @@ function lastSort(p: Program, table: string, before: number): { row: number; fie
   const sorts = p.lines.filter((s) => s.kind === 'Sort' && !s.dead && s.units[1]?.up === table);
   const unit = unitAround(p, before);
   const near = sorts.filter((s) => s.index < before && unitAround(p, s.index).id === unit.id).pop();
-  const s = near ?? (sorts.length === 1 ? sorts[0] : undefined);
+  const s = near ?? (sorts.length === 1 && runOrder(p, p.table)(sorts[0].index, before) ? sorts[0] : undefined);
   if (!s || (near && around(p, near.index).some((b) => ['if', 'case'].includes(b.kind)))) return null;
   const by = s.units.findIndex((x) => x.up === 'BY');
   if (by < 0) return null;

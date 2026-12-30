@@ -13,7 +13,7 @@ import {
 } from '../lib/family-chips';
 import { PROVENANCE_VALUES } from '../lib/provenance';
 import { familyTitleOf } from '../lib/family-title';
-import { familyViewMode, VIEW_SWITCH_TOOLS } from '../lib/family-frame';
+import { familyViewMode, LIST_WIDTH_CLASS, SHELL_WIDTH_CLASS, TOOL_WIDTH_CLASS, VIEW_ASKS, VIEW_SWITCH_TOOLS } from '../lib/family-frame';
 import { familyBackLink } from '../lib/workspace-back-href';
 import { PHASES } from '../lib/workflow-steps';
 import { PAGE_ANCHOR_MAX, type PageAnchor } from '../lib/page-anchors';
@@ -203,7 +203,7 @@ test.describe('one way back (ADR-140)', () => {
 });
 
 test.describe('the header of the family', () => {
-  test('the switch on Analyze and Design, the note on the five others', () => {
+  test('the switch on Analyze and Design, each view with the question it answers; nothing on the five others', () => {
     expect([...VIEW_SWITCH_TOOLS].sort()).toEqual(['analyze', 'design']);
     const modes = Object.fromEntries(PHASES.map((p) => [p.key, familyViewMode(p.key)]));
     expect(modes).toEqual({
@@ -216,16 +216,27 @@ test.describe('the header of the family', () => {
       delivery: 'one-page',
     });
     expect(familyViewMode(null)).toBe('none');
+    // Since 3.9.3 (ADR-153) the tools without views carry no switch and no note: the switch alone says where a view exists.
+    const header = read('components/StageHeader.tsx');
+    expect(header).toContain("{mode === 'switch' ? <StageViewSwitch search={search} tool={toolCurrent} /> : null}");
+    expect(header).not.toContain("mode === 'one-page'");
+    // Under each name stands what the view answers there: a question, in plain words, without a dash.
+    for (const tool of ['analyze', 'design'] as const)
+      for (const view of ['business', 'it', 'management'] as const) expect(VIEW_ASKS[tool][view], `${tool} ${view}`).toMatch(/^[A-Z][^—–]{8,45}\?$/);
   });
 
   test('the program is the h1, the tool the eyebrow; invite to view for the owner; every tool page hands its project', () => {
     const src = read('components/StageHeader.tsx');
-    expect(src).toMatch(/<h1 data-stage-title className="[^"]*\bcc-text-title\b/);
+    expect(src).toMatch(/<h1 data-stage-title className="[^"]*\bu3-h1\b/);
+    // The pages of the kit draw the same `h1` in their opening card (ADR-153): one class, one size, one hook.
+    expect(read('components/ui393/Parts.tsx')).toMatch(/<h1 data-stage-title="" className="u3-h1">/);
     expect(src).toContain('Tool · {eyebrowTool}');
     expect(src).toContain('familyTitleOf(');
     expect(src).toContain('<InviteToView');
     // Every tool has its icon in the eyebrow.
-    for (const p of PHASES) expect(src, p.key).toMatch(new RegExp(`\\b${p.key}: [A-Z]\\w+,`));
+    const icons = read('components/ui393/tool-icons.ts');
+    expect(src).toContain("from '@/components/ui393/tool-icons'");
+    for (const p of PHASES) expect(icons, p.key).toMatch(new RegExp(`\\b${p.key}: [A-Z]\\w+`));
     // Every tool page hands the project, so its title and its owner are known — no page passes the bare name.
     for (const st of ['analyze', 'tco', 'design', 'transformation', 'documentation', 'testing', 'delivery']) {
       const page = read(`app/(app)/project/[projectId]/${st}/page.tsx`);
@@ -253,23 +264,21 @@ test.describe('one tool row (ADR-140, Q9, Q12, L5)', () => {
     expect(menu[2]).toMatch(/^min-\[/);
   });
 
-  test('a stage draws the family strip: one row, no menu, "2 of 7" on a phone, 44 px targets', () => {
+  test('a stage draws the family strip: one row, no menu, 44 px targets on a phone', () => {
     const src = read('components/workspace/ToolBar.tsx');
     expect(src).toMatch(/if \(surface === 'stage'\) \{\s*return <FamilyToolStrip/);
     const strip = src.slice(src.indexOf('function FamilyToolStrip'), src.indexOf('export default function WorkspaceToolBar'));
     expect(strip).toContain('data-stage-tools="open"');
     expect(strip).not.toContain('data-stage-tools="menu"');
-    expect(strip).toContain('toolsPosition(at + 1, tools.length)');
-    expect(strip).toContain('max-sm:[&_a]:min-h-11');
+    // Where the reader is, is the current tool itself: marked, and always scrolled whole into the row (3.9.3: no "2 of 7").
+    expect(strip).toContain("row.querySelector<HTMLElement>('a[aria-current=\"page\"]')");
+    const css = read('components/ui393/ui393.css');
+    const phone = css.slice(css.lastIndexOf('@media (max-width: 640px)'));
+    expect(phone).toMatch(/\.u3-tool \{\s*min-height: 44px;/);
     expect(strip).toContain('flex-nowrap');
     expect(strip).toContain('overflow-x-auto');
   });
 
-  test('the phone position reads "2 of 7"', async () => {
-    const { toolsPosition, toolsPositionLabel } = await import('../lib/messages/workspace-shell');
-    expect(toolsPosition(2, 7)).toBe('2 of 7');
-    expect(toolsPositionLabel(2, 7, 'Economics')).toBe('Tool 2 of 7: Economics');
-  });
 });
 
 test.describe('the answer card and four facets', () => {
@@ -361,10 +370,13 @@ test.describe('"On this page" to its spec (ADR-126 (3))', () => {
 });
 
 test.describe('one shell width, a slim footer (ADR-140 W1, Q9)', () => {
-  test('the shell bar and the step footer stand at one width on every page; tools 1536, lists 1280', () => {
+  test('the shell bar and the step footer stand at one width on every page; one 1360 px column since 3.9.3', () => {
     const src = read('app/(app)/layout.tsx');
-    expect(src).toMatch(/h-14 items-center[^']*', SHELL_WIDTH_CLASS\)/);
+    expect(src).toMatch(/h-14 items-center[^']*', GUTTER_CLASS, SHELL_WIDTH_CLASS\)/);
     expect(src).toContain('isWidePage ? TOOL_WIDTH_CLASS : LIST_WIDTH_CLASS');
+    expect([SHELL_WIDTH_CLASS, TOOL_WIDTH_CLASS, LIST_WIDTH_CLASS]).toEqual(Array(3).fill('max-w-[1360px]'));
+    // One gutter too: the bar, the page and the footer start on the same line.
+    expect(src.match(/\bGUTTER_CLASS,/g)?.length ?? 0).toBeGreaterThanOrEqual(3);
     expect(src).toContain('data-app-footer="slim"');
     expect(src).toMatch(/data-app-footer="slim"[\s\S]{0,200}py-3/);
   });

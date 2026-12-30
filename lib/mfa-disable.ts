@@ -30,10 +30,10 @@ import {
  * (firebase-tools 15.30.1), so no real account can be driven into that branch.
  * A parameter with a production default can.
  *
- * The seam is inert: the route passes nothing, `deps` resolves to the same two
- * accessors the route used to call directly, and no request can reach the
- * parameter — it is not a request field, not a header, not an environment
- * variable. Server code that imports this module could pass it; none does.
+ * The seam is not reachable from a request: the route passes nothing, `deps` resolves to the same two
+ * accessors the route used to call directly, and the parameter is not a request field,
+ * not a header, not an environment variable. Server code that imports this
+ * module can pass other accessors; only the specs do.
  *
  * The order itself: every state a failure can leave behind must be over-strict,
  * never under-strict. The factor goes first; if that fails, nothing has changed

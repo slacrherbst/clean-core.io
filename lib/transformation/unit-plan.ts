@@ -98,7 +98,7 @@ export interface EngineFacts {
  * reaches: no access method, no save sequence and no write for them. An unreached statement keeps its place and loses its
  * text; the frame of a FORM or METHOD stays, the plan names it as not carried.
  */
-function reachedEffects(text: string, read: AbapStatement[], blocks: BlockStructure, engineVersion: string | null): Pick<EngineFacts, 'statements' | 'graph'> {
+export function reachedEffects(text: string, read: AbapStatement[], blocks: BlockStructure, engineVersion: string | null): Pick<EngineFacts, 'statements' | 'graph'> {
   const graph = readCallGraphFrom(read, blocks);
   if (!engineReads390Apply(engineVersion)) return { statements: read, graph };
   const run = callsOfRun(text, engineVersion);

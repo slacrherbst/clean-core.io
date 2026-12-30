@@ -59,6 +59,8 @@ const AS_IS: Say = (text) => ({ text, engine: text, worded: false });
 export interface BusinessViewProps {
   /** The program as the reader knows it. */
   title: string;
+  /** The program's technical name, where the title is a business name. */
+  programId?: string | null;
   state: 'reading' | 'ready' | 'failed';
   /** Without the parse behind it: the page needs its result only, and the demo sends no more than that. */
   reading: Omit<BusinessReading, 'reading'> | null;
@@ -82,6 +84,8 @@ export interface BusinessViewProps {
   /** The step lit on the map, and the way to light one. */
   lit?: string | null;
   onLight?: (light: MapSpotlight | null) => void;
+  /** False while the run is still being signed: nothing to share or to go on with yet, so no closing card. */
+  closing?: boolean;
   /** Where the page leads. */
   redesign: { href: string | null; note?: string | null };
   shareHref: string | null;
@@ -113,7 +117,7 @@ function Runs({ runs, say, here }: { runs: readonly AroundRun[]; say: Say; here:
     <>
       <ol className="u3-statements" data-around-runs={runs.length}>
         {runs.map((run, i) => (
-          <li key={`${run.title}-${i}`} data-around-run={i + 1} aria-current={at === i ? 'step' : undefined}>
+          <li key={`${run.title}-${i}`} data-around-run={i + 1} data-around-run-here={at === i ? '' : undefined} aria-current={at === i ? 'step' : undefined}>
             <b className="u3-b">
               {`${i + 1}. ${run.title}`}
               {at === i ? ` · ${wt('around.youAreHere')}` : ''}
@@ -194,6 +198,11 @@ export default function BusinessView(p: BusinessViewProps) {
           eyebrow={
             <>
               What this program does
+              {p.programId ? (
+                <code data-stage-program="" className="font-cc-mono [overflow-wrap:anywhere]">
+                  {p.programId}
+                </code>
+              ) : null}
               {does?.sentences.length ? does.by === 'model' ? <CcProvenanceChip value="proposed" note={wt('around.modelNote')} /> : worded ? <WordedChip said={worded} /> : null : null}
               {p.stand}
             </>
@@ -400,7 +409,7 @@ export default function BusinessView(p: BusinessViewProps) {
 
       {p.more}
 
-      {p.touring ? null : (
+      {p.touring || p.closing === false ? null : (
         <Closing
           data-analyze-endings="full"
           title="That is the whole program."

@@ -39,7 +39,7 @@ export type ReadingResult = { bpmn: BpmnExport; technical: BpmnExport };
 /** One job, run here. Throws what the reader throws. */
 export function runReadingJob(job: ReadingJob): ReadingResult | ProcessSummary | BusinessReading | string | null {
   if (job.kind === 'reading') return buildReadingExports(job.source, job.options);
-  if (job.kind === 'business') return readBusinessView(job);
+  if (job.kind === 'business') return readBusinessView({ source: job.source, engineVersion: job.engineVersion, customerTexts: job.customerTexts, narrative: job.narrative });
   if (job.kind === 'phone') return buildPhoneReadingXml(job.source, job.options, job.view);
   if (job.kind === 'summary') return processSummaryOf(job.source, job.fileName, job.processName, engineVersionOfProject(job.project));
   throw new Error(`Unknown reading job: ${(job as { kind?: unknown }).kind}`);

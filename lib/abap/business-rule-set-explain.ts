@@ -13,13 +13,13 @@ import { engineReads310Apply } from './engine-reads-310-gate';
 import { businessValueOf } from '../business-language/fields';
 import { limitWords } from '../business-language/context-words';
 import { sourceForEngine } from './input-hygiene';
-import { readReachability } from './reachability';
-import { tablesOfRun } from './run-reading';
-import { reachesAChange } from './value-reach';
+import { constantUsesOf, runFactsOf, type ConstantUse, type RunFacts } from './constant-uses';
 import { customerTextProvenance, type CustomerTexts } from './customer-texts';
 import { dateValuesOf, datesInWords, declaredScalarTypes } from './date-values';
 import { engineReads390Apply } from './engine-reads-390-gate';
 import { engineReads391Apply } from './engine-reads-391-gate';
+
+export { constantUsesOf, runFactsOf, type ConstantUse, type RunFacts } from './constant-uses';
 
 /**
  * Business rules explained for a business reader — roadmap 3.0.20 "with it",
@@ -267,18 +267,33 @@ const unquote = (literal: string): string => {
 
 const isNumeric = (value: string): boolean => /^-?\d+(?:\.\d+)?$/.test(value);
 
+/** True where a floating point number holds every digit of the value. */
+const fitsNumber = (value: string): boolean => value.replace(/[-.]/g, '').replace(/^0+/, '').length <= 15;
+
+/** The value beside a limit that has too many digits for a floating point number: counted in its last decimal. */
+function besideExactly(value: string, direction: 1 | -1): string {
+  const decimals = (value.split('.')[1] ?? '').length;
+  const moved = BigInt(value.replace('.', '')) + BigInt(direction);
+  const digits = (moved < 0 ? -moved : moved).toString().padStart(decimals + 1, '0');
+  const cut = digits.length - decimals;
+  return `${moved < 0 ? '-' : ''}${digits.slice(0, cut)}${decimals ? `.${digits.slice(cut)}` : ''}`;
+}
+
 /** `1000000000` → "1,000,000,000", `50000.00` → "50,000.00" — the code's value, its decimals kept. */
-function numberWords(value: string): string {
+function numberWords(value: string, reads392 = false): string {
   // A code is not a number: plant '1000', status '01' stay as the code writes them.
   if (/^-?0\d/.test(value) || (!value.includes('.') && value.replace('-', '').length < 5)) return value;
   const decimals = (value.split('.')[1] ?? '').length;
+  // From 3.9.2: more digits than a floating point number holds are grouped as the code writes them.
+  if (reads392 && !fitsNumber(value)) return value.replace(/^(-?\d+)/, (whole) => whole.replace(/\B(?=(?:\d{3})+$)/g, ','));
   const n = Number(value);
   if (!Number.isFinite(n)) return value;
   return new Intl.NumberFormat('en', { minimumFractionDigits: decimals, maximumFractionDigits: decimals }).format(n);
 }
 
 /** The value beside a limit, in the code's own precision: `500000` +1 → `500001`, `50000.00` +1 → `50000.01`. */
-function beside(value: string, direction: 1 | -1): string {
+function beside(value: string, direction: 1 | -1, reads392 = false): string {
+  if (reads392 && !fitsNumber(value)) return besideExactly(value, direction);
   const decimals = (value.split('.')[1] ?? '').length;
   const step = 10 ** -decimals;
   return (Number(value) + direction * step).toFixed(decimals);
@@ -511,7 +526,7 @@ function effectOf(statement: AbapStatement, facts: ExplainFacts, ctx: PlainConte
       if (!assign) return null;
       const target = lcFirst(humaniseField(assign[1], ctx));
       const value = assign[2].trim();
-      if (/^(['`]).*\1$/.test(value) || isNumeric(value)) return `sets the ${target} to ${valueWords(unquote(value))}`;
+      if (/^(['`]).*\1$/.test(value) || isNumeric(value)) return `sets the ${target} to ${valueWords(unquote(value), ctx.reads392)}`;
       if (/^abap_true$/i.test(value)) return `marks the case as “${target}”`;
       if (/^(?:abap_false|space)$/i.test(value)) return `clears the ${target}`;
       return `works out “${target}”`;
@@ -587,7 +602,7 @@ function patternWords(value: string, reads391 = false): string {
   return `matching ${value}`;
 }
 
-const valueWords = (v: string): string => (isNumeric(v) ? numberWords(v) : v);
+const valueWords = (v: string, reads392 = false): string => (isNumeric(v) ? numberWords(v, reads392) : v);
 
 /** The longest condition a sentence says in full; beyond it the first part and how many follow. */
 const MAX_SENTENCE_CONDITION = 180;
@@ -629,98 +644,6 @@ function conditionFor(rule: BusinessRule, p: RuleParameter): string {
   return when[2].split(/,\s*/).filter(Boolean).map((v) => `${when[1]} = ${v}`).join(' OR ');
 }
 
-/* ------------------------------------------------- what a constant does */
-
-/**
- * One place a constant that no condition tests is used for something a business reader would call a decision
- * (roadmap 3.0.21, owner decision 22.10.2026): `filter` — it narrows what the program reads (a WHERE of a SELECT, a
- * LOOP, a DELETE or an UPDATE, a READ TABLE … WITH KEY); `sets` — the program writes it into what it creates or
- * changes (an assignment, a component of a VALUE #( … ), a SET of an UPDATE). From 3.9.0 `filter` means the statement
- * reads the rows that equal the constant; `selects` is every other WHERE — `<> c`, `> c`, one side of an OR, the rows
- * of a DELETE or UPDATE; and `sets` stands only where the value demonstrably reaches a statement that changes data or a
- * call (`reachesAChange`), otherwise the program `assigns` it to a field.
- */
-export interface ConstantUse extends SourceRange {
-  kind: 'filter' | 'sets' | 'selects' | 'assigns';
-  /** The routine the statement stands in, upper case, or null at program level. */
-  routine: string | null;
-}
-
-/** The FORM, METHOD or FUNCTION block around a line, or null at program level. */
-function routineAround(statements: readonly AbapStatement[], line: number): SourceRange | null {
-  let start: number | null = null;
-  for (const s of statements) {
-    if (/^(?:FORM|METHOD|FUNCTION)$/i.test(s.keyword)) start = s.lineStart;
-    else if (/^END(?:FORM|METHOD|FUNCTION)$/i.test(s.keyword)) {
-      if (start !== null && line >= start && line <= s.lineEnd) return { lineStart: start, lineEnd: s.lineEnd };
-      start = null;
-    }
-  }
-  return null;
-}
-
-/** What a run of the source reaches, and the lines on which it changes a table. */
-export interface RunFacts {
-  reached(line: number): boolean;
-  changes: ReadonlySet<number>;
-}
-
-/** The run facts from engine 3.9.0; null before. */
-export function runFactsOf(source: string, engineVersion: string | null): RunFacts | null {
-  if (!engineReads390Apply(engineVersion)) return null;
-  const { at } = readReachability(sourceForEngine(source, engineVersion));
-  const changes = new Set(tablesOfRun(source, engineVersion).dependencies.filter((d) => d.access === 'write').map((d) => d.line));
-  return { reached: (line) => at(line) === null, changes };
-}
-
-/** Literals blanked, so a name inside a text does not count. */
-const withoutLiterals = (text: string) => text.replace(/'(?:[^']|'')*'|`(?:[^`]|``)*`|\|(?:[^|\\]|\\.)*\|/g, "''");
-
-/**
- * Where the constant `name` (declared on `declaredAt`) filters what the program reads or sets what it writes. A
- * constant read only by a condition is a rule of its own and not looked at here; one passed to a call or shown in a
- * list is neither and is not listed. Pure — statements in, places out. `run`: from engine 3.9.0 what a run reaches and
- * changes; a use no run reaches is no use.
- */
-export function constantUsesOf(statements: readonly AbapStatement[], name: string, declaredAt: number, run?: RunFacts | null): ConstantUse[] {
-  const n = name.toLowerCase().replace(/[.*+?^${}()|[\]\\/]/g, '\\$&');
-  const named = new RegExp(`(?<![\\w\\-~>/])@?${n}(?![\\w/])`, 'i');
-  const out: ConstantUse[] = [];
-  let routine: string | null = null;
-  // From 3.9.0: a constant declared inside a routine is known in that routine only.
-  const reads390 = !!run;
-  const home = reads390 ? routineAround(statements, declaredAt) : null;
-  const equals = new RegExp(`(?:(?<![<>])=|\\bEQ)\\s*@?${n}(?![\\w/])`, 'i');
-  const moved = new RegExp(`^MOVE\\s+${n}\\s+TO\\b`, 'i');
-  for (const s of statements) {
-    if (home && (s.lineStart < home.lineStart || s.lineStart > home.lineEnd)) continue;
-    const keyword = s.keyword.toUpperCase();
-    if (keyword === 'FORM' || keyword === 'METHOD') routine = (/^(?:FORM|METHOD)\s+([\w/~]+)/i.exec(s.text)?.[1] ?? '').toUpperCase();
-    if (keyword === 'ENDFORM' || keyword === 'ENDMETHOD') routine = null;
-    if (s.lineStart === declaredAt || /^(?:CONSTANTS|DATA|TYPES|STATICS|CLASS-DATA|IF|ELSEIF|WHEN|CHECK|WHILE|CASE)$/.test(keyword)) continue;
-    const text = withoutLiterals(s.text);
-    if (!named.test(text) || (run && !run.reached(s.lineStart))) continue;
-    const at = { lineStart: s.lineStart, lineEnd: s.lineEnd, routine };
-    // A filter: the name after the statement's WHERE or WITH (TABLE) KEY.
-    const where = /\bWHERE\b|\bWITH\s+(?:TABLE\s+)?KEY\b/i.exec(text);
-    if (/^(?:SELECT|LOOP|DELETE|UPDATE|MODIFY|READ|OPEN)$/.test(keyword) && where && named.test(text.slice(where.index))) {
-      const condition = text.slice(where.index);
-      const only = !reads390 || (/^(?:SELECT|LOOP|READ|OPEN)$/.test(keyword) && equals.test(condition) && !/\sOR\s/i.test(condition));
-      out.push({ ...at, kind: only ? 'filter' : 'selects' });
-      continue;
-    }
-    // A write: `x = c`, `x-f = c`, `VALUE #( f = c )`, `SET f = c` — the name on the right of an `=` whose left is
-    // not the constant itself and outside a WHERE.
-    const head = where ? text.slice(0, where.index) : text;
-    const assigned = new RegExp(`[\\w\\-~>)]\\s*=\\s*@?${n}(?![\\w/])`, 'i');
-    const wholeMove = reads390 && moved.test(text.trim());
-    if (wholeMove || (assigned.test(head) && !new RegExp(`^${n}\\s*=`, 'i').test(head.trim()))) {
-      out.push({ ...at, kind: run && !reachesAChange(statements, s, name, run.changes) ? 'assigns' : 'sets' });
-    }
-  }
-  return out;
-}
-
 /* ---------------------------------------------------------------- explain */
 
 interface RuleContext {
@@ -752,6 +675,8 @@ interface RuleContext {
   records: string | null;
   /** From engine 3.9.1 (`engine-reads-391-gate.ts`). */
   reads391: boolean;
+  /** From engine 3.9.2 (`engine-reads-392-gate.ts`). */
+  reads392: boolean;
   /** From engine 3.9.1: `sy-subrc` right after a `SELECT` — the test asks whether a record exists, not how the program ran. */
   asksForRecord: boolean;
 }
@@ -804,6 +729,7 @@ function contextOf(rule: BusinessRule, facts: ExplainFacts, ctx: PlainContext, r
     valueFree: reads390 && tests.length > 0 && tests.every((p) => valuesOf(p).length === 0),
     records: tests[0]?.origin === 'where' ? RECORDS[facts.statements[statementIndex]?.keyword.toUpperCase() ?? ''] ?? 'reads' : null,
     reads391,
+    reads392: run?.reads392 === true,
     asksForRecord: reads391 && /^(?:SELECT|ENDSELECT)$/.test(facts.statements[statementIndex - 1]?.keyword.toUpperCase() ?? ''),
   };
 }
@@ -832,7 +758,7 @@ const usesAnchors = (uses: readonly ConstantUse[]): SourceRange[] => uses.slice(
 function constantDoes(rc: RuleContext, ctx: PlainContext): ExplainedSentence {
   const decl = rc.rule.parameters[0];
   const fixed = ctx.words && isObjectName(valuesOf(decl)[0] ?? '');
-  const value = valueWords(valuesOf(decl)[0] ?? '');
+  const value = valueWords(valuesOf(decl)[0] ?? '', ctx.reads392);
   const filters = rc.uses.filter((u) => u.kind === 'filter');
   const sets = rc.uses.filter((u) => u.kind === 'sets');
   const selects = rc.uses.filter((u) => u.kind === 'selects');
@@ -841,13 +767,16 @@ function constantDoes(rc: RuleContext, ctx: PlainContext): ExplainedSentence {
     // 3.9.0: the value is the name of a form, a group, a program — the evidence keeps it, a business reader needs what it is.
     const what = /^unexplained/i.test(rc.subject) ? 'a fixed technical name' : `one fixed ${rc.subject}`;
     if (selects.length) parts.push(`The program compares its data with ${what} to choose what it works on (${usesLines(selects)}).`);
-    if (filters.length) parts.push(`The program reads only data with ${what} (${usesLines(filters)}); other data is never read, so it is never processed.`);
+    if (filters.length && rc.reads392) parts.push(`On ${usesLines(filters)} the program reads only data with ${what}; other data is left out there.`);
+    else if (filters.length) parts.push(`The program reads only data with ${what} (${usesLines(filters)}); other data is never read, so it is never processed.`);
     if (sets.length) parts.push(`${parts.length ? 'It also writes' : 'The program writes'} ${what} into what it creates or changes (${usesLines(sets)}).`);
     if (!parts.length) parts.push(`The program sets ${what} (${usesLines(rc.uses)}); the code does not show it in anything it creates or changes.`);
     return { text: parts.join(' '), anchors: usesAnchors(rc.uses) };
   }
   if (selects.length) parts.push(`The program compares ${rc.subject} with ${value} to choose the data it works on (${usesLines(selects)}).`);
-  if (filters.length) parts.push(`The program reads only data with ${rc.subject} ${value} (${usesLines(filters)}); data with any other ${rc.subject} is never read, so it is never processed.`);
+  // From 3.9.2 the sentence speaks of the statement on that line; another read of the program may take other data.
+  if (filters.length && rc.reads392) parts.push(`On ${usesLines(filters)} the program reads only data with ${rc.subject} ${value}; data with any other ${rc.subject} is left out there.`);
+  else if (filters.length) parts.push(`The program reads only data with ${rc.subject} ${value} (${usesLines(filters)}); data with any other ${rc.subject} is never read, so it is never processed.`);
   if (sets.length) parts.push(`${parts.length ? 'It also writes' : 'The program writes'} ${rc.subject} ${value} into what it creates or changes (${usesLines(sets)}).`);
   if (!parts.length) parts.push(`The program sets ${rc.subject} to ${value} (${usesLines(rc.uses)}); the code does not show the value in anything it creates or changes.`);
   return { text: parts.join(' '), anchors: usesAnchors(rc.uses) };
@@ -879,11 +808,11 @@ function technicalOf(rc: RuleContext, demo: boolean): ExplainedSentence | null {
   // in "What it decides"): a cap of a thousand million or more is "no limit" on any subject.
   if (rc.reads3020 && values.some((v) => CAP.test(v)) && (!rc.reads310 || rule.parameters.every(capOnly((v) => CAP.test(v))))) {
     const v = values.find((x) => CAP.test(x)) ?? '';
-    return { text: `${numberWords(v)} is “no limit” written as a number — a technical cap, not a business limit.`, anchors: [where] };
+    return { text: `${numberWords(v, rc.reads392)} is “no limit” written as a number — a technical cap, not a business limit.`, anchors: [where] };
   }
   if (technicalSubject && values.some(isSentinel)) {
     const v = values.find(isSentinel) ?? '';
-    return { text: `${numberWords(v)} is “no limit” written as a number — a technical cap, not a business limit.`, anchors: [where] };
+    return { text: `${numberWords(v, rc.reads392)} is “no limit” written as a number — a technical cap, not a business limit.`, anchors: [where] };
   }
   if (technicalSubject) {
     return { text: `${ucFirst(rc.subject)} is a setting of the program itself — how it counts, rounds or logs — not a business decision.`, anchors: [where] };
@@ -953,7 +882,7 @@ function recordsWords(rc: RuleContext, ctx: PlainContext): string {
     return phrase && phrase !== 'its condition holds' ? phrase : null;
   };
   return joinWords([...byField.values()].map((t) => (t.values.length
-    ? `${theSubject(t.subject)} ${conditionWords(t, ctx.reads391)}`
+    ? `${theSubject(t.subject)} ${conditionWords(t, ctx.reads391, ctx.reads392)}`
     : markOf(t.p) ?? `${theSubject(t.subject)} is ${OPERATOR_WORDS[t.op] ?? 'compared with'} a value known only when the program runs`)));
 }
 
@@ -963,7 +892,7 @@ function protectsOf(rc: RuleContext, sidesHolds: string[], sidesOtherwise: strin
   if (rc.uses.length > 0) return constantDoes(rc, ctx);
   if (rc.declarationOnly) {
     const decl = rule.parameters[0];
-    const fixed = decl ? valuesOf(decl).map(valueWords).join(', ') : '';
+    const fixed = decl ? valuesOf(decl).map((x) => valueWords(x, rc.reads392)).join(', ') : '';
     return {
       text: `It names a fixed value${fixed ? ` — ${subject} ${fixed} —` : ''} that no condition in this program reads, so as written it decides nothing.`,
       anchors: decl ? [range(decl.lineStart, decl.lineEnd)] : anchors,
@@ -982,7 +911,7 @@ function protectsOf(rc: RuleContext, sidesHolds: string[], sidesOtherwise: strin
     const constant = rule.parameters.find((p) => p.origin === 'constant');
     // 3.9.1: a range table that is filled under a condition only.
     const filled = rule.sentences.flatMap((s) => (s.key === 'range-filled' ? /under the condition on line (\d+)/.exec(s.text)?.[1] ?? [] : []))[0];
-    const written = rc.writes.length > 0 ? ` It also writes ${valuesOf(constant!).map(valueWords).join(', ')} into what it creates or changes (${usesLines(rc.writes)}).` : '';
+    const written = rc.writes.length > 0 ? ` It also writes ${valuesOf(constant!).map((x) => valueWords(x, rc.reads392)).join(', ')} into what it creates or changes (${usesLines(rc.writes)}).` : '';
     return {
       text: `The program ${rc.records} only records where ${recordsWords(rc, ctx)}${at}; any other record is left out.${filled === undefined ? '' : ` That is so only when the condition on line ${filled} holds; otherwise the records are not limited this way.`}${written}`,
       anchors: [...anchors, ...usesAnchors([...places.slice(1), ...rc.writes])],
@@ -995,7 +924,7 @@ function protectsOf(rc: RuleContext, sidesHolds: string[], sidesOtherwise: strin
   const what = (end: 'stop' | 'skip') => (end === 'stop' ? 'the program stops here' : 'the program skips the entry and takes the next');
   if (holdsEnd) {
     if (t && !t.mixed && t.op === '<>' && t.values.length > 0) {
-      const listed = joinWords(t.values.map(valueWords)).replace(/ and ([^,]+)$/, ' or $1');
+      const listed = joinWords(t.values.map((x) => valueWords(x, rc.reads392))).replace(/ and ([^,]+)$/, ' or $1');
       return { text: `Only cases with ${t.subject} ${listed} go further; for every other ${t.subject} ${what(holdsEnd)}.`, anchors };
     }
     return holdsEnd === 'stop'
@@ -1004,7 +933,7 @@ function protectsOf(rc: RuleContext, sidesHolds: string[], sidesOtherwise: strin
   }
   if (otherwiseEnd) {
     if (t && !t.mixed && (t.op === '<>' || t.op === '=') && t.values.length > 0) {
-      const listed = joinWords(t.values.map(valueWords)).replace(/ and ([^,]+)$/, ' or $1');
+      const listed = joinWords(t.values.map((x) => valueWords(x, rc.reads392))).replace(/ and ([^,]+)$/, ' or $1');
       return t.op === '<>'
         ? { text: `Only cases with a ${t.subject} other than ${listed} go further; for ${listed} ${what(otherwiseEnd)}.`, anchors }
         : { text: `Only cases with ${t.subject} ${listed} go further; for every other ${t.subject} ${what(otherwiseEnd)}.`, anchors };
@@ -1019,14 +948,14 @@ function protectsOf(rc: RuleContext, sidesHolds: string[], sidesOtherwise: strin
   const { op, values } = t;
   const v = values[0] ?? '';
   if (OPERATOR_WORDS[op] && isNumeric(v) && op !== '=' && op !== '<>') {
-    return { text: `It sets a limit on ${theSubject(t.subject)}: ${OPERATOR_WORDS[op]} ${numberWords(v)}, a case is handled differently from the rest.`, anchors };
+    return { text: `It sets a limit on ${theSubject(t.subject)}: ${OPERATOR_WORDS[op]} ${numberWords(v, rc.reads392)}, a case is handled differently from the rest.`, anchors };
   }
-  const either = (list: readonly string[]) => joinWords(list.map(valueWords)).replace(/ and ([^,]+)$/, ' or $1');
+  const either = (list: readonly string[]) => joinWords(list.map((x) => valueWords(x, rc.reads392))).replace(/ and ([^,]+)$/, ' or $1');
   if (rule.classes.includes('organisationseinheit') && op === '=' && values.length > 0) {
     return { text: `It ties this part of the program to ${t.subject} ${either(values)}; other units are not handled by this branch.`, anchors };
   }
   if (op === '<>' && values.length > 0) {
-    return { text: `It treats every ${t.subject} except ${joinWords(values.map(valueWords))} differently from the rest.`, anchors };
+    return { text: `It treats every ${t.subject} except ${joinWords(values.map((x) => valueWords(x, rc.reads392)))} differently from the rest.`, anchors };
   }
   if ((op === 'CP' || op === 'NP') && values.length > 0) {
     return { text: `It picks out cases whose ${t.subject} is ${values.map((v) => patternWords(v, ctx.reads391)).join(' or ')} for their own handling.`, anchors };
@@ -1041,7 +970,7 @@ function exampleOf(rc: RuleContext, siblings: ReadonlyMap<string, string[]>, ctx
   const { rule } = rc;
   if (rc.uses.length > 0) {
     const decl = rule.parameters[0];
-    const v = valueWords(valuesOf(decl)[0] ?? '');
+    const v = valueWords(valuesOf(decl)[0] ?? '', rc.reads392);
     const filter = rc.uses.find((u) => u.kind === 'filter');
     const Subject = ucFirst(rc.subject);
     const selects = rc.uses.find((u) => u.kind === 'selects');
@@ -1049,6 +978,7 @@ function exampleOf(rc: RuleContext, siblings: ReadonlyMap<string, string[]>, ctx
     if (rc.uses.every((u) => u.kind === 'assigns')) {
       return { text: `Where line ${rc.uses[0].lineStart} runs, ${rc.subject} is ${v}, whatever the data; another ${rc.subject} needs a change of the program.`, anchors: [range(rc.uses[0].lineStart, rc.uses[0].lineEnd)] };
     }
+    if (filter && rc.reads392) return { text: `${Subject} ${v}: read on line ${filter.lineStart}. Any other ${rc.subject}: not read there.`, anchors: [range(filter.lineStart, filter.lineEnd)] };
     return filter
       ? { text: `${Subject} ${v}: read and processed. Any other ${rc.subject}: not read at all (line ${filter.lineStart}).`, anchors: [range(filter.lineStart, filter.lineEnd)] }
       : { text: `Every record the program writes there gets ${rc.subject} ${v} (line ${rc.uses[0].lineStart}); another ${rc.subject} needs a change of the program.`, anchors: [range(rc.uses[0].lineStart, rc.uses[0].lineEnd)] };
@@ -1057,7 +987,7 @@ function exampleOf(rc: RuleContext, siblings: ReadonlyMap<string, string[]>, ctx
     const decl = rule.parameters[0];
     const v = decl ? valuesOf(decl)[0] : undefined;
     if (!decl || !v) return null;
-    return { text: `The code declares ${theSubject(rc.subject)} as ${valueWords(v)} on line ${decl.lineStart} and never tests a case against it.`, anchors: [range(decl.lineStart, decl.lineEnd)] };
+    return { text: `The code declares ${theSubject(rc.subject)} as ${valueWords(v, rc.reads392)} on line ${decl.lineStart} and never tests a case against it.`, anchors: [range(decl.lineStart, decl.lineEnd)] };
   }
   const t = firstTestOf(rc, ctx);
   if (!t || t.values.length === 0) return null;
@@ -1072,9 +1002,9 @@ function exampleOf(rc: RuleContext, siblings: ReadonlyMap<string, string[]>, ctx
     if (!qv) return null;
     const qs = subjectWords(q, ctx);
     if (isNumeric(qv) && (qop === '>' || qop === '>=' || qop === '<' || qop === '<=')) {
-      return `${qs} ${numberWords(qop === '>' ? beside(qv, 1) : qop === '<' ? beside(qv, -1) : qv)}`;
+      return `${qs} ${numberWords(qop === '>' ? beside(qv, 1, rc.reads392) : qop === '<' ? beside(qv, -1, rc.reads392) : qv, rc.reads392)}`;
     }
-    if (qop === '=') return `${qs} ${valueWords(qv)}`;
+    if (qop === '=') return `${qs} ${valueWords(qv, rc.reads392)}`;
     return null;
   };
   const and = /\sAND\s/i.test(conditionFor(rule, p));
@@ -1086,15 +1016,15 @@ function exampleOf(rc: RuleContext, siblings: ReadonlyMap<string, string[]>, ctx
     ? ' (when the rest of its condition holds)'
     : '';
   const others = (siblings.get(fieldStem(p.subject)) ?? []).filter((v) => !values.includes(v));
-  const either = (list: readonly string[]) => joinWords(list.map(valueWords)).replace(/ and ([^,]+)$/, ' or $1');
+  const either = (list: readonly string[]) => joinWords(list.map((x) => valueWords(x, rc.reads392))).replace(/ and ([^,]+)$/, ' or $1');
 
   if (values.length === 1 && isNumeric(values[0]) && (op === '>' || op === '>=' || op === '<' || op === '<=')) {
     const v = values[0];
-    const applies = op === '>' ? beside(v, 1) : op === '<' ? beside(v, -1) : v;
-    const not = op === '>' || op === '<' ? v : op === '>=' ? beside(v, -1) : beside(v, 1);
+    const applies = op === '>' ? beside(v, 1, rc.reads392) : op === '<' ? beside(v, -1, rc.reads392) : v;
+    const not = op === '>' || op === '<' ? v : op === '>=' ? beside(v, -1, rc.reads392) : beside(v, 1, rc.reads392);
     const caveat = p.caveat ? ' The code does not say in which currency or unit.' : '';
     return {
-      text: `${Subject} ${numberWords(applies)}${also}: the rule applies${rest}. ${Subject} ${numberWords(not)}: it does not.${caveat}`,
+      text: `${Subject} ${numberWords(applies, rc.reads392)}${also}: the rule applies${rest}. ${Subject} ${numberWords(not, rc.reads392)}: it does not.${caveat}`,
       anchors,
     };
   }
@@ -1113,7 +1043,7 @@ function exampleOf(rc: RuleContext, siblings: ReadonlyMap<string, string[]>, ctx
   }
   if (op === '=' || op === 'IN') {
     const head = `${Subject} ${either(values)}${also}: the rule applies${rest}.`;
-    const tail = others.length ? ` ${Subject} ${valueWords(others[0])} is handled by another rule.` : ` Any other ${subject}: it does not.`;
+    const tail = others.length ? ` ${Subject} ${valueWords(others[0], rc.reads392)} is handled by another rule.` : ` Any other ${subject}: it does not.`;
     return { text: `${head}${tail}`, anchors };
   }
   return null;
@@ -1155,7 +1085,7 @@ function sidesOf(rc: RuleContext, facts: ExplainFacts, ctx: PlainContext): { hol
     const target = lcFirst(humaniseField(p.gives.target, ctx));
     const { value } = p.gives;
     const effect = value === null ? `marks the case as “${target}”`
-      : /^(['`]).*\1$/.test(value) || isNumeric(value) ? `sets the ${target} to ${valueWords(unquote(value))}`
+      : /^(['`]).*\1$/.test(value) || isNumeric(value) ? `sets the ${target} to ${valueWords(unquote(value), rc.reads392)}`
         : `works out “${target}”`;
     return {
       holds: { text: `Where it holds: the program ${effect}.`, anchors: [rc.anchor] },
@@ -1235,7 +1165,7 @@ function headlineOf(rc: RuleContext, technical: boolean, ctx: PlainContext, hold
   const plainName = ucFirst(subjectWords(decl, ctx));
   // "Tolerance 1300: 10" — a name that ends in a number is kept apart from the value.
   const name = ctx.words && /\d$/.test(plainName) ? `${plainName}:` : plainName;
-  const fixedValue = `${valueWords(value)}${status ? ` (${status})` : ''}`;
+  const fixedValue = `${valueWords(value, rc.reads392)}${status ? ` (${status})` : ''}`;
   // What a use of the value does: keeps other data out, chooses the data, or stands in what the program writes.
   const used = rc.uses.some((u) => u.kind === 'filter') ? 'only' : rc.uses.some((u) => u.kind === 'selects') ? 'chooses the data' : 'set by the program';
   if (ctx.words && isObjectName(value)) {
@@ -1253,15 +1183,15 @@ function headlineOf(rc: RuleContext, technical: boolean, ctx: PlainContext, hold
     ?? rc.tests.find((p) => valuesOf(p).includes(value)) : undefined;
   const t = ctx.words ? (own && comparesPlainly(own) ? testAt(rc, own, ctx) : null) : firstTestOf(rc, ctx);
   const subject = t ? ucFirst(t.subject) : name;
-  if (technical) return `${subject}: ${valueWords(value)} (technical setting)`;
+  if (technical) return `${subject}: ${valueWords(value, rc.reads392)} (technical setting)`;
   if (t && OPERATOR_WORDS[t.op] && t.op !== '=' && t.op !== '<>' && isNumeric(value)) {
     // 3.9.0: with the unit the constant's name states (`gc_tol_eur`): "Difference above EUR 100.00".
     const limit = ctx.words && decl.subject && !/\b(?:days?|percentage|percent|hours?|weeks?|months?|years?)\b/i.test(subject)
-      ? limitWords(decl.subject, numberWords(value), ctx.words).value : numberWords(value);
+      ? limitWords(decl.subject, numberWords(value, rc.reads392), ctx.words).value : numberWords(value, rc.reads392);
     return `${subject} ${OPERATOR_WORDS[t.op]} ${limit}`;
   }
   // A test that stops every case but one value names the one value it lets through.
-  if (t && t.op === '<>') return holdsStops ? `Only ${t.subject} ${valueWords(value)}` : `${subject} other than ${valueWords(value)}`;
+  if (t && t.op === '<>') return holdsStops ? `Only ${t.subject} ${valueWords(value, rc.reads392)}` : `${subject} other than ${valueWords(value, rc.reads392)}`;
   return `${subject} ${fixedValue}`;
 }
 
@@ -1366,7 +1296,7 @@ function proposalOf(rc: RuleContext, technical: boolean, hasInclude: boolean): R
   const say = (kind: RuleProposalKind, text: string, at: SourceRange[] = anchors) => ({ kind, reason: { text, anchors: at } });
   if (technical) return say('keep', 'A technical setting, not a business decision: keep it as it is, or leave it to IT.');
   if (rc.uses.length > 0) {
-    const value = valueWords(valuesOf(rule.parameters[0])[0] ?? '');
+    const value = valueWords(valuesOf(rule.parameters[0])[0] ?? '', rc.reads392);
     const what = constantWhat(rc.uses);
     return say('configure', `${ucFirst(subject)} ${value} is fixed in the code and ${what}. Kept in configuration, another value needs no program change.`, usesAnchors(rc.uses));
   }
@@ -1388,7 +1318,7 @@ function proposalOf(rc: RuleContext, technical: boolean, hasInclude: boolean): R
   if (rc.valueFree) return say('keep', `${rc.reads391 ? 'The condition names no fixed value' : 'It fixes no value'}: data of the case itself decides. Nothing here belongs in configuration — keep it, unless the business now decides this differently.`);
   const numeric = tests.find((p) => isNumeric(valuesOf(p)[0] ?? '') && ['>', '>=', '<', '<='].includes(operatorOf(p)));
   if (numeric) {
-    const v = numberWords(valuesOf(numeric)[0]);
+    const v = numberWords(valuesOf(numeric)[0], rc.reads392);
     if (numeric.caveat && rc.stems.some((s) => MONEY.test(s))) {
       return say('change-value', `The code does not say in which currency ${v} is meant. State the limit with its currency — then keep it in configuration, so the business can adjust it.`, [range(numeric.lineStart, numeric.lineEnd)]);
     }
@@ -1627,7 +1557,7 @@ function basketOf(rc: RuleContext & { holdsStop: boolean; emptyEnds: boolean }, 
   const say = (kind: RuleBasket, text: string, at: SourceRange[] = anchors): RuleExplanation['basket'] => ({ kind, reason: { text, anchors: at } });
   if (technical) return say('technical', technical.text, technical.anchors);
   if (rc.uses.length > 0) {
-    const value = valueWords(valuesOf(rc.rule.parameters[0])[0] ?? '');
+    const value = valueWords(valuesOf(rc.rule.parameters[0])[0] ?? '', rc.reads392);
     const what = constantWhat(rc.uses);
     return say('business', `${ucFirst(rc.subject)} ${value} ${what} (${usesLines(rc.uses)}) — a value the business sets, so the business is asked.`, usesAnchors(rc.uses));
   }
@@ -1653,7 +1583,7 @@ function basketOf(rc: RuleContext & { holdsStop: boolean; emptyEnds: boolean }, 
   // From engine 3.0.20, like the cap in `technicalOf`: a run of an older engine keeps its reading.
   if (rc.reads3020 && values.some(isSentinel) && !rc.stems.some((s) => MONEY.test(s)) && (!rc.reads310 || rc.rule.parameters.every(capOnly(isSentinel)))) {
     const v = values.find(isSentinel) ?? '';
-    return say('technical', `${numberWords(v)} is “no limit” written as a number — a technical cap, not a business limit.`);
+    return say('technical', `${numberWords(v, rc.reads392)} is “no limit” written as a number — a technical cap, not a business limit.`);
   }
   // A check of what was entered on the selection screen, ending the run with a message: a plausibility check of the input.
   if (tests.length > 0 && tests.every((p) => isSelectionField(p.subject, bf.ctx)) && rc.holdsStop) {
@@ -1682,7 +1612,7 @@ function basketOf(rc: RuleContext & { holdsStop: boolean; emptyEnds: boolean }, 
     const line = bf.written.get(markerKey(p.subject, bf.types))?.get(v.toUpperCase()) ?? p.lineStart;
     return say(
       'technical',
-      `The program sets ${theSubject(rc.subject)} to ${valueWords(v)} itself (line ${line}) and reads it back here — a marker of its own, not a value the business sets.`,
+      `The program sets ${theSubject(rc.subject)} to ${valueWords(v, rc.reads392)} itself (line ${line}) and reads it back here — a marker of its own, not a value the business sets.`,
       [rc.anchor, range(line)],
     );
   }
@@ -1743,9 +1673,9 @@ function outcomeWords(q: QuestionInput): string {
 }
 
 /** "is above 500,000", "is ZOR, ZEXP or RE", "is not EUR", "starts with Z9". */
-function conditionWords(t: FirstTest, reads391 = false): string {
-  const either = (list: readonly string[]) => joinWords(list.map(valueWords)).replace(/ and ([^,]+)$/, ' or $1');
-  if (isLimit(t)) return `is ${OPERATOR_WORDS[t.op]} ${numberWords(t.values[0])}`;
+function conditionWords(t: FirstTest, reads391 = false, reads392 = false): string {
+  const either = (list: readonly string[]) => joinWords(list.map((x) => valueWords(x, reads392))).replace(/ and ([^,]+)$/, ' or $1');
+  if (isLimit(t)) return `is ${OPERATOR_WORDS[t.op]} ${numberWords(t.values[0], reads392)}`;
   if (t.op === '<>') return `is not ${either(t.values)}`;
   if (reads391 && t.op === 'CP') return t.values.map(patternPredicate).join(' or ');
   if (reads391 && t.op === 'NP') return t.values.map(patternPredicateNot).join(' and ');
@@ -1798,7 +1728,7 @@ function questionOf(group: QuestionInput[], ctx: PlainContext): RuleQuestion | n
   if (ctx.reads310 && group.length > 1 && money0 && group.every((g, k) => monies[k] !== null || isLimit(g.t))) {
     const limits = [...new Set(group.map((g, k) => {
       const m = monies[k];
-      return m ? `${OPERATOR_WORDS[operatorOf(m.limit)]} ${numberWords(valuesOf(m.limit)[0])} ${m.currency}` : `${OPERATOR_WORDS[g.t!.op]} ${numberWords(g.t!.values[0])}`;
+      return m ? `${OPERATOR_WORDS[operatorOf(m.limit)]} ${numberWords(valuesOf(m.limit)[0], ctx.reads392)} ${m.currency}` : `${OPERATOR_WORDS[g.t!.op]} ${numberWords(g.t!.values[0], ctx.reads392)}`;
     }))];
     return {
       ...base,
@@ -1809,7 +1739,7 @@ function questionOf(group: QuestionInput[], ctx: PlainContext): RuleQuestion | n
     };
   }
   if (group.length > 1 && tests.every(isLimit)) {
-    const limits = [...new Set(tests.map((t) => `${OPERATOR_WORDS[t!.op]} ${numberWords(t!.values[0])}`))];
+    const limits = [...new Set(tests.map((t) => `${OPERATOR_WORDS[t!.op]} ${numberWords(t!.values[0], ctx.reads392)}`))];
     return {
       ...base,
       shape: 'limits',
@@ -1822,7 +1752,7 @@ function questionOf(group: QuestionInput[], ctx: PlainContext): RuleQuestion | n
     return {
       ...base,
       shape: 'values',
-      statement: { text: `The program handles ${theSubject(subject)} ${joinWords(values.map(valueWords))} each in its own way.`, anchors },
+      statement: { text: `The program handles ${theSubject(subject)} ${joinWords(values.map((x) => valueWords(x, ctx.reads392)))} each in its own way.`, anchors },
       ask: 'Are these still the right values?',
     };
   }
@@ -1833,7 +1763,7 @@ function questionOf(group: QuestionInput[], ctx: PlainContext): RuleQuestion | n
   // A constant that filters or sets (3.0.21): what it does, and whether that is still the business's choice.
   if (first.rc.uses.length > 0) {
     const filter = first.rc.uses.some((u) => u.kind === 'filter');
-    const value = valueWords(valuesOf(first.rc.rule.parameters[0])[0] ?? '');
+    const value = valueWords(valuesOf(first.rc.rule.parameters[0])[0] ?? '', ctx.reads392);
     return {
       ...base,
       shape: 'values',
@@ -1848,14 +1778,14 @@ function questionOf(group: QuestionInput[], ctx: PlainContext): RuleQuestion | n
       ...base,
       topic: 'amounts',
       shape: 'limit',
-      statement: { text: `When ${theSubject(money.subject)} is ${OPERATOR_WORDS[operatorOf(money.limit)]} ${numberWords(v)} ${money.currency}, ${outcomeWords(first)}.${more}`, anchors },
+      statement: { text: `When ${theSubject(money.subject)} is ${OPERATOR_WORDS[operatorOf(money.limit)]} ${numberWords(v, ctx.reads392)} ${money.currency}, ${outcomeWords(first)}.${more}`, anchors },
       ask: 'Is the limit still right?',
     };
   }
   const t = first.t;
   const caveat = t && isLimit(t) && t.p.caveat ? ' The code does not say in which currency or unit.' : '';
   const when = t && !t.mixed
-    ? `When ${theSubject(subject)} ${conditionWords(t, ctx.reads391)}`
+    ? `When ${theSubject(subject)} ${conditionWords(t, ctx.reads391, ctx.reads392)}`
     : `When ${phraseOf(t ? conditionFor(first.rc.rule, t.p) : first.rc.rule.label, ctx, first.rc.anchor.lineStart)}`;
   return {
     ...base,

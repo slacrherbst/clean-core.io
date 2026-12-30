@@ -11,6 +11,7 @@ const COLOURS: Readonly<Record<Exclude<keyof Palette, 'font'>, string>> = {
   faint: '--cc-code-muted',
   accent: '--cc-accent',
   accentSoft: '--cc-accent-wash',
+  line: '--cc-line',
   surface: '--cc-surface',
   canvas: '--cc-page',
   arrow: '--cc-field-border',
