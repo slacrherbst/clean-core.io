@@ -1435,7 +1435,7 @@ ${CODE_DRAFT_BUSINESS_RULES}${originalFacts}
         { requestGenerationLease, leasedFillModel, newGenerationRunId, closeGenerationLease },
         { runGeneration },
         { createRunnerVerifier, runnerOverHttp, packageFormatsHook, abapScaffoldCheck, nodeScaffoldCheck },
-        { guardBodyOf, normalizeBodyOf, repairBodyOf, candidateFiles, assembleEngineLed, fillCountsLine, preflightFactsOf },
+        { guardBodyOf, normalizeBodyOf, repairBodyOf, candidateFiles, assembleEngineLed, fillCountsLine, preflightFactsOf, originalCheckOf },
         { sha256Hex },
         { affSchemaSource },
         { preflight },
@@ -1587,6 +1587,8 @@ ${CODE_DRAFT_BUSINESS_RULES}${originalFacts}
           // The generated ABAP object files against abapGit's serializer format (every metadata file the RAP scaffold writes) and
           // SAP's file formats (AFF JSON, against the schemas the weekly sync copies).
           formats: prep.scaffold.track === 'rap' ? packageFormatsHook(affSchemaSource) : undefined,
+          // Each written body against the ABAP it stands for (3.9.3): what is left out goes back to its function.
+          original: originalCheckOf(prep),
         });
         const result = await runGeneration({
           units: prep.fillUnits,

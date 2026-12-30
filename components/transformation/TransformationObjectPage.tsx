@@ -200,6 +200,7 @@ const CHECK_TITLES: Readonly<Record<string, string>> = {
   literals: 'Fixed numbers in the rules',
   'engine-lint': 'Rules for each routine',
   'engine-formats': 'File format',
+  'engine-original': 'Nothing left out',
   'engine-cases': 'Values of the old program',
   'engine-probes': 'Known mistakes',
   'abap-unit': 'The test cases',

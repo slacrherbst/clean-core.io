@@ -298,8 +298,15 @@ export const PLAN_VERSION = 2;
  * stores it first; a call that stands for several effects is an open decision (`stateMergedEffects`). CAP and Node change
  * in one thing both tracks share: a check compared with a constant is raw where that constant is declared, also when
  * another routine writes a variable of the same name (from engine 3.9.0). Nothing signed changes (§12.3).
+ * 29 (30.12.2026, an external review of a generated package): RAP — a written body is compared with its ABAP
+ * (`fill-coverage.ts`): a calculation, a value, a call, an ASSERT, a decision, a message or a table change it neither
+ * carries nor marks sends it back, and the package is partial while one is missing; a call through a reference to a
+ * class or interface of the program names the method per class, with an attribute that holds the class where the object
+ * is created elsewhere, and is an open decision where the source does not say the class (`local-dispatch.ts`); an
+ * amount, a quantity, a rate and a variable the code calculates with are numbers, not text (`field-types.ts`). CAP and
+ * Node are unchanged. Nothing signed changes (§12.3).
  */
-export const SCAFFOLD_VERSION = 28;
+export const SCAFFOLD_VERSION = 29;
 
 /* -------------------------------------------------------------- budgets */
 
@@ -783,10 +790,34 @@ export interface AbapRegionNames {
    */
   checklist?: ChecklistItem[];
   /**
+   * What the unit's ABAP computes, decides, calls and reports besides the checklist (scaffold version 29,
+   * `fill-coverage.ts`): a written body that neither carries nor marks one is not done.
+   */
+  points?: OriginalPoint[];
+  /**
    * Globals the unit's ABAP neither clears nor has filled by a statement (scaffold version 28): a body that CLEARs one
    * loses a value the original keeps, a message above all, and is refused.
    */
   neverCleared?: string[];
+}
+
+/** One point of the original a body has to carry (`fill-coverage.ts`): names by their last part, lower case. */
+export interface OriginalPoint {
+  line: number;
+  /** The statement as the original writes it, shortened. */
+  what: string;
+  kind: 'calculation' | 'value' | 'call' | 'assert' | 'decision' | 'message' | 'table' | 'dynamic' | 'dispatch';
+  /** What the statement writes. */
+  target?: string;
+  /** What it reads. */
+  names: string[];
+  /** The texts it compares with or sets. */
+  literals: string[];
+  /** The method of this class that does it. */
+  method?: string;
+  /** It concerns the routine's own locals only: the body may name them otherwise. */
+  local?: boolean;
+  depth?: number;
 }
 
 /** One effect of the original a body accounts for. */
@@ -1237,8 +1268,8 @@ export type GenerationEvent =
   | { t: 'call'; callId: number; state: 'start' | 'end'; at: number; admitted?: boolean }
   | {
       t: 'check';
-      /** `abap` (3.0.13): abaplint's parser and syntax check of an ABAP candidate. */
-      kind: 'guards' | 'lint' | 'cases' | 'probes' | 'formats' | 'abap' | 'types';
+      /** `abap` (3.0.13): abaplint's parser and syntax check of an ABAP candidate; `original` (3.9.3): each body against its ABAP. */
+      kind: 'guards' | 'lint' | 'cases' | 'probes' | 'formats' | 'abap' | 'types' | 'original';
       total: number;
       failed: number;
       /** Split of `total` (step E): passed, failed, not run — absent on the guards and the lints. */

@@ -35,6 +35,7 @@
 import { readSelect } from './select-clauses';
 import { containerAt, type Container } from '../abap/block-structure';
 import type { AbapStatement } from '../abap/statement-reader';
+import { calculatedType, DERIVED_NUMBER, knownFieldType, readNumericUse, type NumericUse } from './field-types';
 import type { EngineFacts } from './unit-plan';
 
 /** A declaration as the class writes it: `name TYPE …` (the phrase starts with TYPE or LIKE). */
@@ -219,17 +220,32 @@ export const NOT_RELEASED_FIELD_TYPES: Readonly<Record<string, string>> = {
   'knb1-bukrs': 'c LENGTH 4',
 };
 
+/** `typeNotes` value of a component the original declares nowhere: its number type is read from the code. */
+export const DERIVED_NOTE = 'the code';
+const NO_NUMBERS: NumericUse = { names: new Set(), fields: new Set() };
+
+/** The built-in type of `<table>-<field>` ABAP Cloud does not release: what is certain, then what the code says, else text. */
+function builtInOf(was: string, use: NumericUse): string {
+  const field = was.slice(was.lastIndexOf('-') + 1);
+  return NOT_RELEASED_FIELD_TYPES[was] ?? knownFieldType(field) ?? (use.fields.has(was) ? DERIVED_NUMBER : 'string');
+}
+/** The same for a component the original never declares: by its own name in the code. */
+const builtInOfComponent = (table: string, field: string, use: NumericUse): string => {
+  const known = CUSTOMER_TABLE.test(table) ? null : NOT_RELEASED_FIELD_TYPES[`${table}-${field}`] ?? knownFieldType(field);
+  return `TYPE ${known ?? (use.fields.has(`${table}-${field}`) || use.names.has(field) ? DERIVED_NUMBER : 'string')}`;
+};
+
 /** The names a type phrase may keep as `<holder>-<field>`: the system fields (released), and customer names. */
 const KEPT_HOLDER = /^(?:sy|syst|\/?[zy][\w/]*)$/i;
 
 /**
  * A type phrase ABAP Cloud permits (scaffold version 11, the first SAP activation, 15.10.2026: `TYPE rlgrap-filename`
  * — "The use of Table RLGRAP is not permitted"). A component of a table or structure the program does not declare,
- * not a system field and not a customer name, becomes a built-in type (`NOT_RELEASED_FIELD_TYPES`, else `string`; a
- * range or table of one `string`, which `RANGE OF` takes and `c LENGTH n` it does not); an SAP table the access layer
+ * not a system field and not a customer name, becomes a built-in type (`builtInOf`: a number stays a number; a range
+ * or table of one is of `string`, or of `decfloat34` for a number, which `RANGE OF` takes and `c LENGTH n` it does not); an SAP table the access layer
  * reads, as a whole, becomes its row type (`sapRows`). `was` names what the original wrote, null when nothing changed.
  */
-export function cloudPhrase(phrase: string, declared: (name: string) => boolean, sapRows: ReadonlyMap<string, string> = new Map()): { phrase: string; was: string | null } {
+export function cloudPhrase(phrase: string, declared: (name: string) => boolean, sapRows: ReadonlyMap<string, string> = new Map(), use: NumericUse = NO_NUMBERS): { phrase: string; was: string | null } {
   const p = phrase.trim();
   const field = /^TYPE\s+(RANGE\s+OF\s+|(?:STANDARD\s+|SORTED\s+|HASHED\s+)?TABLE\s+OF\s+|LINE\s+OF\s+)?(\/?[\w/]+)-([\w/]+(?:-[\w/]+)*)(\s+WITH\s+[\s\S]*)?$/i.exec(p);
   if (field) {
@@ -237,10 +253,12 @@ export function cloudPhrase(phrase: string, declared: (name: string) => boolean,
     if (KEPT_HOLDER.test(holder) || declared(holder)) return { phrase: p, was: null };
     const was = `${holder}-${field[3].toLowerCase()}`;
     const prefix = (field[1] ?? '').replace(/\s+/g, ' ').trim().toUpperCase();
-    if (!prefix || prefix === 'LINE OF') return { phrase: `TYPE ${NOT_RELEASED_FIELD_TYPES[was] ?? 'string'}`, was };
-    if (prefix === 'RANGE OF') return { phrase: 'TYPE RANGE OF string', was };
+    const type = builtInOf(was, use);
+    if (!prefix || prefix === 'LINE OF') return { phrase: `TYPE ${type}`, was };
+    const line = /^(?:p |decfloat)/.test(type) ? DERIVED_NUMBER : 'string';
+    if (prefix === 'RANGE OF') return { phrase: `TYPE RANGE OF ${line}`, was };
     // A sorted or hashed key names components a string line does not have: a standard table with the default key.
-    return { phrase: 'TYPE STANDARD TABLE OF string WITH DEFAULT KEY', was };
+    return { phrase: `TYPE STANDARD TABLE OF ${line} WITH DEFAULT KEY`, was };
   }
   const whole = /^TYPE\s+((?:STANDARD\s+|SORTED\s+|HASHED\s+)?TABLE\s+OF\s+|LINE\s+OF\s+)?(\/?[\w/]+)(\s+WITH\s+[\s\S]*)?$/i.exec(p);
   const row = whole ? sapRows.get(whole[2].toLowerCase()) : undefined;
@@ -595,6 +613,7 @@ export function readRapContract(
   const namedByPhrase = new Map<string, string>();
   const usedNames = new Set<string>([...reserved].map((r) => r.toLowerCase()));
   const typeNotes = new Map<string, string>();
+  const use = readNumericUse(statements);
 
   // ---- ABAP Cloud has no type of an SAP table, nor a component of one (scaffold version 11, the first SAP activation)
   const rowTypeOf = new Map<string, string>();
@@ -615,16 +634,17 @@ export function readRapContract(
   // ancestor (`cx_static_check`), which the class can name.
   const ownTypes = localObjectTypes(statements);
   const localRef = (phrase: string): { phrase: string; was: string } | null => {
-    const m = /^TYPE\s+REF\s+TO\s+([\w/]+)\s*$/i.exec(phrase.trim());
+    // Also as the row of a table: `TYPE STANDARD TABLE OF REF TO lcl_step WITH EMPTY KEY`.
+    const m = /^(TYPE\s+(?:(?:STANDARD\s+)?TABLE\s+OF\s+)?REF\s+TO)\s+([\w/]+)(\s+WITH\s+[\s\S]+)?\s*$/i.exec(phrase.trim());
     if (!m || !options.selfClass) return null;
-    const target = ownTypes.get(m[1].toLowerCase());
+    const target = ownTypes.get(m[2].toLowerCase());
     if (target === undefined) return null;
-    return { phrase: `TYPE REF TO ${target ?? options.selfClass}`, was: `REF TO ${m[1].toLowerCase()}` };
+    return { phrase: `${/TABLE/i.test(m[1]) ? m[1].replace(/\s+/g, ' ') : 'TYPE REF TO'} ${target ?? options.selfClass}${m[3] ?? ''}`, was: `REF TO ${m[2].toLowerCase()}` };
   };
   const cloud = (phrase: string, local?: ReadonlyMap<string, string>, localTypes?: ReadonlySet<string>) => {
     const own = localRef(phrase);
     if (own) return own;
-    const c = cloudPhrase(phrase, (h) => typeNames.has(h) || globalScope.has(h) || !!local?.has(h) || !!localTypes?.has(h), rowTypeOf);
+    const c = cloudPhrase(phrase, (h) => typeNames.has(h) || globalScope.has(h) || !!local?.has(h) || !!localTypes?.has(h), rowTypeOf, use);
     if (c.was && rowTypeOf.has(c.was)) rowUsed.add(c.was);
     return c;
   };
@@ -751,7 +771,7 @@ export function readRapContract(
             ? m[2].toLowerCase()
             : null;
       const c = cloud(`TYPE RANGE OF ${named ?? 'string'}`);
-      const rangeOf = c.was ? 'string' : named ?? 'string';
+      const rangeOf = c.was ? /RANGE OF (\w+)/.exec(c.phrase)?.[1] ?? 'string' : named ?? 'string';
       const phrase = c.phrase;
       const was = c.was ? { was: c.was } : {};
       if (kw === 'SELECT-OPTIONS') selection.push({ name, phrase, line: st.lineStart, kind: 'range', rangeOf, ...was });
@@ -952,6 +972,13 @@ export function readRapContract(
         const r = resolveIn(`LIKE LINE OF ${inline[1]}`, locals);
         locals.set(inline[2].toLowerCase(), r ?? '');
       }
+      // `DATA(lv_half) = gv_gap / 2`: a calculation is a number, never text (release 3.9.3).
+      const computed = /^(?:DATA|FINAL)\(\s*([\w/]+)\s*\)\s*=\s*([\s\S]+)$/i.exec(s.text);
+      if (computed && !locals.has(computed[1].toLowerCase())) {
+        const type = calculatedType(computed[2], (o) => /^sy-(?:tabix|index|subrc|dbcnt)$/i.test(o) || /^TYPE\s+i$/i.test(locals.get(o.toLowerCase()) ?? globalScope.get(o.toLowerCase()) ?? ''));
+        if (type) locals.set(computed[1].toLowerCase(), `TYPE ${type}`);
+        continue;
+      }
       if (s.keyword === 'TYPES') {
         const m = /^TYPES\s*:?\s*(?:BEGIN\s+OF\s+)?([\w/]+)/i.exec(s.text);
         if (m && !/^TYPES\s*:?\s*END\s+OF/i.test(s.text)) localTypes.add(m[1].toLowerCase());
@@ -983,15 +1010,39 @@ export function readRapContract(
     return named ? structureComponents({ types }, named)?.find((c) => c.name.toLowerCase() === component)?.phrase ?? null : null;
   };
 
+  /** A component whose number type comes from how the code uses it: the class says so. */
+  const noteDerived = (c: { name: string; phrase: string }) => {
+    if (c.phrase === `TYPE ${DERIVED_NUMBER}`) typeNotes.set(`TYPES ${c.name} ${c.phrase}`, DERIVED_NOTE);
+  };
+
   // ---- customer tables the package does not ship (acceptance run 4): a structure of the class under their name
-  const customerTables = customerTablesOf(facts, typeNames, globalScope, scopeOf, (phrase, scope) => resolveIn(phrase, scope), componentOf).filter(
+  const customerTables = customerTablesOf(facts, typeNames, globalScope, scopeOf, (phrase, scope) => resolveIn(phrase, scope), componentOf, use).filter(
     // A class's types and attributes share one namespace: a table named like a global of the original stays out.
     (t) => !usedNames.has(t.name),
   );
   for (const t of customerTables) {
-    for (const c of t.components) c.phrase = cloud(c.phrase).phrase;
-    if (t.components.length > 0) types.push(`TYPES BEGIN OF ${t.name}`, ...t.components.map((c) => `TYPES ${c.name} ${c.phrase}`), `TYPES END OF ${t.name}`);
-    else types.push(`TYPES ${t.name} TYPE string`);
+    for (const c of t.components) {
+      c.phrase = cloud(c.phrase).phrase;
+      noteDerived(c);
+    }
+    const block = t.components.length > 0 ? [`TYPES BEGIN OF ${t.name}`, ...t.components.map((c) => `TYPES ${c.name} ${c.phrase}`), `TYPES END OF ${t.name}`] : [`TYPES ${t.name} TYPE string`];
+    // Before the first type that names it (`TYPES factor TYPE zmm_ctl-factor`), at the top level: a class knows a type only from its line on.
+    const naming = types.findIndex((x) => new RegExp(`\\b(?:TYPE|LIKE|OF)\\s+${escapeRe(t.name)}(?![\\w/])`, 'i').test(x));
+    const own = t.components.some((c) => [...typeNames].some((n) => new RegExp(`(?<![\\w-])${escapeRe(n)}(?![\\w-])`, 'i').test(c.phrase)));
+    if (naming < 0 || own) types.push(...block);
+    else {
+      let at = naming;
+      for (let i = naming, depth = 0; i >= 0; i--) {
+        if (/^TYPES END OF /i.test(types[i])) depth++;
+        else if (/^TYPES BEGIN OF /i.test(types[i])) {
+          if (depth === 0) at = i;
+          else depth--;
+        }
+      }
+      types.splice(at, 0, ...block);
+      const row = firstRowUse as number | null;
+      if (row !== null && row >= at) firstRowUse = row + block.length;
+    }
     typeNames.add(t.name);
     usedNames.add(t.name);
     typeDefs.set(t.name, t.components.length > 0 ? 'STRUCTURE' : 'TYPE string');
@@ -1015,10 +1066,8 @@ export function readRapContract(
     const blocks: string[] = [];
     for (const [table, name] of rowTypeOf) {
       const known = [...(fields.get(table) ?? new Map<string, string | null>())].filter(([f]) => /^[a-z_]\w*$/i.test(f));
-      const components = known.map(([f, phrase]) => {
-        const builtin = NOT_RELEASED_FIELD_TYPES[`${table}-${f}`];
-        return { name: f, phrase: cloud(phrase ?? (builtin ? `TYPE ${builtin}` : 'TYPE string')).phrase };
-      });
+      const components = known.map(([f, phrase]) => ({ name: f, phrase: cloud(phrase ?? builtInOfComponent(table, f, use)).phrase }));
+      components.forEach(noteDerived);
       if (components.length === 0 && !rowUsed.has(table)) {
         sapRows.push({ table, rowType: null, components });
         continue;
@@ -1089,6 +1138,7 @@ function customerTablesOf(
   scopeOf: (routine: string, line?: number) => RoutineScope,
   resolve: (phrase: string, scope: ReadonlyMap<string, string> | null) => string | null,
   componentOf: ComponentOf,
+  use: NumericUse,
 ): CustomerTable[] {
   const { statements } = facts;
   const isCustomer = (n: string) => CUSTOMER_TABLE.test(n) && !declaredTypes.has(n.toLowerCase());
@@ -1105,7 +1155,7 @@ function customerTablesOf(
   const fields = tableFieldsOf(facts, tables, globalScope, scopeOf, resolve, componentOf, null);
   return [...tables].sort().map((name) => ({
     name,
-    components: [...fields.get(name)!].map(([f, phrase]) => ({ name: f, phrase: phrase ?? 'TYPE string' })),
+    components: [...fields.get(name)!].map(([f, phrase]) => ({ name: f, phrase: phrase ?? builtInOfComponent(name, f, use) })),
   }));
 }
 
