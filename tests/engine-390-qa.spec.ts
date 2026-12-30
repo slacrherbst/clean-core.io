@@ -259,4 +259,5 @@ test('a call between a read and the test of sy-subrc ends the search for what se
   expect(asked('PERFORM check_status.', BEFORE)).toBe('Customer found?');
   expect(asked('lo_check->run( ).', NOW)).toBe('Call successful?');
   expect(asked('CLEAR gv_text.', NOW)).toBe('Customer found?');
+  expect(asked('IF gv_log = 1. PERFORM add_log. ENDIF.', NOW)).toBe('Customer found?');
 });
