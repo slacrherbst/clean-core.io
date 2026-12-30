@@ -1,6 +1,7 @@
 import fs from 'fs';
 import path from 'path';
 import type { Page } from '@playwright/test';
+import { openFold } from './helpers/folds';
 import { test, expect } from './helpers/test';
 import { seedStageProject, signInThroughForm, type SeededProject } from './helpers/seed-project';
 import { adminMergeDoc } from './helpers/admin-seed';
@@ -126,10 +127,13 @@ test.describe('the IT view tells effort, risk and coverage apart', () => {
     await adminMergeDoc('projects', acct.projectId, { ...common, auditMetadata: { inputFingerprint: { fileName: FILE } } });
     await adminMergeDoc(`projects/${acct.projectId}/runs`, acct.runId, common);
   };
+  const reading = (page: Page, key: string) => page.locator(`[data-score-reading="${key}"]`);
   const open = async (page: Page) => {
     await page.goto(`/project/${acct.projectId}/analyze?view=it`, { waitUntil: 'domcontentloaded' });
     const answer = page.locator('[data-analysis-answer]');
-    await expect(answer.locator('[data-facet="levels"]')).toContainText("from SAP's catalog", { timeout: 90_000 });
+    // The opening card says the four in words; their details stand under the score (3.9.3, ADR-153).
+    await openFold(page, '[data-score-reading="levels"]', 90_000);
+    await expect(reading(page, 'levels')).toContainText("from SAP's catalog", { timeout: 90_000 });
     return answer;
   };
 
@@ -151,23 +155,20 @@ test.describe('the IT view tells effort, risk and coverage apart', () => {
     await page.setViewportSize({ width: 1440, height: 1000 });
     await signInThroughForm(page, acct);
     const answer = await open(page);
-    const box = answer.locator('[data-analyze-it-scorebox]');
-    await expect(box).toContainText('Effort to reach clean core');
-    await expect(box).toContainText('Clean Core Score of the signed run');
-    await expect(box).toContainText('it does not measure risk');
+    await expect(answer.locator('[data-facet="effort"]')).toContainText('How much has to change. A grade, not a percentage.');
+    await expect(page.locator('[data-analyze-score-detail]')).toContainText('Clean Core Score of the signed run');
 
-    // Four facets as before, in the order effort's two neighbours come first.
-    expect(await answer.locator('[data-facet]').evaluateAll((els) => els.map((el) => el.getAttribute('data-facet')))).toEqual(['risk', 'coverage', 'levels', 'route']);
+    // Four facts, effort first and its two neighbours after it.
+    expect(await answer.locator('[data-facet]').evaluateAll((els) => els.map((el) => el.getAttribute('data-facet')))).toEqual(['effort', 'risk', 'coverage', 'route']);
     const expected = riskReading(signed(RISKY, APP_VERSION).evidence.findings, APP_VERSION);
     expect(expected.classes).toHaveLength(3);
     expect(expected.unreached).toBe(1);
-    const risk = answer.locator('[data-facet="risk"]');
+    await expect(answer.locator('[data-facet="risk"]')).toContainText(`${expected.critical} critical, ${expected.high} high`);
+    await expect(answer.locator('[data-facet="risk"]')).not.toContainText(/points|of 100|%/);
+    const risk = reading(page, 'risk');
     await expect(risk).toContainText(`${expected.serious}`);
     await expect(risk).toContainText(`${expected.critical} Critical, ${expected.high} High`);
     await expect(risk).toContainText('1 in code no run reaches is not counted.');
-    await expect(risk.locator('[data-chart-segment]')).toHaveCount(3);
-    const name = `Critical and High findings by class: ${expected.classes.map((c) => `${c.count} ${c.label}`).join(', ')}.`;
-    await expect(risk.getByRole('img', { name })).toBeVisible();
     for (const c of expected.classes) await expect(risk).toContainText(`${c.count} ${c.label}`);
     // The facet carries no points and no grade.
     await expect(risk).not.toContainText(/points|of 100|%/);
@@ -175,14 +176,9 @@ test.describe('the IT view tells effort, risk and coverage apart', () => {
     await noOverflow(page);
     await shoot(page, 'risky');
 
-    // It is a link to the findings list, by keyboard too.
-    await risk.focus();
-    await page.keyboard.press('Enter');
-    await expect(page).toHaveURL(/#analyze-kinds$/);
-
-    // The Management view names the same figure.
+    // The findings list says the same kinds, one fold away. The Management view names the same figure.
     await page.goto(`/project/${acct.projectId}/analyze?view=management`, { waitUntil: 'domcontentloaded' });
-    await expect(page.locator('[data-facet="risk"]')).toContainText(`${expected.serious}serious findings`, { timeout: 90_000 });
+    await expect(page.locator('[data-u3-opening]')).toContainText(new RegExp(`${expected.serious} serious weak spots?`), { timeout: 90_000 });
   });
 
   test('none: a calm zero that says what was checked, never "safe"', async ({ page }) => {
@@ -190,11 +186,13 @@ test.describe('the IT view tells effort, risk and coverage apart', () => {
     await seed(CALM);
     await signInThroughForm(page, acct);
     const answer = await open(page);
-    const risk = answer.locator('[data-facet="risk"]');
+    await expect(answer.locator('[data-facet="risk"]')).toContainText('nothing critical or high found');
+    await expect(answer.locator('[data-facet="risk"]')).not.toContainText(/safe|no risk/i);
+    await expect(answer.locator('[data-facet="coverage"]')).toContainText('everything was read');
+    const risk = reading(page, 'risk');
     await expect(risk).toContainText('None in what the engine checks.');
     await expect(risk).not.toContainText(/safe|no risk/i);
-    await expect(risk.locator('[data-chart-segment]')).toHaveCount(0);
-    await expect(answer.locator('[data-facet="coverage"]')).toContainText('Every construct read was within the engine’s checks.');
+    await expect(reading(page, 'coverage')).toContainText('Every construct read was within the engine’s checks.');
     await noOverflow(page);
     await shoot(page, 'calm');
   });
@@ -204,16 +202,18 @@ test.describe('the IT view tells effort, risk and coverage apart', () => {
     await seed(PARTIAL);
     await signInThroughForm(page, acct);
     const answer = await open(page);
-    const coverage = answer.locator('[data-facet="coverage"]');
+    await expect(answer.locator('[data-facet="coverage"]')).toContainText('6 places could not be read');
+    await expect(answer.locator('[data-facet="coverage"]')).toContainText('3 parts of the program were never uploaded.');
+    const coverage = reading(page, 'coverage');
     await expect(coverage).toContainText('places not assessed');
     await expect(coverage).toContainText('4 kinds, 20 points off the score.');
     await expect(coverage).toContainText('Not in the upload: ZSHIP_SPLIT_TOP, ZSHIP_SPLIT_F01 and 1 more.');
     await expect(coverage).not.toContainText('%');
-    await expect(coverage.getByRole('img', { name: /^Of \d+ statements read, \d+ assessed and 6 not assessed\.$/ })).toBeVisible();
+    await expect(coverage).toContainText(/\d+ statements were read\./);
     await noOverflow(page);
     await shoot(page, 'partial');
-    await coverage.click();
-    await expect(page).toHaveURL(/#not-determined$/);
+    // Each missing part has its own card under "What could not be read".
+    await expect(page.locator('#not-determined')).toContainText('ZSHIP_SPLIT_TOP');
   });
 
   test('a run of an older engine says what it did not record', async ({ page }) => {
@@ -221,7 +221,8 @@ test.describe('the IT view tells effort, risk and coverage apart', () => {
     await seed(RISKY, 'v3.0.10');
     await signInThroughForm(page, acct);
     const answer = await open(page);
-    await expect(answer.locator('[data-facet="risk"]')).toContainText('Which routines a run reaches was not recorded.');
+    await expect(answer.locator('[data-facet="risk"]')).toBeVisible();
+    await expect(reading(page, 'risk')).toContainText('Which routines a run reaches was not recorded.');
   });
 });
 

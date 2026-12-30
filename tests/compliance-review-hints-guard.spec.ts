@@ -1,3 +1,4 @@
+import { openFold } from './helpers/folds';
 import { test, expect } from './helpers/test';
 import fs from 'fs';
 import path from 'path';
@@ -440,7 +441,7 @@ test.describe('the panel a reader actually meets', () => {
     // One action deeper since the stage leads with its answer (§2.11): folded, not removed.
     // A part of the folded "Technical detail" since 02.10.2026; the inventory itself is the
     // IT view's since ADR-093 (Q4), the levels and the hints stay here.
-    await page.locator('#analyze-technical-detail [data-cc-disclosure-trigger]').first().click({ timeout: 60000 });
+    await openFold(page, '#analyze-technical-detail h3');
     await expect(page.getByRole('heading', { level: 3, name: /Clean core levels A–D per object and compliance hints/ })).toBeVisible();
 
     const panel = page.locator('[data-compliance-hints]');

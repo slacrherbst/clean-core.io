@@ -143,8 +143,8 @@ test.describe('a stored analysis with amounts in its prose', () => {
     // Closed again, so the page is read as shown; it is opened once more for the download below.
     await page.keyboard.press('Escape');
     // The model's summary is folded since 02.10.2026; open it, so the prose is read as shown.
-    await page.locator('#analyze-summary [data-cc-disclosure-trigger]').first().click();
-    await expect(page.locator('#analyze-summary [data-cc-disclosure-region]').first()).toBeVisible();
+    await page.locator('#analyze-summary > summary').click();
+    await expect(page.locator('#analyze-summary')).toHaveAttribute('open', /.*/);
     const text = await page.locator('body').innerText();
     for (const amount of AMOUNTS) expect(text, `the stage shows ${amount}`).not.toContain(amount);
     // Not vacuous: the prose is on the page, with its amount replaced.
