@@ -273,7 +273,7 @@ ENDFORM.
 
 test('no package is complete and incomplete at once', () => {
   const engine = (over: Partial<EngineLedRecord>) => ({
-    path: 'engine-led' as const, contextDigest: null,
+    path: 'engine-led' as const, fallbackReason: null, basis: [], elapsedMs: null, contextDigest: null,
     engine: {
       status: 'complete', units: 8, written: 7, repaired: 0, failing: [], notWritten: [], empty: [], checks: [], notRun: [], scaffoldFindings: [], sapIds: [],
       callsUsed: 3, budget: 6, rounds: 0, stop: 'done', scaffoldVersion: 28, scaffoldDigest: 'a'.repeat(64), planDigest: 'b'.repeat(64), ...over,
