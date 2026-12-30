@@ -21,6 +21,7 @@ import { buildRapScaffold } from '@/lib/transformation/scaffold-rap';
 import { buildProcessSkeleton } from '@/lib/abap/process-skeleton';
 import { deletesWithoutFrom, withFromInDeletes } from '@/lib/abap/delete-without-from';
 import { tablesOfRun } from '@/lib/abap/run-reading';
+import { displayBody } from '@/lib/transformation/display-units';
 
 /** QA round 1 of v3.9.2 (review of a827dee67): one case per confirmed finding. Server-free. */
 const ROOT = path.resolve(__dirname, '..');
@@ -67,7 +68,9 @@ test.describe('what the code proves about its caller', () => {
     const of = (code: string) => buildAbapEvidence(code, 'ZT.abap', 'private', undefined, V).findings.find((f) => /output control/.test(f.title))!;
     expect(of(`REPORT zt.\n${form}`).title).toBe('Possible processing routine of output control (VALIDATE)');
     expect(of(`REPORT zt.\n${form}`).technicalDetail).toContain('the only sign');
-    expect(of(`REPORT zt.\nTABLES nast.\n${form}`).title).toBe('Processing routine of output control (VALIDATE)');
+    // NAST elsewhere in the program says nothing about this routine; read by it, or by a routine it performs, it does.
+    expect(of(`REPORT zt.\nTABLES nast.\nSTART-OF-SELECTION.\n  SELECT SINGLE * FROM nast.\n  WRITE nast-objky.\n${form}`).title).toBe('Possible processing routine of output control (VALIDATE)');
+    for (const code of ['FORM entry USING return_code us_screen.\n  p = nast-objky.\nENDFORM.', 'FORM entry USING return_code us_screen.\n  PERFORM read.\nENDFORM.\nFORM read.\n  p = nast-objky.\nENDFORM.']) expect(of(`REPORT zt.\nTABLES nast.\n${code}\n`).title).toBe('Processing routine of output control (ENTRY)');
   });
 });
 
@@ -120,9 +123,23 @@ test.describe('the library of standard functions', () => {
     }
   });
 
+  test('what a program is named depends on its own signs, and two functions of SAP stay two', () => {
+    // A changed order alone is no release of blocked documents; with the words of the task the entry is still there.
+    const change = "CALL FUNCTION 'BAPI_SALESORDER_CHANGE' EXPORTING salesdocument = p.\n";
+    expect(ids(`*& Change the requested date\nREPORT z_date.\n${change}`)).toEqual([]);
+    const weights = STANDARD_LIBRARY.flatMap((e) => e.signs.functions.filter(([f]) => f === 'BAPI_SALESORDER_CHANGE').map(([, w]) => w));
+    expect(weights.length).toBeGreaterThan(0);
+    expect(new Set(weights)).toEqual(new Set([1]));
+    // Retention and destruction of data is not the blocking of a partner; labels and contracts likewise.
+    const group = (id: string) => STANDARD_LIBRARY.find((e) => e.id === id)!.same;
+    for (const id of ['personal-data-blocking', 'retention-and-blocking', 'goods-receipt-labels', 'label-printing', 'contract-cancellation-renewal', 'service-contract-renewal']) expect(group(id), id).toBeUndefined();
+    const ilm = ids("*& Information lifecycle management: destroy data after the retention period\nREPORT z_ilm.\nDATA lo TYPE REF TO cl_ilm_destruction_db_run.\nCALL FUNCTION 'ILM_DESTRUCTION'.\n");
+    expect(ilm).not.toContain('personal-data-blocking');
+  });
+
   test('the build keeps grades, left-out entries, sources and the curated weights', () => {
     const entry = (id: string, grade: string, functions: string[]) => ({
-      id, area: 'x', grade, task: `Task ${id}.`, does: 'Does it.', name: `Name ${id}`, german: `Aufgabe ${id}`, where: 'Here', editions: 'both', check: ['Which?'],
+      id, area: 'x', grade, task: `Task ${id}.`, does: 'Does it.', name: `Name ${id}`, german: `Aufgabe ${id}`, where: 'In the private edition and the public edition', editions: 'both', check: ['Is it in the Public Edition?'], typicalGaps: ['Not in the private edition'],
       source: 'github.com/SAP/abap-atc-cr-cv-s4hc', evidence: [{ source: 'github.com/SAP/abap-atc-cr-cv-s4hc Apache-2.0', ref: 'FUNC X' }],
       signals: { words: [id], tables: [], fields: ['MARD-LFMON'], functions, transactions: [] },
     });
@@ -134,6 +151,7 @@ test.describe('the library of standard functions', () => {
       const built = JSON.parse(fs.readFileSync(path.join(dir, 'lib/generated/standard-library.json'), 'utf8'));
       expect(built.map((e: { id: string }) => e.id)).toEqual(['b-two', 'exchange-rate-import']);
       expect(built[1]).toMatchObject({ same: 'exchange-rate-import', sources: [{ label: 'SAP/abap-atc-cr-cv-s4hc (Apache-2.0)', ref: 'FUNC X', url: 'https://github.com/SAP/abap-atc-cr-cv-s4hc' }] });
+      expect(built[1]).toMatchObject({ where: 'In SAP Cloud ERP Private and SAP Cloud ERP', gaps: ['Not in SAP Cloud ERP Private'], check: ['Is it in SAP Cloud ERP?'] });
       expect(built[1].signs.functions[0]).toEqual(['GUI_DOWNLOAD', 1]);
       expect(built[1].signs.functions[1][1]).toBeGreaterThan(5);
       expect(built[1].signs.fields).toEqual([['MARD-LFMON', 1]]);
@@ -197,6 +215,9 @@ test.describe('DELETE on an SAP table without FROM', () => {
       const facts = readEngineFacts(code, V);
       expect(facts.graph.databaseWrites.map((w) => w.table)).toEqual(['BSEG']);
       expect(facts.source).toBe(code);
+      // The design names the objects the scaffold writes for it.
+      expect(rapDeliveredFromSource(code, V)!.variant).toBe('managed-bo');
+      expect(rapDeliveredFromSource(code, '3.9.1')!.variant).toBe('custom-entity');
       expect(titles(code, '3.9.1').some((t) => t.includes('BSEG'))).toBe(false);
     }
     // Written with FROM, the finding has nothing to say about it.
@@ -250,13 +271,34 @@ ENDFORM.
     expect(show(GROUPS, '3.9.1')).toContain('@cc-fill');
   });
 
-  test('a list of some rows is the engine\'s too, and the filter stays an open decision', () => {
-    for (const body of [SOME, '.\n    IF gs_item-menge > 0.\n      WRITE: / gs_item-matnr.\n    ENDIF.']) {
-      expect(show(body)).not.toContain('@cc-fill');
-      expect(show(body)).toMatch(/@cc-decision WRITE OF GT_ITEM \(L\d+\): the original lists only some rows/);
-    }
+  test('rows the head of the loop leaves out: the body says that the list is not filtered yet, beside the open decision', () => {
+    expect(show(SOME)).not.toContain('@cc-fill');
+    expect(show(SOME)).toMatch(/@cc-decision WRITE OF GT_ITEM \(L\d+\): the original lists only some rows/);
+    expect(show(SOME)).toContain('The list is not filtered yet');
+    // Without a decision above it the engine does not write the body.
+    expect(show(" WHERE menge > 0.\n    WRITE: / 'one'.")).toContain('@cc-fill');
     // A later routine may read the last row that fits.
     expect(show(SOME)).toContain('LOOP AT gt_item INTO gs_item WHERE menge > 0.\n    ENDLOOP.');
+  });
+
+  test('a condition around a row, a value or a display is not the engine\'s to drop', () => {
+    const written = (body: string) => displayBody({
+      statements: readStatements(`${body}\n`), isLocal: () => false, declaredAs: () => '', listShape: true,
+      isGlobalTable: (n) => n === 'gt_item', isGlobal: (n) => ['gt_item', 'gs_item', 'gv_n'].includes(n),
+    });
+    const loop = (body: string) => `LOOP AT gt_item INTO gs_item.\n${body}\nENDLOOP.`;
+    const row = 'WRITE: / gs_item-matnr.';
+    expect(written(loop(row))).not.toBeNull();
+    for (const body of [
+      loop(`IF gs_item-menge > 0.\n${row}\nENDIF.`), loop(`CASE gs_item-matkl.\nWHEN 'A'.\n${row}\nENDCASE.`), loop(`ON CHANGE OF gs_item-matkl.\n${row}\nENDON.`),
+      loop(`CHECK gs_item-menge > 0.\n${row}`), loop(`IF gs_item-menge = 0.\nCONTINUE.\nENDIF.\n${row}`), `IF gv_n > 0.\n${loop(row)}\nENDIF.`,
+      `${loop(row)}\nIF gv_n > 0.\nWRITE: / gv_n.\nENDIF.`, `${loop(row)}\nIF gv_n > 0.\nCALL FUNCTION 'REUSE_ALV_GRID_DISPLAY' TABLES t_outtab = gt_item.\nENDIF.`,
+    ]) expect(written(body), body).toBeNull();
+    expect(written(`${loop(row)}\nIF sy-subrc <> 0.\nWRITE: / 'Nothing found'.\nENDIF.`)).not.toBeNull();
+    // In the package: the routine has a region for the model, and the decision stands above it.
+    const body = show('.\n    IF gs_item-menge > 0.\n      WRITE: / gs_item-matnr.\n    ELSE.\n      WRITE: / gs_item-matkl.\n    ENDIF.');
+    expect(body).toContain('@cc-fill');
+    expect(body).toContain('@cc-decision WRITE OF GT_ITEM');
   });
 
   test('another effect in the loop leaves the routine to the model', () => {
