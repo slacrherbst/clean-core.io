@@ -277,7 +277,7 @@ export function deliveryFolders(f: FolderFacts): DeliveryFolder[] {
       pill: f.code === null ? notYet : f.codeStale ? { text: 'Out of date', tone: 'warning' } : f.code === 'key-user' ? { text: 'Done', tone: 'info' } : { text: 'Draft', tone: 'warning' },
       know: f.code === 'key-user' ? 'Nothing is built here. A key user sets it up in the system and checks it there.' : 'Do not use it in daily work. A developer has to read, activate and test it.',
       files: [
-        file('code', f.code === 'key-user' ? 'The step list' : 'The program objects', f.code === null ? 'none yet' : f.code === 'key-user' ? 'with a check for each step' : f.code === 'abap' ? 'ready to import into a development system' : 'a project for the SAP Business Technology Platform', f.code === 'key-user' ? 'docs/key-user-steps.md' : 'src/'),
+        file('code', f.code === 'key-user' ? 'The step list' : 'The program objects', f.code === null ? 'none yet' : f.code === 'key-user' ? 'with a check for each step' : f.code === 'abap' ? 'ready to import into a development system' : 'a project for SAP BTP', f.code === 'key-user' ? 'docs/key-user-steps.md' : 'src/'),
         ...has(f.code === 'abap' && file('abapgit', 'Import settings', 'so that SAP finds the objects', '.abapgit.xml'), f.zip && file('guide', 'Guide for developers', 'rules for this route, with the SAP tables the program uses', 'docs/developer-guidelines.md')),
       ],
       empty: '',
