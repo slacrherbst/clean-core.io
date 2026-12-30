@@ -17,6 +17,7 @@ import { GLOSSARY_ROWS } from '../../lib/business-language/glossary.data';
 import { parseRows } from '../../lib/business-language/rows';
 import { ENGLISH_NAME_WORDS, ENGLISH_NAME_WORDS_391, ENGLISH_VERBS, NAME_STEMS, NAME_STEMS_391 } from '../../lib/business-language/words';
 import { NOT_IMPORTED, PREFERRED } from './review';
+import { templateText } from './template-text';
 
 interface Collected { term: string; plural: string; area: string; kind: string; synonyms: string[]; german: string[]; ambiguous?: boolean; ambiguousWords?: string[]; sources: string[] }
 
@@ -81,8 +82,6 @@ for (const c of terms) {
   if (!isKnown) names.push([term, KIND[c.kind] ?? c.kind, synonyms.join('; ')].join('|'));
 }
 
-/** Rows as the text of a template literal: nothing in them ends the literal or is evaluated. */
-const literal = (lines: readonly string[]) => lines.join('\n').replace(/[\\`]|\$\{/g, '\\$&');
 const write = (name: string, content: string) => fs.writeFileSync(path.join(process.cwd(), 'lib/business-language', name), content);
 write('glossary-public.data.ts', `/**
  * Business terms from public sources, written by \`scripts/glossary/import-terms.ts\` — do not edit; what the review left
@@ -91,7 +90,7 @@ write('glossary-public.data.ts', `/**
  * taken, no sentence; sources and licences: THIRD-PARTY-NOTICES.md.
  */
 export const GLOSSARY_PUBLIC_ROWS = \`
-${literal(rows)}
+${templateText(rows)}
 \`;
 `);
 write('glossary-names.data.ts', `/**
@@ -99,7 +98,7 @@ write('glossary-names.data.ts', `/**
  * One row per term: \`term | kind | other English names\`. Read by \`glossary-full.ts\` only; no label needs it.
  */
 export const GLOSSARY_NAME_ROWS = \`
-${literal(names)}
+${templateText(names)}
 \`;
 `);
 console.log(`${collected.length} collected, ${rows.filter((r) => !r.startsWith('+')).length} new terms, ${rows.filter((r) => r.startsWith('+')).length} known terms with new words, ${words} German words`);

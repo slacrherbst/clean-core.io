@@ -38,9 +38,10 @@ export function waitsForEach(wait: readonly string[], callbacks: readonly (reado
       const u = unitsOf(s.tokens);
       const to = u[0] === 'ADD' || u[0] === 'APPEND' || u[0] === 'INSERT' ? u[u.lastIndexOf(u[0] === 'INSERT' ? 'TABLE' : 'TO') + 1]
         : u[0] === 'SUBTRACT' ? u[u.lastIndexOf('FROM') + 1] : null;
-      if (to && asked.has(to)) counts = true;
-      else if (asked.has(u[0]) && /^[-+]=$/.test(u[1] ?? '')) counts = true;
-      else if (asked.has(u[0]) && u[1] === '=') { if (u.indexOf(u[0], 2) > 0) counts ||= u.slice(2).some((w) => /^(?:[-+]|&&|BASE)$/.test(w)); else plain.add(u[0]); }
+      // Adding or taking away zero changes nothing.
+      if (to && asked.has(to)) { if (!(/^(?:ADD|SUBTRACT)$/.test(u[0]) && u[1] === '0')) counts = true; }
+      else if (asked.has(u[0]) && /^[-+]=$/.test(u[1] ?? '')) counts ||= u[2] !== '0';
+      else if (asked.has(u[0]) && u[1] === '=') { if (u.indexOf(u[0], 2) > 0) counts ||= u.slice(2).some((w, k, right) => /^(?:[-+]|&&|BASE)$/.test(w) && !(/^[-+]$/.test(w) && right[k + 1] === '0')); else plain.add(u[0]); }
       else if (s.kind === 'Receive') for (let k = 1; k < u.length - 1; k++) if (u[k] === '=' && asked.has(u[k + 1])) plain.add(u[k + 1]);
     }
     if (counts) continue;
