@@ -3,6 +3,7 @@ import { deriveBusinessRules, type BusinessRule } from './abap/business-rule-set
 import { readCallGraphFrom } from './abap/call-graph';
 import { engineReads390Apply } from './abap/engine-reads-390-gate';
 import { readOriginalContract } from './abap/original-contract';
+import { readReachability, unreachedInRoutine } from './abap/reachability';
 import { readStatements } from './abap/statement-reader';
 import { deriveEngineCases, engineCaseOf, type EngineCaseDerivation, type EngineTestCase } from './testing-engine-cases';
 import { materialRules } from './testing-rule-trace';
@@ -82,6 +83,11 @@ function casesOfCarriedCode(source: string, rules: readonly BusinessRule[], fact
     lineEnd: r.lineEnd,
     why: `FORM ${r.routine} (L${r.lineStart}–L${r.lineEnd}) ${LEFT_OUT[r.reason]}`,
   }));
+  // Inside a routine that is carried: the code behind a constant condition or after a statement that always leaves.
+  for (const r of readReachability(source.replace(/\r\n?/g, '\n')).ranges) {
+    const why = unreachedInRoutine(r.why);
+    if (why) notCarried.push({ lineStart: r.lineStart, lineEnd: r.lineEnd, why: `L${r.lineStart}–L${r.lineEnd} ${why}, so the rebuild does not carry it` });
+  }
   return deriveEngineCases(source, rules, { notCarried });
 }
 

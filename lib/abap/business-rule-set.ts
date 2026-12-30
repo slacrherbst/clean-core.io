@@ -6,6 +6,8 @@ import { readDecisionTable } from './decision-table';
 import { isDemoSubject, readDemoSwitches, type DemoSwitches } from './demo-switches';
 import { APP_VERSION } from '../version';
 import { engineReads390Apply } from './engine-reads-390-gate';
+import { sourceForEngine } from './input-hygiene';
+import { readReachability, type Unreached } from './reachability';
 import { readHeaderRules, type HeaderRuleCandidate } from './header-rules';
 import type { ValueFlow } from './deciding-conditions';
 import {
@@ -604,6 +606,8 @@ class RuleSetBuilder {
   private screenRows: ReadonlySet<number>;
   private program: string | null;
   private unreached: Set<string>;
+  /** From engine 3.9.0: why no run reaches a line (`reachability.ts`); null before. */
+  private unreachedAt: ((line: number) => Unreached | null) | null;
   private helpers: Set<string>;
   private cloneOf = new Map<string, number>();
   private index: RuleSetIndex;
@@ -626,6 +630,7 @@ class RuleSetBuilder {
     this.program = this.readProgram();
     this.index = buildIndex(facts, skeleton);
     this.unreached = new Set(skeleton.notDrawn.unreached.map((u) => u.name));
+    this.unreachedAt = engineReads390Apply(engineVersion) ? readReachability(sourceForEngine(source, engineVersion)).at : null;
     this.helpers = new Set(skeleton.notDrawn.technicalHelpers.map((h) => h.name));
     skeleton.notDrawn.clones.forEach((group, i) => {
       for (const name of group.names) this.cloneOf.set(name, i);
@@ -1576,6 +1581,17 @@ class RuleSetBuilder {
       };
     }
     const routine = first.container;
+    const locked = this.unreachedAt && conditions.every((c) => this.unreachedAt!(c.lineStart)) ? this.unreachedAt(first.lineStart) : null;
+    if (locked && !(routine && this.unreached.has(routine))) {
+      return {
+        reason: 'unreached',
+        detail: locked.kind === 'routine'
+          ? `${locked.routine} is not reached from any entry point of this source, so the process skeleton does not draw it.`
+          : locked.kind === 'after'
+          ? `No run comes here: the program always leaves on line ${locked.line} (${locked.statement}), so the process skeleton does not draw it.`
+          : `No run comes here: the condition on line ${locked.line} never lets it${locked.constants.length ? ` (${locked.constants.join(', ')} ${locked.constants.length === 1 ? 'is' : 'are'} fixed in the code)` : ''}, so the process skeleton does not draw it.`,
+      };
+    }
     if (routine && this.unreached.has(routine)) {
       return {
         reason: 'unreached',

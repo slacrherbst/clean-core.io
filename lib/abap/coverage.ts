@@ -153,6 +153,8 @@ export interface CoverageOptions {
    * stands in another routine is a `dynamic-target` gap. The engine passes true from that version.
    */
   scopedConstants?: boolean;
+  /** From 3.9.0 (`ENGINE_READS_390_FROM`): a dynamic target the source closes is named (`readTableDependencies`, `builtNames`). */
+  builtNames?: boolean;
   /**
    * From engine 3.5.5 (`ENGINE_READS_355_FROM`): the `local-function-call` gap names what is assessed — the RFC form
    * and a local call of a module SAP's files list (`answerCall`) — and says this call is in neither group. The engine
@@ -388,7 +390,7 @@ export function assessCoverage(code: string, options: CoverageOptions = {}): Cov
   const unassessed: UnassessedConstruct[] = [];
   const answered: CatalogAnsweredCall[] = [];
   const cut = { multiLineTemplates: options.multiLineTemplates === true };
-  const unresolved = new Set(readTableDependencies(code, { ...cut, scopedConstants: options.scopedConstants === true }).unresolved.map((target) => target.statement));
+  const unresolved = new Set(readTableDependencies(code, { ...cut, scopedConstants: options.scopedConstants === true, builtNames: options.builtNames === true }).unresolved.map((target) => target.statement));
   const carried = includesCarried(code);
   const statements = tokenize(code, cut);
   const macros = options.macroUsesNamed ? macroDefinitions(statements) : new Map<string, number>();

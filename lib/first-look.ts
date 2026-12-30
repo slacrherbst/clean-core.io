@@ -46,7 +46,8 @@
 import { buildProcessFacts } from './abap/process-facts';
 import { skeletonReadFor, type ProcessSkeleton, type SkeletonNode } from './abap/process-skeleton';
 import { deriveBusinessRulesFrom, type BusinessRuleSet } from './abap/business-rule-set';
-import { readTableDependencies, type TableDependency } from './abap/table-dependencies';
+import type { TableDependency } from './abap/table-dependencies';
+import { tablesOfRun } from './abap/run-reading';
 import {
   applyNaming,
   namingContextFrom,
@@ -244,8 +245,8 @@ export interface ProcessReading {
  * the Business card's summary needs to know which tables are read and which
  * are changed, and reading the source twice for it would be a second parse.
  */
-export function readTableAccess(source: string): TableDependency[] {
-  return readTableDependencies(source).dependencies;
+export function readTableAccess(source: string, engineVersion: string | null = APP_VERSION): TableDependency[] {
+  return tablesOfRun(source, engineVersion).dependencies;
 }
 
 /** Which tables this source depends on. */
@@ -254,8 +255,8 @@ export function tablesOf(dependencies: readonly TableDependency[]): Set<string> 
 }
 
 /** Stage 1's work for a caller that needs only the names. */
-export function readTables(source: string): Set<string> {
-  return tablesOf(readTableAccess(source));
+export function readTables(source: string, engineVersion: string | null = APP_VERSION): Set<string> {
+  return tablesOf(readTableAccess(source, engineVersion));
 }
 
 /** Stage 2's own work: the skeleton, and the context a naming applies to. */
@@ -287,7 +288,7 @@ export function readSource(source: string, engineVersion: string | null = APP_VE
     skeleton: process.skeleton,
     context: process.context,
     ruleSet: readRules(source, process, engineVersion),
-    tables: readTables(source),
+    tables: readTables(source, engineVersion),
   };
 }
 

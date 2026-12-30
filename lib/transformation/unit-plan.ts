@@ -32,9 +32,12 @@ import { sha256Hex } from '../artefact-digest';
 import { abapDeliveryOf } from './abap-delivery';
 import { deriveBusinessRules, type BusinessRule, type BusinessRuleSet } from '../abap/business-rule-set';
 import { APP_VERSION } from '../version';
-import { readCallGraphFrom, type CallGraphReport } from '../abap/call-graph';
+import { engineReads390Apply } from '../abap/engine-reads-390-gate';
+import { readReachability, unreachedInRoutine } from '../abap/reachability';
+import { callsOfRun } from '../abap/run-reading';
+import { readCallGraphFrom, type CallGraphReport, type FormDefinition } from '../abap/call-graph';
 import { containerAt, readBlocks, type BlockStructure, type Container } from '../abap/block-structure';
-import { procedureLines, readGuardsFrom, readOriginalContract, type OriginalContract } from '../abap/original-contract';
+import { procedureLines, readOriginalContract, type OriginalContract } from '../abap/original-contract';
 import { readStatements, type AbapStatement } from '../abap/statement-reader';
 import { materialRules, type MaterialRule } from '../testing-rule-trace';
 import { sliceFor } from './abap-slice';
@@ -45,6 +48,7 @@ import { camelName, kebab, pascalName, rapNameOf, titleOf } from './naming';
 
 export { camelName, pascalName };
 import { classifyRoutines, implicitStartOfSelection, type Routine } from './routine-scope';
+import { calledFromOutsideOf } from './routine-scope';
 export { calledFromOutsideOf, methodKey, ownerClassOf, routineKeyOf } from './routine-scope';
 import {
   DENSE_UNITS,
@@ -85,12 +89,29 @@ export interface EngineFacts {
   engineVersion?: string | null;
 }
 
+/**
+ * The statements and calls a target is built from. From engine 3.9.0 (`reachability.ts`) without the effects no run
+ * reaches: no access method, no save sequence and no write for them. An unreached statement keeps its place and loses its
+ * text; the frame of a FORM or METHOD stays, the plan names it as not carried.
+ */
+function reachedEffects(text: string, read: AbapStatement[], blocks: BlockStructure, engineVersion: string | null): Pick<EngineFacts, 'statements' | 'graph'> {
+  const graph = readCallGraphFrom(read, blocks);
+  if (!engineReads390Apply(engineVersion)) return { statements: read, graph };
+  const run = callsOfRun(text, engineVersion);
+  const dead = readReachability(text).statements;
+  return {
+    statements: dead.size ? read.map((s) => (dead.has(s.index) && !/^(?:END)?(?:FORM|METHOD)\b/i.test(s.text) ? { ...s, keyword: '', text: '' } : s)) : read,
+    // A source without an entry point: the FORMs called from outside are read off the unreached ones (`calledFromOutsideOf`).
+    graph: calledFromOutsideOf({ statements: read, blocks, graph }).length ? { ...run, unreachable: graph.unreachable } : run,
+  };
+}
+
 /** `engineVersion`: the engine the rules are read for (3.0.20 demo switches) — the project's run's. */
 export function readEngineFacts(source: string, engineVersion: string | null = APP_VERSION): EngineFacts {
   const text = source.replace(/\r\n?/g, '\n');
-  const statements = readStatements(text);
-  const blocks = readBlocks(statements);
-  const graph = readCallGraphFrom(statements, blocks);
+  const read = readStatements(text);
+  const blocks = readBlocks(read);
+  const { statements, graph } = reachedEffects(text, read, blocks, engineVersion);
   const contract = readOriginalContract(text);
   const ruleSet = deriveBusinessRules(text, engineVersion);
   return { source: text, lines: text.split('\n'), statements, blocks, graph, contract, ruleSet, material: materialRules(ruleSet), engineVersion };
@@ -796,7 +817,11 @@ export function planUnits(source: string, input: PlanInput = {}, given?: EngineF
       return !!s && recordInput.structures.has(s);
     });
   const basisReader = guardBasisReader(statements, blocks.containers, contract.inputs.map((i) => i.name), constants, isInputRecord);
-  const guards: PlanGuard[] = readGuardsFrom(statements).map((g) => {
+  const reach = engineReads390Apply(facts.engineVersion ?? null) ? readReachability(facts.source) : null;
+  const unreachedAt = reach ? (line: number) => unreachedInRoutine(reach.at(line)) : null;
+  const guards: PlanGuard[] = contract.guards.map((g) => {
+    // From 3.9.0: a check no run comes to is declared with its reason, never silently missing (`contractGuardsOf`).
+    const unreached = unreachedAt?.(g.line) ?? null;
     const rule = ruleIdOnLine(ruleSet.rules, g.line);
     const d = rule ? decision(rule) : 'keep';
     const c = containerOf(g.line);
@@ -813,7 +838,7 @@ export function planUnits(source: string, input: PlanInput = {}, given?: EngineF
     const helperName = `${prefix}_${rule ? `${rule.replace(/-/g, '_')}_` : ''}${tag}`;
     let place: PlanGuard['place'] = 'not-carried';
     let unit: Unit | null = null;
-    if (d !== 'drop') {
+    if (d !== 'drop' && !unreached) {
       if (c && (c.kind === 'form' || c.kind === 'method')) {
         unit = unitOf(keyOf(c));
         if (unit) place = unit.kind === 'orchestrator' ? 'orchestrator' : 'unit';
@@ -848,6 +873,7 @@ export function planUnits(source: string, input: PlanInput = {}, given?: EngineF
       rule,
       decision: d,
       carried: place !== 'not-carried',
+      ...(unreached ? { unreached } : {}),
       outcome,
       subject: subjectOf(g.condition),
       place,

@@ -134,6 +134,7 @@ import { useProcessStates } from '@/hooks/useProcessStates';
 import { readProcessStatesOutcome, type StatesReadOutcome } from '@/lib/process-states-client';
 import type { RuleRegister } from '@/lib/rule-register';
 import { engineStampOf, engineVersionOfProject } from '@/lib/run-engine-version';
+import { reachedFindings } from '@/lib/abap/reached-findings';
 import { rulesReadRefusal, tfFilesResult, tfFillsNote, tfLiteralsResult, tfSingleCallNote } from '@/lib/workspace-messages';
 import { useLocationSearch } from '@/lib/location-search';
 
@@ -451,6 +452,8 @@ export default function TransformationPage() {
   const legacySource = project?.legacyCode ?? '';
   /** The engine of the project's signed run — the summary is read for it (3.0.20). */
   const legacyEngine = engineVersionOfProject(project);
+  // The findings the target is built for: from engine 3.9.0 without those in code no run reaches.
+  const builtFindings = useMemo(() => reachedFindings(evidence?.findings ?? [], legacyEngine), [evidence, legacyEngine]);
   /**
    * What the program is for, before the run — the same reading Analyze opens
    * with ("In short"), done once the browser is idle and only for a source the
@@ -1869,7 +1872,7 @@ ${CODE_DRAFT_BUSINESS_RULES}${originalFacts}
     view: readerView,
     evidence:
       projectEvidence.state === 'ready'
-        ? { state: 'ready' as const, findings: projectEvidence.value.evidence.findings }
+        ? { state: 'ready' as const, findings: builtFindings }
         : projectEvidence.state === 'failed'
           ? { state: 'failed' as const, reason: projectEvidence.reason }
           : { state: 'loading' as const },
@@ -2445,7 +2448,7 @@ ${CODE_DRAFT_BUSINESS_RULES}${originalFacts}
       ) : (
       <div data-transformation-answer={generating ? 'generating' : unsavedDraft ? 'unsaved-draft' : files.length > 0 ? 'generated' : 'none'}>
         <TransformationObjectPage
-          findings={evidence?.findings ?? []}
+          findings={builtFindings}
           coverage={evidence?.coverage ?? null}
           track={isAbapCloud ? 'in-app' : 'side-by-side'}
           codeKind={isAbapCloud ? 'ABAP Cloud (RAP)' : 'Node.js (TypeScript)'}

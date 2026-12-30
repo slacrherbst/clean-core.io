@@ -58,6 +58,14 @@ export function sourceOfFacts(facts: ProcessFacts): string | undefined {
   return sourceOf.get(facts);
 }
 
+/** `facts` with another reading of the calls — the copy still knows its text, which every 3.9.0 reading asks for. */
+export function factsWithCalls(facts: ProcessFacts, calls: ProcessFacts['calls']): ProcessFacts {
+  const next = { ...facts, calls };
+  const source = sourceOf.get(facts);
+  if (source !== undefined) sourceOf.set(next, source);
+  return next;
+}
+
 function buildProcessFactsRead(source: string): ProcessFacts {
   const statements = readStatements(source);
   const structure = readBlocks(statements);

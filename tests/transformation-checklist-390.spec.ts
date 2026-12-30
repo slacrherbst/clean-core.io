@@ -272,7 +272,8 @@ ENDFORM.
 
 test.describe('list output is result rows, a value has one column', () => {
   test('the listed table\'s rows become records of the run', () => {
-    const p = prepared(LEFT_OUT);
+    // As written, FINISH leaves the program and no run reaches the list; here it comes back.
+    const p = prepared(LEFT_OUT.replace("  LEAVE TO TRANSACTION 'VL03N'.\n", ''));
     const pool = ending(p, '.clas.locals_imp.abap');
 const block = /LOOP AT ls_result-gt_ship ASSIGNING FIELD-SYMBOL\(<ls_listed_1>\)\.([\s\S]*?)ENDLOOP\./.exec(pool)![1];
     for (const w of ["run_effect = 'LISTED GT_SHIP'", 'vbeln = <ls_listed_1>-vbeln', 'lfimg = <ls_listed_1>-lfimg', 'TO lt_records']) expect(block).toContain(w);

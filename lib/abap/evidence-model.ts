@@ -24,6 +24,9 @@ import { engineReads358Apply } from './engine-reads-358-gate';
 import { engineReads359Apply } from './engine-reads-359-gate';
 import { engineReads380Apply } from './engine-reads-380-gate';
 import { engineReads390Apply } from './engine-reads-390-gate';
+import { closedNames, OPEN } from './closed-names';
+import { readReachability } from './reachability';
+import { reachedFindings } from './reached-findings';
 import { dynamicPerformsLeaveUnreached } from './dynamic-call-resolution';
 import { calledFromOutside } from './outside-callers';
 import { engineReads320Apply } from './engine-reads-320-gate';
@@ -33,7 +36,7 @@ import { engineReads340Apply } from './engine-reads-340-gate';
 import { engineReads350Apply } from './engine-reads-350-gate';
 import { readSapClassReferences, type SapClassKind, type SapClassReference } from './sap-class-references';
 import type { PartnerClassificationRef } from './partner-classification';
-import { sourceForEngine } from './input-hygiene';
+import { nativeSchemas, sourceForEngine } from './input-hygiene';
 import { readStatedRequirements, statedRequirementsApply, type StatedRequirement } from './stated-requirements';
 import { keyUserApplies } from './key-user-gate';
 import { readKeyUserCandidates, type KeyUserReading } from './key-user-candidates';
@@ -132,6 +135,8 @@ export interface EvidenceFinding {
    * From engine 3.0.13: the finding stands in code no run reaches — behind a
    * constant gate (`constant-gates.ts`). It still counts; this says why no run
    * makes it. Absent everywhere else, and in every run of an earlier engine.
+   * From engine 3.9.0 also behind a statement that always leaves; `gateLine` is
+   * then that statement's line and `constant` is empty.
    */
   unreachable?: { gateLine: number; constant: string };
   /**
@@ -807,7 +812,7 @@ export function buildAbapEvidence(
   // engine reads the source as it signed it.
   const source = sourceForEngine(code, engineVersion === undefined ? APP_VERSION : engineVersion);
   // Parse once (3.5.0, ADR-133): every reader of this build shares one reading of `code`.
-  return withParsedSource(() => buildAbapEvidenceRead(source, fileName, deployment, catalogSnapshot, engineVersion));
+  return withParsedSource(() => buildAbapEvidenceRead(source, fileName, deployment, catalogSnapshot, engineVersion, code));
 }
 
 function buildAbapEvidenceRead(
@@ -816,6 +821,8 @@ function buildAbapEvidenceRead(
   deployment?: 'public' | 'private',
   catalogSnapshot?: string,
   engineVersion?: string | null,
+  /** The source before the hygiene: it still names the schemas of native SQL (`nativeSchemas`, from 3.9.0). */
+  uploaded = code,
 ): AbapEvidenceReport {
   const guideline = guidelineChecksApply(engineVersion === undefined ? APP_VERSION : engineVersion);
   // From 3.0.13 (`PRECISION_FIXES_FROM`); a run of an earlier engine keeps what it signed.
@@ -875,6 +882,20 @@ function buildAbapEvidenceRead(
   // From 3.3.0 (ER-02): a dynamic `CALL FUNCTION name` whose name the source closes is the call of that module
   // (`resolveDynamicCalls`), keyed by statement index.
   const resolvedCalls = reads330 ? resolveDynamicCalls(statements) : null;
+  // From 3.9.0 (`ENGINE_READS_390_FROM`, ADR-151): a name every write that reaches the statement closes is that name
+  // (`closed-names.ts`) — a function module, a destination, a dynamic table.
+  const names390 = reads390 ? closedNames(code) : null;
+  const closedAt = (name: string | undefined, line: number): string | null => {
+    const texts = name && names390 ? names390.textsOf(name, line) : [];
+    return texts.length === 1 && !texts[0].includes(OPEN) ? texts[0].trim().toUpperCase() : null;
+  };
+  if (resolvedCalls && names390) {
+    statements.forEach((s, i) => {
+      const name = resolvedCalls.has(i) ? undefined : /^\s*CALL\s+FUNCTION\s+([A-Za-z_][\w/]*)(?![\w/-])/i.exec(s.text)?.[1];
+      const target = closedAt(name, s.line);
+      if (target && /^[A-Z0-9_/]+$/.test(target)) resolvedCalls.set(i, target);
+    });
+  }
   // From 3.0.18 (`ENGINE_READS_FROM`): a constant names a module only where a call uses it.
   // From 3.2.0 (`ENGINE_READS_320_FROM`): a copy overwritten before any call of its target names no module.
   // From 3.3.0: a resolved call is read at the call, so it makes no constant or copy a called name.
@@ -913,6 +934,7 @@ function buildAbapEvidenceRead(
   const databaseWriteForms = engineReads350Apply(engine);
   const dependencies = readTableDependencies(code, {
     ...tokenizeOptions, scopedConstants, databaseWriteForms, declaringDefinition: databaseWriteForms,
+    ...(reads390 ? { builtNames: true, schemas: nativeSchemas(uploaded) } : {}),
   });
   const accessesAt = new Map<number, TableDependency[]>();
   // From 3.4.0 (`ENGINE_READS_340_FROM`, engine review of 22.11.2026): `INSERT REPORT`, `DELETE REPORT`,
@@ -1057,13 +1079,14 @@ function buildAbapEvidenceRead(
     });
   };
 
-  const processTableAccess = (tableName: string, isWrite: boolean, line: number, text: string, route: DependencyRoute) => {
+  const processTableAccess = (tableName: string, isWrite: boolean, line: number, text: string, route: DependencyRoute, schema?: string) => {
     const table = tableName.toUpperCase().trim();
     if (!table || table.length < 2 || FAKE_TABLES.has(table) || /^\d/.test(table)) return;
     // A name declared in this source is a variable, not a database table —
     // `readTableDependencies` has already asked the declarations, the same ones
     // the data coupling asks.
-    const routeNote = ROUTE_NOTE[route] ?? '';
+    const routeNote = (reads390 && route === 'dynamic-sql' ? ' The table is named in a dynamic token whose value this source writes.' : ROUTE_NOTE[route] ?? '')
+      + (schema ? ` The table stands in the database schema ${schema}, outside SAP's dictionary.` : '');
 
     const sapStates = getSapObjectStates(table, catalogSnapshot);
     const knownToSap = Boolean(sapStates.releaseState || sapStates.classificationState);
@@ -1095,7 +1118,9 @@ function buildAbapEvidenceRead(
     const isCustom =
       table.startsWith('Z') ||
       table.startsWith('Y') ||
-      (!knownToSap && /^\/[^/]+\//.test(table));
+      (!knownToSap && /^\/[^/]+\//.test(table)) ||
+      // From 3.9.0: native SQL names it in a schema that is not SAP's, and no SAP file lists it.
+      (!knownToSap && schema !== undefined);
     const hasReplacement = STANDARD_TABLE_MAP[table] !== undefined;
 
     // A `/NS/` name SAP does not list is not SAP standard, but the namespace
@@ -1111,6 +1136,42 @@ function buildAbapEvidenceRead(
     const partnerSentence = partnerOf
       ? ` ${partnerWho(partnerOf)} classifies ${table} as ${partnerState} in ${partnerFileAt(partnerOf)}; SAP merged that file into its Cloudification Repository, and the classification is the partner's, not SAP's.`
       : '';
+    if (!knownToSap && schema !== undefined && !/^[ZY/]/.test(table)) {
+      addFinding({
+        kind: isWrite ? 'custom-table-write' : 'table-access',
+        title: `${isWrite ? 'Direct Write to' : 'Direct Read from'} Table ${table} of Database Schema ${schema}`,
+        severity: isWrite ? 'High' : 'Low',
+        confidence: 'High',
+        objectName: table,
+        objectType: 'Database Table',
+        lineStart: line,
+        snippet: text,
+        technicalDetail: `Native SQL ${isWrite ? 'changes' : 'reads'} ${table} in the database schema ${schema}. The table is not in SAP's dictionary, so it is no SAP standard table.`,
+        cleanCoreImpact: 'The program depends on a database schema outside SAP S/4HANA: no dictionary, no authorization check and no lock of the ABAP system covers it, and ABAP Cloud cannot reach it this way.',
+        recommendation: `Exchange the data with the system that owns ${schema} through a released interface (an OData service or SAP Integration Suite) instead of its database tables.`,
+        targetOptions: ['Side-by-Side CAP', 'Integration Suite'],
+      });
+      return;
+    }
+    // From 3.9.0: INDX is the cluster table SAP ships for the customer's own data clusters (ABAP keyword
+    // documentation, EXPORT TO DATABASE). A cluster in it is the customer's data in an SAP table, not a change to SAP's.
+    if (route === 'data-cluster' && table === 'INDX') {
+      addFinding({
+        kind: 'table-access',
+        title: `Data cluster ${isWrite ? 'written to' : 'read from'} INDX`,
+        severity: isWrite ? 'Medium' : 'Low',
+        confidence: 'High',
+        objectName: table,
+        objectType: 'Database Table',
+        lineStart: line,
+        snippet: text,
+        technicalDetail: `${isWrite ? 'EXPORT TO DATABASE / DELETE FROM DATABASE changes' : 'IMPORT FROM DATABASE reads'} a data cluster in INDX, the table SAP ships for customer clusters. No other program can read it with a SELECT, and only this area and key are touched.`,
+        cleanCoreImpact: 'Data clusters are classic ABAP: the content is not readable by a CDS view, and ABAP Cloud has no EXPORT TO DATABASE to a table of another software component.',
+        recommendation: 'Keep the data in a table of your own with typed fields, exposed through a CDS view entity or a RAP business object.',
+        targetOptions: ['Developer Extensibility / RAP'],
+      });
+      return;
+    }
     if (isCustom) {
       if (isWrite) {
         addFinding({
@@ -1262,7 +1323,7 @@ function buildAbapEvidenceRead(
     // SQL text and logical-database reads. The internal-table forms of INSERT,
     // MODIFY and DELETE are told apart there (`open-sql-discrimination.ts`).
     for (const access of accessesAt.get(statementIndex) ?? []) {
-      processTableAccess(access.table, access.access === 'write', access.line, access.snippet, access.route);
+      processTableAccess(access.table, access.access === 'write', access.line, access.snippet, access.route, access.schema);
     }
 
     // -- 2. Legacy Pattern Detections --
@@ -2474,9 +2535,10 @@ function buildAbapEvidenceRead(
 
   // From 3.9.0 (`ENGINE_READS_390_FROM`): the statement inventory. Every statement is answered by one table; what the
   // detectors above did not say is said here, one finding per subject and routine, each in line order among the rest.
+  const reachability = engineReads390Apply(engine) ? readReachability(code) : null;
   const gates = fixes ? readConstantGates(code, { engineReads: reads }) : null;
   const constructs = engineReads390Apply(engine)
-    ? readConstructs(code, (line) => String(gates ? gateOfLine(gates, line)?.lineStart ?? '' : ''))
+    ? readConstructs(code, (line) => { const why = reachability?.at(line); return why ? `${why.kind}:${'line' in why ? why.line : ''}` : ''; })
     : null;
   if (constructs) {
     const before = findings.length;
@@ -2511,7 +2573,16 @@ function buildAbapEvidenceRead(
   // From 3.0.13 (`PRECISION_FIXES_FROM`, SD review CR-A6): a finding behind a
   // constant gate is marked, never dropped — it keeps its points, and the table
   // says why no run reaches it. A run of an earlier engine keeps the findings it signed.
-  if (gates) {
+  // From 3.9.0 (`ENGINE_READS_390_FROM`) one reading answers for both marks, and for every other part of the product
+  // (`reachability.ts`): code behind a gate and after a statement that always leaves, and a routine or method nothing
+  // reached calls. The two readings below are those of earlier runs.
+  if (reachability) {
+    for (const finding of findings) {
+      const why = reachability.at(finding.lineStart);
+      if (why?.kind === 'routine') finding.uncalled = { routine: why.routine };
+      else if (why) finding.unreachable = { gateLine: why.line, constant: why.kind === 'gate' ? why.constants.join(' and ') : '' };
+    }
+  } else if (gates) {
     if (gates.unreachable.length) {
       for (const finding of findings) {
         const gate = gateOfLine(gates, finding.lineStart);
@@ -2531,7 +2602,7 @@ function buildAbapEvidenceRead(
   // points (SD review CR-A6). Only where reachability is certain (no
   // `PERFORM (name)`) and the source is a program with an entry of its own; a
   // subroutine pool or an include is called from outside.
-  if (reads) {
+  if (reads && !reachability) {
     const hasEntry = statements.some((s) => /^\s*(?:REPORT|PROGRAM)\b/i.test(s.text));
     const graph = hasEntry ? readCallGraph(code) : null;
     // From 3.8.0 (`ENGINE_READS_380_FROM`): a dynamic PERFORM whose target the source closes leaves the reading certain.
@@ -2558,7 +2629,7 @@ function buildAbapEvidenceRead(
     for (const finding of findings) {
       if (finding.kind !== 'rfc-call') continue;
       const dest = /\bDESTINATION\s+(?!IN\s+GROUP\b)([A-Za-z_][\w/]*)(?![\w/])(?!\s*=)/i.exec(finding.snippet ?? '');
-      const value = dest ? constants.get(dest[1].toUpperCase()) : undefined;
+      const value = dest ? constants.get(dest[1].toUpperCase()) ?? closedAt(dest[1], finding.lineStart) ?? undefined : undefined;
       if (value !== undefined) finding.rfcTarget = value.trim().toUpperCase() === 'NONE' ? 'local' : 'outbound';
     }
   }
@@ -2578,6 +2649,8 @@ function buildAbapEvidenceRead(
     multiLineTemplates: reads330,
     // From 3.4.0: the dynamic targets read as the table dependencies above read them.
     scopedConstants,
+    // From 3.9.0: the names the source closes, and the data clusters.
+    builtNames: reads390,
     ...(resolvedCalls ? { resolvedCalls } : {}),
     // From 3.9.0: what the statement inventory answered is no gap any more.
     ...(constructs ? {
@@ -2598,7 +2671,7 @@ function buildAbapEvidenceRead(
   // From 3.0.19 (`KEY_USER_FROM`): the key-user candidates, beside the
   // findings and read from them; a run of an earlier engine has none.
   const keyUser = keyUserApplies(engineVersion === undefined ? APP_VERSION : engineVersion)
-    ? readKeyUserCandidates({ code, fileName, findings, coverageGaps: [
+    ? readKeyUserCandidates({ code: reachability?.reached ?? code, fileName, findings: reachedFindings(findings, engine), coverageGaps: [
       ...coverage.gaps.map((g) => g.gap),
       // From 3.9.0 the list is a finding, no gap. The key-user reading still has to know that the program writes one.
       ...(constructs?.groups.some((g) => g.subject === 'list') ? ['classic-list-output' as const] : []),

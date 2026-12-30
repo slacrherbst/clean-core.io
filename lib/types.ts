@@ -366,7 +366,7 @@ export interface DataCouplingEntry {
    * (`lib/abap/table-dependencies.ts`). Absent on entries stored before 2.11 and
    * on entries read from ABAP SQL alone.
    */
-  via?: Array<'open-sql' | 'dynamic-sql' | 'macro' | 'adbc' | 'logical-database' | 'type-reference' | 'program-global'>;
+  via?: Array<'open-sql' | 'dynamic-sql' | 'data-cluster' | 'macro' | 'adbc' | 'logical-database' | 'type-reference' | 'program-global'>;
   /**
    * Set when every occurrence is only a *possible* target: a dynamic name the
    * source does not close (`FROM (p_tab)`) shows this value — a DEFAULT, a

@@ -31,6 +31,8 @@ import { FoldedListSection } from '@/components/documentation/FoldedList';
 import { couplingSummary, inventorySummary } from '@/lib/documentation-lists';
 import DemoDesign from './DemoDesign';
 import DemoRequirements from './DemoRequirements';
+import { reachedFindings } from '@/lib/abap/reached-findings';
+import { APP_VERSION } from '@/lib/version';
 import type { DemoDesignData } from '@/lib/demo-design';
 import {
   DEMO_INVITATION,
@@ -309,7 +311,7 @@ function Transformation({ demo }: { demo: DemoProject }) {
   return (
     <div data-testid="demo-plan">
       <TransformationObjectPage
-        findings={demo.analyze.findings}
+        findings={reachedFindings(demo.analyze.findings, APP_VERSION)}
         coverage={demo.analyze.coverage}
         track={track}
         codeKind={track === 'side-by-side' ? 'Node.js (TypeScript)' : 'ABAP Cloud (RAP)'}

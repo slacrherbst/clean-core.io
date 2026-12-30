@@ -2,6 +2,8 @@ import { parseBpmn, type ProcessMapElement, type ProcessMapModel } from './proce
 import { readStatements, type AbapStatement } from './abap/statement-reader';
 import { readBlocks } from './abap/block-structure';
 import { readCallGraphFrom } from './abap/call-graph';
+import { engineReads390Apply } from './abap/engine-reads-390-gate';
+import { callsOfRun } from './abap/run-reading';
 import { reachableWrites, type ProgramWriteKind } from './abap/reachable-writes';
 import { extractDataCoupling } from './abap/code-assessment';
 import { tableTerm } from './abap/business-glossary';
@@ -285,8 +287,8 @@ function tableLabel(table: string): { label: string; known: boolean } {
 /** `engineVersion`: the engine of the project's run (`engineVersionOfProject`) — the data coupling is read for it. */
 export function dataUseOf(source: string, model: MapModel, engineVersion: string | null): DataUseChart | null {
   const statements = readStatements(source);
-  const graph = readCallGraphFrom(statements, readBlocks(statements));
-  const writes = reachableWrites({ source, statements, graph });
+  const graph = engineReads390Apply(engineVersion) ? callsOfRun(source, engineVersion) : readCallGraphFrom(statements, readBlocks(statements));
+  const writes = reachableWrites({ source, statements, graph, engineVersion });
   const calls = routineCallsOf(statements);
 
   const changeGroups = new Map<string, { kind: ProgramWriteKind; object: string; lines: number[] }>();

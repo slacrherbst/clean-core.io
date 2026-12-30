@@ -47,6 +47,28 @@ export function withoutNativeSchemas(code: string): string {
     .join('\n');
 }
 
+/** The schema of `"DWH"."STOCK"` or `REPORTING.OEE`, upper-cased, or null: none, or one SAP's own tables stand in. */
+export function foreignSchema(name: string): string | null {
+  const parts = name.replace(/["';]/g, '').toUpperCase().split('.');
+  const schema = parts.length > 1 ? parts[parts.length - 2] : '';
+  return /^[A-Z_][\w$]*$/.test(schema) && !schema.startsWith('SAP') ? schema : null;
+}
+
+/**
+ * From 3.9.0 (`ENGINE_READS_390_FROM`): which table of the `EXEC SQL` blocks stands in which schema that is not SAP's —
+ * asked of the source as written, before `withoutNativeSchemas` blanks them.
+ */
+export function nativeSchemas(code: string): Map<string, string> {
+  const out = new Map<string, string>();
+  for (const block of code.matchAll(/^\s*EXEC\s+SQL\b[\s\S]*?^\s*ENDEXEC\b/gim)) {
+    for (const m of block[0].matchAll(/\b(?:UPDATE|INTO|FROM|JOIN|UPSERT|REPLACE)\s+((?:"[^"\s]+"|[A-Z_][\w$]*)\.(?:"[^"\s]+"|[A-Z_/][\w/]*))/gi)) {
+      const schema = foreignSchema(m[1]);
+      if (schema) out.set(m[1].replace(/"/g, '').split('.').pop()!.toUpperCase(), schema);
+    }
+  }
+  return out;
+}
+
 /** The source as the given engine reads it: cleaned from 3.4.0, without schemas in native SQL from 3.8.0, untouched before. */
 export function sourceForEngine(code: string, engineVersion: string | null): string {
   const clean = engineReads340Apply(engineVersion) ? cleanSource(code) : code;
