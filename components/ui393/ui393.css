@@ -1812,6 +1812,387 @@
     color: var(--cc-ink-muted);
   }
 
+  /* ---- the opening screen before Analyze ---- */
+  .u3-opening {
+    display: flex;
+    flex-direction: column;
+    height: calc(100dvh - 57px);
+    min-height: 640px;
+    max-height: 1100px;
+    padding: 18px 0 26px;
+  }
+  .u3-opening p {
+    margin: 0;
+  }
+  .u3-opening-top {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 4px 16px;
+    min-height: 28px;
+    font-size: 14px;
+    color: var(--cc-ink-muted);
+  }
+  .u3-opening-top > p {
+    display: flex;
+    gap: 10px;
+    min-width: 0;
+    font-weight: 700;
+    color: var(--cc-ink);
+  }
+  .u3-opening-top code {
+    font-size: 13px;
+    font-weight: 500;
+    color: var(--cc-ink-muted);
+  }
+  .u3-opening-from {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+  }
+  .u3-opening-signed {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    margin-left: auto;
+    font-weight: 700;
+    color: var(--cc-brand-strong);
+  }
+  .u3-opening-signed > span {
+    margin-left: -6px;
+    font-weight: 500;
+    color: var(--cc-ink-muted);
+  }
+  .u3-opening-head {
+    padding-top: 14px;
+    animation: u3-up 0.5s cubic-bezier(0.2, 0.8, 0.2, 1);
+  }
+  .u3-opening-head h1 {
+    margin: 0;
+    font-size: 44px;
+    font-weight: 800;
+    line-height: 1.08;
+    letter-spacing: -0.035em;
+    outline: none;
+  }
+  .u3-opening-head p {
+    min-height: 26px;
+    margin-top: 8px;
+    font-size: 17px;
+    color: var(--cc-ink-muted);
+    text-wrap: balance;
+  }
+  @keyframes u3-up {
+    from {
+      opacity: 0;
+      transform: translateY(12px);
+    }
+  }
+  .u3-opening-mid {
+    display: grid;
+    flex: 1;
+    grid-template-columns: minmax(0, 1fr) 250px;
+    gap: 44px;
+    min-height: 0;
+    padding: 26px 0 22px;
+  }
+  .u3-opening-stage {
+    position: relative;
+    min-width: 0;
+    min-height: 0;
+  }
+  .u3-opening-stage canvas {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+  }
+  .u3-lens,
+  .u3-callout {
+    position: absolute;
+    top: 0;
+    left: 0;
+    background: var(--cc-surface);
+    border-radius: 12px;
+    box-shadow: var(--cc-shadow-dialog);
+    opacity: 0;
+    pointer-events: none;
+    transition:
+      transform 0.42s cubic-bezier(0.3, 0.9, 0.3, 1),
+      opacity 0.25s;
+  }
+  .u3-lens[data-on],
+  .u3-callout[data-on] {
+    opacity: 1;
+  }
+  .u3-lens {
+    width: min(470px, 100%);
+    overflow: hidden;
+    border: 1px solid var(--cc-line);
+  }
+  .u3-lens pre {
+    margin: 0;
+    padding: 10px 0;
+    overflow: hidden;
+    font-family: var(--font-mono, ui-monospace, monospace);
+    font-size: 12.5px;
+    font-weight: 500;
+    line-height: 1.75;
+    color: var(--cc-code-muted);
+    background: var(--cc-code-bg);
+  }
+  .u3-lens pre span {
+    display: block;
+    padding-right: 14px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .u3-lens pre i {
+    display: inline-block;
+    width: 52px;
+    padding-right: 14px;
+    font-style: normal;
+    text-align: right;
+  }
+  .u3-lens pre span[data-on] {
+    color: var(--cc-on-dark);
+    background: var(--cc-accent-deep);
+  }
+  .u3-lens p {
+    padding: 12px 16px 13px;
+    font-weight: 700;
+    line-height: 1.35;
+  }
+  .u3-callout {
+    width: max-content;
+    max-width: min(300px, 100%);
+    padding: 12px 16px;
+    border: 1.5px solid var(--cc-accent);
+  }
+  .u3-callout b {
+    display: block;
+    font-weight: 700;
+    line-height: 1.35;
+  }
+  .u3-callout span {
+    font-size: 13px;
+    color: var(--cc-ink-muted);
+  }
+  .u3-opening-known {
+    align-self: center;
+    margin: 0;
+  }
+  .u3-opening-known > div {
+    display: flex;
+    flex-direction: column-reverse;
+    padding: 15px 0;
+    border-top: 1px solid var(--cc-line);
+  }
+  .u3-opening-known > div:first-child {
+    border-top: 0;
+  }
+  .u3-opening-known dt {
+    margin-top: 5px;
+    font-size: 14px;
+    font-weight: 500;
+    color: var(--cc-ink-muted);
+  }
+  .u3-opening-known dd {
+    margin: 0;
+    font-size: 38px;
+    font-weight: 800;
+    font-variant-numeric: tabular-nums;
+    line-height: 1;
+    letter-spacing: -0.04em;
+    color: var(--cc-accent-line);
+  }
+  .u3-opening-known > div[data-on] dd {
+    color: var(--cc-ink);
+  }
+  .u3-opening-slot {
+    display: flex;
+    align-items: center;
+    min-height: 52px;
+    margin-bottom: 16px;
+  }
+  .u3-opening-slot > p:not(.sr-only) {
+    width: 100%;
+  }
+  .u3-opening-now,
+  .u3-opening-seal,
+  .u3-opening-go {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+  }
+  .u3-opening-now small {
+    margin-left: auto;
+    font-size: 13px;
+    font-variant-numeric: tabular-nums;
+    color: var(--cc-ink-muted);
+    white-space: nowrap;
+  }
+  .u3-opening-go > span {
+    font-size: 14px;
+    color: var(--cc-ink-muted);
+  }
+  .u3-spin {
+    flex: none;
+    color: var(--cc-accent);
+    animation: spin 0.9s linear infinite;
+  }
+  .u3-opening-seal svg {
+    flex: none;
+    width: 30px;
+    height: 30px;
+    fill: none;
+    stroke: var(--cc-accent);
+    stroke-width: 2.4;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+  }
+  .u3-opening-seal circle {
+    transform: rotate(-90deg);
+    transform-origin: 50% 50%;
+  }
+  .u3-opening-seal[data-full] svg {
+    stroke: var(--cc-brand-strong);
+  }
+  .u3-opening-seal span {
+    font-family: var(--font-mono, ui-monospace, monospace);
+    font-size: 13px;
+    font-weight: 600;
+    overflow-wrap: anywhere;
+  }
+  .u3-opening-rail {
+    display: flex;
+    gap: 8px;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+  .u3-opening-rail li {
+    flex: 1;
+    min-width: 0;
+    font-size: 13px;
+    font-weight: 600;
+    color: var(--cc-ink-muted);
+  }
+  .u3-opening-rail li[aria-current] {
+    color: var(--cc-ink);
+  }
+  .u3-opening-rail i {
+    display: block;
+    height: 4px;
+    margin-bottom: 8px;
+    overflow: hidden;
+    background: var(--cc-accent-soft);
+    border-radius: 2px;
+  }
+  .u3-opening-rail em {
+    display: block;
+    height: 100%;
+    background: var(--cc-accent);
+    transform-origin: 0 50%;
+  }
+  @media (max-width: 900px) {
+    .u3-opening-mid {
+      grid-template-rows: minmax(0, 1fr) auto;
+      grid-template-columns: minmax(0, 1fr);
+      gap: 14px;
+      padding: 16px 0 12px;
+    }
+    .u3-opening-known {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 12px;
+      align-self: auto;
+    }
+    .u3-opening-known > div,
+    .u3-opening-known > div:first-child {
+      justify-content: flex-end;
+      padding: 10px 0 0;
+      border-top: 1px solid var(--cc-line);
+    }
+    .u3-opening-known dd {
+      font-size: 28px;
+    }
+    .u3-opening-known dt {
+      font-size: 13px;
+      line-height: 1.3;
+    }
+    .u3-opening-head h1 {
+      font-size: 36px;
+    }
+  }
+  @media (max-width: 640px) {
+    .u3-opening {
+      padding: 12px 0 18px;
+    }
+    .u3-opening-from > span:last-child,
+    .u3-opening-top:has(.u3-opening-signed) .u3-opening-from,
+    .u3-opening-signed > span,
+    .u3-opening-top code,
+    .u3-opening-go > span,
+    .u3-opening-seal b {
+      display: none;
+    }
+    .u3-opening-head {
+      padding-top: 8px;
+    }
+    .u3-opening-head h1 {
+      font-size: 28px;
+    }
+    .u3-opening-head p {
+      min-height: 46px;
+      font-size: 15px;
+    }
+    .u3-opening-known dd {
+      font-size: 24px;
+    }
+    .u3-opening-known dt {
+      font-size: 12px;
+    }
+    .u3-lens pre {
+      font-size: 11px;
+    }
+    .u3-lens pre i {
+      width: 38px;
+      padding-right: 9px;
+    }
+    .u3-opening-seal span {
+      font-size: 11px;
+    }
+    .u3-opening-now {
+      flex-wrap: wrap;
+      gap: 4px 12px;
+      font-size: 14px;
+    }
+    .u3-opening-now > .u3-spin + span {
+      flex: 1 1 calc(100% - 40px);
+    }
+    .u3-opening-go .u3-btn {
+      width: 100%;
+    }
+    .u3-opening-rail li > span {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      overflow: hidden;
+      clip-path: inset(50%);
+    }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .u3-opening-head,
+    .u3-spin {
+      animation: none;
+    }
+    .u3-lens,
+    .u3-callout {
+      transition: none;
+    }
+  }
+
   @media (max-width: 1080px) {
     .u3-leave,
     .u3-fix {
