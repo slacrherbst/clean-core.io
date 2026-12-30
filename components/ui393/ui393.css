@@ -1350,6 +1350,11 @@
   .u3-guide-body .u3-sub {
     font-size: 15px;
   }
+  .u3-guide-on {
+    display: grid;
+    justify-items: center;
+    gap: 8px;
+  }
   .u3-guide-body ol {
     margin: 0;
     padding: 0;
@@ -1869,7 +1874,7 @@
     .u3-guide-body {
       grid-template-columns: 1fr 1fr;
     }
-    .u3-guide-body > .u3-btn {
+    .u3-guide-on {
       justify-self: start;
     }
     .u3-views > button {
