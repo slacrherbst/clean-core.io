@@ -35,7 +35,7 @@ import type { Block, BlockNode, BlockTree } from './blocks';
 import { callGraph, type CallGraph } from './calls';
 import { effectSummary, type EffectSummary } from './effects';
 import { dialogFlow, type DialogFlow } from './flow';
-import { MacroBodies, NodeIds } from './process-lookups';
+import { MacroBodies, NodeIds, gradesByLimit, messageType } from './process-lookups';
 import { references, type Reference } from './references';
 import { kindInfo, unitsOf } from './statement-kinds';
 import type { Statement } from './statements';
@@ -147,18 +147,6 @@ const FLAG_VALUES = new Set(['ABAP_TRUE', 'ABAP_FALSE', 'ABAP_UNDEFINED', 'SPACE
 /** The statements whose condition decides (the readers of a flag). */
 const DECIDING = new Set(['If', 'ElseIf', 'Case', 'When', 'Check', 'While']);
 
-/** The message type of a `MESSAGE` statement (`E`, `S`, …), or null. */
-function messageType(s: Statement): string | null {
-  const u = unitsOf(s.tokens);
-  const short = /^([AEISWX])\d{3}/.exec(u[1] ?? '');
-  if (short) return short[1];
-  const ti = u.indexOf('TYPE');
-  // Only a literal says the type: `TYPE lv_type` is decided at run time (review F19).
-  if (ti > 0 && u[ti + 1]) return /^'[A-Za-z]'$/.test(u[ti + 1]) ? u[ti + 1].charAt(1).toUpperCase() : null;
-  const m = /^([AEISWX])\d{3}/.exec(u[1] ?? '');
-  return m ? m[1] : null;
-}
-
 /** When a routine collapses to one step, which of its steps it becomes (today's `DOMINANT_ORDER`, `skeleton/collapse.ts`). */
 const DOMINANT_ORDER: L6NodeKind[] = [
   'transaction', 'call-activity', 'call-opaque', 'send-task', 'user-task', 'service-task', 'write', 'output', 'read',
@@ -167,10 +155,6 @@ const DOMINANT_ORDER: L6NodeKind[] = [
 
 /** Words a run switch may be compared with and stay one (today's `SWITCH_CONSTANTS`). */
 const SWITCH_WORDS = new Set(['ABAP_TRUE', 'ABAP_FALSE', 'ABAP_ON', 'ABAP_OFF', 'ABAP_UNDEFINED', 'SPACE', 'IS', 'NOT', 'INITIAL', 'AND', 'OR', 'EQ', 'NE', 'X']);
-/** A test for more or less, and the run's own counters (`gradesByLimit`). */
-const ORDERS = / (?:<=?|>=?|LT|LE|GT|GE) /;
-const COUNTS_THE_RUN = /\bSY-(?:TABIX|INDEX|DBCNT|SUBRC)\b|\b(?:LINES|STRLEN) ?\(/;
-const SETS_KINDS = new Set(['Assignment', 'Move', 'Add', 'Subtract', 'Perform']);
 const LOOP_BLOCKS = new Set(['loop', 'do', 'while', 'select']);
 /** Statements that leave the routine or the program from wherever they stand. */
 const LEAVING_KINDS = new Set(['Return', 'Stop', 'RaiseException', 'Raise', 'LeaveProgram', 'LeaveToTransaction', 'LeaveToScreen', 'LeaveScreen', 'LeaveListProcessing']);
@@ -367,8 +351,7 @@ class ProcessBuilder {
         if (!head || head.kind === 'Else' || head.kind === 'Case') continue;
         const u = unitsOf(head.tokens).slice(1);
         if (u.some(component) && u.some(literal)) { hit = true; break; }
-        if (this.reads391 && b.kind === 'if' && ORDERS.test(` ${u.join(' ')} `) && !COUNTS_THE_RUN.test(u.join(' '))
-          && this.list.slice(head.index + 1, br.last + 1).some((s) => SETS_KINDS.has(s.kind))) { hit = true; break; }
+        if (this.reads391 && b.kind === 'if' && gradesByLimit(u.join(' '), this.list.slice(head.index + 1, br.last + 1))) { hit = true; break; }
       }
       for (let i = b.first + 1; !hit && i < b.last; i++) {
         const s = this.list[i];
@@ -1296,7 +1279,7 @@ class ProcessBuilder {
       case 'provide':
         return this.loop(ctx, incoming, b, opener);
       case 'select':
-        // `SELECT � UP TO 1 ROWS. ENDSELECT.`: nothing is done per row, so it is the read and no loop (3.9.1).
+        // `SELECT … UP TO 1 ROWS. ENDSELECT.`: nothing is done per row, so it is the read and no loop (3.9.1).
         if (this.reads391 && !this.hasExecutable(b.branches[0]?.children ?? [])) return this.statementStep(ctx, incoming, opener) ?? incoming;
         return this.loop(ctx, incoming, b, opener);
       case 'try':

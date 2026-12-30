@@ -289,7 +289,7 @@ function buildsWhileDeciding(input: EffectsInput, block: Block): boolean {
 
 /**
  * Does this routine grade a case by a limit (3.9.1)? A branch asks whether an amount lies above or below another and sets
- * a field: `IF g_ot_total > 1200. g_level = 2.`, `IF d_proz <= 2. t_score-points = 20.` — the decision a reader looks for,
+ * a field: `IF g_ot_total > 1200. g_level = 2.`, `IF d_proz <= 2. t_score-points = 20.` â€“ the decision a reader looks for,
  * whether or not the routine writes anything itself.
  */
 function gradesByLimit(input: EffectsInput, block: Block): boolean {
