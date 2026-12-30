@@ -14,7 +14,7 @@ import { workflowSteps, staleness } from '@/lib/workflow-steps';
 // Roadmap 3.0.19: a key-user route is priced as configuration, not as a build.
 import KeyUserEffort from '@/components/keyuser/KeyUserEffort';
 import { useKeyUserSteps } from '@/hooks/useKeyUserSteps';
-import { initialCostAssumptions, withKeyUserOption } from '@/components/tco/OptionComparison';
+import { initialCostAssumptions, withKeyUserOption } from '@/lib/cost-options';
 import EconomicsView from '@/components/economics/EconomicsView';
 import { SourceDialog } from '@/components/ui393';
 import { formatAmount, proposeEffort, proposeMaintenanceBaseline, type CostAssumptions } from '@/lib/cost-assumptions';

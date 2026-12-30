@@ -8,7 +8,7 @@ import firebaseConfig from '../firebase-config.json';
 import { fillEconomics, revealEconomicsField } from './helpers/economics';
 import { signInViaLanding } from './helpers/sign-in';
 import { TERMS_VERSION } from '../lib/constants';
-import { initialCostAssumptions } from '../components/tco/OptionComparison';
+import { initialCostAssumptions } from '../lib/cost-options';
 
 /**
  * No amount from figures nobody entered (roadmap E12-F01-US02, ADR-035).

@@ -11,7 +11,7 @@ import CcSkeleton from '@/components/cc/Skeleton';
 import ProjectNoAccess from '@/components/ProjectNoAccess';
 import DecideView, { DecideBeforeRun } from '@/components/decide/DecideView';
 import RuleQuestions from '@/components/design/RuleQuestions';
-import { initialCostAssumptions } from '@/components/tco/OptionComparison';
+import { initialCostAssumptions } from '@/lib/cost-options';
 import { DefList, SourceDialog, UiButton } from '@/components/ui393';
 import WorkspaceRevisionStand from '@/components/workspace/RevisionStand';
 import { useFollowHash } from '@/hooks/useFollowHash';

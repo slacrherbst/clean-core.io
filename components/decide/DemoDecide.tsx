@@ -5,7 +5,7 @@ import StageFrame from '@/components/StageFrame';
 import StageHeader from '@/components/StageHeader';
 import DemoStrip from '@/components/demo/DemoStrip';
 import DecideView from '@/components/decide/DecideView';
-import { initialCostAssumptions } from '@/components/tco/OptionComparison';
+import { initialCostAssumptions } from '@/lib/cost-options';
 import { SourceDialog } from '@/components/ui393';
 import { proposeEffort, proposeMaintenanceBaseline } from '@/lib/cost-assumptions';
 import { decideCostLine } from '@/lib/decide';

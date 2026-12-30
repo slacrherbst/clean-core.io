@@ -4,20 +4,13 @@ import { test, expect } from '@playwright/test';
 import {
   codeOfChoice,
   decideCostLine,
-  decideDialogLead,
-  decideDialogLines,
-  decideDialogTitle,
   followedIndicationReason,
-  nothingBuiltFollows,
   reasonRequired,
   rebuildRoutes,
-  standardNote,
-  type DecideDialogFacts,
 } from '../lib/decide';
-import { initialCostAssumptions } from '../components/tco/OptionComparison';
+import { initialCostAssumptions } from '../lib/cost-options';
 import { proposeEffort, proposeMaintenanceBaseline } from '../lib/cost-assumptions';
 import { typicalPatch } from '../lib/typical-assumptions';
-import type { StandardTouch } from '../lib/standard-touch';
 import { designAnchors } from '../lib/design-views';
 import { ANALYZE_BUSINESS_MESSAGES } from '../lib/messages/analyze-business';
 import { CAPABILITIES } from '../lib/clean-core-capabilities';
@@ -39,6 +32,9 @@ test.describe('the cost line: a simulation, never a stored figure it did not rea
     // A range, or "about" one amount where an option's effort has no spread (Keep's upkeep).
     for (const o of ['keep', 'rebuild', 'standard', 'retire'] as const) expect(line.cost[o], o).toMatch(/^(about )?EUR [\d,]+(–[\d,]+)?$/);
     expect(line.period).toBe('5 years');
+    // The same amounts as numbers, and the effort of a Rebuild in half days, rounded outward (3.9.3).
+    for (const o of ['keep', 'rebuild', 'standard', 'retire'] as const) expect(line.range[o]![0], o).toBeLessThanOrEqual(line.range[o]![1]);
+    expect(line.rebuildDays).toMatch(/^\d+(\.5)? to \d+(\.5)? days$/);
     expect(line.chips.map((c) => c.label)).toEqual(['Developer day', 'Key-user day', 'Period', 'Releases']);
   });
 
@@ -67,7 +63,8 @@ test.describe('the cost line: a simulation, never a stored figure it did not rea
 
   test('no source to size from: nothing is priced, and nothing is invented', () => {
     const line = decideCostLine({ stored: null, seed: initialCostAssumptions(), proposals: proposals(null) });
-    expect(line).toMatchObject({ basis: 'none', chips: [], period: null });
+    expect(line).toMatchObject({ basis: 'none', chips: [], period: null, rebuildDays: null });
+    expect(Object.values(line.range).every((v) => v === null)).toBe(true);
     expect(Object.values(line.cost).every((v) => v === null)).toBe(true);
   });
 });
@@ -82,7 +79,7 @@ test.describe('the reason: asked only when the choice departs from the indicatio
     expect(reasonRequired({ option: 'rebuild', route: 'rap', indicated: null, engineRoute: null })).toBe(false);
   });
 
-  test('following an indication records the analysis\' own sentence, said in the dialog', () => {
+  test('following an indication records the analysis\' own sentence', () => {
     const reason = followedIndicationReason('retire', 'Zero executions of Z_X from 2026-01-01 to 2026-10-01 (273 days).');
     expect(reason).toBe('Follows the analysis, which indicates Retire: Zero executions of Z_X from 2026-01-01 to 2026-10-01 (273 days).');
   });
@@ -96,134 +93,49 @@ test.describe('the reason: asked only when the choice departs from the indicatio
   });
 });
 
-test.describe('box B: no box without signals', () => {
-  const touch = (gate: StandardTouch['gate']): StandardTouch => ({
-    areas: [{ component: 'MM-PUR', objects: ['BAPI_PO_CREATE1', 'EBAN'] }],
-    areasNotRecorded: false,
-    departures: [{ kind: 'batch-input', label: 'Batch input on a standard transaction', anchors: [{ lineStart: 515, lineEnd: null }], objects: [] }],
-    gate,
-    sentence: '',
-  });
-  const offered = touch({ outcome: 'offered', classes: ['C'], signals: [{ cls: 'C', text: 'It drives a standard transaction by batch input.', anchors: [{ lineStart: 475, lineEnd: null }] }] });
-
-  test('shown while the choice is open, Keep or Rebuild; never for Standard or Retire, nor with Retire indicated', () => {
-    expect(standardNote(offered, null, 'rebuild')?.head).toBe('SAP standard may fit better than keeping or rebuilding this code.');
-    expect(standardNote(offered, 'keep', 'rebuild')?.head).toBe('SAP standard may fit better than keeping this code.');
-    expect(standardNote(offered, 'rebuild', 'rebuild')?.head).toBe('SAP standard may fit better than a rebuild.');
-    expect(standardNote(offered, 'standard', 'rebuild')).toBeNull();
-    expect(standardNote(offered, 'retire', 'rebuild')).toBeNull();
-    expect(standardNote(offered, null, 'retire')).toBeNull();
-  });
-
-  test('only with signals: not offered, not determined, D alone or nothing read is no box', () => {
-    expect(standardNote(null, null, 'rebuild')).toBeNull();
-    expect(standardNote(touch({ outcome: 'not-determined', sentence: 'x' }), null, 'rebuild')).toBeNull();
-    expect(standardNote(touch({ outcome: 'not-offered', exclusion: 'own-persistence', sentence: 'x', anchors: [] }), null, 'rebuild')).toBeNull();
-    expect(standardNote(touch({ outcome: 'offered', classes: ['D'], signals: [{ cls: 'D', text: 'x', anchors: [] }] }), null, 'rebuild')).toBeNull();
-  });
-
-  test('says the first sign in plain words, with the lines, and never claims the fit', () => {
-    const note = standardNote(offered, null, 'rebuild')!;
-    expect(note.sub).toBe('This code calls a standard SAP transaction. We cannot prove the fit.');
-    const two = touch({
-      outcome: 'offered',
-      classes: ['A', 'C'],
-      signals: [
-        { cls: 'A', text: 'It hooks into or changes a standard process.', anchors: [] },
-        { cls: 'C', text: 'It drives a standard transaction by batch input.', anchors: [] },
-      ],
-    });
-    expect(standardNote(two, null, null)?.sub).toBe('This code changes a standard SAP process. And 1 more sign. We cannot prove the fit.');
-    expect(note.signs[0]).toEqual({ text: 'It drives a standard transaction by batch input.', lines: ['L475'] });
-    expect(note.area).toBe('It works mainly in the SAP area MM-PUR: BAPI_PO_CREATE1, EBAN.');
-    const all = [note.head, note.sub, ...note.signs.map((s) => s.text), note.area ?? ''].join(' ');
-    expect(all).not.toMatch(/\b(covered|supported|fits)\b/i);
-    expect(all).not.toContain('—');
-  });
-});
-
-test.describe('the one dialog lists what is recorded', () => {
-  const base: DecideDialogFacts = {
-    account: 'owner@example.invalid',
-    option: 'rebuild',
-    route: 'rap',
-    edition: 'SAP Cloud ERP Private',
-    runDate: '24 Nov 2026',
-    costBasis: 'typical',
-    answers: { total: 3, open: 1 },
-    limits: 4,
-    reason: '',
-    indicated: 'rebuild',
-    reasonFollowsIndication: false,
-  };
-
-  test('Rebuild: option, route, edition, run, costs, answers and limits', () => {
-    expect(decideDialogTitle('rebuild')).toBe('Record: Rebuild?');
-    expect(decideDialogLead('owner@example.invalid')).toBe('owner@example.invalid records this decision. A self-declaration by the signed-in account, not an organisational mandate.');
-    expect(decideDialogLines(base)).toEqual([
-      'Rebuild as On-stack, RAP, for SAP Cloud ERP Private.',
-      'Bound to the signed run of 24 Nov 2026.',
-      'The costs shown are a simulation on typical assumptions; they are not part of the record.',
-      '3 business questions: 2 answered, 1 open. Open ones stay open in the design.',
-      '4 limits of the architecture contract stay visible with the decision.',
-    ]);
-  });
-
-  test('another option: nothing built, the reason, and the departure named', () => {
-    const lines = decideDialogLines({ ...base, option: 'retire', route: null, reason: 'The plant closed.', costBasis: 'stored' });
-    expect(lines).toEqual([
-      'Retire: nothing is built, for SAP Cloud ERP Private.',
-      'Bound to the signed run of 24 Nov 2026.',
-      'The costs shown come from the figures stored in Economics; their revision is recorded with the decision.',
-      'Your reason: “The plant closed.”',
-      "Departs from the analysis' indication (Rebuild); the reason is on the record.",
-    ]);
-    const follows = decideDialogLines({ ...base, option: 'retire', route: null, indicated: 'retire', reason: 'Follows the analysis.', reasonFollowsIndication: true });
-    expect(follows[3]).toBe("Follows the analysis' indication. Recorded as the reason: “Follows the analysis.”");
-  });
-
-  test('no model is called by it: no provider, no "write the design" in any line', () => {
-    for (const option of ['keep', 'rebuild', 'standard', 'retire'] as const) {
-      const text = [decideDialogTitle(option), decideDialogLead(null), ...decideDialogLines({ ...base, option, reason: 'x' })].join(' ');
-      expect(text).not.toMatch(/Gemini|Google|Anthropic|model|AI-generated|write the design/i);
-    }
-  });
-
-  test('what follows an option that builds nothing', () => {
-    expect(nothingBuiltFollows('retire')[0]).toContain('Nothing is built.');
-    expect(nothingBuiltFollows('keep')[0]).toContain('what blocks clean core stays');
-  });
-});
-
-test.describe('the page: no button without effect, nothing pre-selected, no model call', () => {
+test.describe('the page: one click records one choice, and only the choice', () => {
   const page = code('components/redesign/RedesignPage.tsx');
-  const view = code('components/redesign/DecideView.tsx');
+  const view = code('components/decide/DecideView.tsx');
 
-  test('nothing is pre-selected, and the one button records only when a click records something', () => {
-    expect(page).toContain('const [choice, setChoice] = useState<DecisionOption | null>(null);');
-    expect(page).toMatch(/const recordable = Boolean\(choice\) && canDecide && !reading && !busy && !reasonMissing && !rebuildBlocked && !answersPending && !routeMissing && read !== null;/);
-    // QA review of 374ee7134c8e: a Rebuild is recorded only once its business questions are read.
-    expect(page).toContain("const answersPending = choice === 'rebuild' && answers.state !== 'ready';");
+  test('looking at a way records nothing; the green button waits for everything the record needs', () => {
+    expect(page).toContain('const [look, setLook] = useState<DecisionOption | null>(null);');
+    // Only the button writes; a way looked at sets the view.
+    expect(page).toContain('onChoose: canDecide ? () => void write(at) : undefined,');
+    expect(page.match(/void write\(/g)?.length).toBe(2);
+    expect(page).toContain('disabled: waits !== null,');
+    // What it waits for, each said beside the button: the record read, a route, the questions (QA review of
+    // 374ee7134c8e), no blocking limit, and the written reason where the server asks for one.
+    const waits = page.slice(page.indexOf('const waits = '), page.indexOf('const earlier = '));
+    for (const need of ['!read', 'rebuildRoute === null', "answers.state !== 'ready'", 'blocked', 'needsReason && reason.trim().length === 0']) expect(waits, need).toContain(need);
     // The cost line's own Economics revision travels in the basis.
-    expect(page).toContain('costRevision: project?._economics?.revision ?? null,');
-    expect(page).toMatch(/data-decide-record=""/);
-    expect(page).toMatch(/disabled=\{!recordable\}/);
+    expect(page).toContain('costRevision: project._economics?.revision ?? null,');
+    expect(view).toContain('disabled={p.pick.disabled}');
     // The production bug of 3.5.3: a confirm button whose click only set the address it already had.
     expect(page).not.toContain('window.location.assign');
   });
 
-  test('the options are one radio group; the indication is a tag, not a choice', () => {
-    expect(view).toContain('role="radiogroup"');
-    expect(view).toContain('role="radio"');
-    expect(view).toContain('aria-checked={checked}');
-    expect(view).toContain('Indicated by the analysis');
-    expect(view).toContain('an indication, not a decision.');
+  test('a choice on record is never overwritten: it is taken back first and the new one is bound to what stands then', () => {
+    const write = page.slice(page.indexOf('const write = async'), page.indexOf('const way = record'));
+    const back = write.indexOf("command: 'withdraw-decision'");
+    const again = write.indexOf('readProgramDecision(projectId)');
+    const decide = write.indexOf("command: 'decide'");
+    expect(back).toBeGreaterThan(-1);
+    expect(again).toBeGreaterThan(back);
+    expect(decide).toBeGreaterThan(again);
+    // Taken back and then refused: the page says which half happened.
+    expect(write).toContain('Your earlier choice was taken back. The new one was not recorded.');
+    expect(write.indexOf('stand.checkBeforeWrite()')).toBeLessThan(back);
+  });
+
+  test('the evidence is a hint, not a decision, and the answers of the page never leave it', () => {
+    expect(view).toContain('The evidence points here');
+    expect(code('lib/decide-view.ts')).toContain('A hint, not a decision.');
+    expect(view).toContain("React.useState<Answers>({ standard: '?', used: '?', called: '?' })");
+    expect(view).not.toMatch(/localStorage|sessionStorage|fetch\(|firebase/i);
   });
 
   test('it writes only through the commands route, and calls no model', () => {
-    for (const src of [page, view, code('components/redesign/DecideResult.tsx'), code('components/redesign/StandardNoteBox.tsx')]) {
-      expect(src).not.toMatch(/setDoc|updateDoc|addDoc|callGemini|\/api\/gemini|fetch\(/);
-    }
+    for (const src of [page, view]) expect(src).not.toMatch(/setDoc|updateDoc|addDoc|callGemini|\/api\/gemini|fetch\(/);
     expect(page).toContain("command: 'decide'");
     expect(page).toContain("command: 'withdraw-decision'");
     // The result opens the table's tool by a plain link (release 3.5.6: the one next step); only the approved button
@@ -233,11 +145,11 @@ test.describe('the page: no button without effect, nothing pre-selected, no mode
     expect(page).not.toMatch(/transformation\?generate/);
   });
 
-  test('the demo records nothing and offers no button in its bar', () => {
-    const demo = code('components/demo/DemoRedesign.tsx');
+  test('the demo shows the same view and records nothing: its button asks for an account', () => {
+    const demo = code('components/decide/DemoDecide.tsx');
     expect(demo).toContain('<DecideView');
-    expect(demo).toMatch(/action=\{null\}/);
     expect(demo).not.toMatch(/runProjectCommand|fetch\(/);
+    expect(view).toMatch(/<UiButton variant="primary" account onClick=\{p\.pick\.onChoose\}/);
   });
 });
 
@@ -262,11 +174,11 @@ test('a Rebuild with no route from the reader or the analysis is not recorded as
   const page = code('components/redesign/RedesignPage.tsx').replace(/\r\n/g, '\n');
   // No silent default route.
   expect(page).not.toMatch(/engineRoute \?\? 'rap'/);
-  expect(page).toContain("choice === 'rebuild' ? (route ?? engineRoute ?? null) : null");
-  // The missing route gates the record button, says why, and opens the route choice.
-  expect(page).toMatch(/const recordable = [^;]*!routeMissing/);
-  expect(page).toContain('Choose the route for the Rebuild: the analysis names none.');
-  expect(page).toContain('(routesOpen || routeMissing) && canDecide');
+  expect(page).toContain('const rebuildRoute = route ?? engineRoute;');
+  // The missing route holds the button, says why, and the place to choose it stands open.
+  expect(page).toContain("at === 'rebuild' && rebuildRoute === null");
+  expect(page).toContain('First choose above where it is built. The analysis names no way.');
+  expect(code('components/decide/DecideView.tsx')).toContain('open={facts.route === null || undefined}');
   // codeOfChoice refuses a Rebuild without a route, so even a stray call records nothing.
   expect(codeOfChoice('rebuild', null)).toBeNull();
 });

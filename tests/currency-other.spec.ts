@@ -13,7 +13,7 @@ import { formatMoney } from '../lib/format';
 import { costAssumptionsRevision, formatAmount, formatAmountRange } from '../lib/cost-assumptions';
 import { bindingShown } from '../lib/decision-card';
 import { CURRENCY_FORM, serializeEconomics, validateEconomicsPayload, ECONOMICS_START_INPUTS } from '../lib/economics-record';
-import { initialCostAssumptions } from '../components/tco/OptionComparison';
+import { initialCostAssumptions } from '../lib/cost-options';
 
 /**
  * A currency outside the list (owner, 12.10.2026: "In Economics, also allow

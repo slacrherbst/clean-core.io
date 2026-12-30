@@ -21,7 +21,7 @@ const VIEW = `import React from 'react';
 import { createRoot } from 'react-dom/client';
 import StageFrame from './components/StageFrame';
 import EconomicsView from './components/economics/EconomicsView';
-import { initialCostAssumptions } from './components/tco/OptionComparison';
+import { initialCostAssumptions } from './lib/cost-options';
 import { proposeEffort, proposeMaintenanceBaseline } from './lib/cost-assumptions';
 const d = (window as any).__DATA__;
 function App() {

@@ -21,7 +21,7 @@ import {
   notPricedSentence,
   sharedMissing,
 } from '../lib/economics-answer';
-import { initialCostAssumptions, takeOverPatch } from '../components/tco/OptionComparison';
+import { initialCostAssumptions, takeOverPatch } from '../lib/cost-options';
 import { economicsGuardRail, outsidePricedRange, programDecisionOf } from '../lib/economics-guard-rail';
 import { serializeEconomics, readEconomicsRecord, ECONOMICS_RECORD_FORMAT, ECONOMICS_START_INPUTS } from '../lib/economics-record';
 import { economicsPassedOver, nextPhaseKey, workflowSummary, type PhaseKey, type PhaseState, type RailStep } from '../lib/workflow-steps';

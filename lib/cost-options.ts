@@ -13,8 +13,8 @@ import {
   type CostAssumptions,
   type CostOption,
   type EffortProposal,
-} from '@/lib/cost-assumptions';
-import { DECISION_OPTION_LABELS } from '@/lib/decision-options';
+} from './cost-assumptions';
+import { DECISION_OPTION_LABELS } from './decision-options';
 
 /**
  * The options the panel offers, by name only — the four answers of the program

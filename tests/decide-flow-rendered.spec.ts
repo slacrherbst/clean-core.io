@@ -9,7 +9,7 @@ import { adminGetDoc, adminMergeDoc, adminSetDoc } from './helpers/admin-seed';
 import { seedStageProject, signInThroughForm, type SeededProject } from './helpers/seed-project';
 import { decisionBasisOf } from '../lib/decide';
 import { ECONOMICS_START_INPUTS, serializeEconomics } from '../lib/economics-record';
-import { initialCostAssumptions } from '../components/tco/OptionComparison';
+import { initialCostAssumptions } from '../lib/cost-options';
 
 /**
  * QA review of 374ee7134c8e, the test gaps of the Decide page (ADR-145), executed against the running app and the

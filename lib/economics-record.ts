@@ -13,7 +13,7 @@
  *      refuse is said to be refused without a round trip. Types, bounds, the
  *      currency's form, no NaN or Infinity, no unknown key, a bounded size.
  *   2. **The wire form.** The page keeps a half-entered effort pair as NaN
- *      (`components/tco/OptionComparison.tsx`); JSON has no NaN, so an absent
+ *      (`lib/cost-options.ts`); JSON has no NaN, so an absent
  *      half travels and is stored as `null` and comes back as NaN
  *      (`restoreAssumptions`). Coverage, canonical form and fingerprint treat
  *      both the same, so the revision of a restored record is the revision
