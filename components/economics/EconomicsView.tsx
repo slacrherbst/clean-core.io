@@ -652,13 +652,13 @@ export default function EconomicsView(p: EconomicsViewProps) {
                 Back to Decide
               </UiButton>
               <UiButton variant="primary" iconEnd={<ArrowRight />} href={p.designHref} data-economics-design-link="">
-                Continue to Design
+                Open Design
               </UiButton>
             </>
           ) : (
             <>
               <UiButton iconEnd={<ArrowRight />} href={p.designHref} data-economics-design-link="">
-                Continue to Design
+                Open Design
               </UiButton>
               <UiButton variant="primary" icon={<ArrowLeft />} href={p.decideHref} data-economics-decide="">
                 Go to Decide

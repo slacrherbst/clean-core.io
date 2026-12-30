@@ -734,7 +734,7 @@ export default function TestingSandboxPage() {
         }
         actions={
           <UiButton href={`/project/${String(projectId)}/delivery`} variant="primary" iconEnd={<ArrowRight size={20} aria-hidden={true} />}>
-            Continue to Delivery
+            Open Delivery
           </UiButton>
         }
         factsTitle="How it works"
@@ -972,7 +972,7 @@ export default function TestingSandboxPage() {
       </UiButton>
     ) : (
       <UiButton href={`${base}/delivery`} variant="primary" iconEnd={<ArrowRight size={20} aria-hidden={true} />} data-testing-next={settled ? wayOn?.kind : undefined}>
-        Continue to Delivery
+        Open Delivery
       </UiButton>
     );
   const hasCode = typeof project?.generatedCode === 'string' && project.generatedCode.trim().length > 0;
