@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useState } from 'react';
+import Link from 'next/link';
 import { ChevronRight, File as FileIcon } from 'lucide-react';
 import CcCodeSurface, { type CcCodeLine } from '@/components/cc/CodeSurface';
 import { WithLines } from './LineChip';
@@ -284,35 +285,87 @@ export function FolderList({ label, items, value, onPick }: { label: string; ite
   );
 }
 
+export interface FolderFile {
+  key?: string;
+  title: React.ReactNode;
+  text: React.ReactNode;
+  path?: string;
+  /** What can be done with this one file: a download of its own, a link to where it is made. */
+  action?: React.ReactNode;
+  data?: Data;
+}
+
 /**
- * One folder opened: its files, who needs it, what to know, and what can be done with it. `hidden` keeps a folder on the page without showing it: its actions stay reachable for a
- * print and a jump.
+ * One folder opened: its files, who needs it, what to know, and what can be done with it. `hidden` keeps a folder on
+ * the page without showing it, so a jump or a print still finds it.
  */
-export function FolderDetail({ title, text, files, names, facts, hidden, id, children, ...data }: { hidden?: boolean; id?: string; title: string; text: string; files: ReadonlyArray<{ title: string; text: string; path?: string }>; names: boolean; facts: ReadonlyArray<{ title: string; text: React.ReactNode }>; children?: React.ReactNode } & Data) {
+export function FolderDetail({ title, text, files, names, facts, hidden, id, empty, children, ...data }: { hidden?: boolean; id?: string; title: string; text: React.ReactNode; files: readonly FolderFile[]; names: boolean; facts: ReadonlyArray<{ title: string; text: React.ReactNode }>; empty?: React.ReactNode; children?: React.ReactNode } & Data) {
   return (
-    <div {...data} id={id} hidden={hidden} className="u3-folder" aria-live={hidden ? undefined : 'polite'}>
+    <div {...data} id={id} hidden={hidden} className="u3-folder">
       <div>
         <h3>{title}</h3>
         <p>{text}</p>
         {files.length ? (
           <ul>
-            {files.map((f) => (
-              <li key={f.title}>
+            {files.map((f, i) => (
+              <li key={f.key ?? i} {...f.data}>
                 <FileIcon size={20} aria-hidden={true} />
                 <div>
                   <b>{f.title}</b>
                   {f.text}
                   {names && f.path ? <code>{f.path}</code> : null}
                 </div>
+                {f.action ? <div>{f.action}</div> : null}
               </li>
             ))}
           </ul>
-        ) : null}
+        ) : (
+          <p data-folder-empty="">{empty}</p>
+        )}
         {children ? <div className="u3-folder-more">{children}</div> : null}
       </div>
       <Definitions items={facts} />
     </div>
   );
+}
+
+/** A small sentence under the buttons of a card: what the next step is, or what a click does. */
+export function ActionNote({ children, ...data }: { children: React.ReactNode } & Data) {
+  return (
+    <p {...data} className="u3-actnote">
+      {children}
+    </p>
+  );
+}
+
+/** A box to tick at the end of a workbench's foot. */
+export function CheckBox({ label, checked, onChange }: { label: string; checked: boolean; onChange: (checked: boolean) => void }) {
+  return (
+    <label className="u3-check">
+      <input type="checkbox" checked={checked} onChange={(e) => onChange(e.target.checked)} />
+      {label}
+    </label>
+  );
+}
+
+/** A link inside a sentence or a table cell. `onClick` runs beside it (opening the place it jumps to). */
+export function InlineLink({ href, onClick, children, ...data }: { href: string; onClick?: () => void; children: React.ReactNode } & Data) {
+  if (href.startsWith('#'))
+    return (
+      <a {...data} href={href} onClick={onClick} className="u3-inlink">
+        {children}
+      </a>
+    );
+  return (
+    <Link {...data} href={href} onClick={onClick} className="u3-inlink">
+      {children}
+    </Link>
+  );
+}
+
+/** A command to copy, in the code font. */
+export function Command({ children }: { children: string }) {
+  return <pre className="u3-command">{children}</pre>;
 }
 
 /** A term and its explanation, row by row. `wide` gives the term more room, `lined` draws a line between the rows. */
@@ -326,6 +379,19 @@ export function Definitions({ items, wide = false, lined = false }: { items: Rea
         </div>
       ))}
     </dl>
+  );
+}
+
+/** Plain lines under one another, inside a fold. Data attributes go on the list. */
+export function LineList({ items, ...data }: { items: ReadonlyArray<{ key: string; id?: string; text: React.ReactNode; data?: Data }> } & Data) {
+  return (
+    <ul {...data} className="u3-lines">
+      {items.map((i) => (
+        <li key={i.key} id={i.id} {...i.data}>
+          {i.text}
+        </li>
+      ))}
+    </ul>
   );
 }
 
@@ -428,7 +494,7 @@ export function SectionRows({ label, head, columns, widths, groups }: { label: s
               </div>
             ) : null}
             {g.rows.map(({ key, icon, tone, title, sub, cells, ...data }) => (
-              <div {...data} role="row" className="u3-irow" key={key}>
+              <div key={key} {...data} role="row" className="u3-irow">
                 <span role="presentation" className="u3-tile" data-tone={tone}>
                   {icon}
                 </span>

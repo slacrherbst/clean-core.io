@@ -100,6 +100,9 @@ function readState(): DemoState {
   }
 }
 
+/** The stages built from the screen kit: their opening card carries the title. */
+const OWN_OPENING: readonly PhaseKey[] = ['transformation', 'testing', 'delivery'];
+
 const lead = 'm-0 mb-3 cc-text-cell text-cc-ink-muted';
 
 export default function DemoWorkspace({
@@ -178,6 +181,7 @@ export default function DemoWorkspace({
           field that drifts apart is a type error here. */}
       <StageHeader
         stage={stage}
+        opening={OWN_OPENING.includes(stage)}
         tools={{ steps: demo.rail, base: '/demo' }}
         projectName={demo.title}
         title={sub === 'requirements' ? 'Requirements specification' : undefined}

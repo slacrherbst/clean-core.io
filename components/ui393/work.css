@@ -395,7 +395,7 @@
     border-top: 1px solid var(--cc-line);
     padding: 16px 26px;
   }
-  .u3-bench-foot > label {
+  .u3-bench-foot > .u3-check {
     display: flex;
     align-items: center;
     gap: 8px;
@@ -644,7 +644,7 @@
   }
   .u3-folder > div > ul > li {
     display: grid;
-    grid-template-columns: 20px minmax(0, 1fr);
+    grid-template-columns: 20px minmax(0, 1fr) auto;
     gap: 12px;
     border-bottom: 1px solid var(--cc-line);
     padding: 11px 0;
@@ -660,6 +660,37 @@
     display: block;
     color: var(--cc-ink);
     font-size: 15px;
+  }
+  .u3-folder > div > ul > li > div + div {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    align-self: center;
+    justify-content: flex-end;
+  }
+  .u3-actnote {
+    flex-basis: 100%;
+    margin: 0;
+    color: var(--cc-ink-muted);
+    font-size: 14px;
+    line-height: 1.5;
+  }
+  .u3-actnote b {
+    color: var(--cc-ink);
+  }
+  .u3-bench-foot > .u3-actnote {
+    flex: 1 1 320px;
+  }
+  .u3-command {
+    margin: 0;
+    overflow-x: auto;
+    border: 1px solid var(--cc-line);
+    border-radius: 10px;
+    padding: 10px 14px;
+    background: var(--cc-surface-muted);
+    font-family: var(--cc-font-mono);
+    font-size: 12px;
+    line-height: 20px;
   }
   .u3-folder code {
     display: block;
@@ -714,6 +745,15 @@
     font-family: var(--cc-font-mono);
     font-size: 12px;
     line-height: 20px;
+  }
+  .u3-lines {
+    display: grid;
+    gap: 6px;
+    margin: 0;
+    padding: 0;
+    color: var(--cc-ink-body);
+    list-style: none;
+    overflow-wrap: anywhere;
   }
   .u3-steps {
     margin: 8px 0 0;
@@ -1030,7 +1070,7 @@
     .u3-bench-foot > .u3-btn {
       width: 100%;
     }
-    .u3-bench-foot > label {
+    .u3-bench-foot > .u3-check {
       min-height: 44px;
       margin-left: 0;
     }
@@ -1044,6 +1084,10 @@
     .u3-case,
     .u3-folder {
       padding: 22px 18px;
+    }
+    .u3-folder > div > ul > li > div + div {
+      grid-column: 2;
+      justify-content: flex-start;
     }
     .u3-card .u3-case h3 {
       font-size: 23px;

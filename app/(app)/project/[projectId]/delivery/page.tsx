@@ -2,13 +2,12 @@
 
 export const dynamic = 'force-dynamic';
 
-import { useState, useEffect, useCallback, useRef, useMemo, type ReactNode } from 'react';
+import React, { useState, useEffect, useCallback, useRef, useMemo, type ReactNode } from 'react';
 import { callGemini } from '@/lib/gemini';
 import { loadSapNameLists } from '@/lib/sap-identifiers';
 import type { Project } from '@/lib/types';
 import { isAbapUnitRoute } from '@/lib/test-runnability';
 import { useParams } from 'next/navigation';
-import Link from 'next/link';
 import { readSpecSummary, specHandoverLine, specIsStale } from '@/lib/requirements-spec';
 import { sha256Hex } from '@/lib/artefact-digest';
 import { doc, updateDoc, collection, getDocs, getDocFromServer, query, where } from 'firebase/firestore';
@@ -20,7 +19,7 @@ import { buildBoardDeck, type RunTrendPoint } from '@/lib/board-deck';
 import { detectFindings } from '@/lib/abap/findings-detector';
 import { buildClassModel } from '@/lib/abap/class-model-resolver';
 import type { ClassModel } from '@/lib/abap/class-model';
-import { Download, CheckCircle2, FileCode2, Presentation, AlertCircle, FileText, Workflow, FlaskConical, ArrowDown, ArrowRight, ClipboardList } from 'lucide-react';
+import { ArrowRight, Download, FileText } from 'lucide-react';
 import { formatAnalysisToMarkdown, formatDesignToMarkdown, formatDocumentationToMarkdown, formatBusinessDocsToMarkdown } from '@/lib/markdownFormatter';
 import { isEngineDocumentation } from '@/lib/process-documentation';
 import { bundleSource, type RejectedBundlePath } from '@/lib/generated-package';
@@ -33,19 +32,13 @@ import { aiAuthorshipFactsOf } from '@/lib/ai-authorship';
 import { aiMarkingStatement, withAiMarking } from '@/lib/ai-marking';
 import StageHeader from '@/components/StageHeader';
 import StageFrame from '@/components/StageFrame';
-import PageAnchorBar from '@/components/PageAnchorBar';
-import { deliveryAnchors, PAGE_ANCHOR_LABELS } from '@/lib/page-anchors';
 import { workflowSteps, testEvidence, handoverBlockers, handoverNotice, PHASES, previousBasis, codeStaleWords, testsPreviousBasis, type PhaseKey } from '@/lib/workflow-steps';
 import CcButton from '@/components/cc/Button';
 import CcMessageStrip from '@/components/cc/MessageStrip';
 import CcToast from '@/components/cc/Toast';
-import FamilyChip from '@/components/family/FamilyChip';
-import AnswerCard from '@/components/family/AnswerCard';
 import { familyTitleOf } from '@/lib/family-title';
 import CcSkeleton from '@/components/cc/Skeleton';
 import StaleNotice from '@/components/StaleNotice';
-import CcLinkButton from '@/components/cc/LinkButton';
-import CcDisclosure from '@/components/cc/Disclosure';
 import CcDateText from '@/components/cc/DateText';
 import { catalogForReader } from '@/lib/messages/demo';
 import {
@@ -65,28 +58,22 @@ import {
 } from '@/lib/handover';
 import { sourceFilesOf, uploadWords } from '@/lib/source-files';
 import {
-  NEVER_IN_PACK,
   decisionWords,
   deliveryFacets,
   handoverAnswer,
   linkInWords,
-  partsCount,
   proofRows,
   travelsOpen,
   type DeliveryFacts,
 } from '@/lib/delivery-view';
-import {
-  BeforeGoLive,
-  DeliveryFold,
-  DeliveryKeyValues,
-  DeliverySection,
-  HandoverSteps,
-  NeverInPack,
-  PackagePart,
-  ProofTable,
-  SideCard,
-  type StatusStep,
-} from '@/components/delivery/DeliveryObjectPage';
+import DeliveryView, { deliveryFacts, type FileExtra } from '@/components/delivery/DeliveryView';
+import InviteButton from '@/components/delivery/InviteButton';
+import { ActionNote, Actions, ChipButton, Definitions, Fold, InlineLink, LineList, SourceDialog, UiButton } from '@/components/ui393';
+import { deliveryFolders, deliveryOpening, firstPage, type DeliveryStep, type StepKey } from '@/lib/delivery-screen';
+import { buildTestingScreen } from '@/lib/testing-screen';
+import { useProjectEvidence } from '@/hooks/useProjectEvidence';
+import { REDESIGN_LABEL, REDESIGN_SEGMENT } from '@/lib/redesign';
+import { formatTextDate } from '@/lib/format';
 import { deliveryTestingTitle, lastRun, countsLine } from '@/components/testing/testing-summary';
 import { outsideReading, outsideShortfall } from '@/lib/sap-test-results';
 import { closureHandoverLine, failureSentence, testingClosureReading } from '@/lib/testing-closure';
@@ -155,9 +142,6 @@ const DOCUMENTATION_LABEL = PHASES.find((p) => p.key === 'documentation')?.label
  * (UX-169); the Markdown inside is `formatDocumentationToMarkdown`'s, unchanged.
  */
 const DOCUMENTATION_FILE = `process-${DOCUMENTATION_LABEL.toLowerCase()}.md`;
-
-/** An in-text link, as the settings page draws one. */
-const TEXT_LINK = 'font-semibold text-cc-brand-strong underline underline-offset-2 hover:text-cc-brand-deep';
 
 /**
  * The seal the audit-pack route just wrote, read back from the server. The route
@@ -346,6 +330,12 @@ export default function DeliveryPage() {
     }
   }, [project?.legacyCode]);
   const findings = detection.findings;
+  /** The cases to try and the places nobody could read, as Testing shows them; the places as the signed run named them. */
+  const evidence = useProjectEvidence(projectId as string, Boolean(project?.activeRunId), String(project?.activeRunId ?? ''));
+  const screen = useMemo(
+    () => buildTestingScreen(project?.legacyCode, engineVersionOfProject(project), evidence.state === 'ready' ? evidence.value.evidence.coverage : null),
+    [project, evidence],
+  );
 
   const deck = useMemo(() => {
     if (!project || analysisStale) return null;
@@ -658,16 +648,6 @@ export default function DeliveryPage() {
   // `lib/delivery-view.ts` (ADR-132). Nothing here decides what is signed; it describes what is on record.
   const hp = project as HandoverProject;
   const chain = buildHandoverChain(hp, phases);
-  // Who stands behind the tests on record, as the family chip of the Tests part: the chain link's provenance, with its
-  // note ("imported from your system", "by you · self-declaration"). Nothing on record, or out of date: no chip.
-  const testsLink = chain.find((l) => l.key === 'tests');
-  const testsChip =
-    testsLink && testsLink.state === 'on-record' ? (
-      <FamilyChip
-        value={testsLink.provenance}
-        note={testsLink.provenance === 'imported' ? ['imported', testsLink.provenanceNote].filter(Boolean).join(' ') : testsLink.provenanceNote ?? undefined}
-      />
-    ) : null;
   const target = signedOffTarget(hp);
   const confirmations = confirmationsOf(hp);
   const timeline = handoverTimeline(hp);
@@ -713,784 +693,569 @@ export default function DeliveryPage() {
    * scenarios the link leads to step 1, where they are written.
    */
   const hasScenarios = Array.isArray(project.testCases) && project.testCases.length > 0;
+  const base = `/project/${projectId}`;
+  const decideHref = `${base}/${REDESIGN_SEGMENT}`;
   /** Where each still-needed line is made, as a link a reader can follow. */
   const neededHref = (stage: StillNeeded['stage']) =>
     stage === 'management'
-      ? `/project/${projectId}?view=management`
+      ? decideHref
       : stage === 'delivery'
         ? '#audit-pack'
         : stage === 'testing' && isAbapCloud
           ? // ADR-075: on the ABAP Cloud route the result is recorded there.
-            `/project/${projectId}/testing#${hasScenarios ? 'testing-sap-result' : 'testing-write'}`
-          : `/project/${projectId}/${stage}`;
+            `${base}/testing#${hasScenarios ? 'testing-sap-result' : 'testing-write'}`
+          : `${base}/${stage}`;
   // A line made on this page jumps to its section here (owner, 12.10.2026).
   const neededWhere = (stage: StillNeeded['stage']) =>
-    stage === 'management' ? 'Management view' : stage === 'delivery' ? 'On this page' : PHASES.find((p) => p.key === stage)?.label ?? stage;
+    stage === 'management' ? REDESIGN_LABEL : stage === 'delivery' ? 'On this page' : PHASES.find((p) => p.key === stage)?.label ?? stage;
 
-  /** The side column's status: the tools in their order (ADR-128), then the decision and the pack. */
-  const phaseStep = (key: PhaseKey, label: string): StatusStep => {
+  /** The state of the tools in their order (ADR-128), then the decision and the signed file. */
+  const phaseStep = (key: PhaseKey): DeliveryStep => {
     const p = phases.find((x) => x.key === key)!;
-    return { key, label, detail: p.state === 'stale' ? 'Out of date — made for a previous source' : p.detail, mark: p.done ? 'done' : 'open' };
+    return { key: key as StepKey, detail: p.state === 'stale' ? 'Out of date: made for a previous source.' : p.detail, done: p.done && p.state !== 'stale' };
   };
-  const statusSteps: StatusStep[] = [
-    phaseStep('analyze', 'Analysis'),
-    phaseStep('tco', PHASES.find((p) => p.key === 'tco')?.label ?? 'Economics'),
-    phaseStep('design', 'Design'),
-    phaseStep('transformation', keyUser ? 'Key-user step list' : 'Code'),
-    phaseStep('documentation', DOCUMENTATION_LABEL),
-    phaseStep('testing', 'Tests'),
-    { key: 'decision', label: 'Decision', detail: decisionWords(hp), mark: chain.find((l) => l.key === 'decision')?.provenance === 'confirmed' ? 'done' : 'open' },
+  const steps: DeliveryStep[] = [
+    ...(['analyze', 'tco', 'design', 'transformation', 'documentation', 'testing'] as const).map(phaseStep),
+    { key: 'decision', detail: decisionWords(hp), done: chain.find((l) => l.key === 'decision')?.provenance === 'confirmed' },
     handoverBlocked
-      ? { key: 'audit-pack', label: 'Audit pack', detail: 'Blocked — artefacts made for another source', mark: 'failed' }
-      : exportedAt
-        ? { key: 'audit-pack', label: 'Audit pack', detail: `Sealed ${String(exportedAt).slice(0, 10)}`, mark: 'done' }
-        : { key: 'audit-pack', label: 'Audit pack', detail: 'Not sealed', mark: 'open' },
+      ? { key: 'audit-pack', detail: 'Blocked: something was made for another source', done: false, failed: true }
+      : { key: 'audit-pack', detail: exportedAt ? `Sealed ${String(exportedAt).slice(0, 10)}` : 'Not sealed', done: Boolean(exportedAt) },
   ];
-
-  const anchors = deliveryAnchors({
-    blocking: stillNeeded.length,
-    parts: partsCount(parts),
-    packNote: handoverBlocked ? 'blocked' : null,
-    events: timeline.length,
+  const STEP_OF: Record<string, StepKey> = { source: 'analyze', run: 'analyze', tests: 'testing', economics: 'tco' };
+  const placeOf = (step: StepKey) => {
+    const stage: StillNeeded['stage'] = step === 'decision' ? 'management' : step === 'audit-pack' ? 'delivery' : step;
+    return { label: neededWhere(stage), href: neededHref(stage) };
+  };
+  const page = firstPage({
+    steps,
+    needed: stillNeeded.map((n) => ({ key: n.key, text: n.text, step: STEP_OF[n.key] ?? (n.key as StepKey) })),
+    travels,
+    cases: screen.cases.length,
+    unread: evidence.state === 'loading' ? [] : screen.notProven.find((g) => g.key === 'places')?.rows.map((r) => r.lines[0].lineStart) ?? [],
+    keyUser,
+    place: placeOf,
+  });
+  const decided = chain.find((l) => l.key === 'decision')?.provenance === 'confirmed';
+  const folders = deliveryFolders({
+    zip: somethingToPackage,
+    code: keyUser ? 'key-user' : !hasGeneratedCode ? null : isAbapCloud ? 'abap' : 'node',
+    codeStale,
+    documentation: hasDocumentation,
+    businessDocumentation: Boolean(project.businessDocumentation),
+    documentationStale: docsStale,
+    bpmn: parts.bpmn,
+    spec: parts.spec && !specStale,
+    analysis: Boolean(project.analysis),
+    design: Boolean(project.solutionDesign),
+    rules: screen.rules,
+    costs: phases.find((p) => p.key === 'tco')?.state !== 'empty',
+    decided,
+    tests: hasTestSuite,
+    engineCases: hasScenarios,
+    testsWord: facets.find((f) => f.id === 'tests')!.value,
+    slides: parts.slides,
+    packWord: facets.find((f) => f.id === 'audit-pack')!.value,
+    signed: hasRun && Boolean(fingerprint),
   });
 
-  const nextAction =
-    nextStep.kind === 'blocked' ? (
-      <CcLinkButton href="#before-go-live" variant="primary" icon={<ArrowDown size={14} aria-hidden="true" />}>
-        See what blocks it
-      </CcLinkButton>
-    ) : nextStep.kind === 'open' ? (
-      <CcLinkButton href={nextStep.href} variant="primary" icon={<ArrowRight size={14} aria-hidden="true" />}>
-        {nextStep.action}
-      </CcLinkButton>
-    ) : nextStep.kind === 'seal' ? (
-      <CcButton variant="primary" onClick={downloadAuditPack} busy={auditPackBusy} data-handover-next-download="" icon={<Download size={16} aria-hidden="true" />}>
-        Download and seal the audit pack
-      </CcButton>
-    ) : (
-      <CcButton variant="primary" onClick={downloadZip} busy={bundleBusy} data-handover-next-download="" icon={<Download size={16} aria-hidden="true" />}>
-        Download the package
-      </CcButton>
-    );
+  const downloadBusinessDocumentation = () => {
+    if (handoverBlocked) return;
+    // 3.0.21 (T08): the SOP model's elements marked where they stand, and the file's header comment.
+    const sop = aiAuthorshipFactsOf(project, { documentationFromEngine: isEngineDocumentation(project.documentation) }).sop;
+    const markdown = formatBusinessDocsToMarkdown(project.businessDocumentation || '', project.documentation, { ai: sop });
+    const name = `${(project?.name || 'Project').replace(/\s+/g, '_')}_BusinessDocumentation.md`;
+    saveAs(new Blob([sop ? withAiMarking(name, markdown, aiMarkingStatement(sop, APP_VERSION)) : markdown], { type: 'text/markdown;charset=utf-8' }), name);
+  };
+  const downloadDeveloperGuide = async () => {
+    const evidenceRead = await readScoreEvidence(projectId as string);
+    const guide = developerGuidelinesMarkdown({
+      projectName: project.name,
+      isAbapCloud,
+      paths: null,
+      findings: evidenceRead.evidence ? (evidenceRead.evidence.findings as readonly GuidelineFinding[]) : null,
+      findingsUnread: evidenceRead.unread,
+    });
+    saveAs(new Blob([guide], { type: 'text/markdown;charset=utf-8' }), `${(project?.name || 'Project').replace(/\s+/g, '_')}_Developer_Guidelines.md`);
+  };
 
-  return (
-    <StageFrame stage="delivery">
-      {/* One page for every reader (ADR-132 L1): no view switch, the note in its place. The title is the program,
-          the tool the eyebrow (the family frame). */}
-      <StageHeader stage="delivery" tools={{ steps: phases, current: 'delivery' }} project={project} view="one-page">
-        What leaves with the program: the package, its proof, and what is still open before go-live. Signed, sealed and
-        not signed are said apart.
-      </StageHeader>
-
-      <StaleNotice {...handoverNotice(project)} />
-
-      {/* The answer first (L2): yes, not yet or stop, the next step beside it, four facets. */}
-      <AnswerCard
-        id="handover-answer"
-        question={<span data-handover-verdict={answer.verdict}>Can {program} be handed over?</span>}
-        chips={answer.verdict === 'yes' ? <FamilyChip kind="signed" note="analysis" /> : null}
-        answer={answer.answer}
-        condition={answer.condition}
-        action={
-          // The next step and why, in one element: the button and its sentence say the same step.
-          <div data-handover-next={nextStep.kind} className="flex flex-col items-stretch gap-2 [&>a]:justify-center [&>button]:justify-center">
-            {nextAction}
-            <p className="m-0 cc-text-cell text-cc-ink-muted">
-              {nextStep.kind === 'none' ? (
-                <>
-                  <span className="font-semibold text-cc-ink">Nothing blocks the handover.</span> {nextStep.reason} One ZIP for
-                  whoever imports it; the audit pack, for whoever checks it, is under Audit pack. Neither calls a model.
-                </>
-              ) : (
-                <>
-                  <span className="font-semibold text-cc-ink">{nextStep.headline}.</span> {nextStep.reason}
-                </>
-              )}
-            </p>
-          </div>
-        }
-        facets={facets.map((f) => ({
-          id: f.id,
-          label: f.label,
-          value: f.value,
-          unit: f.unit,
-          note: f.note,
-          chip: f.chip ? <FamilyChip kind={f.chip} note={f.chipNote} /> : undefined,
-          href: `#${f.target}`,
-        }))}
-      />
-
-      {/* The tool's anchor bar (ADR-126 (3), L13): under the answer, before the first section. */}
-      <PageAnchorBar anchors={anchors} label={PAGE_ANCHOR_LABELS.delivery} name="delivery-anchor" plural="delivery-anchors" />
-
-      <div className="mb-12 grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,1fr)_340px]">
-        <div className="flex min-w-0 flex-col gap-6">
-          {/* L5 — what blocks the handover, what travels open and named, what is the reader's own. */}
-          <DeliverySection
-            id="before-go-live"
-            title="Before go-live"
-            data-handover-open=""
-            lead={
-              stillNeeded.length > 0
-                ? `${stillNeeded.length === 1 ? 'One thing blocks' : `${stillNeeded.length} things block`} the handover. What travels open is named in the package and does not block it.`
-                : 'Nothing blocks the handover. What travels open is named in the package.'
-            }
-          >
-            <BeforeGoLive
-              blocking={stillNeeded.map((n) => ({ key: n.key, text: n.text, where: neededWhere(n.stage), href: neededHref(n.stage), here: n.stage === 'delivery' }))}
-              travels={travels}
-              empty="Every link of the chain has a record, and the audit pack is sealed."
-              yours={
-                <>
-                  <span className="font-semibold">Yours, in your system:</span> activation, transport through your landscape,
-                  acceptance by operations and go-live. This page cannot see them and never says they happened.
-                </>
-              }
-            />
-          </DeliverySection>
-
-          {/* L6 — the package in six parts, each with who wrote it and its state; one ZIP. Not signed. */}
-          <DeliverySection
-            id="in-the-package"
-            title="In the package"
-            data-handover-package=""
-            lead={
-              somethingToPackage
-                ? 'None of it is signed: each file in the ZIP carries its SHA-256 in the manifest, and the manifest names the signed run, so a reader can check the package belongs to it. Who wrote each part is marked.'
-                : `${partsCount(parts)} of 6 parts exist${partsCount(parts) > 0 ? ', read from the signed run' : ''}. Code, tests and documentation are made by the tools before this one.`
-            }
-          >
-            <ul className="m-0 list-none p-0">
-              <PackagePart
-                id="code"
-                icon={<FileCode2 size={18} aria-hidden="true" />}
-                name={keyUser ? 'Key-user step list' : isAbapCloud ? 'Code for abapGit' : 'Code'}
-                sub={keyUser ? `${KEY_USER_STEPS_PATH}, with its acceptance checks — no code` : isAbapCloud ? 'ABAP Cloud objects in the abapGit layout' : 'A TypeScript package'}
-                present={parts.code}
-                chips={hasGeneratedCode && !keyUser ? <><FamilyChip kind="engine" note="frame" /><FamilyChip kind="ai" note="bodies" /></> : null}
-                state={!parts.code ? 'Not yet' : codeStale ? 'Out of date' : keyUser ? 'In the ZIP' : 'Not compiled or activated'}
-              >
-                {keyUser ? (
-                  // Roadmap 3.0.19: a key-user decision hands over the step list, not code.
-                  <IntegrityLine
-                    icon={<FileText size={18} aria-hidden="true" data-integrity-icon="key-user-steps" className="text-cc-ink-muted mt-1 shrink-0" />}
-                    title={<span data-key-user-handover="">Key-user step list</span>}
-                    detail={`No code: in the delivery bundle as ${KEY_USER_STEPS_PATH}, with its acceptance checks`}
-                  />
-                ) : (
-                  <IntegrityLine
-                    icon={
-                      // Roadmap 0.2 (UX-027): existence is not verification.
-                      hasGeneratedCode && !codeStale ? (
-                        <FileCode2 size={18} aria-hidden="true" data-integrity-icon="present" className="text-cc-ink-muted mt-1 shrink-0" />
-                      ) : (
-                        <AlertCircle size={18} aria-hidden="true" data-integrity-icon="missing" className="text-cc-warning mt-1 shrink-0" />
-                      )
-                    }
-                    title={
-                      <span data-stage-output={hasGeneratedCode ? 'generatedCode' : undefined}>
-                        {!hasGeneratedCode ? 'No transformed code generated' : isAbapCloud ? 'abapGit repository layout' : 'Transformed CAP structure'}
-                      </span>
-                    }
-                    detail={
-                      !hasGeneratedCode
-                        ? 'Run Transformation to produce the code this line reports on'
-                        : codeStale
-                          ? `${codeStaleWords(project)?.short ?? `Generated from ${previousBasis(project)}`} — regenerate in Transformation`
-                          : isAbapCloud
-                            ? 'ABAP Cloud packages generated — not compiled or tested. Every file a model touched says so in its header.'
-                            : 'TypeScript package generated — not compiled or tested'
-                    }
-                  />
-                )}
-              </PackagePart>
-
-              <PackagePart
-                id="tests"
-                icon={<FlaskConical size={18} aria-hidden="true" />}
-                name="Tests"
-                sub={isAbapCloud ? 'ABAP Unit cases from the original' : 'Test suite for the sandbox'}
-                present={parts.tests}
-                chips={testsChip}
-                state={<span data-delivery-testing="" data-stage-output={testCaseCount > 0 ? 'testCases' : undefined}>{deliveryTestingTitle(project, isAbapCloud)}</span>}
-              >
-                <IntegrityLine
-                  icon={
-                    // Green only when an execution is on record — `proven` on this page as on the stepper and the
-                    // rail, and never against mocks. A row of `Passed` strings is client-writable and is not one.
-                    testingPhase.proven && !testingPhase.mock ? (
-                      <CheckCircle2 size={18} aria-hidden="true" className="text-cc-success mt-1 shrink-0" />
-                    ) : (
-                      <AlertCircle size={18} aria-hidden="true" className="text-cc-warning mt-1 shrink-0" />
-                    )
-                  }
-                  title={testCaseCount === 0 ? 'No test suite generated' : `${testCaseCount} scenario${testCaseCount === 1 ? '' : 's'} in the package`}
-                  detail={
-                    testCaseCount === 0
-                      ? 'Nothing to verify'
-                      : testingPhase.state === 'stale'
-                        ? `Written for ${testsPreviousBasis(project)} — regenerate in Testing`
-                        // ADR-094 — closed by the owner without a passing run: named, not a blocker, never a pass.
-                        : testingClosure.state === 'current'
-                          ? closureHandoverLine(testingClosure.closure)
-                        : recordedTestRun.kind === 'failed'
-                          ? failureSentence(recordedTestRun.failure)
-                        : outsideTests.state === 'current'
-                          ? [
-                              outsideShortfall(outsideTests.summary),
-                              outsideTests.summary.kind === 'imported'
-                                ? 'Not run here — the result was imported from your SAP system. It is on the project, not in the signed pack.'
-                                : `Not run here — your statement that it ran in your SAP system (${[outsideTests.summary.system, outsideTests.summary.ranOn].filter(Boolean).join(', ')})`,
-                            ].filter(Boolean).join(' ')
-                        : recordedTestRun.kind === 'recorded'
-                          ? (recordedTestRun.counts.passed === testCaseCount
-                              ? (isAbapCloud ? 'ADT: every generated test returned a pass' : 'Sandbox: every generated test returned a pass')
-                              : countsLine(recordedTestRun.counts))
-                          : testsPassed > 0
-                            ? `${testsPassed} marked as passed — no test run is on record behind these verdicts. Run the suite in Testing.`
-                            : [
+  const present = (on: boolean) => (on ? 'true' : 'false');
+  /** What the project knows about single files: their state in words, and the downloads and links they have of their own. */
+  const fileExtras: Record<string, FileExtra> = {
+    code: {
+      data: { 'data-package-part': 'code', 'data-package-part-present': present(parts.code) },
+      title: keyUser ? (
+        // Roadmap 3.0.19: a key-user decision hands over the step list, not code.
+        <span data-key-user-handover="">Key-user step list</span>
+      ) : (
+        <span data-stage-output={hasGeneratedCode ? 'generatedCode' : undefined}>
+          {!hasGeneratedCode ? 'No transformed code generated' : isAbapCloud ? 'abapGit repository layout' : 'Transformed CAP structure'}
+        </span>
+      ),
+      text: keyUser
+        ? `No code: in the delivery bundle as ${KEY_USER_STEPS_PATH}, with its acceptance checks`
+        : !hasGeneratedCode
+          ? 'Run Transformation to produce the code this line reports on'
+          : codeStale
+            ? `${codeStaleWords(project)?.short ?? `Generated from ${previousBasis(project)}`}: regenerate in Transformation`
+            : isAbapCloud
+              ? 'ABAP Cloud packages generated, not compiled or tested. Every file a model touched says so in its header.'
+              : 'TypeScript package generated, not compiled or tested',
+      action: <ChipButton href={`${base}/transformation`}>Open Transformation</ChipButton>,
+    },
+    guide: {
+      action: (
+        <ChipButton icon={<Download size={16} aria-hidden={true} />} onClick={downloadDeveloperGuide}>
+          Developer guide (.md)
+        </ChipButton>
+      ),
+    },
+    tests: {
+      data: { 'data-package-part': 'tests', 'data-package-part-present': present(parts.tests) },
+      title: (
+        <span data-delivery-testing="" data-stage-output={testCaseCount > 0 ? 'testCases' : undefined}>
+          {deliveryTestingTitle(project, isAbapCloud)}
+        </span>
+      ),
+      text:
+        testCaseCount === 0
+          ? 'No test suite generated, so there is nothing to verify.'
+          : `${testCaseCount} scenario${testCaseCount === 1 ? '' : 's'} in the package. ${
+              testingPhase.state === 'stale'
+                ? `Written for ${testsPreviousBasis(project)}: regenerate in Testing`
+                // ADR-094 — closed by the owner without a passing run: named, not a blocker, never a pass.
+                : testingClosure.state === 'current'
+                  ? closureHandoverLine(testingClosure.closure)
+                  : recordedTestRun.kind === 'failed'
+                    ? failureSentence(recordedTestRun.failure)
+                    : outsideTests.state === 'current'
+                      ? [
+                          outsideShortfall(outsideTests.summary),
+                          outsideTests.summary.kind === 'imported'
+                            ? 'Not run here — the result was imported from your SAP system. It is on the project, not in the signed pack.'
+                            : `Not run here — your statement that it ran in your SAP system (${[outsideTests.summary.system, outsideTests.summary.ranOn].filter(Boolean).join(', ')})`,
+                        ].filter(Boolean).join(' ')
+                      : recordedTestRun.kind === 'recorded'
+                        ? recordedTestRun.counts.passed === testCaseCount
+                          ? isAbapCloud ? 'ADT: every generated test returned a pass' : 'Sandbox: every generated test returned a pass'
+                          : countsLine(recordedTestRun.counts)
+                        : testsPassed > 0
+                          ? `${testsPassed} marked as passed — no test run is on record behind these verdicts. Run the suite in Testing.`
+                          : [
                               testsFailed > 0 ? `${testsFailed} marked as failed` : null,
                               testsConnectivity > 0 ? `${testsConnectivity} connectivity checks — not tests of the code` : null,
                               testsWithoutVerdict > 0 ? `${testsWithoutVerdict} without a result` : null,
                             ].filter(Boolean).join(' · ') || 'Not run yet'
-                  }
-                />
-                <div className="mt-3">
-                  <CcLinkButton href={`/project/${projectId}/testing`}>Open Testing</CcLinkButton>
-                </div>
-              </PackagePart>
+            }`.replace(/\s+—\s+/g, ': '),
+      action: <ChipButton href={`${base}/testing`}>Open Testing</ChipButton>,
+    },
+    documentation: {
+      data: { 'data-package-part': 'documentation', 'data-package-part-present': present(parts.documentation) },
+      title: (
+        <span data-stage-output={hasDocumentation ? 'documentation' : undefined}>
+          {!hasDocumentation ? 'No blueprint generated' : documentationFromCode ? 'Process documentation, read from the code' : 'Process blueprint, earlier form'}
+        </span>
+      ),
+      text: !hasDocumentation
+        ? 'Run Documentation to produce the documentation this line reports on'
+        : docsStale
+          ? `Written for ${previousBasis(project)}: regenerate in Documentation`
+          : documentationFromCode
+            ? 'Every statement with its lines'
+            : 'Written by a language model from 1,000-character slices',
+      action: <ChipButton href={`${base}/documentation`}>Open {DOCUMENTATION_LABEL}</ChipButton>,
+    },
+    business: {
+      action: (
+        // Blocked with the bundle that carries the same file: this documentation is not tracked by digest of its own.
+        <UiButton icon={<Download size={16} aria-hidden={true} />} disabled={handoverBlocked} onClick={downloadBusinessDocumentation} data-stage-output="businessDocumentation">
+          Business documentation (.md)
+        </UiButton>
+      ),
+    },
+    bpmn: {
+      data: { 'data-package-part': 'bpmn', 'data-package-part-present': present(parts.bpmn) },
+      title: 'Process as BPMN 2.0',
+      text: signedSource
+        ? 'The same steps and names as in Analyze, each with its lines. Opens in SAP Signavio, exchanged as a file. Downloaded on its own; not in the ZIP. Not signed.'
+        : 'Not available: the source on this project no longer matches the one the signed run read, so the line anchors would point at other lines.',
+      action: signedSource ? (
+        <UiButton icon={<Download size={16} aria-hidden={true} />} onClick={downloadBpmn} disabled={handoverBlocked} data-handover-bpmn="">
+          Download .bpmn
+        </UiButton>
+      ) : undefined,
+    },
+    // The requirements specification of the Design tool (ADR-078): never as proven, not in the signed pack.
+    spec: {
+      data: { 'data-package-part': 'spec', 'data-package-part-present': present(parts.spec) },
+      title: 'Requirements specification',
+      text: (
+        <span data-delivery-spec="">
+          {(specHandoverLine(specSummary, signedSource ? sha256Hex(signedSource.source) : null) ?? 'Not started: written in the requirements workspace of the Design tool.').replace(/\s+—\s+/g, ': ')} Not part of the
+          signed audit pack, and not in the ZIP.
+        </span>
+      ),
+      action: <ChipButton href={`/project/${encodeURIComponent(projectId as string)}/design/requirements`}>{specSummary ? 'Open the specification' : 'Start in Design'}</ChipButton>,
+    },
+    slides: {
+      data: { 'data-package-part': 'slides', 'data-package-part-present': present(parts.slides) },
+      title: 'Slides for a meeting',
+      text: analysisStale ? (
+        <span data-delivery-deck-blocked="">Not available: the analysis is from a previous source. Run it again in Analyze.</span>
+      ) : deck ? (
+        'Built from the signed run and the engine’s findings. Not signed, and not in the ZIP.'
+      ) : (
+        'No slides available.'
+      ),
+    },
+  };
 
-              <PackagePart
-                id="documentation"
-                icon={<FileText size={18} aria-hidden="true" />}
-                name={DOCUMENTATION_LABEL}
-                sub="The process description, the business documentation and the developer guide"
-                present={parts.documentation}
-                chips={
-                  hasDocumentation ? (
-                    documentationFromCode ? <FamilyChip kind="engine" note="from the code" /> : <FamilyChip kind="ai" />
-                  ) : project.businessDocumentation ? <FamilyChip kind="ai" note="business text" /> : null
-                }
-                state={!parts.documentation ? 'Not yet' : docsStale ? 'Out of date' : 'In the ZIP'}
-              >
-                <IntegrityLine
-                  icon={
-                    hasDocumentation && !docsStale ? (
-                      <FileText size={18} aria-hidden="true" data-integrity-icon="blueprint" className="text-cc-ink-muted mt-1 shrink-0" />
-                    ) : (
-                      <AlertCircle size={18} aria-hidden="true" data-integrity-icon="missing" className="text-cc-warning mt-1 shrink-0" />
-                    )
-                  }
-                  title={
-                    <span data-stage-output={hasDocumentation ? 'documentation' : undefined}>
-                      {!hasDocumentation ? 'No blueprint generated' : documentationFromCode ? 'Process documentation, read from the code' : 'Process blueprint, earlier form'}
-                    </span>
-                  }
-                  detail={
-                    !hasDocumentation
-                      ? 'Run Documentation to produce the documentation this line reports on'
-                      : docsStale
-                        ? `Written for ${previousBasis(project)} — regenerate in Documentation`
-                        : documentationFromCode
-                          ? 'Every statement with its lines'
-                          : 'Written by a language model from 1,000-character slices'
-                  }
-                />
-                <p className="m-0 mt-2 cc-text-cell text-cc-ink-muted">
-                  {project.businessDocumentation
-                    ? 'Business documentation: operating procedures, roles and controls, written by the language model in Documentation.'
-                    : `Business documentation: not generated — written in ${DOCUMENTATION_LABEL}.`}{' '}
-                  Developer guide: rules for the chosen route, with the SAP standard tables this program uses, read from the engine’s findings.
-                </p>
-                <div className="mt-3 flex flex-wrap gap-2">
-                  {project.businessDocumentation ? (
-                    <CcButton
-                      variant="ghost"
-                      density="compact"
-                      // Blocked with the bundle that carries the same file: this documentation is not tracked by digest of its own.
-                      disabled={handoverBlocked}
-                      onClick={() => {
-                        if (handoverBlocked) return;
-                        // 3.0.21 (T08): the SOP model's elements marked where they stand, and the file's header comment.
-                        const sop = aiAuthorshipFactsOf(project, { documentationFromEngine: isEngineDocumentation(project.documentation) }).sop;
-                        const markdown = formatBusinessDocsToMarkdown(project.businessDocumentation || '', project.documentation, { ai: sop });
-                        const fileName = (project?.name || 'Project').replace(/\s+/g, '_');
-                        const name = `${fileName}_BusinessDocumentation.md`;
-                        const blob = new Blob([sop ? withAiMarking(name, markdown, aiMarkingStatement(sop, APP_VERSION)) : markdown], { type: "text/markdown;charset=utf-8" });
-                        saveAs(blob, name);
-                      }}
-                      data-stage-output="businessDocumentation"
-                      icon={<Download size={16} aria-hidden="true" />}
-                    >
-                      Business documentation (.md)
-                    </CcButton>
-                  ) : null}
-                  <CcButton
-                    variant="ghost"
-                    density="compact"
-                    onClick={async () => {
-                      const evidenceRead = await readScoreEvidence(projectId as string);
-                      const guide = developerGuidelinesMarkdown({
-                        projectName: project.name,
-                        isAbapCloud,
-                        paths: null,
-                        findings: evidenceRead.evidence ? (evidenceRead.evidence.findings as readonly GuidelineFinding[]) : null,
-                        findingsUnread: evidenceRead.unread,
-                      });
-                      const blob = new Blob([guide], { type: "text/markdown;charset=utf-8" });
-                      const fileName = (project?.name || 'Project').replace(/\s+/g, '_');
-                      saveAs(blob, `${fileName}_Developer_Guidelines.md`);
-                    }}
-                    icon={<Download size={16} aria-hidden="true" />}
-                  >
-                    Developer guide (.md)
-                  </CcButton>
-                  <CcLinkButton href={`/project/${projectId}/documentation`}>Open {DOCUMENTATION_LABEL}</CcLinkButton>
-                </div>
-              </PackagePart>
-
-              <PackagePart
-                id="bpmn"
-                icon={<Workflow size={18} aria-hidden="true" />}
-                name="Process as BPMN 2.0"
-                sub="Reconstructed from the code the signed run read · opens in SAP Signavio"
-                present={parts.bpmn}
-                chips={signedSource ? <FamilyChip kind="engine" note="from the code" /> : null}
-                state={signedSource ? 'Every element with its lines' : 'Not available'}
-              >
-                <p className="m-0 cc-text-cell text-cc-ink-muted">
-                  {signedSource
-                    ? 'The same steps and names as Analyze’s map, each element with its line anchors. Exchanged as a file — no Signavio connection. Downloaded on its own; not in the ZIP. Not signed.'
-                    : 'Not available: the source on this project no longer matches the one the signed run read, so the line anchors would point at other lines.'}
-                </p>
-                {signedSource ? (
-                  <div className="mt-3">
-                    <CcButton variant="ghost" density="compact" onClick={downloadBpmn} disabled={handoverBlocked} data-handover-bpmn="" icon={<Download size={16} aria-hidden="true" />}>
-                      Download .bpmn
-                    </CcButton>
-                  </div>
-                ) : null}
-              </PackagePart>
-
-              {/* The requirements specification of the Design tool (ADR-078): never as proven — not in the signed pack. */}
-              <PackagePart
-                id="spec"
-                icon={<ClipboardList size={18} aria-hidden="true" />}
-                name="Requirements specification"
-                sub="Drafted from the code, with your answers from Design"
-                present={parts.spec}
-                chips={specSummary && !specStale ? <><FamilyChip kind="engine" note="from the code" /><FamilyChip kind="yours" note="your answers" /></> : null}
-                state={!specSummary ? 'Not yet' : specStale ? 'Out of date' : 'Written in Design'}
-              >
-                <p data-delivery-spec="" className="m-0 cc-text-cell text-cc-ink-muted">
-                  {specHandoverLine(specSummary, signedSource ? sha256Hex(signedSource.source) : null) ??
-                    'Not started — written in the requirements workspace of the Design tool.'}{' '}
-                  Not part of the signed audit pack, and not in the ZIP.
-                </p>
-                <div className="mt-3">
-                  <CcLinkButton href={`/project/${encodeURIComponent(projectId as string)}/design/requirements`} density="compact">
-                    {specSummary ? 'Open the specification' : 'Start in Design'}
-                  </CcLinkButton>
-                </div>
-              </PackagePart>
-
-              <PackagePart
-                id="slides"
-                icon={<Presentation size={18} aria-hidden="true" />}
-                name="Stakeholder slides"
-                sub="Seven slides from the signed run · no model, no savings figure"
-                present={parts.slides}
-                chips={parts.slides ? <FamilyChip kind="engine" note="from the signed run" /> : null}
-                state={analysisStale ? 'Not available' : deck ? 'A preview here' : 'Not available'}
-              >
-                {analysisStale ? (
-                  <p data-delivery-deck-blocked="" className="m-0 cc-text-cell text-cc-ink-muted">Not available: the analysis is from a previous source. Run it again in Analyze.</p>
-                ) : deck ? (
-                  <>
-                    <p className="m-0 cc-text-cell text-cc-ink-muted">
-                      Built from the signed run and the engine’s findings, for a steering meeting. No model wrote them, and they carry no savings figure. Not signed, and not in the ZIP.
-                    </p>
-                    {detection.error && (
-                      <div className="mt-3">
-                        <CcMessageStrip state="warning" headline="Findings could not be determined for this source">
-                          — the slides show no verdict, not a clean one.
-                          <span className="block mt-1">
-                            Check the source in Analyze and run the analysis again; if it happens again, write to{' '}
-                            <a href="mailto:info@clean-core.io" className={TEXT_LINK}>info@clean-core.io</a> with the project name.
-                          </span>
-                          {/* The raw error is for whoever debugs it, not for the board (UX-090). */}
-                          <details className="mt-2">
-                            <summary className="cursor-pointer cc-text-meta">Technical details</summary>
-                            <span className="block mt-1 font-cc-mono cc-text-meta font-medium break-all">{detection.error}</span>
-                          </details>
-                        </CcMessageStrip>
-                      </div>
-                    )}
-                    <div id="presentation-preview" className="mt-3 flex justify-center rounded-cc-card border border-cc-line bg-cc-surface-muted p-4 md:p-6">
-                      <PresentationViewer data={deck} />
-                    </div>
-                  </>
-                ) : (
-                  <p className="m-0 cc-text-cell text-cc-ink-muted">No slides available.</p>
-                )}
-              </PackagePart>
-            </ul>
-
-            <div data-package-foot="" className="mt-4 flex flex-col gap-2 border-t border-cc-line pt-4 sm:flex-row sm:items-start sm:gap-4">
-              {somethingToPackage ? (
-                <CcButton
-                  variant={answer.verdict === 'yes' ? 'secondary' : 'ghost'}
-                  onClick={downloadZip}
-                  disabled={handoverBlocked}
-                  busy={bundleBusy}
-                  data-handover-bundle=""
-                  icon={<Download size={16} aria-hidden="true" />}
-                >
-                  {handoverBlocked ? 'Blocked — see Before go-live' : bundleLabel}
-                </CcButton>
-              ) : null}
-              <p className="m-0 cc-text-meta text-cc-ink-muted" data-bundle-contents="">
-                {!somethingToPackage
-                  ? 'Nothing to put in a ZIP yet: code, tests and documentation are made in Transformation, Documentation and Testing.'
-                  : keyUser
-                    // Roadmap 3.0.19: no code on a key-user route — the step list is what the bundle carries.
-                    ? `One ZIP: the key-user step list (${KEY_USER_STEPS_PATH}) with its acceptance checks and the documentation, with STATUS.md and a manifest. Built in your browser, no model call, not signed.`
-                    // Says what the ZIP holds now, not what a finished project's would (UX review 22.11.2026, Q6).
-                    : `${bundleContentsLine({ code: hasGeneratedCode, tests: hasTestSuite, documentation: Boolean(project.documentation) })} No model call.${answer.verdict === 'yes' ? '' : ' Until nothing blocks the handover, it is a review version.'}`}
-              </p>
-            </div>
-            {bundleError && (
-              <div className="mt-3">
-                <CcMessageStrip state="error" headline={bundleError} announce actions={<CcButton onClick={downloadZip}>Try again</CcButton>}>
-                  Nothing was downloaded.
-                </CcMessageStrip>
-              </div>
-            )}
-            {rejectedPaths && (
-              <div data-bundle-rejected="" className="mt-3 text-left">
-                <CcMessageStrip state="error" headline="Bundle refused" announce>
-                  <span className="block">
-                    The generated package names {rejectedPaths.length === 1 ? 'a file' : `${rejectedPaths.length} files`} that would
-                    be written outside the archive when it is unpacked. Nothing was downloaded. Run the transformation again and
-                    check the source it was generated from.
-                  </span>
-                  <span className="block mt-2">
-                    <Link href={`/project/${projectId}/transformation`} data-bundle-rejected-link="" className={TEXT_LINK}>
-                      Open the Transformation stage
-                    </Link>
-                  </span>
-                  <ul className="list-disc pl-4 mt-2 space-y-1">
-                    {rejectedPaths.map((r) => (
-                      <li key={r.path}>
-                        <code className="font-cc-mono break-all">{r.path}</code> — {r.reason}
-                      </li>
-                    ))}
-                  </ul>
-                </CcMessageStrip>
-              </div>
-            )}
-          </DeliverySection>
-
-          {/* L3 — one table, statement by statement; the chain in plain words folded under it (UX review Q6). */}
-          <DeliverySection
-            id="proof"
-            title="What is proven, and what is not"
-            data-proof=""
-            lead="The server signs what it computed itself. What a person declared is sealed as their word: it cannot be changed unnoticed, but nobody vouches for it. What a model wrote or a browser could change is not signed, and says so."
-          >
-            <ProofTable rows={proof} />
-            <div className="mt-4 border-t border-cc-line pt-3" data-chain-detail="">
-              <CcDisclosure title="The chain, link by link" count={chain.length}>
-                <p className="cc-text-meta mb-2 text-cc-ink-muted">
-                  {chain.filter((l) => l.state === 'on-record').length} of {chain.length} links are on record. Each says what is
-                  there, and what is missing.
-                </p>
-                <ul className="m-0 flex list-none flex-col gap-1 p-0">
-                  {chain.map((l) => (
-                    <li key={l.key} id={`chain-${l.key}`} data-chain-link={l.key} data-chain-state={l.state} className="cc-text-cell text-cc-ink">
-                      {linkInWords(l)}
-                    </li>
-                  ))}
-                </ul>
-                <p className="m-0 mt-3 cc-text-label text-cc-ink-muted">What the audit pack’s own chain says</p>
-                <ul className="m-0 mt-1 flex list-none flex-col gap-1 p-0" data-pack-chain="">
-                  {/* The status of this project's record per step, in words — never the kind of coverage a step could
-                      have (UX review 22.11.2026, Q6): no "Decision — Confirmed" where nobody confirmed anything. */}
-                  {packChainRows(hp, packChain).map((s) => (
-                    <li key={s.id} data-pack-chain-step={s.id} data-pack-chain-status={s.provenance} className="cc-text-cell text-cc-ink">
-                      <span className="font-semibold">{s.label}:</span> {s.text}
-                    </li>
-                  ))}
-                </ul>
-              </CcDisclosure>
-            </div>
-          </DeliverySection>
-
-          {/* L7 — the audit pack in the main column: its seal, its files, how anyone checks it. */}
-          <DeliverySection
-            id="audit-pack"
-            title="Audit pack"
-            data-audit-pack=""
-            lead="The one file the server signs: the analysis, its source fingerprint and your sealed statements. Anyone can check it, with or without an account."
-          >
-            <div data-audit-pack-state={exportedAt ? 'sealed' : packAvailable ? 'not-sealed' : 'not-available'} className="flex flex-wrap items-center gap-2">
-              <p className="m-0 cc-text-h3 text-cc-ink">
-                {handoverBlocked
-                  ? 'Blocked'
-                  : !hasRun
-                    ? 'Not available — sealed only against a signed run'
-                    : exportedAt
-                      ? <>Sealed on <CcDateText value={exportedAt} format="iso" /></>
-                      : 'Not sealed yet'}
-              </p>
-              {exportedAt && !handoverBlocked ? <FamilyChip kind="signed" /> : null}
-            </div>
-            <div className="mt-3 grid grid-cols-1 gap-6 md:grid-cols-2">
-              <div>
-                <DeliveryKeyValues
-                  rows={[
-                    {
-                      k: 'Input fingerprint',
-                      v: fingerprint ? (
-                        <span data-stage-output="auditMetadata" className="block">
-                          <span className="block truncate font-cc-mono cc-text-meta" title={fingerprint.sha256}>
-                            SHA-256 {fingerprint.sha256.substring(0, 16)}…
-                          </span>
-                          <span className="cc-text-meta font-medium text-cc-ink-muted">
-                            {fingerprint.lineCount} lines · {fingerprint.objectType} · {fingerprint.fileName}
-                          </span>
-                          {uploadedFiles?.length ? (
-                            <span data-uploaded-files="" className="block cc-text-meta text-cc-ink-muted">{uploadWords(uploadedFiles).replace(/`/g, '')}</span>
-                          ) : null}
-                        </span>
-                      ) : (
-                        'Not recorded — run the analysis again'
-                      ),
-                    },
-                    { k: 'Signatures', v: 'HMAC-SHA256, and Ed25519 where the server holds a signing key; the manifest names the key' },
-                    { k: 'Files', v: `${AUDIT_PACK_FILES.length} — ${signedFiles} signed, ${attestedFiles} your statements sealed, 1 manifest` },
-                    {
-                      // 3.0.23: the design target, not "Decision" — that word is the keep, rebuild or retire decision.
-                      k: 'Design target',
-                      v: target
-                        ? `${target} — signed off${project.approvedBy ? ` by ${project.approvedBy}` : ''}, in the pack as your statement`
-                        : 'Awaiting sign-off',
-                    },
-                    {
-                      // Roadmap 1.2 — no default model id where the card names none.
-                      k: 'Model',
-                      v: modelCard?.model
-                        ? `${modelCard.model} · ${modelCard.byokUsed ? 'own key' : 'platform key'}`
-                        : modelCard?.modelParticipation === 'none'
-                          ? 'No model took part in the signed analysis'
-                          : modelCard?.modelParticipation === 'narrative'
-                            ? 'Narrative origin not established'
-                            : 'Not recorded',
-                    },
-                    { k: 'Last sealed', v: exportedAt ? <CcDateText value={exportedAt} format="iso" /> : 'Never' },
-                  ]}
-                />
-                <div className="mt-4 flex flex-wrap items-center gap-3">
-                  <CcButton
-                    variant={exportedAt ? 'ghost' : 'secondary'}
-                    density="compact"
-                    disabled={handoverBlocked || !hasRun}
-                    busy={auditPackBusy}
-                    data-handover-audit-pack=""
-                    onClick={downloadAuditPack}
-                    icon={<Download size={16} aria-hidden="true" />}
-                  >
-                    {handoverBlocked ? 'Audit pack blocked' : exportedAt ? 'Download it again' : 'Download and seal'}
-                  </CcButton>
-                  <span className="cc-text-meta text-cc-ink-muted" data-audit-pack-use="">
-                    {/* Said by state, never as a promise about this download. */}
-                    {exportedAt
-                      ? 'The same signed record; a new download adds no new seal.'
-                      : 'The first download of this run seals it. No model is called.'}
-                  </span>
-                </div>
-                {auditPackError && (
-                  <div className="mt-3">
-                    <CcMessageStrip
-                      state="error"
-                      headline="The audit pack could not be generated."
-                      announce
-                      actions={<CcButton onClick={downloadAuditPack}>Try again</CcButton>}
-                    >
-                      {auditPackError}
-                    </CcMessageStrip>
-                  </div>
-                )}
-                {sealNotice?.kind === 'not-sealed' && (
-                  <div className="mt-3" data-audit-pack-seal-missing="">
-                    <CcMessageStrip state="warning" headline="Downloaded, but not recorded as sealed." announce>
-                      The server records the seal only while the run the pack was made from is the active one, and it no longer is. Reload the page and download the pack again.
-                    </CcMessageStrip>
-                  </div>
-                )}
-                {sealNotice?.kind === 'unconfirmed' && (
-                  <div className="mt-3" data-audit-pack-seal-unconfirmed="">
-                    <CcMessageStrip state="warning" headline="Downloaded, but the seal could not be confirmed just now." announce>
-                      The server could not be asked whether it recorded the seal. Reload the page to check.
-                    </CcMessageStrip>
-                  </div>
-                )}
-                {sealNotice?.kind === 'sealed-earlier' && (
-                  <div className="mt-3" data-audit-pack-sealed-earlier="">
-                    <CcMessageStrip state="information" headline="Downloaded. This download did not add a new seal." announce>
-                      The pack for this run was sealed earlier, on <CcDateText value={sealNotice.auditPackExportedAt} format="iso" />.
-                    </CcMessageStrip>
-                  </div>
-                )}
-              </div>
-              <div data-pack-check="">
-                <p className="m-0 cc-text-h3 text-cc-ink">Anyone can check it, no account needed</p>
-                <p className="m-0 mt-1 cc-text-cell text-cc-ink-muted">
-                  On the web:{' '}
-                  <Link href="/verify-pack" className={TEXT_LINK}>
-                    Verify an audit pack
-                  </Link>
-                  . Offline, with the published key, a pack and the package together:
-                </p>
-                <pre className="mt-2 overflow-x-auto rounded-cc-row border border-cc-line bg-cc-surface-muted px-3 py-2 font-cc-mono cc-text-meta text-cc-ink">
-                  node scripts/verify-pack.mjs pack.zip --package package.zip
-                </pre>
-                <p className="m-0 mt-1 cc-text-meta text-cc-ink-muted">
-                  Exit 0 verified · 1 verification failed · 2 could not check. “Could not tell” is never “forged”. “Verified” for
-                  the package means it matches its own manifest and names the signed run, not that the pack signs its files.
-                </p>
-                <div className="mt-3">
-                  <CcDisclosure title={`The ${AUDIT_PACK_FILES.length} files`} count={AUDIT_PACK_FILES.length}>
-                    <ul className="m-0 flex list-none flex-col gap-2 p-0" data-pack-files="">
-                      {AUDIT_PACK_FILES.map((f) => (
-                        <li key={f.path} className="flex flex-col">
-                          <code className="cc-text-meta font-cc-mono break-all text-cc-ink">{f.path}</code>
-                          <span className="cc-text-meta font-medium text-cc-ink-muted">
-                            {f.what} · {f.kind === 'signed' ? 'signed' : f.kind === 'attested' ? 'sealed, your word' : 'carries the signature'}
-                          </span>
-                        </li>
-                      ))}
-                    </ul>
-                  </CcDisclosure>
-                </div>
-              </div>
-            </div>
-          </DeliverySection>
-
-          {/* L8 — import into SAP, folded: the steps the package's README carries, once on the page. */}
-          <DeliveryFold id="import-into-sap" title="Import into SAP" meta={isAbapCloud ? 'abapGit · for developers' : 'for developers'} data-delivery-import="">
-            <p className="m-0 cc-text-cell text-cc-ink-muted">
-              The steps the package’s README carries. Everything here happens in your system; this page records none of it.
-            </p>
-            <ol className="m-0 mt-3 flex list-decimal flex-col gap-2 pl-5 cc-text-cell text-cc-ink">
-              <li><span className="font-semibold">Check the package first</span> — under Audit pack, or offline. A changed file is no longer what was checked.</li>
-              {packageRead.incomplete ? (
-                <li data-import-blockers="">
-                  <span className="font-semibold">Close the blockers</span> — {packageRead.incomplete.line}. {isAbapCloud ? 'Until then objects do not activate in the test client, or the run ends at these methods.' : 'Until then the build, the tests or the calls of these functions fail.'}
-                  <ul className="m-0 mt-1 flex list-disc flex-col gap-1 pl-5 cc-text-meta font-medium text-cc-ink-muted">
-                    {packageRead.incomplete.blockers.slice(0, 10).map((b) => (
-                      <li key={`${b.unitId ?? 'frame'}`} className="break-words">{blockerLine(b)}</li>
-                    ))}
-                    {packageRead.incomplete.blockers.length > 10 ? <li>and {packageRead.incomplete.blockers.length - 10} more, in the package’s README</li> : null}
-                  </ul>
-                </li>
-              ) : null}
-              {isAbapCloud ? (
-                <>
-                  <li><span className="font-semibold">Import with abapGit</span> — in your development system: New offline repository, then import the ZIP. The repository settings are in <code className="font-cc-mono">.abapgit.xml</code>.</li>
-                  <li><span className="font-semibold">Activate</span> — abapGit activates the objects together. STATUS.md says what is implemented, a stub, proposed or missing.</li>
-                  <li><span className="font-semibold">Run the tests</span> — ABAP Unit in your system; import the result file in Testing.</li>
-                </>
-              ) : (
-                <>
-                  <li><span className="font-semibold">Build</span> — <code className="font-cc-mono">npm ci</code> and <code className="font-cc-mono">npm run build</code>, as the package’s CI does.</li>
-                  <li><span className="font-semibold">Run the tests</span> — <code className="font-cc-mono">npm test</code>.</li>
-                </>
-              )}
-              <li><span className="font-semibold">Transport</span> — through your own landscape and its approvals.</li>
-            </ol>
-          </DeliveryFold>
-
-          {/* Who did what, when — and who confirmed what, a self-declaration of the signed-in account. */}
-          <DeliveryFold id="timeline" title="Timeline" meta={timeline.length > 0 ? `${timeline.length} events · who did what, when` : 'no dated event'} data-handover-timeline="">
-            {timeline.length === 0 ? (
-              <p className="m-0 cc-text-cell text-cc-ink-muted">No dated event is on record.</p>
-            ) : (
-              <ol className="m-0 flex list-none flex-col gap-2 p-0">
-                {timeline.map((e, i) => (
-                  <li key={`${e.at}-${i}`} className="grid grid-cols-[96px_minmax(0,1fr)] gap-2">
-                    <span className="cc-text-meta text-cc-ink-muted"><CcDateText value={e.at} format="iso" /></span>
-                    <span className="cc-text-cell text-cc-ink">
-                      {e.sentence}
-                      {e.account ? <span className="block cc-text-meta break-all text-cc-ink-muted">{e.account}</span> : null}
-                    </span>
-                  </li>
-                ))}
-              </ol>
-            )}
-            <div className="mt-4 border-t border-cc-line pt-3" data-confirmations="">
-              <p className="m-0 cc-text-label text-cc-ink-muted">Who confirmed what</p>
-              {confirmations.length === 0 ? (
-                <p className="m-0 mt-1 cc-text-cell text-cc-ink-muted">Nobody has confirmed anything on this project yet.</p>
-              ) : (
-                <ul className="m-0 mt-1 flex list-none flex-col gap-2 p-0">
-                  {confirmations.map((c, i) => (
-                    <li key={`${c.what}-${i}`} className="cc-text-cell text-cc-ink">
-                      {c.what}
-                      <span className="block cc-text-meta break-all text-cc-ink-muted">
-                        {c.account}
-                        {c.at ? <> · <CcDateText value={c.at} format="iso" /></> : null}
-                      </span>
-                    </li>
-                  ))}
-                </ul>
-              )}
-              <p className="m-0 mt-2 cc-text-meta text-cc-ink-muted">
-                A confirmation is the signed-in account’s self-declaration, not an organisational mandate.
-              </p>
-            </div>
-          </DeliveryFold>
+  /** Signed folder: its state, what it rests on, the download that seals it, and what the server answered. */
+  const signedMore = (
+    <>
+      <p data-audit-pack-state={exportedAt ? 'sealed' : packAvailable ? 'not-sealed' : 'not-available'}>
+        <b>{handoverBlocked ? 'Blocked' : !hasRun ? 'Not available: sealed only against a signed run' : exportedAt ? <>Sealed on <CcDateText value={exportedAt} format="iso" /></> : 'Not sealed yet'}</b>
+      </p>
+      <Actions>
+        <UiButton
+          variant={exportedAt ? 'ghost' : 'secondary'}
+          disabled={handoverBlocked || !hasRun}
+          busy={auditPackBusy}
+          data-handover-audit-pack=""
+          onClick={downloadAuditPack}
+          icon={<Download size={20} aria-hidden={true} />}
+        >
+          {handoverBlocked ? 'Audit pack blocked' : exportedAt ? 'Download it again' : 'Download and seal'}
+        </UiButton>
+        <ActionNote data-audit-pack-use="">
+          {/* Said by state, never as a promise about this download. */}
+          {exportedAt
+            ? 'The same signed record; a new download adds no new seal.'
+            : 'The first download of this run seals it. No model is called.'}
+        </ActionNote>
+      </Actions>
+      {auditPackError && (
+        <CcMessageStrip state="error" headline="The audit pack could not be generated." announce actions={<CcButton onClick={downloadAuditPack}>Try again</CcButton>}>
+          {auditPackError}
+        </CcMessageStrip>
+      )}
+      {sealNotice?.kind === 'not-sealed' && (
+        <div data-audit-pack-seal-missing="">
+          <CcMessageStrip state="warning" headline="Downloaded, but not recorded as sealed." announce>
+            The server records the seal only while the run the pack was made from is the active one, and it no longer is. Reload the page and download the pack again.
+          </CcMessageStrip>
         </div>
+      )}
+      {sealNotice?.kind === 'unconfirmed' && (
+        <div data-audit-pack-seal-unconfirmed="">
+          <CcMessageStrip state="warning" headline="Downloaded, but the seal could not be confirmed just now." announce>
+            The server could not be asked whether it recorded the seal. Reload the page to check.
+          </CcMessageStrip>
+        </div>
+      )}
+      {sealNotice?.kind === 'sealed-earlier' && (
+        <div data-audit-pack-sealed-earlier="">
+          <CcMessageStrip state="information" headline="Downloaded. This download did not add a new seal." announce>
+            The pack for this run was sealed earlier, on <CcDateText value={sealNotice.auditPackExportedAt} format="iso" />.
+          </CcMessageStrip>
+        </div>
+      )}
+      <Definitions
+        lined
+        items={[
+          {
+            title: 'Input fingerprint',
+            text: fingerprint ? (
+              <span data-stage-output="auditMetadata">
+                <code title={fingerprint.sha256}>SHA-256 {fingerprint.sha256.substring(0, 16)}…</code> {fingerprint.lineCount} lines · {fingerprint.objectType} · {fingerprint.fileName}
+                {uploadedFiles?.length ? <span data-uploaded-files=""> {uploadWords(uploadedFiles).replace(/`/g, '')}</span> : null}
+              </span>
+            ) : (
+              'Not recorded: run the analysis again'
+            ),
+          },
+          { title: 'Signatures', text: 'HMAC-SHA256, and Ed25519 where the server holds a signing key; the manifest names the key' },
+          { title: 'Files', text: `${AUDIT_PACK_FILES.length}: ${signedFiles} signed, ${attestedFiles} your statements sealed, 1 manifest` },
+          // 3.0.23: the design target, not "Decision", which is the keep, rebuild or retire decision.
+          { title: 'Design target', text: target ? `${target}, signed off${project.approvedBy ? ` by ${project.approvedBy}` : ''}, in the pack as your statement` : 'Awaiting sign-off' },
+          {
+            // Roadmap 1.2 — no default model id where the card names none.
+            title: 'Model',
+            text: modelCard?.model
+              ? `${modelCard.model} · ${modelCard.byokUsed ? 'own key' : 'platform key'}`
+              : modelCard?.modelParticipation === 'none'
+                ? 'No model took part in the signed analysis'
+                : modelCard?.modelParticipation === 'narrative'
+                  ? 'Narrative origin not established'
+                  : 'Not recorded',
+          },
+          { title: 'Last sealed', text: exportedAt ? <CcDateText value={exportedAt} format="iso" /> : 'Never' },
+        ]}
+      />
+      <Fold title={`The ${AUDIT_PACK_FILES.length} files`}>
+        <LineList
+          data-pack-files=""
+          items={AUDIT_PACK_FILES.map((f) => ({
+            key: f.path,
+            text: (
+              <>
+                <code>{f.path}</code>
+                {f.what.replace(/\s+—\s+/g, ': ')} · {f.kind === 'signed' ? 'signed' : f.kind === 'attested' ? 'sealed, your word' : 'carries the signature'}
+              </>
+            ),
+          }))}
+        />
+      </Fold>
+    </>
+  );
 
-        <aside className="flex min-w-0 flex-col gap-4" aria-label="Status and limits">
-          <SideCard title="Status of the handover" data-handover-status="">
-            <HandoverSteps steps={statusSteps} />
-          </SideCard>
-          <SideCard title="Built on" data-delivery-built-on="">
-            <DeliveryKeyValues
-              rows={[
-                { k: 'Signed analysis', v: hasRun ? <span className="font-cc-mono cc-text-meta break-all">{String(project.activeRunId).slice(0, 12)}…</span> : 'None' },
-                { k: 'Source', v: fingerprint ? `${fingerprint.fileName} · ${fingerprint.lineCount} lines` : 'Not recorded' },
-                // The revision key carries a hash; the screen says what it means (machine-strings guard).
-                { k: 'Engine', v: `${engineVersion ?? 'not recorded'}${catalog ? ` · catalog ${catalogForReader(catalog)}` : ''}` },
-                {
-                  k: 'Model',
-                  v: modelCard?.model ? `${modelCard.model} · ${modelCard.byokUsed ? 'own key' : 'platform key'}` : modelCard?.modelParticipation === 'none' ? 'No model' : 'Not recorded',
-                },
-                { k: 'Target', v: target ? `${target} — your statement` : 'Not signed off' },
+  const slidesMore =
+    !analysisStale && deck ? (
+      <>
+        {detection.error && (
+          <CcMessageStrip state="warning" headline="Findings could not be determined for this source">
+            The slides show no verdict, not a clean one.
+            <span className="block mt-1">
+              Check the source in Analyze and run the analysis again; if it happens again, write to{' '}
+              <InlineLink href="mailto:info@clean-core.io">info@clean-core.io</InlineLink> with the project name.
+            </span>
+            {/* The raw error is for whoever debugs it, not for the board (UX-090). */}
+            <details className="mt-2">
+              <summary className="cursor-pointer cc-text-meta">Technical details</summary>
+              <span className="block mt-1 font-cc-mono cc-text-meta font-medium break-all">{detection.error}</span>
+            </details>
+          </CcMessageStrip>
+        )}
+        <div id="presentation-preview">
+          <PresentationViewer data={deck} />
+        </div>
+      </>
+    ) : null;
+
+  const notices = (
+    <>
+      {bundleError && (
+        <CcMessageStrip state="error" headline={bundleError} announce actions={<CcButton onClick={downloadZip}>Try again</CcButton>}>
+          Nothing was downloaded.
+        </CcMessageStrip>
+      )}
+      {rejectedPaths && (
+        <div data-bundle-rejected="">
+          <CcMessageStrip state="error" headline="Bundle refused" announce>
+            <span className="block">
+              The generated package names {rejectedPaths.length === 1 ? 'a file' : `${rejectedPaths.length} files`} that would be written outside the archive when it is unpacked. Nothing was
+              downloaded. Run the transformation again and check the source it was generated from.
+            </span>
+            <span className="block mt-2">
+              <InlineLink href={`${base}/transformation`} data-bundle-rejected-link="">
+                Open the Transformation stage
+              </InlineLink>
+            </span>
+            <ul className="list-disc pl-4 mt-2 space-y-1">
+              {rejectedPaths.map((r) => (
+                <li key={r.path}>
+                  <code className="font-cc-mono break-all">{r.path}</code>: {r.reason}
+                </li>
+              ))}
+            </ul>
+          </CcMessageStrip>
+        </div>
+      )}
+    </>
+  );
+
+  const importSteps: ReactNode[] = [
+    'Check the package first, on the check page or offline. A changed file is no longer what was checked.',
+    ...(packageRead.incomplete
+      ? [
+          <span key="blockers" data-import-blockers="">
+            <b>Close the blockers.</b> {packageRead.incomplete.line}. {isAbapCloud ? 'Until then objects do not activate in the test client, or the run ends at these methods.' : 'Until then the build, the tests or the calls of these functions fail.'}
+            <LineList
+              items={[
+                ...packageRead.incomplete.blockers.slice(0, 10).map((b) => ({ key: `${b.unitId ?? 'frame'}`, text: blockerLine(b) })),
+                ...(packageRead.incomplete.blockers.length > 10 ? [{ key: 'more', text: `and ${packageRead.incomplete.blockers.length - 10} more, in the package’s README` }] : []),
               ]}
             />
-          </SideCard>
-          <SideCard title="Never in the signed pack" data-signature-covers="">
-            <NeverInPack items={NEVER_IN_PACK} />
-          </SideCard>
-        </aside>
+          </span>,
+        ]
+      : []),
+    ...(isAbapCloud
+      ? [
+          'Read the first page and the check report.',
+          <React.Fragment key="abapgit">
+            <b>Import with abapGit</b>: create an empty package in the development system, choose New offline repository and import the ZIP. The repository settings are in <code>.abapgit.xml</code>.
+          </React.Fragment>,
+          'Activate the code and correct what SAP reports. STATUS.md says what is written, what is only a frame and what is missing.',
+          'Run ABAP Unit in your system and bring the result file back in Testing.',
+        ]
+      : [
+          <React.Fragment key="build">
+            Build it with <code>npm ci</code> and <code>npm run build</code>, as the package’s own checks do.
+          </React.Fragment>,
+          <React.Fragment key="test">
+            Run the tests with <code>npm test</code>.
+          </React.Fragment>,
+        ]),
+    'Transport it through your own landscape and its approvals.',
+  ];
+
+  const happened = (
+    <>
+      {timeline.length === 0 ? (
+        <p>No dated event is on record.</p>
+      ) : (
+        <Definitions
+          items={timeline.map((e) => ({
+            title: <CcDateText value={e.at} format="iso" />,
+            text: (
+              <>
+                {e.sentence}
+                {e.account ? ` (${e.account})` : ''}
+              </>
+            ),
+          }))}
+        />
+      )}
+      <p>
+        <b>Who confirmed what</b>
+      </p>
+      <LineList
+        data-confirmations=""
+        items={
+          confirmations.length === 0
+            ? [{ key: 'none', text: 'Nobody has confirmed anything on this project yet.' }]
+            : confirmations.map((c, i) => ({ key: `${c.what}-${i}`, text: <>{c.what}: {c.account}{c.at ? <> · <CcDateText value={c.at} format="iso" /></> : null}</> }))
+        }
+      />
+      <p>A confirmation is the signed-in account’s self-declaration, not an organisational mandate.</p>
+      <p>
+        <b>What this rests on</b>
+      </p>
+      <div data-delivery-built-on="">
+        <Definitions
+          items={[
+            { title: 'Signed analysis', text: hasRun ? <code>{String(project.activeRunId).slice(0, 12)}…</code> : 'None' },
+            { title: 'Source', text: fingerprint ? `${fingerprint.fileName} · ${fingerprint.lineCount} lines` : 'Not recorded' },
+            // The revision key carries a hash; the screen says what it means (machine-strings guard).
+            { title: 'Engine', text: `${engineVersion ?? 'not recorded'}${catalog ? ` · catalog ${catalogForReader(catalog)}` : ''}` },
+            { title: 'Model', text: modelCard?.model ? `${modelCard.model} · ${modelCard.byokUsed ? 'own key' : 'platform key'}` : modelCard?.modelParticipation === 'none' ? 'No model' : 'Not recorded' },
+            { title: 'Target', text: target ? `${target}, your statement` : 'Not signed off' },
+          ]}
+        />
       </div>
+    </>
+  );
+
+  /** One main action: the package while there is one to take; the seal when it is all that is missing; else the next tool. */
+  const seeFirst = (
+    <UiButton variant="secondary" jump="before-go-live" icon={<FileText size={20} aria-hidden={true} />}>
+      {nextStep.kind === 'blocked' ? 'See what blocks it' : 'See the first page'}
+    </UiButton>
+  );
+  const mainAction =
+    nextStep.kind === 'blocked' ? null : nextStep.kind === 'seal' ? (
+      <UiButton variant="primary" account onClick={downloadAuditPack} busy={auditPackBusy} data-handover-next-download="" icon={<Download size={20} aria-hidden={true} />}>
+        Download and seal the audit pack
+      </UiButton>
+    ) : nextStep.kind === 'none' || somethingToPackage ? (
+      <UiButton variant="primary" account onClick={downloadZip} busy={bundleBusy} data-handover-next-download={nextStep.kind === 'none' ? '' : undefined} icon={<Download size={20} aria-hidden={true} />}>
+        {bundleLabel}
+      </UiButton>
+    ) : (
+      <UiButton variant="primary" href={nextStep.href} iconEnd={<ArrowRight size={20} aria-hidden={true} />}>
+        {nextStep.action}
+      </UiButton>
+    );
+  const words = (s: string) => s.replace(/\s+—\s+/g, ': ');
+
+  return (
+    <StageFrame stage="delivery">
+      <StageHeader opening stage="delivery" tools={{ steps: phases, current: 'delivery' }} project={project} />
+
+      <StaleNotice {...handoverNotice(project)} />
+
+      <DeliveryView
+        opening={{ ...deliveryOpening(answer, { any: somethingToPackage, code: hasGeneratedCode }), verdict: answer.verdict }}
+        actions={
+          <>
+            {mainAction}
+            {seeFirst}
+          </>
+        }
+        next={{
+          kind: nextStep.kind,
+          note:
+            nextStep.kind === 'none' ? (
+              <>
+                <b>Nothing blocks the handover.</b> {words(nextStep.reason)} One ZIP for whoever imports it; the signed file, for whoever checks it, is in the folder Signed analysis.
+              </>
+            ) : (
+              <>
+                <b>{words(nextStep.headline)}.</b> {words(nextStep.reason)}{' '}
+                {nextStep.kind === 'open' && somethingToPackage ? <InlineLink href={nextStep.href}>{nextStep.action}</InlineLink> : null}
+              </>
+            ),
+        }}
+        facts={deliveryFacts({
+          lines: fingerprint?.lineCount ?? null,
+          analyzed: hasRun,
+          code: keyUser ? 'key-user' : hasGeneratedCode ? 'draft' : null,
+          decision: decided ? decisionWords(hp).replace(/^Confirmed\s*—\s*/, '').replace(/^./, (c) => c.toUpperCase()) : null,
+          signed: hasRun && Boolean(fingerprint),
+          sealedOn: exportedAt ? formatTextDate(exportedAt) : null,
+        })}
+        program={program}
+        page={page}
+        nothingOpen={stillNeeded.length === 0 ? 'Nothing blocks the handover.' : undefined}
+        folders={folders}
+        files={fileExtras}
+        more={{ signed: signedMore, slides: slidesMore }}
+        foot={
+          <>
+            {somethingToPackage ? (
+              <UiButton variant="primary" onClick={downloadZip} disabled={handoverBlocked} busy={bundleBusy} data-handover-bundle="" icon={<Download size={20} aria-hidden={true} />}>
+                {handoverBlocked ? 'Blocked: see the first page' : bundleLabel}
+              </UiButton>
+            ) : null}
+            <ActionNote data-bundle-contents="">
+              {!somethingToPackage
+                ? 'Nothing to put in a ZIP yet: code, tests and documentation are made in Transformation, Documentation and Testing.'
+                : keyUser
+                  ? // Roadmap 3.0.19: no code on a key-user route — the step list is what the bundle carries.
+                    `One ZIP: the key-user step list (${KEY_USER_STEPS_PATH}) with its acceptance checks and the documentation, with STATUS.md and a manifest. Built in your browser, no model call, not signed.`
+                  : // Says what the ZIP holds now, not what a finished project's would (UX review 22.11.2026, Q6).
+                    `${bundleContentsLine({ code: hasGeneratedCode, tests: hasTestSuite, documentation: Boolean(project.documentation) })} No model call.${answer.verdict === 'yes' ? '' : ' Until nothing blocks the handover, it is a review version.'}`}
+            </ActionNote>
+          </>
+        }
+        notices={bundleError || rejectedPaths ? notices : undefined}
+        proof={proof}
+        chain={{ links: chain.map((l) => ({ key: l.key, state: l.state, text: linkInWords(l) })), pack: packChainRows(hp, packChain) }}
+        importLead={keyUser ? 'There is no code to import: a key user follows the step list in the system.' : 'For a developer, and only into a development system. The code is a draft. This page records none of these steps.'}
+        importSteps={importSteps}
+        happened={happened}
+        happenedNote={timeline.length > 0 ? `${timeline.length} events` : 'no dated event'}
+        closing={
+          decided
+            ? { title: 'Let others look at it', text: INVITE_WORDS, actions: <InviteButton projectId={projectId as string} project={project} primary /> }
+            : {
+                title: 'What is missing now is a decision',
+                text: `Or let others look first. ${INVITE_WORDS}`,
+                actions: (
+                  <>
+                    <InviteButton projectId={projectId as string} project={project} />
+                    <UiButton variant="primary" href={decideHref} iconEnd={<ArrowRight size={20} aria-hidden={true} />}>
+                      Go to {REDESIGN_LABEL}
+                    </UiButton>
+                  </>
+                ),
+              }
+        }
+      />
+      <SourceDialog source={project.legacyCode} fileName={fingerprint?.fileName} />
 
       <CcToast open={toast !== null} onDismiss={closeToast}>{toast}</CcToast>
     </StageFrame>
   );
 }
 
-/** A line of the integrity report inside a package part: a neutral or warning mark, a title, what it means. */
-function IntegrityLine({ icon, title, detail }: { icon: ReactNode; title: ReactNode; detail: ReactNode }) {
-  return (
-    <div className="flex items-start gap-2">
-      {icon}
-      <div className="min-w-0">
-        <span className="cc-text-identifier text-cc-ink block">{title}</span>
-        <span className="cc-text-meta font-medium text-cc-ink-muted block mt-1">{detail}</span>
-      </div>
-    </div>
-  );
-}
+const INVITE_WORDS = 'An invitation goes to one e-mail address, shows the project and its code, and can be withdrawn at any time.';
