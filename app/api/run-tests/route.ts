@@ -354,8 +354,9 @@ export async function POST(req: Request) {
     // profile does not say `mfaEnabled` (lib/mfa-gate.ts).
     if (projectData.userId !== decodedToken.uid) {
       return NextResponse.json(
-        { output: '', error: 'You are not authorized to run tests for this project.', exitCode: 1 },
-        { status: 403 },
+        // "Not yours" and "not there" answer the same.
+        { output: '', error: 'Project not found.', exitCode: 1 },
+        { status: 404 },
       );
     }
     // Roadmap 3.0.14, item 9: what runs is what the project stores, wherever it stores it.

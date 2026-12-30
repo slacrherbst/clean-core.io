@@ -9,6 +9,7 @@ import { mockMailAllowed } from '@/lib/mail-delivery-mode';
 import { wrapEmailDocument } from '@/lib/email-layout';
 import { buildWelcomeEmail, WELCOME_EMAIL_SUBJECT } from '@/lib/welcome-email';
 import { isFirestoreId } from '@/lib/firestore-id';
+import { readBoundedRequestJson, SMALL_REQUEST_BODY_LIMITS } from '@/lib/url-validation';
 
 /**
  * POST /api/send-approval-email
@@ -57,8 +58,9 @@ export async function POST(request: NextRequest) {
       throw rateErr;
     }
 
-    const body = await request.json();
-    const { uid } = body;
+    const read = await readBoundedRequestJson(request, SMALL_REQUEST_BODY_LIMITS);
+    if (read.tooLarge) return NextResponse.json({ error: 'The request is too large.', code: 'too-large' }, { status: 413 });
+    const { uid } = (read.body && typeof read.body === 'object' ? read.body : {}) as { uid?: unknown };
 
     if (!uid || typeof uid !== 'string' || uid.length > 128) {
       return NextResponse.json({ error: 'Missing or invalid uid.' }, { status: 400 });
