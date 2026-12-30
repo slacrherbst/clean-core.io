@@ -46,6 +46,7 @@ export default function OpenInvitations({
   onCount?: (n: number) => void;
 }) {
   const [entries, setEntries] = useState<OpenInvitationEntry[] | null>(null);
+  const [complete, setComplete] = useState(true);
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   // A withdrawal is not undoable — the link is dead — so it is asked, in a
@@ -56,7 +57,11 @@ export default function OpenInvitations({
   const titleId = useId();
 
   const load = useCallback(
-    () => (projectId ? loadOpenInvitations(projectId) : loadAccountOpenInvitations()),
+    async () => {
+      if (!projectId) return loadAccountOpenInvitations();
+      const open = await loadOpenInvitations(projectId);
+      return open && { open, complete: true };
+    },
     [projectId],
   );
 
@@ -65,8 +70,9 @@ export default function OpenInvitations({
     load()
       .then((list) => {
         if (!alive) return;
-        setEntries(list);
-        if (list && onCount) onCount(list.length);
+        setEntries(list && list.open);
+        setComplete(!list || list.complete);
+        if (list && onCount) onCount(list.open.length);
       })
       .catch(() => {
         // The token could not be refreshed: a failed read, like any other.
@@ -86,8 +92,9 @@ export default function OpenInvitations({
       try {
         await withdrawInvitation(owner, entry.id);
         const list = await load();
-        setEntries(list);
-        if (list && onCount) onCount(list.length);
+        setEntries(list && list.open);
+        setComplete(!list || list.complete);
+        if (list && onCount) onCount(list.open.length);
       } catch (err) {
         setError(err instanceof Error ? err.message : wt('invites.withdrawFailed'));
       } finally {
@@ -99,7 +106,7 @@ export default function OpenInvitations({
 
   // Not the owner, or the read failed: no frame and no placeholder.
   if (entries === null) return null;
-  if (entries.length === 0 && !emptyText) return null;
+  if (entries.length === 0 && !emptyText && complete) return null;
 
   return (
     <section data-open-invitations={projectId ? 'project' : 'account'} aria-labelledby={titleId}>
@@ -155,6 +162,11 @@ export default function OpenInvitations({
             </li>
           ))}
         </ul>
+      )}
+      {complete ? null : (
+        <p data-open-invitations-partial="" className="mt-2 mb-0 text-[13px] font-medium text-cc-ink-muted">
+          {wt('invites.partial')}
+        </p>
       )}
       <CcMessageBox
         open={asking !== null}

@@ -399,6 +399,8 @@ export const WORKSPACE_PAGE_MESSAGES = {
   'invites.withdraw': 'Withdraw',
   'invites.withdrawTitle': 'Withdraw this invitation?',
   'invites.withdrawFailed': 'The invitation could not be withdrawn.',
+  'invites.partial':
+    'You own more projects than this list reads at once, so invitations on some of them are not shown here. The Share dialog of each project lists its own.',
 } as const;
 
 /** WorkspacePrintSheet — "P-0412 · run 7f3a… · revision 4 · printed 2026-10-01". */

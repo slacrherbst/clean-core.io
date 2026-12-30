@@ -1356,6 +1356,8 @@ export async function deleteUserDataAndAccount(
   if (erasureErrors.length === 0) {
     try {
       await sweepClientCreatable();
+      // An answer whose transaction read the profile before it was deleted (`writeWhileAccountExists`).
+      await deleteCollectionByUid('survey_responses', 'uid');
     } catch (e) {
       erasureErrors.push(`second sweep: ${e instanceof Error ? e.message : String(e)}`);
     }

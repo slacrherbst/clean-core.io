@@ -44,7 +44,7 @@ import { recommendedArchitecture } from './project-commands';
 import type { ProcessStateView } from './process-states';
 import { MAX_RULE_READ_BYTES, ruleRegisterFromSource, ruleRegisterFromView, type RuleTestInput } from './rule-register';
 import { testEvidence, type RailStep } from './workflow-steps';
-import { coveringTestRunReceipt } from './test-receipt';
+import { coveringTestRunReceipt, type TestRunReceipt } from './test-receipt';
 import { closureSentence, failureSentence, testingClosureReading, testRunFailureReading } from './testing-closure';
 import { outsideCountsLine, outsideReading, outsideShortfall } from './sap-test-results';
 import { isAbapUnitRoute } from './test-runnability';
@@ -334,18 +334,14 @@ export function ruleTestInputOf(project: HandoverProject): RuleTestInput {
     cases,
     verdicts,
     withoutCase: Object.fromEntries(derivation.rulesWithoutCase.map((r) => [r.ruleId, r.reason])),
-    notRun: notRunWords(cases),
+    ...(receipt ? { notRun: notRunWords(receipt) } : {}),
     ...(receipt ? { viaContract: receipt.engine?.viaContract ?? [] } : {}),
   };
 }
 
-/** What the last run said about each case it gave no verdict for (`message`, one line), by case id. */
-function notRunWords(cases: ReadonlyArray<Record<string, unknown>>): Record<string, string> {
-  return Object.fromEntries(
-    cases
-      .filter((c) => c.status !== 'Passed' && c.status !== 'Failed' && typeof c.message === 'string' && c.message.trim())
-      .map((c) => [String(c.id ?? ''), String(c.message).replace(/\s+/g, ' ').trim().slice(0, 300)]),
-  );
+/** What the covering run said about each case it gave no verdict for, by case id — from its receipt, never from the stored cases. */
+function notRunWords(receipt: TestRunReceipt): Record<string, string> {
+  return Object.fromEntries((receipt.withoutVerdict ?? []).map((w) => [w.id, w.reason]));
 }
 
 /**
@@ -444,10 +440,10 @@ function testFactsWithEngineCases(project: HandoverProject, phases: readonly Rai
     const receipt = coveringTestRunReceipt(project as Parameters<typeof coveringTestRunReceipt>[0]);
     if (receipt) {
       const verdicts = new Map(receipt.verdicts.map((v) => [v.id, v.status]));
-      const words = notRunWords(list);
+      const words = notRunWords(receipt);
       for (const c of provenance.verified) {
         const v = verdicts.get(c.id);
-        if (v !== 'Passed' && v !== 'Failed') detail.push(`${c.id} has no verdict from the run: ${words[c.id] ?? 'the run gave no reason'}.`);
+        if (v !== 'Passed' && v !== 'Failed') detail.push(`${c.id} has no verdict from the run: ${words[c.id] ?? 'no reason is recorded with the run'}.`);
       }
     }
     for (const g of derivation.notApplicable ?? []) detail.push(`Check ${g.guard} of the original (L${g.line}, ${g.condition}) has no engine case — not applicable: ${g.reason}.`);

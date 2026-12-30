@@ -2,8 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { mfaRefusal, verifyRequestAuth, assertMfaSatisfied, assertAccountActive, getAdminDb, QuotaError } from '@/lib/firebase-admin';
 import { assertRateLimit } from '@/lib/rate-limit';
 import { logger, errMessage } from '@/lib/logger';
-import { INVITATION_COLLECTION } from '@/lib/invitations';
-import { openInvitationsOf, type OpenInvitation } from '@/lib/open-invitations';
+import { readAccountInvitations } from '@/lib/account-invitations';
 
 /**
  * GET → every invitation still waiting on a project this account owns — the
@@ -25,19 +24,6 @@ import { openInvitationsOf, type OpenInvitation } from '@/lib/open-invitations';
  */
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
-
-/** Projects read per step; an owner with more is read in further steps, in document order. */
-const PROJECTS_PER_PAGE = 100;
-
-interface DocLike {
-  id: string;
-  data: () => Record<string, unknown>;
-}
-
-interface AccountOpenInvitation extends OpenInvitation {
-  projectId: string;
-  projectName: string;
-}
 
 export async function GET(req: NextRequest) {
   try {
@@ -70,29 +56,8 @@ export async function GET(req: NextRequest) {
     }
 
     const { db } = await getAdminDb();
-    const owned = db
-      .collection('projects')
-      .where('userId', '==', decodedToken.uid)
-      .limit(PROJECTS_PER_PAGE);
-
-    const open: AccountOpenInvitation[] = [];
-    for (let page = await owned.get(); page.docs.length > 0; page = await owned.startAfter(page.docs[page.docs.length - 1]).get()) {
-      await Promise.all(
-        page.docs.map(async (project: DocLike) => {
-          const snap = await db
-            .collection('projects').doc(project.id)
-            .collection(INVITATION_COLLECTION)
-            .get();
-          const name = String((project.data() || {}).name ?? '');
-          for (const invitation of openInvitationsOf(snap.docs, project.id)) {
-            open.push({ ...invitation, projectId: project.id, projectName: name });
-          }
-        }),
-      );
-      if (page.docs.length < PROJECTS_PER_PAGE) break;
-    }
-    open.sort((a, b) => a.expiresAt.localeCompare(b.expiresAt));
-    return NextResponse.json({ open });
+    // `complete` is false when the account owns more projects than one request reads: the list then says so.
+    return NextResponse.json(await readAccountInvitations(db, decodedToken.uid));
   } catch (err: unknown) {
     logger.error('account open invitations could not be read', {
       route: 'api/invitations',

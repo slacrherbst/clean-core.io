@@ -143,7 +143,7 @@ export default async function SurveyPage({
       campaign: identity.campaign,
       uid: identity.uid,
       stamp: FieldValue.serverTimestamp(),
-    });
+    }, db.collection('users').doc(identity.uid));
     const data = current;
     existingAnswers = (data?.answers as Record<string, SurveyAnswer>) || {};
     existingComment = (data?.comment as string) || '';

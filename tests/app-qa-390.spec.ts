@@ -238,9 +238,10 @@ test.describe('the routes answer what happened', () => {
   });
 
   test('the open invitations are read over all projects, page by page', () => {
-    const src = read('app/api/invitations/route.ts');
-    expect(src).toContain('owned.startAfter(page.docs[page.docs.length - 1]).get()');
-    expect(src).toContain('if (page.docs.length < PROJECTS_PER_PAGE) break;');
+    expect(read('app/api/invitations/route.ts')).toContain('await readAccountInvitations(db, decodedToken.uid)');
+    const src = read('lib/account-invitations.ts');
+    expect(src).toContain('(last ? owned.startAfter(last) : owned).limit(perPage).get()');
+    expect(src).toContain('complete = page.docs.length < perPage;');
   });
 
   test('the Jira callback claims no connection while none is stored', () => {

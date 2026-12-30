@@ -188,6 +188,23 @@ export interface TestRunReceipt {
    * on receipts written before.
    */
   suiteOrigin?: ReceiptSuiteOrigin;
+  /**
+   * 3.9.0 — why a case has no verdict, in the run's own words (`reasonsWithoutVerdict`). The case list is stored for
+   * the owner and its `message` is in no digest, so a view that says what the run said reads it here. Optional and
+   * additive like `engine`: the version stays 2. Absent when every case has a verdict, and on receipts written before.
+   */
+  withoutVerdict?: Array<{ id: string; reason: string }>;
+}
+
+/** The reasons a receipt records: one line per executed case that neither passed nor failed. */
+export function reasonsWithoutVerdict(executed: ReadonlyArray<{ id?: unknown; status?: unknown; message?: unknown }>): Array<{ id: string; reason: string }> {
+  const out = new Map<string, string>();
+  for (const c of executed) {
+    const id = String(c.id ?? '');
+    const reason = typeof c.message === 'string' ? c.message.replace(/\s+/g, ' ').trim().slice(0, 300) : '';
+    if (id && reason && c.status !== 'Passed' && c.status !== 'Failed' && !out.has(id)) out.set(id, reason);
+  }
+  return [...out].map(([id, reason]) => ({ id, reason }));
 }
 
 const VERDICTS: readonly string[] = ['Passed', 'Failed', 'Not run', 'Skipped', 'Todo', 'Error'];
@@ -358,6 +375,9 @@ export function isTestRunReceipt(value: unknown): value is TestRunReceipt {
     (r.mutation === undefined || isMutationProbeReport(r.mutation)) &&
     (r.engine === undefined || isEngineProvenance(r.engine)) &&
     (r.suiteOrigin === undefined || r.suiteOrigin === 'generation' || r.suiteOrigin === 'model' || r.suiteOrigin === 'owner-edited') &&
+    (r.withoutVerdict === undefined ||
+      (Array.isArray(r.withoutVerdict) &&
+        r.withoutVerdict.every((w) => !!w && typeof w === 'object' && typeof (w as { id?: unknown }).id === 'string' && typeof (w as { reason?: unknown }).reason === 'string'))) &&
     Array.isArray(r.verdicts) &&
     r.verdicts.every(
       (entry) =>

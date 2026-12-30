@@ -109,7 +109,8 @@ export function useAnalysisHandover(projectId: string): AnalysisHandoverRead {
   const uid = useSignedInUid();
   const owner = isProjectOwner(project, uid);
   const engineVersion = engineVersionOfProject(project);
-  const hasRun = typeof project?.activeRunId === 'string' && project.activeRunId.length > 0;
+  const runId = typeof project?.activeRunId === 'string' ? project.activeRunId : '';
+  const hasRun = runId.length > 0;
 
   /**
    * The source the active signed run signed — and only that one (`lib/analysis-handover-source.ts`): the run's
@@ -143,21 +144,21 @@ export function useAnalysisHandover(projectId: string): AnalysisHandoverRead {
         const user = getAuth().currentUser;
         const token = await user?.getIdToken();
         if (!user || !token) {
-          if (!cancelled) setDecisionRead({ projectId, uid: null, state: 'failed', value: null });
+          if (!cancelled) setDecisionRead({ projectId, runId, uid: null, state: 'failed', value: null });
           return;
         }
-        const answer = await readDecisionOnce(projectId, user.uid, token);
-        if (!cancelled) setDecisionRead({ projectId, uid: user.uid, state: answer.ok ? 'ready' : 'failed', value: answer.ok ? answer.value : null });
+        const answer = await readDecisionOnce(projectId, user.uid, token, fetch, runId);
+        if (!cancelled) setDecisionRead({ projectId, runId, uid: user.uid, state: answer.ok ? 'ready' : 'failed', value: answer.ok ? answer.value : null });
       } catch {
-        if (!cancelled) setDecisionRead({ projectId, uid: null, state: 'failed', value: null });
+        if (!cancelled) setDecisionRead({ projectId, runId, uid: null, state: 'failed', value: null });
       }
     })();
     return () => {
       cancelled = true;
     };
-  }, [projectId, hasRun, uid]);
+  }, [projectId, hasRun, runId, uid]);
   const decisionWays = useMemo(() => {
-    const own = ownDecisionRead(decisionRead, projectId, uid ?? null);
+    const own = ownDecisionRead(decisionRead, projectId, uid ?? null, runId);
     if (!project || !own || own.state !== 'ready' || !own.value) return { decision: null, nextStep: null };
     const decision = decisionOfRead(own.value, false);
     const step = oneNextStep({
@@ -168,7 +169,7 @@ export function useAnalysisHandover(projectId: string): AnalysisHandoverRead {
       canDecide: own.value.canDecide === true,
     });
     return { decision: handoverDecisionOf(decision), nextStep: handoverNextStepOf(step) };
-  }, [decisionRead, projectId, uid, project]);
+  }, [decisionRead, projectId, runId, uid, project]);
 
   /* ---- the process: the map in the reading worker (engine names only), then the description built from it ---- */
   const [processRead, setProcessRead] = useState<{ key: string; value: ProcessRead } | null>(null);
@@ -352,7 +353,7 @@ export function useAnalysisHandover(projectId: string): AnalysisHandoverRead {
     proc.state === 'reading' || (proc.state === 'ready' && proc.document && !page) ? 'the process' : null,
     around.state === 'reading' ? 'the business rules' : null,
     levelLookup.status === 'loading' && levelObjects.length ? 'the levels A–D' : null,
-    hasRun && !ownDecisionRead(decisionRead, projectId, uid ?? null) ? 'where the decision stands' : null,
+    hasRun && !ownDecisionRead(decisionRead, projectId, uid ?? null, runId) ? 'where the decision stands' : null,
   ].filter((x): x is string => x !== null);
 
   const state: HandoverReadState =

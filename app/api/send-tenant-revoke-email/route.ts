@@ -76,7 +76,8 @@ export async function POST(request: NextRequest) {
     const emailHtml = wrapEmailDocument(buildTenantRevokeEmail({ name, recipient: escapeHtml(email) }));
 
     // Whether the delivery record exists: without it no bounce of this mail reaches the console.
-    let recorded = true;
+    // Set by the record alone, so a mail printed to the console in local development has none.
+    let recorded = false;
     const resendApiKey = process.env.RESEND_API_KEY;
     if (resendApiKey) {
       console.log(`[Email] Sending tenant revoke email...`);

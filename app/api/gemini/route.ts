@@ -84,7 +84,7 @@ import {
   returnPlatformModelCall,
 } from '@/lib/platform-model-budget';
 import { MATERIAL_RULE } from '@/lib/model-material-rule';
-import { takePlatformShare } from '@/lib/platform-model-share';
+import { returnPlatformShare, takePlatformShare } from '@/lib/platform-model-share';
 import { AUTO_MODEL_STEPS_OFF_CODE, autoModelStepsOffMessage, autoModelStepsOn } from '@/lib/auto-model-steps';
 import {
   AUTO_STEPS_NOTICE_PENDING_CODE,
@@ -685,9 +685,19 @@ export async function POST(request: NextRequest) {
     // a call the lease then refuses is given back to the budget below.
     //
     // Release 3.9.0: first the account's own share of that budget, so no one account uses it up for all.
+    // A call the budget or the lease then refuses never reaches the provider and is given back to the share too.
+    let shareAt: number | null = null;
+    const giveShareBack = async (countedAt: number | null) => {
+      if (countedAt === null) return;
+      try {
+        await returnPlatformShare(decodedToken.uid, countedAt);
+      } catch (returnErr: unknown) {
+        logger.warn('platform model share return failed', { route: 'api/gemini', error: returnErr instanceof Error ? returnErr.name : 'unknown' });
+      }
+    };
     if (!ownKey && !stubbed) {
       try {
-        await takePlatformShare(decodedToken.uid, decodedToken.admin === true);
+        shareAt = await takePlatformShare(decodedToken.uid, decodedToken.admin === true);
       } catch (shareErr: unknown) {
         if (shareErr instanceof QuotaError) return NextResponse.json({ error: shareErr.message, code: PLATFORM_SHARE_CODE }, { status: 429 });
         logger.error('platform model share check failed', { route: 'api/gemini', error: shareErr instanceof Error ? shareErr.name : 'unknown' });
@@ -703,9 +713,11 @@ export async function POST(request: NextRequest) {
         platformDay = reserved.ok ? reserved.day : null;
       } catch (budgetErr: unknown) {
         logger.error('platform model budget check failed', { route: 'api/gemini', error: budgetErr instanceof Error ? budgetErr.name : 'unknown' });
+        await giveShareBack(shareAt);
         return NextResponse.json({ error: 'The usage check could not run. Please try again shortly.' }, { status: 503 });
       }
       if (!platformDay) {
+        await giveShareBack(shareAt);
         return NextResponse.json({ error: platformBudgetMessage(), code: PLATFORM_BUDGET_CODE }, { status: 503 });
       }
     }
@@ -713,9 +725,10 @@ export async function POST(request: NextRequest) {
     if (lease) {
       const { db, FieldValue } = await getAdminDb();
       // A call the lease refuses (or cannot check) never reaches the provider,
-      // so the community budget gets back the call it counted above.
+      // so the community budget and the account's share get back the call they counted above.
       const giveBack = async () => {
         if (!platformDay) return;
+        await giveShareBack(shareAt);
         try {
           await returnPlatformModelCall(db, (n) => FieldValue.increment(n), platformDay);
         } catch (returnErr: unknown) {
@@ -756,14 +769,16 @@ export async function POST(request: NextRequest) {
     // retry ends the call, a fallback leaves the first answer's outcome.
     const fallbackCounted = async (): Promise<boolean> => {
       if (!platformDay) return true;
+      let countedAt: number | null = null;
       try {
-        await takePlatformShare(decodedToken.uid, decodedToken.admin === true);
+        countedAt = await takePlatformShare(decodedToken.uid, decodedToken.admin === true);
         const { db, FieldValue } = await getAdminDb();
-        return (await reservePlatformModelCall(db, (n) => FieldValue.increment(n))).ok;
+        if ((await reservePlatformModelCall(db, (n) => FieldValue.increment(n))).ok) return true;
       } catch (budgetErr: unknown) {
         logger.error('platform model budget check failed', { route: 'api/gemini', error: budgetErr instanceof Error ? budgetErr.name : 'unknown' });
-        return false;
       }
+      await giveShareBack(countedAt);
+      return false;
     };
     /** Called at the start of each attempt of one `callWithRetry`: the first is counted already. */
     const attemptCounter = () => {

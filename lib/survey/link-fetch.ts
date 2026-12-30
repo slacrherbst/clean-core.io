@@ -36,8 +36,11 @@ export async function claimLinkFetch(
   db: FirestoreLike,
   ref: unknown,
   fields: { campaign: string; uid: string; stamp: unknown },
+  /** The account's profile document: when given, nothing is stamped once it is gone. */
+  account?: unknown,
 ): Promise<ClaimResult> {
   return db.runTransaction(async (tx) => {
+    if (account && !(await tx.get(account)).exists) return { claimed: false, previous: undefined };
     const snap = await tx.get(ref);
     const previous = snap.exists ? snap.data() : undefined;
     if (previous?.linkFetchedAt) return { claimed: false, previous };

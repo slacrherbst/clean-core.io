@@ -4,7 +4,7 @@ import { getClientIp } from '@/lib/rate-limit';
 import { rateLimitRefusal } from '@/lib/rate-limit-refusal';
 import { logger, errMessage } from '@/lib/logger';
 import { verifySurveyToken } from '@/lib/survey/token';
-import { docId, recordAnswer, surveyAccountExists } from '@/lib/survey/store';
+import { docId, recordAnswer, surveyAccountExists, writeWhileAccountExists } from '@/lib/survey/store';
 import { getOption, getQuestion, SURVEY_FREETEXT_MAX } from '@/lib/survey/definition';
 import { readBoundedRequestJson } from '@/lib/url-validation';
 
@@ -57,14 +57,14 @@ export async function POST(req: NextRequest) {
 
     const { db, FieldValue } = await getAdminDb();
     // The link outlives the account it was mailed to: nothing is written for an account that was deleted.
-    if (!(await surveyAccountExists(db, identity.uid))) {
-      return NextResponse.json({ error: 'This survey link is not valid any more.' }, { status: 400 });
-    }
+    // Asked here for the answer, and again inside each write's transaction.
+    const gone = () => NextResponse.json({ error: 'This survey link is not valid any more.' }, { status: 400 });
+    if (!(await surveyAccountExists(db, identity.uid))) return gone();
     const ref = db.collection('survey_responses').doc(docId(identity.campaign, identity.uid));
 
     if (typeof comment === 'string') {
       const trimmed = comment.trim().slice(0, SURVEY_FREETEXT_MAX);
-      await ref.set(
+      const written = await writeWhileAccountExists(db, identity.uid, ref, (target) => target.set(
         {
           campaign: identity.campaign,
           uid: identity.uid,
@@ -73,7 +73,8 @@ export async function POST(req: NextRequest) {
           updatedAt: FieldValue.serverTimestamp(),
         },
         { merge: true },
-      );
+      ));
+      if (!written) return gone();
       return NextResponse.json({ ok: true, recorded: 'comment' });
     }
 
@@ -108,13 +109,14 @@ export async function POST(req: NextRequest) {
     // run it against the emulator and read the document back. It used to be four
     // lines here with dotted keys, which `set()` stores as literal field names
     // rather than paths, so no reader ever saw an answer.
-    await recordAnswer(ref, {
+    const written = await writeWhileAccountExists(db, identity.uid, ref, (target) => recordAnswer(target, {
       campaign: identity.campaign,
       uid: identity.uid,
       questionId: q,
       value,
       stamp: FieldValue.serverTimestamp(),
-    });
+    }));
+    if (!written) return gone();
 
     return NextResponse.json({ ok: true, recorded: q });
   } catch (error) {
