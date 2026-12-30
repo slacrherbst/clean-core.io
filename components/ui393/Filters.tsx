@@ -32,7 +32,7 @@ export function FilterRow({ children, ...data }: { children: React.ReactNode } &
  * One of two or three ways to see or to do the same thing. A radio group as WAI-ARIA describes it: one tab stop, the
  * arrow keys choose the next, Home and End the first and the last.
  */
-export function Segmented<T extends string>({ label, value, options, onChange, dataName }: { label: string; value: T; options: ReadonlyArray<{ value: T; label: React.ReactNode }>; onChange: (value: T) => void; dataName: string }) {
+export function Segmented<T extends string>({ label, value, options, onChange, dataName, disabled }: { label: string; value: T; options: ReadonlyArray<{ value: T; label: React.ReactNode }>; onChange: (value: T) => void; dataName: string; disabled?: boolean }) {
   const chosen = Math.max(0, options.findIndex((o) => o.value === value));
   const onKey = (e: React.KeyboardEvent<HTMLButtonElement>, i: number) => {
     const n = options.length;
@@ -48,9 +48,9 @@ export function Segmented<T extends string>({ label, value, options, onChange, d
     (e.currentTarget.parentElement?.querySelectorAll<HTMLButtonElement>('[role="radio"]')[to])?.focus();
   };
   return (
-    <span role="radiogroup" aria-label={label} className="u3-seg">
+    <span role="radiogroup" aria-label={label} aria-disabled={disabled || undefined} className="u3-seg">
       {options.map((o, i) => (
-        <button key={o.value} type="button" role="radio" aria-checked={o.value === value} tabIndex={i === chosen ? 0 : -1} onClick={() => onChange(o.value)} onKeyDown={(e) => onKey(e, i)} {...{ [`data-${dataName}`]: o.value }}>
+        <button key={o.value} type="button" role="radio" disabled={disabled} aria-checked={o.value === value} tabIndex={i === chosen ? 0 : -1} onClick={() => onChange(o.value)} onKeyDown={(e) => onKey(e, i)} {...{ [`data-${dataName}`]: o.value }}>
           {o.label}
         </button>
       ))}

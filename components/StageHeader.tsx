@@ -138,7 +138,7 @@ export default function StageHeader({
   view?: 'switch' | 'one-page' | 'none';
   /**
    * A page of the family that is not one of the seven tools: `redesign`, the Re-design page (ADR-143). Its eyebrow
-   * says "Re-design", the tool row marks the group's label as current, and the way back is Analyze.
+   * says "Re-design", the tool row marks the group's label as current, and the way back is the one of every tool.
    */
   place?: 'redesign';
   /**

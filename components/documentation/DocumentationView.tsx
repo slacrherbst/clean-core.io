@@ -154,9 +154,22 @@ export default function DocumentationView(p: DocumentationViewProps) {
   const root = useRef<HTMLDivElement | null>(null);
   // Printed, the page is the document: every fold opens for the print, the appendix included.
   useEffect(() => {
-    const unfold = () => root.current?.querySelectorAll('details').forEach((d) => { d.open = true; });
+    let closed: HTMLDetailsElement[] = [];
+    const unfold = () => {
+      closed = [...closed, ...(root.current?.querySelectorAll<HTMLDetailsElement>('details:not([open])') ?? [])];
+      closed.forEach((d) => { d.open = true; });
+    };
+    // After the print the page is as the reader left it.
+    const refold = () => {
+      closed.forEach((d) => { d.open = false; });
+      closed = [];
+    };
     window.addEventListener('beforeprint', unfold);
-    return () => window.removeEventListener('beforeprint', unfold);
+    window.addEventListener('afterprint', refold);
+    return () => {
+      window.removeEventListener('beforeprint', unfold);
+      window.removeEventListener('afterprint', refold);
+    };
   }, []);
 
   const n = page.steps.length;
@@ -218,7 +231,7 @@ export default function DocumentationView(p: DocumentationViewProps) {
   const others = doc.rules.filter((r) => !/^BR-\d+$/.test(r.ref));
   const ruleGroups = [
     ...(reading
-      ? reading.rules.map((g) => ({ key: g.key, title: g.title, note: g.note, rows: g.rows.map((r) => ({ key: r.id, cells: [<>{r.title}{r.field ? <SapName>{r.field}</SapName> : null}</>, r.text, r.value ?? 'No fixed value', chip(r.lines)] })) }))
+      ? reading.rules.map((g) => ({ key: g.key, title: g.title, note: g.note, rows: g.rows.map((r) => ({ key: r.id, cells: [<>{r.title}{r.field ? <SapName>{r.field}</SapName> : null}</>, r.text, r.value ?? 'No fixed value', chip(r.lines, 3)] })) }))
       : [{ key: 'rules', title: '', rows: doc.rules.filter((r) => /^BR-\d+$/.test(r.ref)).map((r, i) => ({ key: `${r.ref}-${i}`, cells: [r.condition || r.ref, r.effect, '', chip(r.anchors)] })) }]),
     { key: 'more-decisions', title: 'Other decision points in the code', note: 'They choose the path, but hold no value somebody fixed.', rows: others.map((r, i) => ({ key: `${r.ref}-${i}`, cells: [r.condition || r.ref, r.effect || 'Not said in the code.', 'No fixed value', chip(r.anchors)] })) },
   ];

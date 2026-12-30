@@ -1977,7 +1977,13 @@
   }
   .u3-opening-head {
     padding-top: 14px;
+  }
+  .u3-opening-head h1 > span,
+  .u3-opening-head p {
     animation: u3-up 0.5s cubic-bezier(0.2, 0.8, 0.2, 1);
+  }
+  .u3-opening-head h1 > span {
+    display: inline-block;
   }
   .u3-opening-head h1 {
     margin: 0;

@@ -156,7 +156,8 @@ function controlOf(rule: BusinessRule, ctx: PlainContext): { control: RuleContro
     const step = stepOf(limits[0]);
     const max = top > 0 ? top * 2 : 10;
     const control = { kind: 'number' as const, subject: word, unit: /percent|%/i.test(word) ? '%' : '', limits, operator, min: Math.min(0, ...limits.map((l) => l * 2)), max, step, start: limits[0] };
-    return { control: { ...control, start: limits[0] + (operator === '>' ? step : operator === '<' ? -step : 0) }, partial };
+    const start = limits[0] + (operator === '>' ? step : operator === '<' ? -step : 0);
+    return { control: { ...control, start, min: Math.min(control.min, start), max: Math.max(max, start) }, partial };
   }
   if (operator === '=' && own.every((p) => opOf(p.operator) === '=') && values.length <= 5) {
     const options = [...new Set(values)].map((v) => ({ value: v, label: v.trim() || 'Empty', holds: true }));

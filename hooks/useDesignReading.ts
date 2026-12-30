@@ -7,8 +7,8 @@ import type { ItFindingRow } from '@/lib/it-findings';
 
 /** The Design reading of a project's source, made in this browser. The engine part is loaded only here. */
 export function useDesignReading({ source, engineVersion, findings, contract }: { source: string | null; engineVersion: string | null; findings: readonly ItFindingRow[] | null; contract: ArchitectureContract | null }): { reading: DesignReading | null; state: 'reading' | 'ready' | { reason: string } } {
-  const [reading, setReading] = useState<DesignReading | null>(null);
-  const [failed, setFailed] = useState(false);
+  // Kept with what it was read from: a result of another source or other findings is never handed out.
+  const [read, setRead] = useState<{ from: readonly unknown[]; reading: DesignReading | null } | null>(null);
   useEffect(() => {
     if (!source?.trim() || !findings) return;
     let gone = false;
@@ -16,12 +16,10 @@ export function useDesignReading({ source, engineVersion, findings, contract }: 
       .then((m) => m.readDesign({ source, engineVersion, findings, contract }))
       .then(
         (r) => {
-          if (gone) return;
-          setReading(r);
-          setFailed(false);
+          if (!gone) setRead({ from: [source, engineVersion, findings, contract], reading: r });
         },
         () => {
-          if (!gone) setFailed(true);
+          if (!gone) setRead({ from: [source, engineVersion, findings, contract], reading: null });
         },
       );
     return () => {
@@ -29,6 +27,7 @@ export function useDesignReading({ source, engineVersion, findings, contract }: 
     };
   }, [source, engineVersion, findings, contract]);
   if (!source?.trim()) return { reading: null, state: { reason: 'This project holds no program code, so there is nothing to design from.' } };
-  if (failed) return { reading: null, state: { reason: 'The program code could not be read here.' } };
-  return { reading, state: reading ? 'ready' : 'reading' };
+  const current = read && [source, engineVersion, findings, contract].every((v, i) => v === read.from[i]) ? read : null;
+  if (current && !current.reading) return { reading: null, state: { reason: 'The program code could not be read here.' } };
+  return { reading: current?.reading ?? null, state: current ? 'ready' : 'reading' };
 }

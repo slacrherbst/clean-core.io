@@ -25,7 +25,7 @@ export function DocFigure({ figure, open, onStep }: { figure: ProcessFigure; ope
       </div>
       <div className="overflow-x-auto max-sm:hidden print:hidden">
         <svg
-          role="img"
+          role="group"
           aria-label={figureCaption(figure)}
           viewBox={`${x} ${y} ${width} ${height}`}
           className="block h-auto w-full"

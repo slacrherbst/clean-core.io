@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useEffect, useLayoutEffect, useRef } from 'react';
+import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { OpeningPainter, type Palette } from '@/components/analyze/opening-painter';
 import { strokesOf, type OpeningScene } from '@/lib/analyze-opening-scene';
 import type { OpeningPhase, OpeningRule } from '@/lib/analyze-opening';
@@ -62,6 +62,9 @@ export default function OpeningPicture({
   const painter = useRef<OpeningPainter | null>(null);
   const hot = rule && scene ? (scene.own[rule.line - 1] ?? -1) : -1;
   const hotRef = useRef(hot);
+  const lines = useMemo(() => source.split(/\r\n|\r|\n/), [source]);
+  // Counts the changes of the picture's size, so that the lens and the note find their place again.
+  const [sized, setSized] = useState(0);
 
   // The moment a frame shows: the running clock, or the one moment of a still picture.
   const momentRef = useRef(() => clock.current);
@@ -80,6 +83,7 @@ export default function OpeningPicture({
       const r = el.getBoundingClientRect();
       p.resize(r.width, r.height);
       p.frame(momentRef.current(), hotRef.current);
+      setSized((n) => n + 1);
     };
     fit();
     const watch = new ResizeObserver(fit);
@@ -119,7 +123,7 @@ export default function OpeningPicture({
     if (!at) return;
     const x = small ? (width - el.offsetWidth) / 2 : clamp(at.x + at.w / 2 - el.offsetWidth / 2, 0, width - el.offsetWidth);
     el.style.transform = `translate(${x}px, ${clamp(at.y + 26, 0, height - el.offsetHeight - 4)}px)`;
-  }, [place]);
+  }, [place, sized]);
   useLayoutEffect(() => {
     const p = painter.current;
     const el = note.current;
@@ -129,9 +133,8 @@ export default function OpeningPicture({
     const above = b.cy + b.h / 2 + el.offsetHeight + 16 > height;
     const y = above ? b.cy - b.h / 2 - el.offsetHeight - 16 : b.cy + b.h / 2 + 14;
     el.style.transform = `translate(${clamp(b.cx - el.offsetWidth / 2, 0, width - el.offsetWidth)}px, ${y}px)`;
-  }, [rule, hot]);
+  }, [rule, hot, sized]);
 
-  const lines = place ? source.split(/\r\n|\r|\n/) : [];
   return (
     <div ref={stage} className="u3-opening-stage" data-analyze-opening-picture={phase}>
       <canvas ref={canvas} role="img" aria-label={label} />

@@ -1365,7 +1365,7 @@ export default function TestingSandboxPage() {
           open: answer.state === 'failed' || answer.state === 'closed' || answer.state === 'no-result',
           children: (
             <>
-              <p>That is possible. The first page of the package then says that nothing is tested.</p>
+              <p>{answer.state === 'failed' ? 'That is possible. The first page of the package then says that the last test run failed.' : 'That is possible. The first page of the package then says that nothing is tested.'}</p>
               {/* ADR-094: a failed or impossible run can be concluded: closed by the owner with a reason, never passed (S11). */}
               {project && testCases.length > 0 ? (
                 <TestingClosureCard

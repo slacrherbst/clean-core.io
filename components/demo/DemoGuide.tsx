@@ -28,7 +28,8 @@ function setPlace(place: GuidePlace): void {
 function bringIntoView(el: Element, first: boolean): void {
   const pin = document.querySelector('[data-stage-head-pin]')?.getBoundingClientRect().bottom ?? 56;
   const top = el.getBoundingClientRect().top;
-  if (first && window.scrollY === 0 && top > 0) return;
+  // At the first step the page keeps its head, as long as the reader sees the target below it.
+  if (first && window.scrollY === 0 && top > 0 && top < window.innerHeight * 0.75) return;
   window.scrollTo({ top: window.scrollY + top - pin - 14, behavior: 'instant' });
 }
 

@@ -238,7 +238,7 @@ export default function DesignBusiness({ ctx, board }: { ctx: DesignViewContext;
   const lead = [
     way === 'rebuild' ? `The same process, as an app ${cap ? 'beside' : 'inside'} SAP.` : words.means[0],
     settings.length > 0 && way === 'rebuild' ? 'Limits you keep can become settings.' : '',
-    rules.state === 'reading' ? 'The rules are being read from the code.' : n > 0 ? `${plural(n, 'question covers', 'questions cover')} ${new Set(board.numbered.flatMap((q) => q.ruleIds)).size} of the ${board.total} rules, and only you can answer ${n === 1 ? 'it' : 'them'}.` : board.total > 0 ? `${plural(board.total, 'rule was', 'rules were')} read from the code. None of them needs a new decision first.` : 'No rule was found in the code, so nothing has to be answered.',
+    rules.state === 'reading' ? 'The rules are being read from the code.' : rules.state === 'failed' ? 'The rules could not be read here, so this page cannot say which questions are open.' : n > 0 ? `${plural(n, 'question covers', 'questions cover')} ${new Set(board.numbered.flatMap((q) => q.ruleIds)).size} of the ${board.total} rules, and only you can answer ${n === 1 ? 'it' : 'them'}.` : board.total > 0 ? `${plural(board.total, 'rule was', 'rules were')} read from the code. None of them needs a new decision first.` : 'No rule was found in the code, so nothing has to be answered.',
   ]
     .filter(Boolean)
     .join(' ');

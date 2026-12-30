@@ -153,7 +153,7 @@ export default function BusinessView(p: BusinessViewProps) {
     try {
       return businessLeavesOf(p.source, model, p.engineVersion, reading.words);
     } catch {
-      return null;
+      return 'failed' as const;
     }
   }, [model, p.source, p.engineVersion, reading]);
   const stops = useMemo(() => {
@@ -352,11 +352,13 @@ export default function BusinessView(p: BusinessViewProps) {
         <Section
           id="leaves-behind"
           title="What it leaves behind"
-          sub={leaves ? 'Everything the program creates or changes, and what it only looks up. Click one to find it on the map.' : undefined}
+          sub={leaves && leaves !== 'failed' ? 'Everything the program creates or changes, and what it only looks up. Click one to find it on the map.' : undefined}
           data-fact-charts=""
           data-analyze-leaves=""
         >
-          {leaves ? (
+          {leaves === 'failed' ? (
+            <Honest icon={<Database size={24} aria-hidden={true} />} title="What it leaves behind could not be read" text="This says nothing about the program. The IT view names the tables line by line." />
+          ) : leaves ? (
             <>
               <div className="u3-leave">
                 <Records title="Creates or changes" items={leaves.changes.map(record)} names={names} none="Nothing in SAP: no record is written, posted or typed in." />

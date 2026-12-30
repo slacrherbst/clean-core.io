@@ -341,11 +341,12 @@ export default function AnalyzeOpening({
           </span>
         ) : null}
       </div>
-      <div key={head.title} className="u3-opening-head">
+      <div className="u3-opening-head">
         <h1 ref={titleRef} tabIndex={-1} id="analyze-opening-title" data-analyze-opening-title="">
-          {head.title}
+          {/* The words come in anew; the heading itself stays, so the focus set on it is never lost. */}
+          <span key={head.title}>{head.title}</span>
         </h1>
-        <p>{head.sub}</p>
+        <p key={head.sub}>{head.sub}</p>
       </div>
       {facts && counters ? (
         <>

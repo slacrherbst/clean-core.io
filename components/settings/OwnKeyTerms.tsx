@@ -71,8 +71,9 @@ export function ByokAddendumAcceptance({
         dataName="byok-addendum-language"
         options={BYOK_ADDENDUM_LANGUAGES.map((l) => ({ value: l, label: BYOK_ADDENDUM_LANGUAGE_LABEL[l] }))}
         value={language}
+        disabled={disabled}
         onChange={(l) => {
-          if (disabled || l === language) return;
+          if (l === language) return;
           onLanguage(l);
           // A tick belongs to the wording it was given for.
           onChange(false);

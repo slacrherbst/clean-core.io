@@ -200,6 +200,7 @@ function targetWords(r: TraceRow): string {
 export function screenRoutines({ files, trace, rows, routines, totalLines, nameOf = OWN_WORDS }: { /** The product's plain names, the same as on Analyze and Design (`routineNamer`). */ nameOf?: RoutineNamer; files: readonly GeneratedFile[] | null; trace: Trace | null; rows: readonly TraceRow[]; routines: ReadonlyArray<{ name: string } & Range>; totalLines: number }): ScreenRoutine[] {
   const different = (ranges: readonly Range[], state: ScreenRoutine['state']) => {
     const hit = rows.filter((r) => r.lines.some((l) => ranges.some((x) => l >= x.lineStart && l <= x.lineEnd)));
+    if (hit.length === 0 && state === 'unknown') return 'This draft does not name the old lines it was written from, so the two cannot be compared here.';
     if (hit.length === 0) return state === 'none' ? 'Nothing here has to change its way of working.' : 'Nothing here had to change its way of working. The draft should do the same.';
     const first = hit.slice(0, 2).map((r) => plain(`${r.title.replace(/^CRITICAL:\s*/, '')}: ${targetWords(r)}`));
     return `${first.join('. ')}.${hit.length > 2 ? ` And ${hit.length - 2} more, below.` : ''}`;

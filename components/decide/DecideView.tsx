@@ -312,7 +312,7 @@ export default function DecideView(p: DecideViewProps) {
                       ) : null
                     }
                   >
-                    {p.pick.note ?? CLICK}
+                    {p.pick.note ?? (p.pick.reason ? CLICK.replace('only your choice', 'your choice and the reason you wrote') : CLICK)}
                   </PickRow>
                 </>
               )}

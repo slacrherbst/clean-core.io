@@ -451,7 +451,7 @@ export function phaseHeadline(facts: OpeningFacts, phase: OpeningPhase, signed =
       return { title: 'The rules inside the code', sub: facts.rules === 0 ? 'No fixed rule was found in this code.' : 'What the program decides, and the line that says so.' };
     case 'sign':
       return signed
-        ? { title: 'Signed and sealed', sub: 'A fingerprint of exactly this code. Change one line and it no longer fits.' }
+        ? { title: 'Signed and sealed', sub: facts.fingerprint ? 'A fingerprint of exactly this code. Change one line and it no longer fits.' : 'The result is signed. Nobody can change it unnoticed.' }
         : { title: 'Signing the run', sub: 'The run gets a fingerprint of exactly this code. Change one line and it no longer fits.' };
     default:
       return { title: 'Your analysis is ready', sub: 'Step by step, and every step leads back to its lines.' };

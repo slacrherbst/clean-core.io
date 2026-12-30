@@ -61,6 +61,11 @@ const shown = (v: string) => (/^-?\d+\.\d+$/.test(v) ? numberWords(Number(v)) : 
 
 /** "more than 5", "01 or Z9", "empty": the values a rule compares with, never a guess about their unit. */
 export function valueWords(rule: Pick<BusinessRule, 'parameters'>): string | null {
+  // "and" and "or" as the condition says it; where it has both, the values stand side by side without a claim.
+  const conditions = ` ${[...new Set(rule.parameters.map((p) => p.conditionText ?? ''))].join(' ').toUpperCase()} `;
+  const both = /\sAND\s/.test(conditions.replace(/\sBETWEEN\s+\S+\s+AND\s/g, ' '));
+  const either = /\sOR\s/.test(conditions);
+  const joint = both && either ? '; ' : both ? ' and ' : ' or ';
   const out: string[] = [];
   for (const p of rule.parameters) {
     const op = p.operator.trim().toUpperCase();
@@ -68,7 +73,7 @@ export function valueWords(rule: Pick<BusinessRule, 'parameters'>): string | nul
     const words = op === 'IS INITIAL' ? 'empty' : op === 'IS NOT INITIAL' ? 'filled' : values.length === 0 ? '' : op === 'BETWEEN' ? values.join(' to ') : (WORDS[op] ?? ((v: string) => v))(values.join(' or '));
     if (words && !out.includes(words)) out.push(words);
   }
-  return out.length > 0 ? out.slice(0, 4).join(' or ') : null;
+  return out.length > 0 ? out.slice(0, 4).join(joint) : null;
 }
 
 export function readDocumentation({ source: raw, engineVersion, document, customerTexts = null }: { source: string; engineVersion: string | null; document: ProcessDocument; customerTexts?: CustomerTexts | null }): DocumentationReading {
@@ -89,7 +94,7 @@ export function readDocumentation({ source: raw, engineVersion, document, custom
         text: calmText(e.protects.text),
         value: valueWords(rule),
         field: rule.parameters.find((p) => p.subject)?.subject?.toUpperCase() ?? null,
-        lines: (e.protects.anchors.length ? e.protects.anchors : e.where.anchors).slice(0, 1).map((a) => ({ lineStart: a.lineStart, lineEnd: a.lineEnd })),
+        lines: (e.protects.anchors.length ? e.protects.anchors : e.where.anchors).map((a) => ({ lineStart: a.lineStart, lineEnd: a.lineEnd })),
       },
     ];
   };

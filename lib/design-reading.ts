@@ -144,11 +144,15 @@ const oneLine = (text: string, max = 110) => {
   return t.length > max ? `${t.slice(0, max - 1).trimEnd()}…` : t;
 };
 
-/** First to last line of a handful of statements that stand together; the first one where they are spread out. */
+/** The lines of a list of statements: one range for those that stand together, a further one after every gap of more than 30 lines. */
 const spanOf = (list: ReadonlyArray<{ lineStart: number; lineEnd: number }>): Lines[] => {
-  if (list.length === 0) return [];
-  const last = list[list.length - 1].lineEnd;
-  return [{ lineStart: list[0].lineStart, lineEnd: last - list[0].lineStart <= 30 ? last : list[0].lineEnd }];
+  const out: Lines[] = [];
+  for (const { lineStart, lineEnd } of list) {
+    const last = out[out.length - 1];
+    if (last && lineEnd - last.lineStart <= 30) last.lineEnd = Math.max(last.lineEnd, lineEnd);
+    else out.push({ lineStart, lineEnd });
+  }
+  return out;
 };
 
 /** A step's own lines, then the routines it performs, and theirs. */
