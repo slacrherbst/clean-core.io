@@ -232,6 +232,11 @@ export function formatDays(value: number | null | undefined): string | null {
   return decimals(value, Math.abs(value) > 0 && Math.abs(value) < 1 ? 2 : 1);
 }
 
+/** A range of days in half days, rounded outward: "1.5 to 4.5 days". Every page that names one takes it from here. */
+export function formatDayRange(low: number, high: number): string {
+  return low === high ? `${formatDays(high)} days` : `${formatDays(Math.floor(low * 2) / 2)} to ${formatDays(Math.ceil(high * 2) / 2)} days`;
+}
+
 /** Lines of code: whole and grouped — "1,234". */
 export function formatLines(value: number | null | undefined): string | null {
   if (typeof value !== 'number' || !Number.isFinite(value)) return null;
