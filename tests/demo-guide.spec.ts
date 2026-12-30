@@ -78,6 +78,12 @@ for (const [width, height] of [[1440, 900], [390, 844]] as const) {
   test(`${width} px: the whole walk, nothing covered, nothing stored, and the end`, async ({ page }) => {
     test.setTimeout(300_000);
     await page.setViewportSize({ width, height });
+    // Every address the walk passes: a step just opened was once taken back to the one before.
+    const steps: number[] = [];
+    page.on('framenavigated', (frame) => {
+      const at = Number(new URL(frame.url()).searchParams.get('step') ?? 0);
+      if (frame === page.mainFrame() && at) steps.push(at);
+    });
     await page.goto('/demo', { waitUntil: 'load' });
     for (let n = 1; n <= DEMO_STEPS; n++) {
       await expect(bar(page, n)).toBeVisible({ timeout: 90_000 });
@@ -103,6 +109,8 @@ for (const [width, height] of [[1440, 900], [390, 844]] as const) {
     await expect(page).toHaveURL(new RegExp(`${DEMO_END_ROUTE}$`));
     await expect(page.locator('[data-demo-end-signup]')).toHaveAttribute('href', /auth=signup&next=/);
     await expect(bar(page)).toHaveCount(0);
+    expect(steps.length).toBeGreaterThanOrEqual(DEMO_STEPS - 1);
+    expect(steps, 'the walk went back by itself').toEqual([...steps].sort((x, y) => x - y));
     expect(await stored(page)).toEqual([]);
   });
 }
