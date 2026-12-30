@@ -920,7 +920,7 @@ export default function BpmnCanvas({
           : // The window's height less the page header and the map's own row,
             // between a floor a level can be read in and a ceiling a reader can
             // still scroll past (owner 03.10.2026: more room for the map).
-            `cc-map-canvas isolate h-[420px] w-full overflow-hidden rounded-cc-card border border-cc-line md:h-[clamp(480px,calc(100dvh-14rem),860px)]${names?.motion ? ' cc-map-motion' : ''}`
+            `cc-map-canvas h-[420px] w-full overflow-hidden rounded-cc-card border border-cc-line md:h-[clamp(480px,calc(100dvh-14rem),860px)]${names?.motion ? ' cc-map-motion' : ''}`
       }
       ref={hostRef}
     />
