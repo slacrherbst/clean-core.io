@@ -2,6 +2,7 @@ import { test, expect, type Page } from './helpers/test';
 import fs from 'fs';
 import path from 'path';
 import { adminSetDoc } from './helpers/admin-seed';
+import { openFold } from './helpers/folds';
 import { seedStageProject, signInThroughForm, type SeededProject } from './helpers/seed-project';
 import {
   assignPublicCloudFit,
@@ -378,22 +379,24 @@ test.describe('Management, rendered', () => {
 
     await expect(page.locator('[data-stage-tools="open"] a[data-workspace-tool="analyze"] [data-workspace-tool-mark="check"]')).toHaveCount(1);
 
-    // The figure: the signed score, of 100, with the Level A–D mix of the objects the findings name.
-    const distance = page.locator('[data-facet="distance"]');
-    await expect(distance).toContainText('Distance to clean core');
-    await expect(distance).toContainText('58');
-    await expect(distance).toContainText('of 100');
+    // The figure: the signed score, of 100, with the Level A–D mix of the objects the findings name. Folded under the
+    // consequences since 3.9.3 (ADR-153): the reader opens the line that asks for it.
+    await openFold(page, '[data-management-levels]');
+    const distance = page.locator('[data-management-distance]');
+    await expect(distance.locator(':scope > summary')).toContainText('How far it is from clean core');
+    await expect(distance).toContainText('58 of 100');
     const levels = distance.locator('[data-management-levels] [data-cc-level-trigger]');
     await expect(levels).toHaveCount(4, { timeout: 90000 });
     // The direct write to EKPO is level D: at least one D.
     await expect(distance.locator('[data-cc-level-trigger="D"]')).toContainText(/D [1-9]/);
 
     // The blockers by name: the serious findings, grouped, each with its line anchors.
-    const risks = page.locator('[data-management-risks] > li');
+    await openFold(page, '[data-management-risks] li');
+    const risks = page.locator('[data-management-risks] li');
     expect(await risks.count()).toBeGreaterThan(0);
     for (const r of await risks.all()) {
-      await expect(r.locator('span.font-semibold').first()).not.toBeEmpty();
-      await expect(r.locator('[data-cc-anchor]').first()).toContainText(/^L\d+/);
+      await expect(r.locator('b').first()).not.toBeEmpty();
+      await expect(r.locator('[data-u3-line]').first()).toHaveAttribute('data-u3-line', /^\d+-\d+$/);
     }
 
     // The whole frame on a desktop, not a 768 px column: the answer card takes it.
@@ -401,12 +404,18 @@ test.describe('Management, rendered', () => {
     expect(width, 'Management uses less than the frame').toBeGreaterThan(1000);
 
     // One primary action, the way on to Re-design; no folds of the old view.
-    await expect.poll(() => visiblePrimaries(page), { timeout: 60000 }).toHaveLength(1);
+    // Since 3.9.3 the opening's main button leads down this page; one main button only leads away from it.
+    await expect(page.locator('main [data-u3-opening] [data-cc-button="primary"]')).toHaveCount(1);
+    await expect(page.locator('main a[data-cc-button="primary"]:visible')).toHaveCount(1);
+    await expect.poll(() => visiblePrimaries(page), { timeout: 60000 }).toHaveLength(2);
     await expect(page.locator('[data-analyze-management-redesign]')).toHaveAttribute('href', `/project/${SIGNED}/redesign#decide`);
     await expect(page.locator('[data-management-fold]')).toHaveCount(0);
-    // The four options are listed without a tool link, and the cost is said once.
+    // The four options are listed without a tool link, and the cost is said once, as a simulation (ADR-153).
     await expect(page.locator('[data-management-option]')).toHaveCount(4);
-    await expect(page.locator('[data-management-not-priced]')).toHaveCount(1);
+    await expect(page.locator('[data-management-option] a')).toHaveCount(0);
+    const cost = page.locator('[data-management-cost]');
+    await expect(cost).toHaveCount(1);
+    await expect(cost).toContainText('A simulation, not a quote.');
   });
 
   test('(b) on a phone at 390 px: stacked, and nothing scrolls sideways', async ({ browser }) => {
@@ -415,6 +424,7 @@ test.describe('Management, rendered', () => {
     const page = await context.newPage();
     await signInThroughForm(page, acct);
     await open(page, SIGNED, '[data-analyze-management="ready"]');
+    await openFold(page, '[data-management-levels]', 90_000);
     const trigger = page.locator('[data-management-levels] [data-cc-level-trigger]').first();
     await expect(trigger).toBeVisible({ timeout: 90000 });
     const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);

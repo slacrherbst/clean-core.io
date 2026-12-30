@@ -12,6 +12,7 @@
 import { showAmounts, showAmountsIn } from './format';
 import { talkingPoints, type TalkingPoint } from '@/lib/abap/talking-points';
 import { engineReads391Apply } from '@/lib/abap/engine-reads-391-gate';
+import { engineReads393Apply } from '@/lib/abap/engine-reads-393-gate';
 import { explainBusinessRules, type ExplainedSentence, type RuleExplanation } from '@/lib/abap/business-rule-set-explain';
 import type { BusinessRule } from '@/lib/abap/business-rule-set';
 import type { CustomerTexts } from '@/lib/abap/customer-texts';
@@ -168,7 +169,7 @@ function controlOf(rule: BusinessRule, ctx: PlainContext): { control: RuleContro
 
 const KIND_ORDER = { number: 0, value: 1, holds: 2 } as const;
 
-function limitsOf(rules: readonly BusinessRule[], lines: Map<string, RuleLine>, order: readonly string[], technical: ReadonlySet<string>): LimitFigure[] {
+function limitsOf(rules: readonly BusinessRule[], lines: Map<string, RuleLine>, order: readonly string[], technical: ReadonlySet<string>, reads393: boolean): LimitFigure[] {
   const byId = new Map(rules.map((r) => [r.id, r]));
   const numbers: LimitFigure[] = [];
   const fixed: LimitFigure[] = [];
@@ -176,7 +177,9 @@ function limitsOf(rules: readonly BusinessRule[], lines: Map<string, RuleLine>, 
     const rule = byId.get(id);
     const line = lines.get(id);
     if (!rule || !line || technical.has(id)) continue;
-    const p = rule.parameters.find((q) => q.values.length === 1 && q.values[0].trim());
+    // From engine 3.9.3 the test comes before the declaration of the constant it reads: `x > gc_limit` is a limit as `x > 100` is.
+    const single = rule.parameters.filter((q) => q.values.length === 1 && q.values[0].trim());
+    const p = (reads393 ? single.find((q) => q.origin !== 'constant' && NUMBER.test(q.values[0].trim()) && ['>', '>=', '<', '<='].includes(opOf(q.operator)) && Number(q.values[0]) !== 0) : undefined) ?? single[0];
     if (!p) continue;
     const raw = p.values[0].trim();
     const op = opOf(p.operator);
@@ -266,7 +269,7 @@ export function readBusinessView(input: { source: string; engineVersion: string 
     talk: showAmountsIn(talkingPoints(source, { engineVersion: input.engineVersion })),
     follow: follow.map((f) => ({ ...f, title: showAmounts(f.title), holds: showAmountsIn(f.holds), otherwise: showAmountsIn(f.otherwise) })),
     rules: [...lines.values()].map(showAmountsIn),
-    limits: limitsOf(ruleSet.rules, lines, explained.order, technical).map((l) => ({ ...l, title: showAmounts(l.title), text: showAmounts(l.text) })),
+    limits: limitsOf(ruleSet.rules, lines, explained.order, technical, engineReads393Apply(input.engineVersion)).map((l) => ({ ...l, title: showAmounts(l.title), text: showAmounts(l.text) })),
     words: wordsOf(facts),
     facts,
   };

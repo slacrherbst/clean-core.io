@@ -8,6 +8,8 @@ import { getAuth } from '@/lib/firebase';
 import { loadProjectAndHydrate } from '@/lib/project-loader';
 import { enforceActiveRun } from '@/lib/run-guard';
 import StageFooter from '@/components/StageFooter';
+import { useJourneyNext } from '@/hooks/useJourneyNext';
+import { shownStep } from '@/lib/journey-next';
 import { Download, RefreshCw, Rocket } from 'lucide-react';
 import { useModelAvailability } from '@/hooks/useModelAvailability';
 import { generateDraftLabel, providerCompanyOf } from '@/lib/messages/model-consent';
@@ -953,6 +955,17 @@ export default function DocumentationPage() {
    * documentation is stale.
    */
   const phases = workflowSteps(project);
+  // The way on is the one next step of every tool (`lib/next-step-rule.ts`), not always the next tool in the row.
+  const journey = useJourneyNext({
+    steps: phases,
+    here: 'documentation',
+    projectId: String(projectId ?? ''),
+    demo: false,
+    loaded: Boolean(project),
+    runId: project?.activeRunId ?? '',
+    hasSource: typeof project?.legacyCode === 'string' && project.legacyCode.trim().length > 0,
+    exportedAt: typeof project?.auditMetadata?.auditPackExportedAt === 'string' ? project.auditMetadata.auditPackExportedAt : null,
+  });
   /**
    * Owner decision 30.09.2026: a stale documentation stays
    * exportable, but neither the menu nor the file hides that it is stale.
@@ -1453,8 +1466,11 @@ export default function DocumentationPage() {
 
   /** The next tool in the tool order (ADR-128, `PHASES`), opened in the view the reader came with. */
   const nextPhase = PHASES[PHASES.findIndex((p) => p.key === 'documentation') + 1] ?? null;
+  const wayOn = shownStep(journey);
   const next = nextPhase && idStr
     ? {
+        // Testing is the step, or nothing is known yet: the closing card's own words stand.
+        step: wayOn && wayOn.key !== nextPhase.key ? { kind: wayOn.kind, label: wayOn.label, href: wayOn.path ? `/project/${encodeURIComponent(idStr)}/${wayOn.path}` : null, line: wayOn.quiet ? wayOn.line : null } : null,
         label: nextPhase.label,
         href: `/project/${encodeURIComponent(idStr)}/${nextPhase.key}${search}`,
       }

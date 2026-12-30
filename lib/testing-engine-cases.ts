@@ -171,6 +171,8 @@ export interface EngineCaseReading {
   filters?: boolean;
   /** From engine 3.9.2: of the checks without a rule, the ones on a call's result come first: a case can run them, a check on an own switch it cannot. */
   resultChecksFirst?: boolean;
+  /** From engine 3.9.3: a condition inside an expression, an ASSERT and the row a table expression picks have cases as well. */
+  expressions?: boolean;
 }
 
 /* ---------------------------------------------------------------- limits */
@@ -1220,7 +1222,7 @@ export function deriveEngineCases(source: string, rules: readonly BusinessRule[]
     const input = { statements: readStatements(source), sourceLines: source.split(/\r\n|\r|\n/), notCarried: reading.notCarried };
     // A guard case breaks its rule at a value only where the condition is one readable comparison.
     const guarded = new Set([...chosenGuards].flatMap((g) => (g.ruleId && g.operator && (g.numeric || !g.operandIsField) ? [g.ruleId] : [])));
-    const byRule = ruleBoundaryCases({ ...input, ...(reading.filters ? { filters: true } : {}), rules, guarded, packed: new Map(packed.map((f) => [f.name.toUpperCase(), f.decimals])) });
+    const byRule = ruleBoundaryCases({ ...input, ...(reading.filters ? { filters: true } : {}), ...(reading.expressions ? { expressions: true } : {}), rules, guarded, packed: new Map(packed.map((f) => [f.name.toUpperCase(), f.decimals])) });
     drafted.push(...byRule.cases.map(makeCase));
     rulesWithoutCase = byRule.without;
     const past = byRule.without.filter((r) => r.reason.startsWith('past the first')).map((r) => r.ruleId);

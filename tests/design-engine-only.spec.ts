@@ -5,6 +5,7 @@ import { initializeApp, getApps } from 'firebase/app';
 import { getAuth, connectAuthEmulator, createUserWithEmailAndPassword } from 'firebase/auth';
 import firebaseConfig from '../firebase-config.json';
 import { adminGetDoc, adminSetDoc as seedDoc } from './helpers/admin-seed';
+import { openFold } from './helpers/folds';
 import { signInViaLanding } from './helpers/sign-in';
 import { sha256Hex } from '../lib/artefact-digest';
 import { recomputeStoredRunHash, signRunHash } from '../lib/run-signature';
@@ -111,14 +112,21 @@ test.describe('on screen', () => {
     await page.setViewportSize({ width: 1440, height: 900 });
     await signInViaLanding(page, seeded.email, PASSWORD);
     await page.goto(`/project/${seeded.projectId}/design`, { waitUntil: 'domcontentloaded' });
+    // Since 3.9.3 (ADR-153) the write action stands with its document in the IT view; with no decision on record the
+    // Business view names the decision as the next step.
+    await expect(page.locator('[data-design-decide-first]')).toHaveAttribute('href', new RegExp(`/project/${seeded.projectId}/redesign`), { timeout: 120_000 });
+    await page.locator('[data-stage-view-switch] [role="radio"][aria-label="IT"]').click();
+    await expect(page).toHaveURL(/view=it/);
     // Owner decision 22.10.2026: nothing on opening; the example asks the business no question, so the action is enabled once read.
     await expect(page.locator('[data-design-write-gate]')).toHaveAttribute('data-design-write-gate', 'ready', { timeout: 120_000 });
     expect(prompts, 'no model call on opening').toHaveLength(0);
     await page.locator('[data-design-generate]').click();
-    // Written under the business questions (ADR-130); the document is read in the IT view.
+    // Written where it is read: the document stands open in the IT view after the click.
     await expect(page.locator('[data-design-written]')).toBeVisible({ timeout: 120_000 });
     await expect.poll(() => prompts.length, { message: 'one design call and one for its proposals' }).toBe(2);
     await page.goto(`/project/${seeded.projectId}/design?view=it`, { waitUntil: 'domcontentloaded' });
+    // On a later visit the written document waits in its fold (ADR-153): a reader opens it.
+    await openFold(page, '[data-design-section="overview"]', 120_000);
     await expect(page.locator('[data-design-section="overview"]')).toBeVisible({ timeout: 120_000 });
     expect(prompts, 'reading it writes nothing').toHaveLength(2);
 
@@ -144,7 +152,11 @@ test.describe('on screen', () => {
     );
     await page.setViewportSize({ width: 390, height: 844 });
     await signInViaLanding(page, seeded.email, PASSWORD);
+    // No view offers a way to write that is not there; the reason stands with the document, in the IT view (ADR-153).
     await page.goto(`/project/${seeded.projectId}/design`, { waitUntil: 'domcontentloaded' });
+    await expect(page.locator('[data-stage-title]')).toBeVisible({ timeout: 120_000 });
+    await expect(page.locator('[data-design-generate], [data-design-write-link]')).toHaveCount(0);
+    await page.goto(`/project/${seeded.projectId}/design?view=it`, { waitUntil: 'domcontentloaded' });
     await expect(page.getByText('Turn the design stage back on in Settings to generate it.')).toBeVisible({ timeout: 120_000 });
     await expect(page.locator('[data-design-generate]')).toHaveCount(0);
   });

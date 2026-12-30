@@ -114,7 +114,8 @@ test.describe('Q8 · the demo', () => {
     // server ("Unexpected end of JSON input" while it recompiled, then a restart for memory), not this page.
     const page = code('app/(app)/demo/[stage]/page.tsx');
     expect(page).not.toContain('searchParams');
-    expect(page).toMatch(/<DemoWorkspace demo=\{demo\} stage=\{phase\.key as PhaseKey\} design=\{design\} source=\{source\} \/>/);
+    // The Documentation stage's reading and the text around the map came with 3.9.3, built on the server like the rest.
+    expect(page).toMatch(/<DemoWorkspace demo=\{demo\} stage=\{phase\.key as PhaseKey\} design=\{design\} source=\{source\} documentation=\{documentation\} around=\{around\} \/>/);
     const w = code('components/demo/DemoWorkspace.tsx');
     expect(w).not.toMatch(/useLocationSearch|useSearchParams|stageViewOf/);
     // An unknown view reads as the default, never as nothing.

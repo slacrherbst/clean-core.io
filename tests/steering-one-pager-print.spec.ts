@@ -313,17 +313,10 @@ async function printAndCount(page: Page, label: string): Promise<number> {
  * page (ADR-143), or on arrival at `#steering-one-pager` (`lib/steering-open.ts`;
  * the workspace's old address keeps it through the redirect) — the last is
  * the one that does not depend on where the Management view puts its button.
- * The demo keeps its own toggle.
+ * The demo keeps the button in its place, with a lock, and leads to the sign-in (ADR-154).
  */
-async function openOnePager(page: Page, projectId: string | null) {
-  if (projectId) {
-    await page.goto(`/project/${projectId}/analyze?view=management#steering-one-pager`, { waitUntil: 'domcontentloaded' });
-  } else {
-    await page.goto('/demo/analyze?view=management', { waitUntil: 'domcontentloaded' });
-    const button = page.locator('[data-steering-one-pager="closed"] button');
-    await expect(button).toBeVisible({ timeout: 120_000 });
-    await button.click();
-  }
+async function openOnePager(page: Page, projectId: string) {
+  await page.goto(`/project/${projectId}/analyze?view=management#steering-one-pager`, { waitUntil: 'domcontentloaded' });
   await expect(page.locator('[data-steering-one-pager="open"] [data-steering-summary]')).toBeVisible({ timeout: 120_000 });
 }
 
@@ -401,12 +394,17 @@ test.describe('one-pager printed — one sheet for every starter example', () =>
     });
   }
 
-  test('the demo’s one-pager prints on one sheet too', async ({ page }) => {
+  test('the demo keeps the one-pager’s button, and says that it needs an account', async ({ page }) => {
     test.setTimeout(300_000);
-    const seeded = await seedStageProject({ prefix: 'steer-print-demo', acceptTerms: true });
-    await signInThroughForm(page, seeded);
     await page.setViewportSize({ width: 1440, height: 1000 });
-    await openOnePager(page, null);
-    expect(await printAndCount(page, 'demo'), 'the demo one-pager prints on more than one sheet').toBe(1);
+    await page.goto('/demo/analyze?view=management', { waitUntil: 'domcontentloaded' });
+    await expect(page.locator('[data-demo-ready="true"]').first()).toBeAttached({ timeout: 120_000 });
+    // ADR-154 (4): what needs an account stays where it is in a project, with a lock, and leads to the sign-in.
+    const button = page.locator('[data-management-one-pager]');
+    await expect(button).toHaveText(/One page for the committee/);
+    await button.click();
+    await expect(page.getByRole('dialog', { name: 'Sign in to do this' })).toBeVisible();
+    // Nothing is opened or printed behind the dialog.
+    await expect(page.locator('[data-steering-one-pager="open"], [data-steering-print]')).toHaveCount(0);
   });
 });

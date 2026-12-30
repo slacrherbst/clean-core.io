@@ -137,7 +137,7 @@ function engineOf(raw: unknown): EngineLedRecord | null {
     written: int(e.written, 1_000),
     repaired: int(e.repaired, 1_000),
     notWritten: list(e.notWritten, 200, (x) => (typeof x.unitId === 'string' ? { unitId: str(x.unitId, 40), title: str(x.title, 200), reason: str(x.reason, 500) } : null)),
-    failing: list(e.failing, 200, (x) => (typeof x.unitId === 'string' ? { unitId: str(x.unitId, 40), title: str(x.title, 200), failure: str(x.failure, 500) } : null)),
+    failing: list(e.failing, 200, (x) => (typeof x.unitId === 'string' ? { unitId: str(x.unitId, 40), title: str(x.title, 200), failure: str(x.failure, 1_000) } : null)),
     ...(empty.length > 0 ? { empty } : {}),
     checks: list(e.checks, 12, checkOf),
     notRun: list(e.notRun, 12, (x) => (typeof x.kind === 'string' ? { kind: str(x.kind, 20), reason: str(x.reason, 500) } : null)),

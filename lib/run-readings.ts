@@ -3,9 +3,9 @@ import type { EvidenceFinding, EvidenceKind } from './abap/evidence-model';
 import { tokenize } from './abap/declaration-parser';
 import { engineReadsApply } from './abap/engine-reads-gate';
 import { engineReads330Apply } from './abap/engine-reads-330-gate';
-import { SCORE_DEDUCTIONS, countFor, isUnreachedUnder, type ScoredFinding } from './clean-core-score';
+import { SCORE_DEDUCTIONS, countFor, isFreeUnder, isUnreachedUnder, type ScoredFinding } from './clean-core-score';
 import type { ScoreRule } from './score-rule';
-import { findingRows } from './findings-view';
+import { findingRows, kindLabel } from './findings-view';
 
 /**
  * The two readings that stand beside the Clean Core Score (3.9.1, owner decision 30.12.2026).
@@ -232,6 +232,47 @@ export function unchargedFindings(
     total: free.length,
     bySeverity: SEVERITIES.map((severity) => ({ severity, count: free.filter((f) => f.severity === severity).length })).filter((s) => s.count > 0),
   };
+}
+
+/** One finding the table does not charge, with the reason (engine 3.9.3). */
+export interface UnchargedRow {
+  what: string;
+  object: string | null;
+  severity: string;
+  lines: number[];
+  why: string;
+}
+
+/** Why the deduction table takes nothing for this finding. */
+function whyUncharged(f: ScoredFinding, rule: ScoreRule): string {
+  if (isFreeUnder(rule, f)) return "A write to the program's own table is free under this rule";
+  if (f.kind === 'enhancement') return 'A BAdI is an extension point SAP provides';
+  const risk = RISK_CLASSES.find((c) => c.key === RISK_CLASS_OF_KIND[f.kind as EvidenceKind]);
+  return `The deduction table has no price for this kind${risk ? `; it is a risk (${risk.label.toLowerCase()}), not priced as rework` : ''}`;
+}
+
+/**
+ * The findings `unchargedFindings` counts, one row per kind, object and severity with every line: a reader who is told
+ * that seven findings carry no points can look each of them up. The most severe first, then by line.
+ */
+export function unchargedRows(
+  findings: ReadonlyArray<ScoredFinding & { severity: string; lineStart: number; title?: string }>,
+  rule: ScoreRule,
+): UnchargedRow[] {
+  const rows = new Map<string, UnchargedRow>();
+  for (const f of findings) {
+    if (isUnreached(f) || SCORE_DEDUCTIONS.some((d) => countFor(d, [f], rule) > 0)) continue;
+    const what = f.title?.trim() || kindLabel(f.kind, 1);
+    const object = f.objectName?.trim() || null;
+    const key = [f.kind, what, object ?? '', f.severity].join('|');
+    const row = rows.get(key) ?? rows.set(key, { what, object, severity: f.severity, lines: [], why: whyUncharged(f, rule) }).get(key)!;
+    row.lines.push(f.lineStart);
+  }
+  const rank = (s: string) => (SEVERITIES as readonly string[]).indexOf(s);
+  // A line with two findings stands twice: the lines add up to the number said above the list.
+  return [...rows.values()]
+    .map((r) => ({ ...r, lines: r.lines.sort((a, b) => a - b) }))
+    .sort((a, b) => rank(a.severity) - rank(b.severity) || a.lines[0] - b.lines[0]);
 }
 
 /** The same three in words, for a file: one short paragraph of the decision record. */

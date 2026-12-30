@@ -82,7 +82,8 @@ export function buildDemoAnalyze() {
     weighs: weighsOnly(facts),
     consequences: consequencesOf({ findings: itFindings.rows, reading: full }),
     risks,
-    distance: distanceOf(score, managementLevelMix(itFindings.rows)),
+    distance: distanceOf(score, null),
+    levels: managementLevelMix(itFindings.rows),
     needs: neededAnswers({ standard: standardRows.length, usageKnown: false, groups: questions.groups, reading: full, decided: false }),
     stillOpen: questions.groups.filter((g) => g.end === 'open' && g.owner === 'IT' && g.action !== 'add-usage').map((g) => ({ key: g.action, title: g.title, count: g.count })),
   };

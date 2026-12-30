@@ -567,9 +567,10 @@ test.describe('the reference cases, opened in the workspace', () => {
           // Release 3.5.6: the "Decide ›" group, where the decision is taken, carries the tag instead.
           await expect(bar.locator('[data-stage-tools-group-next]'), `${rc.id}: the Decide group is tagged`).toHaveCount(1);
           await page.goto(`/project/${projectId}/${rc.workspace.nextStep}`, { waitUntil: 'domcontentloaded' });
-          await expect(page.locator('[data-next-step-bar] [data-next-step-target]'), `${rc.id}: the decision is next`).toHaveAttribute(
-            'data-next-step-target',
-            'redesign#decide',
+          // Since 3.9.3 (ADR-153) a page of the screen kit has no bar: its closing card's main button is the next step.
+          await expect(page.locator('[data-u3-closing] a[data-cc-button="primary"]'), `${rc.id}: the decision is next`).toHaveAttribute(
+            'href',
+            `/project/${projectId}/redesign#decide`,
             { timeout: 60000 },
           );
         } else if (nextTagShown(tools, rc.workspace.nextStep, false)) {

@@ -120,5 +120,10 @@ test.describe('the shared components keep the demo’s promise', () => {
     await expect(page.locator('[data-process-edit-toggle], [data-process-editor], [data-editor-export]')).toHaveCount(0);
     await expect(map.locator('button, a').filter({ hasText: /^(BPMN|SVG|PNG)\b|export|download/i })).toHaveCount(0);
     await expect(map.locator('a[download]')).toHaveCount(0);
+    // Full screen is the other way into the modeller: its *Edit* switch is not there either.
+    const frame = page.locator('[data-map-fullscreen]').first();
+    await frame.locator('[data-map-fullscreen-toggle]').click();
+    await expect(frame).toHaveAttribute('data-map-fullscreen', 'true', { timeout: 30000 });
+    await expect(page.locator('[data-map-fullscreen-edit], [data-map-fullscreen-edit-switch], [data-process-editor]')).toHaveCount(0);
   });
 });

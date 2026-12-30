@@ -61,7 +61,7 @@ const RUN_ID = unique('a11y-run');
 
 async function signIn(page: Page): Promise<void> {
   await page.goto('/');
-  await page.click('[data-header-sign-in]');
+  await page.locator('[data-header-sign-in]:visible, [data-header-start]:visible').first().click();
   await page.waitForSelector('input[type="email"]');
   await page.fill('input[type="email"]', ADMIN);
   await page.fill('input[type="password"]', PASSWORD);
@@ -84,8 +84,8 @@ async function openWorkspace(page: Page, view: 'business' | 'it' | 'management')
     await expect(page.locator('[data-analyze-management="ready"]')).toBeVisible({ timeout: 90000 });
     return;
   }
-  // IT: the answer card stands once the run's evidence has been read.
-  await expect(page.locator('[data-analyze-it] [data-answer-card]')).toBeVisible({ timeout: 90000 });
+  // IT: the opening card stands once the run's evidence has been read.
+  await expect(page.locator('[data-analyze-it] [data-analysis-answer] [data-u3-opening]')).toBeVisible({ timeout: 90000 });
 }
 
 /** The heading levels inside the page content, in document order. */
@@ -178,7 +178,15 @@ test.describe('the workspace without a mouse, without sight, on a phone and on p
     await page.goto(`/project/${PROJECT_ID}/analyze?view=business&first=1`, { waitUntil: 'domcontentloaded' });
     await expect(page.locator('[data-around-the-map="ready"]')).toBeVisible({ timeout: 60000 });
     await expect(page.locator('[data-first-look-live]')).toHaveCount(0);
-    await expect(page.locator('[data-around-the-map] [aria-live], [data-analyze-summary] [aria-live]')).toHaveCount(0);
+    await expect(page.locator('[data-analyze-summary] [aria-live]')).toHaveCount(0);
+    // Since 3.9.3 the view holds the map and "Try a rule": the map's own status line and the answer to a control the
+    // reader moves may speak, nothing else on the page does.
+    const speaking = await page.locator('[data-around-the-map] [aria-live]').evaluateAll((els) =>
+      els
+        .filter((el) => !el.closest('.u3-map') && !el.closest('[data-analyze-try-rule]'))
+        .map((el) => (el.textContent ?? '').trim().slice(0, 60)),
+    );
+    expect(speaking, 'a live region of the text around the map').toEqual([]);
 
     // Whatever region there is says one thing at a time: no announcement holds the text of the one before it.
     const history = await page.evaluate(() => (window as unknown as { __live: string[][] }).__live);
@@ -353,7 +361,7 @@ test.describe('the workspace without a mouse, without sight, on a phone and on p
     await openWorkspace(page, 'business');
 
     // Business is Analyze's page since v3.1.0 (AB-2, ADR-109): what the program
-    // does → the map → the text around it (AB-6, 3.2.0), in the DOM and on the
+    // does → the map → a rule to try → what is worth talking about (3.9.3, ADR-153), in the DOM and on the
     // screen — so the focus order is the reading order (§1.6), on a phone too.
     // AB-4 took "Next step" out: the endings follow the walk-through.
     const order = await page.evaluate(() => {
@@ -361,7 +369,8 @@ test.describe('the workspace without a mouse, without sight, on a phone and on p
       const blocks = [
         pick('[data-analyze-summary]'),
         pick('[data-analyze-map]'),
-        pick('[data-around-the-map]'),
+        pick('[data-analyze-try-rule]'),
+        pick('[data-analyze-talk]'),
       ];
       const tops = blocks.map((el) => (el ? el.getBoundingClientRect().top + window.scrollY : -1));
       const dom = blocks.every((el, i) =>
@@ -452,8 +461,9 @@ test.describe('the workspace without a mouse, without sight, on a phone and on p
     // No background: the page is white, cards carry a 1px rule instead of a shadow.
     const body = await page.evaluate(() => getComputedStyle(document.body).backgroundColor);
     expect(body).toBe('rgb(255, 255, 255)');
-    // The family's cards: the answer card and each section, outlined, never shadowed.
-    const cards = await page.locator('[data-analyze-it] [data-answer-card], [data-analyze-it] section.rounded-cc-card').evaluateAll((els) =>
+    // The cards of the screen kit: the opening card and each section's, outlined, never shadowed.
+    await expect(page.locator('[data-analyze-it] [data-u3-opening]').first()).toBeAttached();
+    const cards = await page.locator('[data-analyze-it] .u3-card').evaluateAll((els) =>
       els.map((el) => {
         const s = getComputedStyle(el);
         return { shadow: s.boxShadow, border: s.borderTopWidth };

@@ -463,10 +463,13 @@ test.describe('the layers on the screen', () => {
     await expect(page).toHaveURL(/\?view=it#it-trust$/, { timeout: 30000 });
     await expect(page.locator('#it-trust [data-it-trust="signed"]')).toBeVisible();
     await expect(page.locator('[data-it-trust-run]')).toContainText('run-4b8c');
-    // No layer bar and no layer section in IT — and no "empty" anchor in its "On this page" bar.
+    // No layer bar and no layer section in IT. Since 3.9.3 its answers lead the page and no "On this page" bar stands
+    // over them (ADR-153); no part of the page is offered as "empty".
     await expect(page.locator('[data-workspace-layers]')).toHaveCount(0);
     await expect(page.locator('[data-workspace-layer-section]')).toHaveCount(0);
-    await expect(page.locator('[data-page-anchors]')).not.toContainText(/\bempty\b/);
+    await expect(page.locator('[data-page-anchors]')).toHaveCount(0);
+    await expect(page.locator('[data-analyze-it] section h2')).not.toHaveCount(0);
+    await expect(page.locator('[data-analyze-it] :is(h2, summary)').filter({ hasText: /\bempty\b/ })).toHaveCount(0);
 
     // Architecture → "What it touches in SAP".
     await page.goto(`/project/${RUN_ID}?view=it#architecture`, { waitUntil: 'domcontentloaded' });

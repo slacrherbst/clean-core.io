@@ -21,8 +21,11 @@ import SignInToDo from '@/components/ui393/SignInToDo';
  * `max-w-*`, left-aligned to the frame — never `mx-auto`, which would put its
  * left edge somewhere else again. A canvas uses the frame's full width.
  *
- * `className` is for what is not geometry (an entrance animation, the `.cc`
- * scope, a minimum height); `tests/stage-frame.spec.ts` measures the rendered
+ * It carries the `.cc` scope itself since 3.9.3, as the kit's `Page` does: the focus ring, the marks of a chosen
+ * control under a contrast theme and the rules for paper hang on it, and only the demo's pages used to set it.
+ *
+ * `className` is for what is not geometry (an entrance animation, a minimum
+ * height); `tests/stage-frame.spec.ts` measures the rendered
  * frame on all fourteen pages at five widths and fails on any difference.
  */
 export default function StageFrame({
@@ -36,7 +39,7 @@ export default function StageFrame({
   children?: React.ReactNode;
 } & Omit<React.HTMLAttributes<HTMLDivElement>, 'className' | 'children'>) {
   return (
-    <div {...rest} data-stage-frame={stage} className={cn('u3 w-full min-w-0', className)}>
+    <div {...rest} data-stage-frame={stage} className={cn('cc u3 w-full min-w-0', className)}>
       {children}
       <SignInToDo />
     </div>

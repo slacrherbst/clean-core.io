@@ -70,6 +70,7 @@ import { abapGitXmlHolds } from './transformation/abapgit-check';
 import { engineCounterpartsIn } from './transformation/released-counterparts';
 import { inputReadsIn } from './transformation/input-lists';
 import { capAuthorizationIn, capAuthorizationWords } from './transformation/cap-shell';
+import { beforeWriteLines } from './transformation/before-write';
 import { RAP_SAVE_NOT_WIRED, rapNoInputIn, rapNoInputWords, rapSaverUnwired, rapUnresolvedTypesIn, rapUnresolvedTypesWords } from './transformation/rap-save';
 
 import { TARGET_EDITION_NAMES } from './sap-naming';
@@ -82,11 +83,12 @@ import { blockerLine, incompleteGenerationOf, type IncompleteGeneration } from '
 import { abaplintCoverageOf, abaplintWords, authorshipRows, functionLines, incompleteTag, whoWroteWhatLines, type AbaplintCoverage } from './delivery-truth';
 import { engineReads391Apply } from './abap/engine-reads-391-gate';
 import { engineReads392Apply } from './abap/engine-reads-392-gate';
+import { engineReads393Apply } from './abap/engine-reads-393-gate';
 import type { StandardAnswer } from './abap/standard-answer';
 import { glanceLines, readGlance } from './delivery-glance';
 import { standardAnswerBlocks } from './fit-check';
 import { blocksMarkdown } from './requirements-export';
-import { threeReadingsParagraph, type unchargedFindings } from './run-readings';
+import { threeReadingsParagraph, type UnchargedRow, type unchargedFindings } from './run-readings';
 import { linesWithFiles, sourceFilesTable, uploadWords, withFileLines, type SourceFile } from './source-files';
 
 /* ------------------------------------------------------------------ types */
@@ -348,6 +350,8 @@ export interface ScoreFacts {
   unread: string | null;
   /** 3.9.1: the findings the table does not charge (`unchargedFindings`); absent on facts built before it. */
   uncharged?: ReturnType<typeof unchargedFindings>;
+  /** 3.9.3: the same findings one by one, with the reason; absent on facts built before it. */
+  unchargedRows?: readonly UnchargedRow[];
 }
 
 export interface DeliveryFacts {
@@ -980,6 +984,8 @@ export function abapUnfinishedMethods(content: string): Array<{ method: string; 
       .join(' ')
       .trim();
     const statements = body.split(/\.(?=\s|$)/).map((x) => x.trim()).filter(Boolean);
+    // Empty on purpose, and the engine says so in it: the business object's save does this.
+    if (statements.length === 0 && /^\s*" Nothing to connect: /m.test(m[2])) continue;
     if (statements.length === 0) out.push({ method: m[1], why: 'empty' });
     else if (statements.every((x) => /^RAISE\s+EXCEPTION\b/i.test(x))) out.push({ method: m[1], why: statements.some((x) => /_nofill\b/i.test(x)) ? 'stub' : 'raises' });
   }
@@ -989,7 +995,7 @@ export function abapUnfinishedMethods(content: string): Array<{ method: string; 
 const OPEN_WORDS: Record<'empty' | 'raises' | 'stub', [string, string]> = {
   stub: ['is still a stub (not written)', 'are still stubs (not written)'],
   raises: ['only raises an exception — an access still to be bound to a released API', 'only raise an exception — accesses still to be bound to a released API'],
-  empty: ['has an empty body', 'have an empty body'],
+  empty: ['has an empty body and does nothing yet', 'have an empty body and do nothing yet'],
 };
 
 /** Why an ABAP source under `src/` is open, or nothing: its unfinished methods, and abaplint's errors in it. */
@@ -1001,7 +1007,8 @@ export function abapOpenReasons(path: string, content: string, activation: AbapA
   for (const why of ['stub', 'raises', 'empty'] as const) {
     const of = methods.filter((m) => m.why === why).map((m) => m.method);
     if (!of.length) continue;
-    const named = of.slice(0, 6).join(', ') + (of.length > 6 ? ` and ${of.length - 6} more` : '');
+    // Every one by its name, so nobody has to look for the rest.
+    const named = of.slice(0, 60).join(', ') + (of.length > 60 ? ` and ${of.length - 60} more` : '');
     reasons.push(`${of.length} method${of.length === 1 ? '' : 's'} ${OPEN_WORDS[why][of.length === 1 ? 0 : 1]} (${named})`);
   }
   if (activation && activation.paths.includes(path) && activation.findings.some((f) => f.path === path && (f.kind === 'parser' || f.kind === 'syntax'))) {
@@ -1981,6 +1988,7 @@ export function buildStatus(facts: DeliveryFacts, inputs: StatusInputs): string 
   for (const f of notable) lines.push(`- \`${f.path}\` — ${f.status}${f.note ? `: ${f.note}` : ''}`);
   if (notable.length) lines.push('');
 
+  lines.push(...beforeWriteLines(inputs.entries ?? [], facts.source.authorityLines));
   lines.push(...designPackageLines(inputs.designGap));
   lines.push(...howBuiltLines(facts.generation ?? null, facts.abaplintCoverage));
   if (lints) lines.push(...codeChecksLines(lints));
@@ -2187,6 +2195,14 @@ export function buildDecisionRecord(facts: DeliveryFacts): string {
   if (m.unreached) {
     lines.push('', 'Findings in code no run reaches cost nothing under this rule. If that code were called again, they would cost:');
     for (const u of m.unreached) lines.push(`- ${u.label}: ${plural(u.count, 'finding')}${u.objects.length ? ` (${u.objects.join(', ')})` : ''}, ${plural(u.points, 'point')} more, ${u.lines.length === 1 ? 'line' : 'lines'} ${u.lines.join(', ')}`);
+  }
+  if (s.unchargedRows?.length && engineReads393Apply(s.engineVersion)) {
+    const cell = (t: string) => t.replace(/\|/g, '\\|').replace(/\s+/g, ' ').trim();
+    lines.push('', 'Findings in code a run reaches that carry no points. The score says nothing about them, so read them here:', '');
+    lines.push('| Finding | Object | Severity | Lines | Why it costs no points |', '|---|---|---|---|---|');
+    for (const r of s.unchargedRows) {
+      lines.push(`| ${cell(r.what)}${r.lines.length > 1 ? ` (${r.lines.length} findings)` : ''} | ${r.object ? cell(r.object) : '—'} | ${r.severity} | ${linesWithFiles([...new Set(r.lines)], facts.source.files)} | ${cell(r.why)} |`);
+    }
   }
   lines.push('', `The lines refer to the signed source (SHA-256 in \`STATUS.md\`)${facts.source.files?.length ? ', the joined text; the file and its own line stand in brackets' : ''}.`);
   return `${lines.join('\n').trimEnd()}\n`;

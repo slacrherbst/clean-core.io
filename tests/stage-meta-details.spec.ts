@@ -1,6 +1,7 @@
 import { test, expect } from './helpers/test';
 import fs from 'fs';
 import path from 'path';
+import { openFold } from './helpers/folds';
 import { seedStageProject, signInThroughForm } from './helpers/seed-project';
 import { adminMergeDoc } from './helpers/admin-seed';
 
@@ -23,8 +24,9 @@ test.describe('no tool hides a meta line behind "Details"', () => {
       expect(src, `${s} draws a meta line again`).not.toMatch(/<WorkspaceMetaLine\b|<StageMetaDetails\b/);
     }
     // Analyze is the exception since ADR-093 (11.10.2026): its file · lines · catalog · engine is the score's
-    // provenance, said once beside the figure it describes, in the hero.
-    expect(read('components/analyze/CleanCoreScoreSection.tsx')).toContain('data-analysis-meta=""');
+    // provenance, said once beside the figure it describes: under "How the score is computed, and where it comes from"
+    // since 3.9.3 (ADR-153), in a project and in the demo.
+    for (const rel of ['components/analyze/AnalyzeIt.tsx', 'components/demo/DemoAnalyze.tsx']) expect(read(rel), rel).toContain('data-analysis-meta=""');
   });
 
   test('on the demo stages', async ({ page }) => {
@@ -36,14 +38,17 @@ test.describe('no tool hides a meta line behind "Details"', () => {
       await expect(page.locator('[data-demo-ready="true"]')).toBeAttached({ timeout: 90_000 });
       await expect(page.locator(`[data-testid="demo-stage-${stage}"] [data-stage-meta-toggle]`)).toHaveCount(0);
     }
-    // Analyze: in the score hero, open, and the demo says it was never signed (ADR-093).
+    // Analyze: the opening card says without a click that the demo was never signed (ADR-093); the fold of the score says
+    // which engine, catalog and file the figure comes from.
     // The score hero is the demo's Analyze in IT since v3.1.0 (its Business view is the map page, AB-2, O10).
     await page.goto('/demo/analyze?view=it', { waitUntil: 'domcontentloaded' });
     await expect(page.locator('[data-demo-ready="true"]')).toBeAttached({ timeout: 90_000 });
     const meta = page.locator('[data-testid="demo-stage-analyze"] [data-analysis-meta]');
+    await expect(page.locator('[data-testid="demo-stage-analyze"] [data-analysis-answer]').getByText('Demo, never signed')).toBeVisible();
+    await openFold(page, '[data-testid="demo-stage-analyze"] [data-analysis-meta]');
     await expect(meta).toBeVisible();
-    await expect(meta).toContainText('Demo — never signed');
-    await expect(meta).toContainText(/lines/);
+    await expect(meta).toContainText('a demo is never signed');
+    await expect(meta).toContainText(/Z_MM_PO_APPROVAL\.abap, \d+ lines/);
     await expect(page.locator('[data-testid="demo-stage-analyze"] [data-analysis-answer] [data-stage-meta-toggle]')).toHaveCount(0);
   });
 
@@ -58,9 +63,10 @@ test.describe('no tool hides a meta line behind "Details"', () => {
       },
     });
     await signInThroughForm(page, acct);
-    // Analyze: the provenance stands open in the score hero (ADR-093).
+    // Analyze: the provenance stands with the score (ADR-093), in its fold since 3.9.3.
     await page.goto(`/project/${acct.projectId}/analyze?view=it`, { waitUntil: 'domcontentloaded' });
     await expect(page.locator('[data-stage-title]')).toBeVisible({ timeout: 120_000 });
+    await openFold(page, '[data-analysis-meta]', 90_000);
     await expect(page.locator('[data-analysis-meta]')).toBeVisible({ timeout: 90_000 });
     await expect(page.locator('[data-analysis-meta]')).toContainText('v2.20.0');
     await expect(page.locator('[data-analysis-answer] [data-stage-meta-toggle]')).toHaveCount(0);

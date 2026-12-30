@@ -269,6 +269,25 @@ test.describe('design rendered guard (DESIGN.md on every route, zero)', () => {
     });
   });
 
+  // The cost chart writes "Year 5" in white on an ink box (3.9.3): the box in the drawing is the ground, not the page.
+  test('text in a drawing is measured on the box drawn under it', async ({ page }) => {
+    await page.setContent(`<!doctype html><html><body style="margin:0;background:#ffffff">
+      <svg width="700" height="120" style="font:14px sans-serif">
+        <rect x="10" y="10" width="160" height="30" fill="#0b1c30"></rect>
+        <text x="20" y="30" fill="#ffffff">White on the box</text>
+        <rect x="190" y="10" width="160" height="30" fill="#0b1c30"></rect>
+        <text x="200" y="30" fill="#111111">Ink on the box</text>
+        <text x="380" y="30" fill="#ffffff">White beside a box</text>
+        <text x="20" y="80" fill="#ffffff">White, box after it</text>
+        <rect x="10" y="60" width="10" height="30" fill="#0b1c30"></rect>
+        <text x="200" y="80" fill="#111111">Ink on the page</text>
+      </svg></body></html>`);
+    const m = await page.evaluate(measurePage, 12);
+    const said = m.samples.contrast.join('\n');
+    expect(m.counts.contrast, said).toBe(3);
+    for (const bad of ['Ink on the box', 'White beside a box', 'White, box after it']) expect(said).toContain(bad);
+  });
+
   test('public routes, signed out', async ({ page }) => {
     test.setTimeout(15 * 60 * 1000);
     const results: Measured[] = [];

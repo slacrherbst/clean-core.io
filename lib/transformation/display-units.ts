@@ -36,6 +36,8 @@ export interface DisplayInput {
 /** What opens, divides and closes a group inside the loop of a list, and a condition outside of one. */
 const GROUP_OPEN = /^AT\s+(?:NEW|END\s+OF|FIRST|LAST)\b/i;
 const SHAPE_OPEN = /^(?:IF|CASE)\b/i;
+/** What a list does when somebody clicks in it, written inside the routine. */
+const LIST_EVENT = /^AT\s+(?:HOTSPOT|LINE-SELECTION|USER-COMMAND|PF\d+)$/i;
 const SHAPE_CLOSE = /^(?:ENDIF|ENDCASE)$/i;
 const SHAPE_BETWEEN = /^(?:ELSEIF|ELSE|WHEN)$/i;
 /** The line of the body where the loop's own condition leaves rows out; only beside the open decision of the frame. */
@@ -66,6 +68,9 @@ export function displayBody(input: DisplayInput): string[] | null {
   /** Open conditions outside a loop. */
   let open = 0;
   let shaped = false;
+  /** Inside what a click in the list writes; its line once it was there. */
+  let inEvent = false;
+  let eventLine: number | null = null;
   /** The loop over some rows, where its work area is read after it. */
   let lastRow: string[] | null = null;
   let someRows = false;
@@ -84,7 +89,7 @@ export function displayBody(input: DisplayInput): string[] | null {
     if (/^(?:DATA|TYPES|CONSTANTS|FIELD-SYMBOLS|TRY|ENDTRY)$/i.test(s.keyword)) continue;
     if (/^CATCH\s+cx_salv_\w+(?:\s+cx_salv_\w+)*(?:\s+INTO\s+\S+)?$/i.test(text) || /^MESSAGE\s+\w+(?:->get_text\(\s*\))?\s+TYPE\s+''$/i.test(text)) continue;
     // `IF sy-subrc <> 0. MESSAGE … ENDIF.` right behind the display: what it reports cannot happen here.
-    if (display && /^IF\s+sy-subrc\s*(?:<>|NE)\s*0$/i.test(text)) {
+    if (display && !inEvent && /^IF\s+sy-subrc\s*(?:<>|NE)\s*0$/i.test(text)) {
       inCheck = true;
       continue;
     }
@@ -102,7 +107,17 @@ export function displayBody(input: DisplayInput): string[] | null {
         shaped = true;
         continue;
       }
-      if (!loop && SHAPE_OPEN.test(text)) {
+      if (!loop && open === 0 && !inEvent && LIST_EVENT.test(text)) {
+        shaped = true;
+        inEvent = true;
+        eventLine = s.lineStart;
+        continue;
+      }
+      if (inEvent && /^ENDAT$/i.test(s.keyword)) {
+        inEvent = false;
+        continue;
+      }
+      if (!loop && !inEvent && SHAPE_OPEN.test(text)) {
         open += 1;
         shaped = true;
         continue;
@@ -124,6 +139,8 @@ export function displayBody(input: DisplayInput): string[] | null {
         lastRow = kept ? [`${s.text.trim().replace(/\s+/g, ' ')}.`, 'ENDLOOP.'] : null;
       }
     }
+    // What a click does beyond writing lines is work of its own.
+    if (inEvent) return null;
     const head: RegExpExecArray | null = /^LOOP\s+AT\s+([\w/]+)(?:\[\])?(?:\s+(INTO|ASSIGNING|REFERENCE\s+INTO)\s+(?:(?:DATA|FIELD-SYMBOL)\(\s*)?(<?[\w/]+>?)(?:\s*\))?)?$/i.exec(text);
     if (head) {
       if (loop || open > 0 || !input.isGlobalTable(head[1].toLowerCase())) return null;
@@ -162,8 +179,8 @@ export function displayBody(input: DisplayInput): string[] | null {
     if (target && own(target.toLowerCase()) && !/->|=>|[\w>]\(\s/.test(text)) continue;
     return null;
   }
-  if ((shown.size === 0 && !wrote) || loop || inCheck || open > 0) return null;
+  if ((shown.size === 0 && !wrote) || loop || inCheck || inEvent || open > 0) return null;
   const names = shown.size > 0 ? [...shown].map((t) => t.toUpperCase()).join(', ') : 'lines of its list';
-  if (shaped) return [`" Written by the engine: the original only prints ${names} here.`, shown.size > 0 ? '" The rows are the result of the run, and the app shows them; headings and totals of the list belong to the app.' : '" Lines of a list belong to the app.', ...(conditional.length > 0 ? [`" The original writes this only under a condition; decide where the app says it: ${[...new Set(conditional)].join(', ')}`] : []), ...(someRows ? [LIST_NOT_FILTERED] : []), ...body];
+  if (shaped) return [`" Written by the engine: the original only prints ${names} here.`, shown.size > 0 ? '" The rows are the result of the run, and the app shows them; headings and totals of the list belong to the app.' : '" Lines of a list belong to the app.', ...(eventLine !== null ? [`" L${eventLine}: what a click in the list shows is the app's to offer; the values are in the run's result.`] : []), ...(conditional.length > 0 ? [`" The original writes this only under a condition; decide where the app says it: ${[...new Set(conditional)].join(', ')}`] : []), ...(someRows ? [LIST_NOT_FILTERED] : []), ...body];
   return [`" Written by the engine: the original only shows ${names} here, and the app does that.`, ...body];
 }

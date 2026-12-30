@@ -243,11 +243,13 @@ export interface ProcessMapProps {
   remembers?: boolean;
   /**
    * Whether the signed-in account may save a revision — the owner. Default
-   * `true` (the demo edits in the browser). An invited reader gets *Edit model*
+   * `true`. An invited reader gets *Edit model*
    * disabled and the shared sentence beside it, instead of a modeller whose
    * Save the server refuses (ADR-083, decision-input audit item 4).
    */
   canEdit?: boolean;
+  /** False where the map can only be read (the demo, ADR-154): no *Edit model*, and no *Edit* switch in full screen. */
+  editable?: boolean;
   /**
    * Roadmap 3.1.0 item 4 (plan AB-3): the AI names as they arrive (`hooks/useNamingArrival.ts`). Given, the canvas
    * draws the model's names in place with their pen mark and swap, and one status line stands under the map; `model`
@@ -306,7 +308,8 @@ export default function ProcessMap({
   exportable = true,
   remembers = true,
   draftHolder,
-  canEdit = true,
+  canEdit: mayEdit = true,
+  editable = true,
   nameArrival = null,
   spotlight = null,
   onClearSpotlight,
@@ -486,6 +489,7 @@ export default function ProcessMap({
    * change of project or of ownership (see the draft below), and a mode asked for on one project must
    * not open the modeller, with its save, on a project this account may only read.
    */
+  const canEdit = mayEdit && editable;
   const editing = editingAsked && canEdit;
   const ownerOnlyId = useId();
   const [session, setSession] = useState(0);
@@ -941,22 +945,24 @@ export default function ProcessMap({
           {wt('map.technicalNames')}
         </CcButton>
       ) : null}
-      <CcButton
-        data-process-edit-toggle=""
-        aria-pressed={editing}
-        icon={<Pencil size={16} aria-hidden={true} />}
-        disabled={!canEdit && !editing}
-        aria-describedby={!canEdit ? ownerOnlyId : undefined}
-        onClick={() => {
-          setView('map');
-          // AB-5: on Analyze, Business the editor is full screen's, behind its *Edit* switch.
-          if (page) openEditing();
-          else setEditingAsked(!editing);
-        }}
-      >
-        {wt(editing ? 'map.stopEditing' : 'map.editModel')}
-      </CcButton>
-      {!canEdit ? (
+      {editable ? (
+        <CcButton
+          data-process-edit-toggle=""
+          aria-pressed={editing}
+          icon={<Pencil size={16} aria-hidden={true} />}
+          disabled={!canEdit && !editing}
+          aria-describedby={!canEdit ? ownerOnlyId : undefined}
+          onClick={() => {
+            setView('map');
+            // AB-5: on Analyze, Business the editor is full screen's, behind its *Edit* switch.
+            if (page) openEditing();
+            else setEditingAsked(!editing);
+          }}
+        >
+          {wt(editing ? 'map.stopEditing' : 'map.editModel')}
+        </CcButton>
+      ) : null}
+      {editable && !canEdit ? (
         <OwnerOnlyNote id={ownerOnlyId} className="m-0 self-center text-[12px] font-medium text-cc-ink-muted" />
       ) : null}
     </>
@@ -1049,7 +1055,7 @@ export default function ProcessMap({
           </span>
         )}
         editBlocked={fsEditBlocked}
-        onEditingChange={fsEditingChange}
+        onEditingChange={editable ? fsEditingChange : null}
         onWalk={onWalk && !tourPanel ? walkInFullScreen : null}
         editingTools={modelProp.technicalXml ? (
           <CcButton
@@ -1135,7 +1141,7 @@ export default function ProcessMap({
       <div className={slot('order-5 flex flex-col gap-2')}>
       {/* Analyze, Business: the two modes stand under the canvas, beside what reads about the map — the canvas's row
           keeps the mockup's tools, so it stays one row beside the code panel (mockup state 7). */}
-      {toolsInCanvas ? <div data-process-map-modes="" className="flex flex-wrap items-center gap-2">{modeButtons}</div> : null}
+      {toolsInCanvas && (editable || modelProp.technicalXml) ? <div data-process-map-modes="" className="flex flex-wrap items-center gap-2">{modeButtons}</div> : null}
       {stage ? traceability : null}
       {page ? null : aboutMap}
 

@@ -859,7 +859,8 @@
           {
             "field": "solutionDesign",
             "locator": "[data-stage-output=\"solutionDesign\"]",
-            "why": "the design report card; it carries the attribute only while there is a design to show"
+            "opensWith": "Design document",
+            "why": "the design document, in a fold of the IT view since 3.9.3; it carries the attribute only while there is a design to show"
           }
         ],
         "onlyAfterARun": [],
@@ -1351,7 +1352,7 @@
           {
             "field": "testCases",
             "locator": "[data-stage-output=\"testCases\"]",
-            "opensWith": "For developers",
+            "opensWith": "Write and run the small checks of the new code",
             "text": "{count:project.testCases} scenario",
             "why": "the scope summary above the case list: how many scenarios, and where each can be tested (in the folded For developers section since 3.5.0, ADR-131 S8)"
           },
@@ -1359,7 +1360,7 @@
             "field": "testSuite",
             "locator": "[data-stage-output=\"testSuite\"]",
             "opensWith": [
-              "For developers",
+              "Write and run the small checks of the new code",
               "Show the test"
             ],
             "why": "the generated suite, behind the code toggle inside the folded For developers section (ADR-131 S8)"
@@ -1522,30 +1523,33 @@
           {
             "field": "generatedCode",
             "locator": "[data-stage-output=\"generatedCode\"]",
-            "opensWith": "A TypeScript package",
+            "opensWith": "New code",
             "why": "the integrity line of the package's Code part, which opens by its row (named by the reference case's CAP route since 3.5.0); its wording depends on the route, so only its presence is asserted"
           },
           {
             "field": "testCases",
             "locator": "[data-stage-output=\"testCases\"]",
+            "opensWith": "Tests",
             "text": "Test draft: {count:project.testCases}",
             "why": "the state of the package's Tests part, on its row (3.5.0)"
           },
           {
             "field": "documentation",
             "locator": "[data-stage-output=\"documentation\"]",
+            "opensWith": "Description",
             "text": "Process blueprint, earlier form",
-            "opensWith": "The process description, the business documentation",
             "why": "the blueprint line of the integrity report. The reference case seeds a blueprint of the L1-L4 form the old generator wrote; since roadmap 3.0.5 the delivery report names that form as earlier and a document read from the code as 'Process documentation, read from the code'"
           },
           {
             "field": "auditMetadata",
             "locator": "[data-stage-output=\"auditMetadata\"]",
+            "opensWith": "Signed analysis",
             "why": "the input fingerprint in the Audit pack section (open since 3.5.0, ADR-132)"
           },
           {
             "field": "businessDocumentation",
             "locator": "[data-stage-output=\"businessDocumentation\"]",
+            "opensWith": "Description",
             "why": "the Export Markdown button, which exists only when there is an SOP to export; the reference case has none"
           }
         ],

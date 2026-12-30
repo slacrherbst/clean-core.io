@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useMemo } from 'react';
-import { Box, Bot, CircleHelp, Cloud, Database, FileCode, FileCode2, Layers, ScanSearch, TriangleAlert, Upload } from 'lucide-react';
+import { Box, CircleHelp, Cloud, Database, FileCode, FileCode2, Layers, PenLine, ScanSearch, TriangleAlert, Upload } from 'lucide-react';
 import {
   CLEAN_CORE_LEVEL_CAVEAT,
   CLEAN_CORE_MEANING,
@@ -33,7 +33,7 @@ import CleanCoreDiagram from './CleanCoreDiagram';
 
 type Icon = React.ComponentType<{ size?: number; 'aria-hidden'?: boolean }>;
 const DIFFERENCE_ICONS: Record<string, Icon> = { 'file-code': FileCode, 'circle-help': CircleHelp, layers: Layers };
-const STATION_ICONS: Record<string, Icon> = { source: FileCode2, engine: ScanSearch, 'sap-data': Database, 'your-imports': Upload, model: Bot };
+const STATION_ICONS: Record<string, Icon> = { source: FileCode2, engine: ScanSearch, 'sap-data': Database, 'your-imports': Upload, model: PenLine };
 const PLACE_ICONS: Record<string, Icon> = { core: Box, inside: Layers, outside: Cloud, breach: TriangleAlert };
 
 export default function NewProjectIntro({

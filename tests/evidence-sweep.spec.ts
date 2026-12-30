@@ -129,7 +129,7 @@ async function startSweep(page: Page, projectId: string, { pauseClock }: { pause
   await page.route('**/api/runs/create', () => { /* never answered */ });
 
   await page.goto('/');
-  await page.click('[data-header-sign-in]');
+  await page.locator('[data-header-sign-in]:visible, [data-header-start]:visible').first().click();
   await page.waitForSelector('input[type="email"]');
   await page.fill('input[type="email"]', EMAIL);
   await page.fill('input[type="password"]', SIGN_IN);

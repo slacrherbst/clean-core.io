@@ -727,7 +727,7 @@ function contextOf(rule: BusinessRule, facts: ExplainFacts, ctx: PlainContext, r
   const around = inside ? facts.statements.flatMap((s, i) => (s.lineStart <= conditionLine && conditionLine <= s.lineEnd ? [i] : [])) : [];
   const statementIndex = inside
     ? around.find((i) => bare(facts.statements[i].text).includes(bare(tests[0].conditionText))) ?? around[0] ?? -1
-    : facts.statements.findIndex((s) => s.lineStart === conditionLine && /^(?:IF|ELSEIF|WHEN|CHECK|WHILE|CASE)$/.test(s.keyword.toUpperCase()));
+    : facts.statements.findIndex((s) => s.lineStart === conditionLine && (/^(?:IF|ELSEIF|WHEN|CHECK|WHILE|CASE)$/.test(s.keyword.toUpperCase()) || (tests[0]?.origin === 'assert' && s.keyword.toUpperCase() === 'ASSERT')));
   const anchor = tests[0] ? range(tests[0].lineStart, tests[0].lineEnd) : rule.sentences[0]?.anchors[0] ? range(rule.sentences[0].anchors[0].lineStart, rule.sentences[0].anchors[0].lineEnd) : range(conditionLine);
   const declarationOnly = rule.withoutProcessElement?.reason === 'declaration-only' || tests.length === 0;
   // 3.0.21 (owner decision 22.10.2026): a constant that filters what is read or sets what is written is a business
@@ -1096,10 +1096,35 @@ function sidesOf(rc: RuleContext, facts: ExplainFacts, ctx: PlainContext): { hol
       otherwiseEffects,
     };
   }
+  if (p.origin === 'assert') {
+    const effect = 'ends with a runtime error';
+    return {
+      holds: { text: 'Where it holds: the program goes on with the case.', anchors: [range(p.lineStart, p.lineEnd)] },
+      otherwise: { text: `Where it does not: the program ${effect}${p.checkpoint ? `, but only while the checkpoint group ${p.checkpoint} is set to end it` : ''}.`, anchors: [range(p.lineStart, p.lineEnd)] },
+      holdsEffects: [],
+      otherwiseEffects: [effect],
+    };
+  }
   if (keyword === 'WHILE') {
     return {
       holds: { text: 'Where it holds: the loop runs again.', anchors: [range(p.lineStart, p.lineEnd)] },
       otherwise: { text: 'Where it does not: the loop ends and the program goes on after it.', anchors: [range(p.lineStart, p.lineEnd)] },
+      holdsEffects: [],
+      otherwiseEffects: [],
+    };
+  }
+  if (p.row) {
+    const missing: Record<NonNullable<RuleParameter['row']>['missing'], string> = {
+      assign: 'the program picks no row and goes on',
+      exists: 'the program finds that there is no such row',
+      index: 'the program finds no such row',
+      optional: 'the program goes on with an empty row',
+      default: 'the program takes a default instead',
+      error: 'the program ends with a runtime error unless it handles the missing row',
+    };
+    return {
+      holds: { text: 'Where a row fits: the program works with that row.', anchors: [rc.anchor] },
+      otherwise: { text: `Where none does: ${missing[p.row.missing]}.`, anchors: [rc.anchor] },
       holdsEffects: [],
       otherwiseEffects: [],
     };
@@ -1120,7 +1145,13 @@ function sidesOf(rc: RuleContext, facts: ExplainFacts, ctx: PlainContext): { hol
         : `works out “${target}”`;
     return {
       holds: { text: `Where it holds: the program ${effect}.`, anchors: [rc.anchor] },
-      otherwise: { text: value === null ? `Where it does not: “${target}” stays empty.` : 'Where it does not: the other cases of the same expression decide.', anchors: [rc.anchor] },
+      otherwise: {
+        text: value === null ? `Where it does not: “${target}” stays empty.`
+          : p.arm?.last && p.arm.earlier.length === 0 && p.arm.otherwise === null ? `Where it does not: “${target}” is empty.`
+            : p.arm?.last && p.arm.earlier.length === 0 && (/^(['`]).*\1$/.test(p.arm.otherwise ?? '') || isNumeric(p.arm.otherwise ?? '')) ? `Where it does not: the program sets the ${target} to ${valueWords(unquote(p.arm.otherwise!), rc.reads392)}.`
+              : 'Where it does not: the other cases of the same expression decide.',
+        anchors: [rc.anchor],
+      },
       holdsEffects: [effect],
       otherwiseEffects: [],
     };

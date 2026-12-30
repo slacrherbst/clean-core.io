@@ -10,6 +10,7 @@ import { enforceActiveRun } from '@/lib/run-guard';
 import type { AnalysisData, Project } from '@/lib/types';
 import StageHeader from '@/components/StageHeader';
 import StageFrame from '@/components/StageFrame';
+import StageFooter from '@/components/StageFooter';
 import { workflowSteps, staleness } from '@/lib/workflow-steps';
 // Roadmap 3.0.19: a key-user route is priced as configuration, not as a build.
 import KeyUserEffort from '@/components/keyuser/KeyUserEffort';
@@ -437,6 +438,7 @@ export default function TcoCalculatorPage() {
         />
       </div>
       <SourceDialog source={code} />
+      <StageFooter />
     </StageFrame>
   );
 }

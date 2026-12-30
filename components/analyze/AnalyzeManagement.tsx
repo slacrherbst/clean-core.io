@@ -169,7 +169,8 @@ export default function AnalyzeManagement({ projectId, fallback }: { projectId: 
         consequences={consequencesOf({ findings: findingRows ?? [], reading })}
         risks={risks}
         risksNote={program.findings.state === 'absent' ? program.findings.reason : null}
-        distance={distanceOf(score, levels)}
+        distance={distanceOf(score, null)}
+        levels={levels}
         needs={needs}
         stillOpen={stillOpen.map((g) => ({ key: g.action, title: g.title, count: g.count }))}
         next={{ href: continueHref, label: continueLabel, quiet: wayOn?.quiet, note: actionNote || null, kind: wayOn?.kind }}

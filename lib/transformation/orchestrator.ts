@@ -74,7 +74,7 @@ import type { FillRepair, FillRequestUnit, GenerationEvent, Unit } from './types
 export type FillModel = (prompt: string, signal: AbortSignal, meta?: { gateRepair?: boolean }) => Promise<string>;
 
 /** `abap` (3.0.13): abaplint's parser and syntax check of an ABAP candidate with the shipped configuration (`abap-check.ts`). */
-export type CheckKind = 'lint' | 'cases' | 'probes' | 'formats' | 'abap' | 'types';
+export type CheckKind = 'lint' | 'cases' | 'probes' | 'formats' | 'abap' | 'types' | 'original';
 
 export interface CheckFailure {
   /** The unit the failure belongs to, or null when it is in engine-written code. */
@@ -744,6 +744,7 @@ const KIND_WORDS: Record<CheckKind, string> = {
   formats: 'file-format checks',
   abap: 'activation check',
   types: 'type check',
+  original: 'comparison with the original',
 };
 
 /**

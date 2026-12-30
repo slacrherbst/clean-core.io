@@ -34,6 +34,7 @@ import { deriveBusinessRules, type BusinessRule, type BusinessRuleSet } from '..
 import { APP_VERSION } from '../version';
 import { engineReads390Apply } from '../abap/engine-reads-390-gate';
 import { engineReads392Apply } from '../abap/engine-reads-392-gate';
+import { engineReads393Apply } from '../abap/engine-reads-393-gate';
 import { withFromInDeletes } from '../abap/delete-without-from';
 import { readReachability, unreachedInRoutine } from '../abap/reachability';
 import { callsOfRun } from '../abap/run-reading';
@@ -784,15 +785,20 @@ export function planUnits(source: string, input: PlanInput = {}, given?: EngineF
 
   // ---- rules
   const containerOf = (line: number): Container | null => containerAt(blocks.containers, line);
-  const rules: PlanRule[] = material.map((m) => {
+  // From engine 3.9.3 every rule of a line the package carries names its unit: one that reads a constant by the place of its
+  // test, not of the declaration; one of the selection screen by the event block; one of a folded helper by its host.
+  const reads393 = engineReads393Apply(facts.engineVersion ?? null);
+  const listed = reads393 ? materialRules(ruleSet, { helpers: true }) : material;
+  const rules: PlanRule[] = listed.map((m) => {
     const d = decision(m.id);
-    const firstLine = m.ranges[0]?.lineStart ?? null;
+    const placed = reads393 ? m.ranges.find((r) => containerOf(r.lineStart) !== null) : undefined;
+    const firstLine = (placed ?? m.ranges[0])?.lineStart ?? null;
     const c = firstLine !== null ? containerOf(firstLine) : null;
     let unit: Unit | null = null;
     const routine = m.routine ? m.routine.toUpperCase() : null;
     const at = c && (c.kind === 'form' || c.kind === 'method') && c.name === routine ? keyOf(c) : routine;
     if (at && byName.has(at)) unit = unitOf(at);
-    else if (c && (c.kind === 'event' || c.kind === 'module')) unit = EVENT_FOR_SELECTION.test(c.name) ? null : orchestrator;
+    else if (c && (c.kind === 'event' || c.kind === 'module')) unit = EVENT_FOR_SELECTION.test(c.name) && !reads393 ? null : orchestrator;
     else if (!routine) unit = orchestrator;
     return {
       id: m.id,

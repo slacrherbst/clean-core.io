@@ -661,7 +661,7 @@ function ruleDraft(ctx: Ctx, rule: BusinessRule): Draft | null {
   const cond = `${ruleCondition(ctx, rule)}${tested && tested.origin !== 'constant' ? withinWords(ctx, tested.lineStart) : ''}`;
   const isControl = rule.type === 'control';
   // 3.9.0: `CHECK p_file IS NOT INITIAL` leaves the step where the condition does NOT hold.
-  const leavesUnless = ctx.run && rule.typeBasis.length > 0 && rule.typeBasis.every((b) => b.basis === 'check-leaves');
+  const leavesUnless = ctx.run && rule.typeBasis.length > 0 && rule.typeBasis.every((b) => b.basis === 'check-leaves' || b.basis === 'assert-ends');
 
   let whenPhrase: string | null = null;
   let otherwise: string | null = null;

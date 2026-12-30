@@ -312,6 +312,8 @@ const REVIEWED_SHELL_CALLS: Record<string, string> = {
   'app/(app)/layout.tsx': `${GATED}; "Sign out" is ${CLICK_ONLY}`,
   'hooks/useUserProfile.ts': `${GATED}; createProfile/updateProfile are ${CLICK_ONLY}`,
   'components/UserOnboarding.tsx': GATED,
+  'lib/auth-subscribe.ts':
+    'the public header the shell shows a signed-out reader (components/PublicHeader.tsx, 3.9.3): the SDK is loaded and asked only with the signed-in hint, without it the callback hears null at once (tests/auth-subscribe-guard.spec.ts)',
   'components/TermsReacceptGate.tsx': `${CLICK_ONLY}; the render reads getAuthIfStarted()`,
   'components/design/FunctionalRequirements.tsx': `asks only with a project id (the demo has none), otherwise ${CLICK_ONLY}`,
   'components/requirements/RequirementsWorkspace.tsx': `asks only outside demo mode, with a project id, otherwise ${CLICK_ONLY}`,
@@ -319,15 +321,12 @@ const REVIEWED_SHELL_CALLS: Record<string, string> = {
   'lib/process-states-client.ts': 'read by useProcessStates only with a project id; the demo passes none (hooks/useOpenQuestions.ts)',
   'lib/project-loader.ts': `the assistant loads a project only inside /project/<id> (components/GlossaryChatbot.tsx); otherwise ${DEMO_AFTER_GATE}`,
   'lib/project-artefacts-client.ts': 'reached through lib/project-loader.ts only, see there',
-  'components/workspace/BusinessRulesEditor.tsx': DEMO_AFTER_GATE,
   'components/workspace/FitCheckPanel.tsx': DEMO_AFTER_GATE,
   'components/workspace/ItAnswers.tsx': DEMO_AFTER_GATE,
   'components/workspace/ItRail.tsx': DEMO_AFTER_GATE,
-  'components/workspace/SteeringOnePager.tsx': DEMO_AFTER_GATE,
   'components/workspace/TargetChange.tsx': DEMO_AFTER_GATE,
   'hooks/useProjectEvidence.ts': DEMO_AFTER_GATE,
   'lib/engine-run.ts': DEMO_AFTER_GATE,
-  'lib/process-revisions-client.ts': DEMO_AFTER_GATE,
   'lib/project-command-client.ts': DEMO_AFTER_GATE,
 };
 
