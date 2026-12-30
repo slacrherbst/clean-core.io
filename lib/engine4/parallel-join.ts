@@ -41,7 +41,7 @@ export function waitsForEach(wait: readonly string[], callbacks: readonly (reado
       // Adding or taking away zero changes nothing.
       if (to && asked.has(to)) { if (!(/^(?:ADD|SUBTRACT)$/.test(u[0]) && u[1] === '0')) counts = true; }
       else if (asked.has(u[0]) && /^[-+]=$/.test(u[1] ?? '')) counts ||= u[2] !== '0';
-      else if (asked.has(u[0]) && u[1] === '=') { if (u.indexOf(u[0], 2) > 0) counts ||= u.slice(2).some((w, k, right) => /^(?:[-+]|&&|BASE)$/.test(w) && !(/^[-+]$/.test(w) && right[k + 1] === '0')); else plain.add(u[0]); }
+      else if (asked.has(u[0]) && u[1] === '=') { if (u.indexOf(u[0], 2) > 0) counts ||= u.slice(2).some((w, k, right) => /^(?:[-+]|&&|BASE)$/.test(w) && !(/^[-+]$/.test(w) && (right[k + 1] === '0' || (w === '+' && right[k - 1] === '0' && k === 1)))); else plain.add(u[0]); }
       else if (s.kind === 'Receive') for (let k = 1; k < u.length - 1; k++) if (u[k] === '=' && asked.has(u[k + 1])) plain.add(u[k + 1]);
     }
     if (counts) continue;

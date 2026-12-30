@@ -139,7 +139,7 @@ test('a callback that only copies a field onto itself counts no task', () => {
   const wait = unitsOf(parsedSourceOf('REPORT z.\nWAIT UNTIL gv_done >= 2.').statements[1].tokens);
   const both = (line: string) => waitsForEach(wait, [body(line), body(line)]);
   expect(both('gv_done = gv_done + 1.')).toBe(true);
-  for (const line of ['gv_done = gv_done.', 'gv_done = gv_done + 0.', 'gv_done = gv_done - 0.', 'gv_done += 0.', 'ADD 0 TO gv_done.']) expect(both(line), line).toBe(false);
+  for (const line of ['gv_done = gv_done.', 'gv_done = gv_done + 0.', 'gv_done = 0 + gv_done.', 'gv_done = gv_done - 0.', 'gv_done += 0.', 'ADD 0 TO gv_done.']) expect(both(line), line).toBe(false);
 });
 
 test.describe('points worth a conversation', () => {
