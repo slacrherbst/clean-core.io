@@ -101,6 +101,7 @@ import { deriveEngineCasesOf, engineCaseProvenance } from '@/lib/engine-case-pro
 import { engineVersionOfProject } from '@/lib/run-engine-version';
 import { packedDecimalFields } from '@/lib/generated-code-lints';
 import { developerGuidelinesMarkdown, type GuidelineFinding } from '@/lib/developer-guidelines';
+import type { StandardAnswer } from '@/lib/abap/standard-answer';
 import { deliveryFactsOf, ruleFactsFromSource, ruleFactsOf, ruleTestInputOf, scoreFactsOf, type ScoreEvidence } from '@/lib/delivery-facts';
 import { readProcessStatesOutcome, type StatesReadRefusal } from '@/lib/process-states-client';
 import { auditPackSealState, type AuditPackSealState } from '@/lib/audit-pack-seal';
@@ -143,6 +144,19 @@ async function readScoreEvidence(projectId: string): Promise<{ evidence: (ScoreE
     return { evidence: body.evidence, unread: null };
   } catch {
     return { evidence: null, unread: 'the findings could not be read' };
+  }
+}
+
+/** The SAP standard functions known for this program (3.9.2). Not read: the package leaves the section out. */
+async function readStandardAnswer(projectId: string): Promise<StandardAnswer | null> {
+  try {
+    const token = await getAuth().currentUser?.getIdToken();
+    if (!token) return null;
+    const res = await fetch(`/api/projects/${encodeURIComponent(projectId)}/findings`, { headers: { Authorization: `Bearer ${token}` } });
+    const body = (await res.json().catch(() => null)) as { standard?: StandardAnswer } | null;
+    return res.ok && body?.standard && Array.isArray(body.standard.matches) ? body.standard : null;
+  } catch {
+    return null;
   }
 }
 
@@ -523,9 +537,10 @@ export default function DeliveryPage() {
       // What STATUS.md and docs/decision.md say comes from records: the
       // confirmed business rules and the findings behind the score are read
       // from their routes now; a read that fails is said, never filled in.
-      const [statesRead, evidenceRead] = await Promise.all([
+      const [statesRead, evidenceRead, standard] = await Promise.all([
         readProcessStatesOutcome(projectId as string),
         readScoreEvidence(projectId as string),
+        readStandardAnswer(projectId as string),
       ]);
       // From the package and the engine's findings — the tables this program uses, the classes the
       // package carries — not a template naming BSEG and a demo class (SD review 3.0.12, CR-D7).
@@ -577,7 +592,7 @@ export default function DeliveryPage() {
         : null;
       const finished = finishDeliveryPackage({
         entries: bundle.entries,
-        facts: { ...facts, keyUser },
+        facts: { ...facts, keyUser, standard },
         layout: isModular ? 'package' : 'flat',
         decimalFields: packedDecimalFields(typeof project.legacyCode === 'string' ? project.legacyCode : ''),
         ...(isAbapCloud ? { design: { text: project.solutionDesign, code: project.legacyCode } } : {}),

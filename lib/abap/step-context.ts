@@ -31,6 +31,9 @@ const wordsOf = (text: string): string[] => text.toLowerCase().replace(/[^a-zÃ¤Ã
 /** The words that carry the business meaning of a name. */
 export const contentWords = (text: string): string[] => wordsOf(text).filter((w) => !/^[\d.,/-]+$/.test(w) && w.length > 1 && !GENERIC.has(w));
 
+/** Words by which a message only repeats the question it answers: "Sales organization given (sales organization is required)". */
+const RESTATES = /^(?:required|mandatory|obligatory|must|cannot|can|may|should|please|enter|entered|specify|specified|invalid|allowed|permitted|negative|positive)$/;
+
 /** Does a name say nothing of what it is about? */
 export const isWeakName = (name: string): boolean => contentWords(name.replace(/\([^()]*\)/g, ' ')).length === 0;
 
@@ -86,7 +89,7 @@ export function additionFor(name: string, phrase: string | null | undefined, roo
   if (/(?:^| )(?:not|of|to|than|the|a|an|and|or|with|for|from|by|in|is|are|per)$/i.test(said)) return null;
   const about = contentWords(said);
   const known = new Set(wordsOf(name));
-  return about.length && about.some((w) => !known.has(w) && !known.has(w.replace(/s$/, '')) && !known.has(`${w}s`)) ? said : null;
+  return about.some((w) => !RESTATES.test(w) && !known.has(w) && !known.has(w.replace(/s$/, '')) && !known.has(`${w}s`)) ? said : null;
 }
 
 /** A name with its addition: before the question mark of a decision. */

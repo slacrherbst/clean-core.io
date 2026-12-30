@@ -81,6 +81,11 @@ import { designPackageLines, readDesignAgainstPackage, type DesignPackageReading
 import { blockerLine, incompleteGenerationOf, type IncompleteGeneration } from './generation-completeness';
 import { abaplintCoverageOf, abaplintWords, authorshipRows, functionLines, incompleteTag, whoWroteWhatLines, type AbaplintCoverage } from './delivery-truth';
 import { engineReads391Apply } from './abap/engine-reads-391-gate';
+import { engineReads392Apply } from './abap/engine-reads-392-gate';
+import type { StandardAnswer } from './abap/standard-answer';
+import { glanceLines, readGlance } from './delivery-glance';
+import { standardAnswerBlocks } from './fit-check';
+import { blocksMarkdown } from './requirements-export';
 import { threeReadingsParagraph, type unchargedFindings } from './run-readings';
 import { linesWithFiles, sourceFilesTable, uploadWords, withFileLines, type SourceFile } from './source-files';
 
@@ -410,6 +415,8 @@ export interface DeliveryFacts {
    * or no key-user part) and the package is the one it always was.
    */
   keyUser?: { whole: boolean; markdown: string; steps: number; checks: number; codeParts: number } | null;
+  /** 3.9.2: the SAP standard functions known for the task. Absent or null: an older run, or the answer could not be read. */
+  standard?: StandardAnswer | null;
 }
 
 /* ------------------------------------------------------------ the collector */
@@ -1847,6 +1854,21 @@ export function buildStatus(facts: DeliveryFacts, inputs: StatusInputs): string 
     `**Review version — not approved for production.** Built by Clean-Core.io ${facts.appVersion} on ${day(facts.generatedAt)} from what the project holds. Every line of this file is read from a record or from the files in this package, without a language model.${inputs.aiGeneration ? ' Other parts of the package were written by one: see "Who wrote what".' : ''}`,
     '',
   );
+  const steps = nextSteps(reading, facts, capabilities);
+  // 3.9.2: the first page. A run of an older engine keeps the pages its package always had.
+  if (engineReads392Apply(facts.run.engineVersion)) {
+    lines.push(...glanceLines(readGlance({
+      facts,
+      capabilities,
+      blockers: inputs.incomplete?.blockers.length ?? 0,
+      openDecisions: inputs.openDecisions ?? [],
+      steps,
+    })));
+    if (facts.standard) {
+      lines.push(blocksMarkdown(standardAnswerBlocks(facts.standard).map((b) => (b.k === 'h' ? { ...b, level: 2 as const } : b))).trim(), '');
+    }
+    lines.push('## The record', '');
+  }
   const row = (k: string, v: string) => lines.push(`| ${k} | ${v.replace(/\|/g, '\\|')} |`);
   lines.push('| | |', '|---|---|');
   const about = [s.lines !== null ? `${s.lines.toLocaleString('en-US')} lines` : null, s.objectType].filter(Boolean);
@@ -1969,7 +1991,7 @@ export function buildStatus(facts: DeliveryFacts, inputs: StatusInputs): string 
   const first = inputs.incomplete
     ? [`Close the blockers of the generation — ${inputs.incomplete.line}:\n${inputs.incomplete.blockers.map((b) => `   - ${blockerLine(b)}`).join('\n')}`]
     : [];
-  [...first, ...nextSteps(reading, facts, capabilities)].forEach((step, i) => lines.push(`${i + 1}. ${step}`));
+  [...first, ...steps].forEach((step, i) => lines.push(`${i + 1}. ${step}`));
   lines.push('');
 
   lines.push('## How to verify', '');
