@@ -50,7 +50,7 @@ export function callsOfRun(source: string, engineVersion: string | null | undefi
   if (!engineReads390Apply(engineVersion)) return readCallGraph(source);
   const clean = sourceForEngine(source, engineVersion ?? null);
   return withParsedSource(() => {
-    const read = readCallGraph(clean);
+    const read = readCallGraph(clean, { programRead: true });
     const reach = readReachability(clean);
     const names = closedNames(clean);
     const reached = <T extends { lineStart: number }>(items: T[]) => options.unreachedToo ? items : items.filter((c) => reach.at(c.lineStart) === null);
@@ -59,7 +59,10 @@ export function callsOfRun(source: string, engineVersion: string | null | undefi
       return texts.length === 1 && !texts[0].includes(OPEN) ? texts[0].trim() : null;
     };
     const written = new Set(readTableDependencies(clean, TABLE_READINGS_390).dependencies.filter((d) => d.access === 'write').map((d) => `${d.table}@${d.line}`));
-    const unreached = reach.routines.filter((r) => r.kind === 'form');
+    // With an include missing nothing is called dead; that no call stands in this source is still said, as before.
+    const unreached: Array<{ name: string; lineStart: number; lineEnd: number }> = reach.includeMissing
+      ? read.forms.filter((f) => read.unreachable.includes(f.name))
+      : reach.routines.filter((r) => r.kind === 'form');
     return {
       ...read,
       performs: reached(read.performs),

@@ -508,6 +508,8 @@ function methodFromOutside(list: readonly Statement[], m: ClassModel, d: CallGra
   const t = hit ? m.classes.get(hit[1]) : undefined;
   if (!hit || !t) return true;
   const name = hit[2];
+  // The marker interface of a BAdI implementation: the enhancement framework calls its methods.
+  if (t.interfaces.some((i) => i.name === 'IF_BADI_INTERFACE') && !t.methods.some((x) => x.name === name && x.visibility === 'private')) return true;
   if (name.includes('~')) return t.isGlobal || !m.interfaces.has(name.split('~')[0]);
   const own = t.methods.find((x) => x.name === name);
   const decl = methodDeclarationOf(m, key);

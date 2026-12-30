@@ -1433,10 +1433,12 @@ class RuleSetBuilder {
     }
     const routine = first.container;
     const locked = this.unreachedAt && conditions.every((c) => this.unreachedAt!(c.lineStart)) ? this.unreachedAt(first.lineStart) : null;
-    if (locked && locked.kind !== 'routine') {
+    if (locked && !(routine && this.unreached.has(routine))) {
       return {
         reason: 'unreached',
-        detail: locked.kind === 'after'
+        detail: locked.kind === 'routine'
+          ? `${locked.routine} is not reached from any entry point of this source, so the process skeleton does not draw it.`
+          : locked.kind === 'after'
           ? `No run comes here: the program always leaves on line ${locked.line} (${locked.statement}), so the process skeleton does not draw it.`
           : `No run comes here: the condition on line ${locked.line} never lets it${locked.constants.length ? ` (${locked.constants.join(', ')} ${locked.constants.length === 1 ? 'is' : 'are'} fixed in the code)` : ''}, so the process skeleton does not draw it.`,
       };

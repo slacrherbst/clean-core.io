@@ -114,6 +114,24 @@ test.describe('nothing is called dead that a dynamic call can mean', () => {
     expect(deadRoutines(dynamic('  SELECT SINGLE form FROM zcust INTO gv_form.', '  PERFORM (gv_form) IN PROGRAM zdyn.'))).toEqual([]);
   });
 
+  test('IN PROGRAM: this program by its name is a local call; a program the statement leaves open is none, and keeps the FORM', () => {
+    const inProgram = (p: string) => src('REPORT zp.', 'DATA lv TYPE string.', 'START-OF-SELECTION.', `  PERFORM foo IN PROGRAM ${p}.`, 'FORM foo.', '  DELETE FROM zlog.', 'ENDFORM.', 'FORM bar.', "  WRITE 'y'.", 'ENDFORM.');
+    for (const own of ['sy-repid', 'sy-cprog', '(sy-repid)']) {
+      expect(callsOfRun(inProgram(own), '3.9.0').edges.map((e) => e.to), own).toEqual(['FOO']);
+      expect(deadRoutines(inProgram(own)), own).toEqual(['BAR']);
+    }
+    expect(drawn(inProgram('sy-repid'), '3.9.0')).toMatch(/ZLOG/);
+    expect(callsOfRun(inProgram('(lv)'), '3.9.0').edges).toEqual([]);
+    expect(deadRoutines(inProgram('(lv)'))).toEqual(['BAR']);
+    expect(deadRoutines(inProgram('zother'))).toEqual(['BAR', 'FOO']);
+  });
+
+  test('with an include missing nothing is called dead, and that no call stands here is still said', () => {
+    const missing = src('REPORT zinc.', 'INCLUDE zinc_f01.', 'START-OF-SELECTION.', "  WRITE 'a'.", 'FORM foo.', "  WRITE 'b'.", 'ENDFORM.');
+    expect(deadRoutines(missing)).toEqual([]);
+    expect(buildProcessSkeleton(missing, { engineVersion: '3.9.0' }).notDrawn.unreached.map((u) => u.name)).toEqual(['FOO']);
+  });
+
   test('a part of a program and the handler of a behaviour are entered from outside', () => {
     expect(deadRoutines(src('FORM userexit_save.', '  PERFORM a.', 'ENDFORM.', 'FORM a.', "  WRITE 'x'.", 'ENDFORM.'))).toEqual([]);
     expect(deadRoutines(src(
@@ -188,7 +206,7 @@ test.describe('every part of the product says the same', () => {
 test.describe('"writes X into what it creates or changes" needs the way there', () => {
   const said = (source: string, engineVersion: string) => {
     const set = deriveBusinessRules(source, engineVersion);
-    const rule = explainBusinessRules(source, set, buildProcessFactsFor(source, engineVersion), engineVersion).rules.find((r) => set.rules.find((x) => x.id === r.id)?.parameters[0]?.subject.toUpperCase() === 'GC_TYPE');
+    const rule = explainBusinessRules(source, set, buildProcessFactsFor(source, engineVersion), engineVersion).rules.find((r) => set.rules.find((x) => x.id === r.id)?.parameters[0]?.subject?.toUpperCase() === 'GC_TYPE');
     return rule?.protects.text ?? '';
   };
   const program = (...body: string[]) => src('REPORT zval.', "CONSTANTS gc_type TYPE c LENGTH 4 VALUE 'ZX01'.", 'DATA gs TYPE zorder.', 'DATA gt TYPE TABLE OF zorder.', 'DATA gv_title TYPE string.', 'START-OF-SELECTION.', ...body);

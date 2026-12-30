@@ -1232,9 +1232,10 @@ export function buildRequirementSet(input: RequirementInput): RequirementSet {
   const dropped: RequirementSet['dropped'] = [];
   const kept: Draft[] = [];
   for (const d of drafts) {
-    const holding = d.anchors.filter((a) => anchorHolds(a, lines));
+    const held = d.anchors.filter((a) => anchorHolds(a, lines));
+    const holding = ctx.run ? held.filter((a) => ctx.run!.reached(a.lineStart)) : held;
     if (!holding.length) {
-      dropped.push({ ref: d.basis.ref ?? d.basis.kind, reason: 'No line anchor of it holds in the source.' });
+      dropped.push({ ref: d.basis.ref ?? d.basis.kind, reason: held.length ? 'No run reaches the lines it rests on.' : 'No line anchor of it holds in the source.' });
       continue;
     }
     kept.push({ ...d, anchors: holding });

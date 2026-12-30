@@ -558,12 +558,14 @@ function reachedSkeleton(text: string, facts: ProcessFacts, contracts: SkeletonB
   const drawn = withParsedSource(() => {
     const structure = reached.statements.size ? readBlocks(statements) : facts.structure;
     const control = reached.statements.size ? readControlFlowFrom(statements, structure) : facts.control;
-    const calls = reached.statements.size ? readCallGraphFrom(statements, structure) : facts.calls;
+    const calls = readCallGraphFrom(statements, structure, { programRead: true });
     const labels = new SkeletonBuilder(statements, structure, control, calls, true, true, true, true).build();
     return engine4ProcessSkeleton(reached.reached, statements, labels, contracts, true);
   });
   // A FORM something the source leaves open may perform is not said to be unreached; a screen module keeps its own rule.
   const unreached = drawn.notDrawn.unreached.filter((u) => u.kind === 'module');
+  // With an include missing, nothing is called dead; that no call stands in this source is still said, as before.
+  if (reached.includeMissing) unreached.push(...drawn.notDrawn.unreached.filter((u) => u.kind === 'form' && !reached.routines.some((r) => r.name === u.name)));
   for (const r of reached.routines) unreached.push({ name: r.name, kind: 'form', lineStart: r.lineStart, lineEnd: r.lineEnd });
   drawn.notDrawn.unreached = unreached.sort((a, b) => a.lineStart - b.lineStart);
   drawn.notDrawn.unreachedLines = unreached.reduce((sum, u) => sum + u.lineEnd - u.lineStart + 1, 0);

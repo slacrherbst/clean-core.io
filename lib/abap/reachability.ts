@@ -40,6 +40,8 @@ export interface UnreachedRange {
 export interface Reachability {
   /** FORMs and methods no run reaches, in source order. */
   routines: Array<{ name: string; kind: 'form' | 'method'; lineStart: number; lineEnd: number; lockedLine?: number }>;
+  /** An include was not read: a routine nothing here calls may be called from there, so none is unreached. */
+  includeMissing: boolean;
   /** Every statement no run reaches, as line ranges in source order (neighbours with one reason joined). */
   ranges: UnreachedRange[];
   /** Why no run reaches the statements of this line; null where one of them is reached. */
@@ -118,6 +120,7 @@ function read(source: string): Reachability {
   });
   return {
     routines: r.unreached.map((u) => ({ name: u.name, kind: u.kind, lineStart: u.rowStart, lineEnd: u.rowEnd, ...(u.lockedBy ? { lockedLine: u.lockedBy.row } : {}) })),
+    includeMissing: missing,
     ranges,
     at: (line) => (alive.has(line) ? null : dead.get(line) ?? null),
     reached: out.join(''),
