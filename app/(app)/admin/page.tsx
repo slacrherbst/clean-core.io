@@ -178,6 +178,8 @@ export default function AdminConsole() {
           if (!mailRes.ok) {
             const detail = await mailRes.json().catch(() => ({}));
             setMailWarning(`The account is active, but the welcome mail to the account's sign-in address was not sent (${detail.error || mailRes.status}). Write to them directly — the account is open, only the mail failed.`);
+          } else if ((await mailRes.json().catch(() => ({}))).recorded === false) {
+            setMailWarning('The welcome mail was sent, but its delivery could not be recorded: a bounce will not show here.');
           }
         } catch (emailErr) {
           setMailWarning(`The account is active, but the welcome mail to the account's sign-in address could not be sent. Write to them directly — the account is open, only the mail failed.`);
@@ -321,6 +323,8 @@ export default function AdminConsole() {
           if (!mailRes.ok) {
             const detail = await mailRes.json().catch(() => ({}));
             setMailWarning(`Tenant access was changed, but the notification to the account's sign-in address was not sent (${detail.error || mailRes.status}).`);
+          } else if ((await mailRes.json().catch(() => ({}))).recorded === false) {
+            setMailWarning('The notification was sent, but its delivery could not be recorded: a bounce will not show here.');
           }
         } catch (emailErr) {
           setMailWarning(`Tenant access was changed, but the notification to the account's sign-in address could not be sent.`);

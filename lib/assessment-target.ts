@@ -188,7 +188,8 @@ export function repositoryObjectsOf(inventory: ReadonlyArray<{ objectName?: unkn
     if (name.length > TARGET_LIMITS.objectChars || !OBJECT_NAME.test(name)) continue;
     out.add(name);
   }
-  return [...out].sort().slice(0, TARGET_LIMITS.objects);
+  // Every object: one left out here would be missing from the profile, and its declared version with it.
+  return [...out].sort();
 }
 
 /* ---------- the profile a run is assessed against ---------- */

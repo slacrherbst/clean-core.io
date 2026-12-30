@@ -373,7 +373,8 @@ test.describe('Level A–D stays orientation, outside every signed field', () =>
     // The body is built in lib/abcd-classify-request.ts since the QA review of ecb34036be57; the hook sends exactly it.
     const hook = fs.readFileSync(path.join(ROOT, 'hooks/useAbcdCatalogLookup.ts'), 'utf8');
     expect(hook).toContain('const body = abcdClassifyRequestBody(objectsKey, edition, release, engine);');
-    expect(hook).toContain('body: JSON.stringify(body),');
+    expect(hook).toContain('abcdClassifyBatches(body).map(async (batch) => {');
+    expect(hook).toContain('body: JSON.stringify(batch),');
     expect(fs.readFileSync(path.join(ROOT, 'lib/abcd-classify-request.ts'), 'utf8')).toContain('...(engine ? { engineVersion: engine } : {})');
     expect(fs.readFileSync(path.join(ROOT, 'app/api/abcd-classify/route.ts'), 'utf8')).toContain('const lookup = { partner: true, engineVersion };');
   });

@@ -11,6 +11,7 @@ import {
   adminEndByokAgreement,
   adminSetUsageReportObjection,
   getAdminAuth,
+  QuotaError,
 } from '@/lib/firebase-admin';
 import { sendAgreementEndedMail } from '@/lib/byok-agreement-mail';
 import { logger, errMessage } from '@/lib/logger';
@@ -102,6 +103,8 @@ export async function POST(req: NextRequest) {
 
     return NextResponse.json({ success: true });
   } catch (error: any) {
+    // A refusal written for the caller (`QuotaError`) is passed on with its status.
+    if (error instanceof QuotaError) return NextResponse.json({ error: error.message }, { status: error.status });
     // Same as its neighbour `approve-tenant`: the five actions above write
     // through the Admin SDK, and a failure there speaks about our own documents
     // and the target account. That belongs in the log;

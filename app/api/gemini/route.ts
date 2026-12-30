@@ -192,6 +192,9 @@ const MAX_RETRIES = 3;
 const ANTHROPIC_MAX_RETRIES = 2;
 const INITIAL_DELAY = 2000;
 
+/** The day's budget refused a further attempt. Not a transient error, so nothing asks again. */
+class PlatformBudgetSpentError extends Error {}
+
 async function callWithRetry<T>(
   fn: () => Promise<T>,
   retries = MAX_RETRIES,
@@ -728,6 +731,28 @@ export async function POST(request: NextRequest) {
     let inferenceGeo = null as string | null;
     // SEC-01 (3.0.21): the most output (thinking included) one call of this stage may produce.
     const maxOutputTokens = STAGE_MAX_OUTPUT_TOKENS[stage];
+    // Every further provider call on the platform key — a retry, the fallback
+    // model — is counted by the day's budget like the first (an own key has
+    // none). When the budget refuses it, or cannot be read, it is not asked: a
+    // retry ends the call, a fallback leaves the first answer's outcome.
+    const fallbackCounted = async (): Promise<boolean> => {
+      if (!platformDay) return true;
+      try {
+        const { db, FieldValue } = await getAdminDb();
+        return (await reservePlatformModelCall(db, (n) => FieldValue.increment(n))).ok;
+      } catch (budgetErr: unknown) {
+        logger.error('platform model budget check failed', { route: 'api/gemini', error: budgetErr instanceof Error ? budgetErr.name : 'unknown' });
+        return false;
+      }
+    };
+    /** Called at the start of each attempt of one `callWithRetry`: the first is counted already. */
+    const attemptCounter = () => {
+      let attempts = 0;
+      return async () => {
+        if (attempts++ > 0 && !(await fallbackCounted())) throw new PlatformBudgetSpentError();
+      };
+    };
+    const countPrimary = attemptCounter();
     const answer: ModelAnswer = stubbed
       ? geminiTestStubAnswer(request.headers.get(GEMINI_TEST_STUB_FINISH_HEADER), shape === 'transformation-fill' ? prompt : undefined)
       : provider === 'anthropic'
@@ -769,6 +794,7 @@ export async function POST(request: NextRequest) {
           return result.answer;
         }, ANTHROPIC_MAX_RETRIES, undefined, callSignal)
       : await callWithRetry(async () => {
+          await countPrimary();
           const attemptAt = Date.now();
           const result = await ai!.models.generateContent({
             model: plan.model,
@@ -832,25 +858,13 @@ export async function POST(request: NextRequest) {
     // level, under the same bound and the same deadline. Logged as a call of
     // its own; the stub answers no fallback, because the stub's answer is the
     // test's choice.
-    // The fallback is a second provider call on the platform key (an own key has
-    // none), so the day's budget counts it like the first; when the budget
-    // refuses it, or cannot be read, it is not asked and the first answer's
-    // outcome stands.
-    const fallbackCounted = async (): Promise<boolean> => {
-      if (!platformDay) return true;
-      try {
-        const { db, FieldValue } = await getAdminDb();
-        return (await reservePlatformModelCall(db, (n) => FieldValue.increment(n))).ok;
-      } catch (budgetErr: unknown) {
-        logger.error('platform model budget check failed', { route: 'api/gemini', error: budgetErr instanceof Error ? budgetErr.name : 'unknown' });
-        return false;
-      }
-    };
     if (!completion.ok && completion.reason !== 'filtered' && plan.fallback && ai && !stubbed && (await fallbackCounted())) {
       const fallbackModel = plan.fallback;
       logger.warn('gemini answer incomplete, asking the fallback model', { route: 'api/gemini', reason: completion.reason, finishReason: completion.finishReason });
       const fallbackThinking = thinkingConfigFor(shape, process.env, { model: fallbackModel, stage });
+      const countSecond = attemptCounter();
       const second: ModelAnswer = await callWithRetry(async () => {
+        await countSecond();
         const attemptAt = Date.now();
         const result = await ai.models.generateContent({
           model: fallbackModel,
@@ -965,6 +979,10 @@ export async function POST(request: NextRequest) {
     if (deadline?.timedOut()) {
       logger.warn('gemini call deadline', { route: 'api/gemini', deadlineMs: MODEL_CALL_DEADLINE_MS, leased: heldLease !== null });
       return NextResponse.json({ error: modelTimeoutMessage(), code: MODEL_TIMEOUT_CODE }, { status: 504 });
+    }
+    // The day's budget ended between two attempts: the same answer as before the first.
+    if (error instanceof PlatformBudgetSpentError) {
+      return NextResponse.json({ error: platformBudgetMessage(), code: PLATFORM_BUDGET_CODE }, { status: 503 });
     }
     const message = error instanceof Error ? error.message : String(error);
     // Not the message: a provider error can carry the refused prompt back, and

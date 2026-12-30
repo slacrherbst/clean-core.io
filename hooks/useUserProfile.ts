@@ -231,6 +231,9 @@ export function useUserProfile() {
         setLoading(false);
         return;
       }
+      // Another account: the previous one's profile is not this one's, not even until its own is read.
+      setProfile(null);
+      setLoading(true);
 
       // Privacy policy section 2, Variante B: after a Google sign-in the server
       // removes the picture address Google sent from the Auth record.

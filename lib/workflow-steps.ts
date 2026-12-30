@@ -800,8 +800,8 @@ export function generationPrerequisites(
  * Whether `generatedCode` holds code. A non-empty string was enough, so a
  * serialised package with no files — `'[]'` — marked Transformation generated
  * and let Delivery count code that was not there.
- * A package counts once it has one file with a path and content; a string that
- * is not a JSON array is the flat source of a project from before packages,
+ * A package counts once it has one file with a path and content that is not blank; a string that
+ * is not JSON is the flat source of a project from before packages,
  * and counts as it always did.
  */
 function hasGeneratedPackage(code: unknown): boolean {
@@ -812,13 +812,15 @@ function hasGeneratedPackage(code: unknown): boolean {
   } catch {
     return true;
   }
-  if (!Array.isArray(parsed)) return true;
+  // Valid JSON that is no file list ('{}') is a package that broke, not the flat source of an old project.
+  if (!Array.isArray(parsed)) return false;
   return parsed.some(
     (f) =>
       !!f &&
       typeof f === 'object' &&
       typeof (f as { path?: unknown }).path === 'string' &&
       typeof (f as { content?: unknown }).content === 'string' &&
+      (f as { content: string }).content.trim().length > 0 &&
       !DOCUMENTATION_PACKAGE_FILES.includes((f as { path: string }).path),
   );
 }
@@ -1353,7 +1355,10 @@ export function workflowSteps(project: Project | null, context: { keyUserList?: 
       : hasDesign && s.signOff
         ? { ...design, state: 'partial', done: false, proven: false, verifiedOutside: null, badge: 'Re-confirm', detail: `The sign-off was given for ${prevBasis} — confirm the target architecture again.` }
         : design,
-    keyUser
+    // The key-user step list is rebuilt from the signed run, so it is out of date exactly when the analysis is.
+    keyUser && (s.sourceChanged || s.unverifiedInputs.length > 0)
+      ? stale(transformation, 'The key-user step list was built from the signed run, and the inputs of that run changed — re-run the analysis.')
+      : keyUser
       ? transformation
       : hasGenerated && s.code
       ? stale(transformation, `Generated from ${prevBasis} — regenerate it once the design is current.`)

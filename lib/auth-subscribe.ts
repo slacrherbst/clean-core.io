@@ -63,17 +63,26 @@ export function subscribeToAuth(
       })
       .catch(() => {
         // A chunk that does not load (a deploy replaced it, the network dropped) must not leave the header in its
-        // placeholder for good: the controls fall back to signed out, whose link opens the sign-in dialog — which
-        // loads the SDK again.
-        if (!cancelled) callback(null);
+        // placeholder for good: the controls fall back to signed out, whose link opens the sign-in dialog. The
+        // subscriber waits again, so a sign-in there loads the SDK once more.
+        if (cancelled) return;
+        started = false;
+        wait();
+        callback(null);
       });
   };
   // A sign-in on this page (the dialog) or in another tab sets the hint; only then is there anyone to ask about.
   const onHint = (event: Event) => {
     if (event.type === 'storage' && (event as StorageEvent).key !== SIGNED_IN_HINT_KEY) return;
-    if (signedInHint()) start();
+    // This page's own event is sent on a sign-in only, also where storage is blocked and there is no hint to read.
+    if (event.type === SIGNED_IN_HINT_EVENT || signedInHint()) start();
   };
   const listening = typeof window !== 'undefined';
+  function wait() {
+    if (!listening) return;
+    window.addEventListener(SIGNED_IN_HINT_EVENT, onHint);
+    window.addEventListener('storage', onHint);
+  }
   function stopWaiting() {
     if (!listening) return;
     window.removeEventListener(SIGNED_IN_HINT_EVENT, onHint);
@@ -84,10 +93,7 @@ export function subscribeToAuth(
     start();
   } else {
     callback(null);
-    if (listening) {
-      window.addEventListener(SIGNED_IN_HINT_EVENT, onHint);
-      window.addEventListener('storage', onHint);
-    }
+    wait();
   }
   return () => {
     cancelled = true;

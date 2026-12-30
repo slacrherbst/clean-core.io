@@ -204,8 +204,8 @@ test.describe('an own key counts as configured only after a successful key test'
     expect(route).toContain('tested: true,');
     // A re-test of the stored key decides whether it still counts.
     const test_ = read('app/api/secrets/gemini/test/route.ts');
-    expect(test_).toContain('if (testingSaved) await recordOwnKeyTest(decodedToken.uid, provider, false, apiKey!);');
-    expect(test_).toContain('if (testingSaved) await recordOwnKeyTest(decodedToken.uid, provider, true, apiKey!);');
+    expect(test_).toMatch(/if \(testingSaved\) \{\s*await recordOwnKeyTest\(decodedToken\.uid, provider, false, apiKey!\)/);
+    expect(test_).toMatch(/if \(testingSaved\) \{\s*try \{\s*await recordOwnKeyTest\(decodedToken\.uid, provider, true, apiKey!\);/);
   });
 
   test('a re-test is recorded only on the key it tested, not on one saved while it ran', () => {

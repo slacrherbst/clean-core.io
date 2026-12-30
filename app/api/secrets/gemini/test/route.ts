@@ -136,10 +136,25 @@ export async function POST(req: NextRequest) {
     } catch (testErr) {
       // The stored key failed: it stops counting as configured until a test
       // passes again (3.0.21). An entered key that fails changes nothing.
-      if (testingSaved) await recordOwnKeyTest(decodedToken.uid, provider, false, apiKey!);
+      if (testingSaved) {
+        await recordOwnKeyTest(decodedToken.uid, provider, false, apiKey!).catch((recordErr: unknown) =>
+          logger.error('byok key test result not stored', { route: 'api/secrets/gemini/test', passed: false, error: providerErrorShape(recordErr) }),
+        );
+      }
       throw testErr;
     }
-    if (testingSaved) await recordOwnKeyTest(decodedToken.uid, provider, true, apiKey!);
+    if (testingSaved) {
+      try {
+        await recordOwnKeyTest(decodedToken.uid, provider, true, apiKey!);
+      } catch (recordErr: unknown) {
+        if (recordErr instanceof QuotaError) throw recordErr;
+        logger.error('byok key test result not stored', { route: 'api/secrets/gemini/test', passed: true, error: providerErrorShape(recordErr) });
+        return NextResponse.json(
+          { error: 'The key passed the test, but the result could not be stored. Test it again.', code: 'byok-test-not-stored' },
+          { status: 503 },
+        );
+      }
+    }
 
     return NextResponse.json({ ok: true, provider });
   } catch (err: any) {

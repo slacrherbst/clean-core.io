@@ -389,8 +389,8 @@ export function buildBoardDeck(input: {
       col1: 'Transformation Sandbox Deploy',
       col2: 'Release Mgr',
       col3: `Execute deployment testing on a mock ${BTP} sandbox tenant`,
-      col4: 'Sandbox Smoke Test Pass',
-      status: 'success'
+      col4: 'Sandbox smoke test passed (not run yet)',
+      status: 'info'
     });
   }
 

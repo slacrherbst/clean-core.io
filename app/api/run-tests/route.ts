@@ -360,7 +360,8 @@ export async function POST(req: Request) {
     }
     // Roadmap 3.0.14, item 9: what runs is what the project stores, wherever it stores it.
     projectData = await withStoredArtefacts(db, snap.ref, projectData);
-  } catch {
+  } catch (err) {
+    logger.error('run-tests: the project could not be read', { route: 'api/run-tests', projectId: sanitizedProjectId, error: errMessage(err) });
     return NextResponse.json(
       { output: '', error: 'Project ownership verification failed.', exitCode: 1 },
       { status: 500 },
@@ -383,7 +384,8 @@ export async function POST(req: Request) {
         );
       }
       draft = loaded.draft;
-    } catch {
+    } catch (err) {
+      logger.error('run-tests: the repair draft could not be read', { route: 'api/run-tests', projectId: sanitizedProjectId, error: errMessage(err) });
       return NextResponse.json(
         { output: '', error: 'The repair draft could not be read.', exitCode: 1 },
         { status: 500 },
@@ -984,9 +986,10 @@ ${execution.buildError}`, exitCode: 1, testResults: [], buildError: true, runner
       ...(engineSummary ? { engine: engineSummary } : {}),
       receipt: recorded ? receipt : null,
     });
-  } catch {
+  } catch (err) {
     // A fixed message: an internal error's own text can carry filesystem paths
     // or other server detail, so it is logged, never returned to the caller.
+    logger.error('run-tests: the run failed', { route: 'api/run-tests', projectId: sanitizedProjectId, error: errMessage(err) });
     return NextResponse.json(
       { output: '', error: 'Internal Server Error during test execution.', exitCode: 1 },
       { status: 500 },

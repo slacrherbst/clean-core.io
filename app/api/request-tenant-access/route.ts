@@ -289,7 +289,7 @@ export async function POST(request: NextRequest) {
           // (`lib/tenant-email.ts`, roadmap 3.0.9).
           const pendingHtml = wrapEmailDocument(buildTenantPendingEmail({ name, recipient: email }));
 
-          await fetch('https://api.resend.com/emails', {
+          const pendingRes = await fetch('https://api.resend.com/emails', {
             method: 'POST',
             headers: {
               'Authorization': `Bearer ${resendApiKey}`,
@@ -308,7 +308,11 @@ export async function POST(request: NextRequest) {
               text: htmlToText(pendingHtml),
             }),
           });
-          console.log('[Email] Success sending pending tenant connection welcome email to applicant.');
+          if (pendingRes.ok) {
+            console.log('[Email] Sent the tenant request confirmation to the applicant.');
+          } else {
+            console.error(`[Email] Failed to send the tenant request confirmation via Resend API: ${await resendFailureSummary(pendingRes)}`);
+          }
         } catch (err) {
           console.error('[Email] Failed to send pending email to applicant:', err);
         }

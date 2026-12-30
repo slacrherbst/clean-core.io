@@ -216,7 +216,17 @@ export async function POST(req: NextRequest) {
       const q = rateErr as { message?: string; status?: number };
       return NextResponse.json({ error: q?.message || 'Too many requests.', code: 'model-hourly-limit' }, { status: q?.status || 429 });
     }
-    const paid = await confirmLeaseCharge(db, { projectId, leaseId: outcome.lease.leaseId });
+    let paid: Awaited<ReturnType<typeof confirmLeaseCharge>>;
+    try {
+      paid = await confirmLeaseCharge(db, { projectId, leaseId: outcome.lease.leaseId });
+    } catch (confirmErr: unknown) {
+      // A lease whose charge was never confirmed answers every retry of this run
+      // with lease-busy until it lapses, so it is taken back before the error goes out.
+      await voidLease(db, { projectId, uid: decodedToken.uid, leaseId: outcome.lease.leaseId, issuedAt: now }).catch((voidErr: unknown) =>
+        logger.error('transformation lease could not be taken back', { route: 'api/transformation/lease', error: errMessage(voidErr) }),
+      );
+      throw confirmErr;
+    }
     // A lease closed (by *Cancel*) or gone before its charge was confirmed is
     // no lease to generate under (3.0.18): said as a failure, never as success.
     if (!paid || paid.status !== 'open') {

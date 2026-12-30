@@ -56,17 +56,24 @@ export function hasSignedInHint(): boolean {
 
 /** Follows Firebase's answer; called from lib/firebase-app.ts only. */
 export function setSignedInHint(signedIn: boolean): void {
-  const store = local();
-  if (!store) return;
+  if (typeof window === 'undefined') return;
+  let had = false;
   try {
-    const had = store.getItem(SIGNED_IN_HINT_KEY) === '1';
-    if (signedIn) store.setItem(SIGNED_IN_HINT_KEY, '1');
-    else store.removeItem(SIGNED_IN_HINT_KEY);
-    if (signedIn && !had) window.dispatchEvent(new Event(SIGNED_IN_HINT_EVENT));
+    const store = local();
+    had = store?.getItem(SIGNED_IN_HINT_KEY) === '1';
+    if (signedIn) store?.setItem(SIGNED_IN_HINT_KEY, '1');
+    else store?.removeItem(SIGNED_IN_HINT_KEY);
   } catch {
-    // A blocked or full storage leaves the public header on its signed-out state; sign-in itself is unaffected.
+    // A blocked or full storage keeps no hint for the next page; this page still hears the sign-in below.
   }
+  // Announced on this page whether or not storage took it, and once even when an earlier visit had set the hint:
+  // a header whose SDK chunk did not load is waiting for exactly this (lib/auth-subscribe.ts).
+  if (signedIn && (!had || !announced)) window.dispatchEvent(new Event(SIGNED_IN_HINT_EVENT));
+  announced = signedIn;
 }
+
+/** Whether this page's JavaScript has announced the current sign-in. */
+let announced = false;
 
 /**
  * Whether this page has started the Auth SDK already (lib/firebase-app.ts sets

@@ -401,7 +401,7 @@ test.describe('the public pages of the signed-in shell start Auth only behind th
     expect(model).toContain('if (!getAuthIfStarted()?.currentUser && left > 0) {');
     expect(read('components/TermsReacceptGate.tsx')).toContain('const declined = declinedInThisSignIn(declinedMark, getAuthIfStarted()?.currentUser ?? null);');
     expect(read('hooks/useFunctionModuleAnswers.ts')).toContain('const token = await getAuthIfStarted()?.currentUser?.getIdToken();');
-    expect(read('hooks/useAbcdCatalogLookup.ts')).toContain('const token = await getAuthIfStarted()?.currentUser?.getIdToken();');
+    expect(read('hooks/useAbcdCatalogLookup.ts')).toContain('const token = await getAuthIfStarted()?.currentUser?.getIdToken().catch(() => undefined);');
   });
 
   test('every Auth or Firestore call a public page of the shell can reach is reviewed', () => {

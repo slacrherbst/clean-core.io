@@ -1757,6 +1757,7 @@ ${CODE_DRAFT_BUSINESS_RULES}${originalFacts}
     projectId: String(projectId ?? ''),
     demo: false,
     loaded: Boolean(project),
+    runId: project?.activeRunId ?? '',
     hasSource: typeof project?.legacyCode === 'string' && project.legacyCode.trim().length > 0,
     exportedAt: typeof project?.auditMetadata?.auditPackExportedAt === 'string' ? project.auditMetadata.auditPackExportedAt : null,
   });

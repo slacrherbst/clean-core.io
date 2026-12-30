@@ -21,6 +21,7 @@ export function useJourneyNext({
   projectId,
   demo,
   loaded,
+  runId = '',
   hasSource,
   exportedAt,
 }: {
@@ -30,6 +31,8 @@ export function useJourneyNext({
   demo: boolean;
   /** The page's project is read (always true for the demo). */
   loaded: boolean;
+  /** The project's active run: a new analysis reads the decision again, and a read made for the run before is not used. */
+  runId?: string;
   /** Code is staged on the project; read from Analyze's state when not given. */
   hasSource?: boolean;
   /** `auditMetadata.auditPackExportedAt` of the project: the package was handed over. */
@@ -51,32 +54,32 @@ export function useJourneyNext({
         const user = getAuthIfStarted()?.currentUser ?? null;
         const token = await user?.getIdToken();
         if (!user || !token) {
-          if (!cancelled) setRead({ projectId, uid: null, state: 'failed', value: null });
+          if (!cancelled) setRead({ projectId, runId, uid: null, state: 'failed', value: null });
           return;
         }
-        const answer = await readDecisionOnce(projectId, user.uid, token);
-        if (!cancelled) setRead(answer.ok ? { projectId, uid: user.uid, state: 'ready', value: answer.value } : { projectId, uid: user.uid, state: 'failed', value: null });
+        const answer = await readDecisionOnce(projectId, user.uid, token, fetch, runId);
+        if (!cancelled) setRead(answer.ok ? { projectId, runId, uid: user.uid, state: 'ready', value: answer.value } : { projectId, runId, uid: user.uid, state: 'failed', value: null });
       } catch {
-        if (!cancelled) setRead({ projectId, uid: null, state: 'failed', value: null });
+        if (!cancelled) setRead({ projectId, runId, uid: null, state: 'failed', value: null });
       }
     })();
     return () => {
       cancelled = true;
     };
     // The account is a dependency: a switch of account in this tab reads the decision again, for the new account.
-  }, [demo, projectId, loaded, hasRun, profile]);
+  }, [demo, projectId, loaded, hasRun, runId, profile]);
 
   return useMemo(() => {
     if (!steps || !loaded) return null;
     // The demo reads the way on as if its reading were signed, as its Decide page does (`DemoRedesign`).
     const ways = demo ? steps.map((s) => (s.key === 'analyze' ? { ...s, state: 'done' as const, done: true } : s)) : steps;
     // The read is the account's own too: `canDecide` of another account signed in before never names this one's step.
-    const own = ownDecisionRead(read, projectId, getAuthIfStarted()?.currentUser?.uid ?? null);
+    const own = ownDecisionRead(read, projectId, getAuthIfStarted()?.currentUser?.uid ?? null, runId);
     // Not read yet for this project, or the read failed: no step that depends on the decision is named.
     if (!demo && hasRun && (!own || own.state === 'failed')) return null;
     const decision: RedesignDecision = demo || !hasRun ? { stage: 'not-decided', option: null, indicated: null } : decisionOfRead(own?.value ?? null, false);
     // An invited reader is never offered the owner's action: the route says who may decide (`canDecide`).
     const canDecide = demo || !hasRun ? true : own?.value?.canDecide === true;
     return journeyNext({ steps: ways, decision, hasSource, exportedAt: demo ? null : exportedAt ?? null, canDecide, account: profile }, here);
-  }, [steps, loaded, demo, hasRun, read, projectId, here, profile, hasSource, exportedAt]);
+  }, [steps, loaded, demo, hasRun, read, projectId, runId, here, profile, hasSource, exportedAt]);
 }
