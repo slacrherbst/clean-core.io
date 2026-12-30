@@ -489,6 +489,38 @@ interface ConstantIndex {
   byName: Map<string, DeclaredConstant | null>;
 }
 
+/** The statements the rule reading asks for by kind, by their place in the source. */
+export interface StatementsByKind {
+  constants: readonly number[];
+  /** Every `CHECK` and `WHILE`. */
+  guards: readonly number[];
+  /** Every statement with a `WHERE`. */
+  filters: readonly number[];
+}
+
+const byKindOf = new WeakMap<AbapStatement[], StatementsByKind>();
+
+/**
+ * The places of these statements, found in one walk. The rules of one source are read once per engine whose numbers
+ * they keep (`deriveBusinessRulesFrom`), so without this every reading walked the whole source several times.
+ */
+export function statementsByKind(statements: AbapStatement[]): StatementsByKind {
+  const known = byKindOf.get(statements);
+  if (known) return known;
+  const constants: number[] = [];
+  const guards: number[] = [];
+  const filters: number[] = [];
+  for (let i = 0; i < statements.length; i++) {
+    const statement = statements[i];
+    if (statement.keyword === 'CONSTANTS') constants.push(i);
+    if (statement.keyword === 'CHECK' || statement.keyword === 'WHILE') guards.push(i);
+    if (/\bWHERE\b/i.test(statement.text)) filters.push(i);
+  }
+  const out = { constants, guards, filters };
+  byKindOf.set(statements, out);
+  return out;
+}
+
 function readConstants(
   statements: AbapStatement[],
   structure: BlockStructure,
@@ -496,9 +528,8 @@ function readConstants(
   const declared: DeclaredConstant[] = [];
   const byName = new Map<string, DeclaredConstant | null>();
 
-  for (let i = 0; i < statements.length; i++) {
+  for (const i of statementsByKind(statements).constants) {
     const statement = statements[i];
-    if (statement.keyword !== 'CONSTANTS') continue;
     if (statement.nativeSql) continue;
     if (structure.enclosing[i]?.some((block) => block.kind === 'define')) continue;
 
@@ -996,10 +1027,9 @@ export function readBusinessRulesFrom(
     }
   }
 
-  for (let i = 0; i < statements.length; i++) {
+  for (const i of statementsByKind(statements).guards) {
     const statement = statements[i];
     if (statement.nativeSql) continue;
-    if (statement.keyword !== 'CHECK' && statement.keyword !== 'WHILE') continue;
     if (structure.enclosing[i]?.some((block) => block.kind === 'define')) continue;
     const condition = afterKeyword(statement);
     if (!condition) continue;

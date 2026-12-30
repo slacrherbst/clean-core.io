@@ -21,6 +21,7 @@ import {
 } from './process-skeleton';
 import {
   readBusinessRulesFrom,
+  statementsByKind,
   type DeclaredConstant,
   type RuleCandidate,
   type RuleClass,
@@ -485,8 +486,8 @@ function guardKey(keyword: string, lineStart: number, condition: string): string
  */
 function guardStatements(statements: AbapStatement[]): Map<string, AbapStatement> {
   const out = new Map<string, AbapStatement>();
-  for (const statement of statements) {
-    if (statement.keyword !== 'CHECK' && statement.keyword !== 'WHILE') continue;
+  for (const i of statementsByKind(statements).guards) {
+    const statement = statements[i];
     const key = guardKey(statement.keyword, statement.lineStart, afterKeyword(statement));
     if (!out.has(key)) out.set(key, statement);
   }
@@ -677,7 +678,8 @@ class RuleSetBuilder {
    * the constant they belong to keeps them and draws no number of its own that would stay unused again.
    */
   numbers(): EarlierNumbers {
-    const groups = this.joinedGroups(this.readOccurrences());
+    const occurrences = this.readOccurrences();
+    const groups = this.joinedGroups(occurrences);
     const at = new Map<string, number>();
     for (const { number, group } of groups) {
       for (const o of group) {
@@ -685,7 +687,15 @@ class RuleSetBuilder {
         if (!at.has(place)) at.set(place, number);
       }
     }
-    return { last: Math.max(0, ...groups.map((g) => g.number)), at };
+    let last = Math.max(0, ...groups.map((g) => g.number));
+    // The rules 3.9.1 set apart have numbers of their own, given after those above.
+    if (this.valuesApart) {
+      for (const { number, group } of this.apart(occurrences, groups)) {
+        last = Math.max(last, number);
+        for (const o of group) if (o.origin !== 'constant') at.set(placeOf(o, this.candidates[o.members[0]]), number);
+      }
+    }
+    return { last, at };
   }
 
   build(): BusinessRuleSet {
@@ -798,7 +808,8 @@ class RuleSetBuilder {
   private readOccurrences(): Occurrence[] {
     const byPlace = new Map<string, Occurrence>();
     const guards = guardStatements(this.facts.statements);
-    const filters = new Map(this.facts.statements.filter((st) => /\bWHERE\b/i.test(st.text)).map((st) => [st.lineStart, st]));
+    const withWhere = statementsByKind(this.facts.statements).filters.map((i) => this.facts.statements[i]);
+    const filters = new Map(withWhere.map((st) => [st.lineStart, st]));
 
     this.candidates.forEach((candidate, index) => {
       const key = [
@@ -840,7 +851,7 @@ class RuleSetBuilder {
         // 3.9.0: two statements with a WHERE on one line — the one that has this condition.
         const bare = (t: string) => t.replace(/\s+/g, '').toUpperCase();
         occurrence.statement = (this.unreachedAt
-          ? this.facts.statements.find((st) => st.lineStart === candidate.lineStart && /\bWHERE\b/i.test(st.text) && bare(st.text).includes(bare(candidate.conditionText)))
+          ? withWhere.find((st) => st.lineStart === candidate.lineStart && bare(st.text).includes(bare(candidate.conditionText)))
           : undefined) ?? filters.get(candidate.lineStart);
       }
 
@@ -902,16 +913,29 @@ class RuleSetBuilder {
 
   /**
    * From engine 3.9.1: the groups with every other set of tested values standing apart. The number of a rule 3.9.0 joined
-   * stays with the condition it was named after; the others are numbered after all of them, in source order.
+   * stays with the condition it was named after; the others are numbered after all of them, in source order. From 3.9.2 a
+   * rule 3.9.1 set apart keeps the number it got there, so no answer stands beside another rule.
    */
   private apart(occurrences: Occurrence[], joined: NumberedGroup[]): NumberedGroup[] {
     const leads = new Map(joined.map(({ number, group }) => [group.find((o) => o.origin !== 'constant') ?? group[0], number]));
-    let next = Math.max(0, ...joined.map((g) => g.number));
+    const earlier = this.reads392 ? this.earlier : null;
+    let next = earlier ? earlier.last : Math.max(0, ...joined.map((g) => g.number));
     const named = (o: Occurrence) => (this.candidates[o.members[0]].subject ?? '').toUpperCase();
     const read = new Set(occurrences.flatMap((o) => this.constantsReadBy(o)));
     const groups = this.join(occurrences, true, true).filter((group) => group.some((o) => o.origin !== 'constant' || !read.has(named(o))));
+    const kept = new Map<Occurrence[], number>();
+    if (earlier) {
+      const given = new Set<number>();
+      for (const group of groups) {
+        const tested = group.filter((o) => o.origin !== 'constant');
+        const own = (tested.length ? tested : group).flatMap((o) => earlier.at.get(placeOf(o, this.candidates[o.members[0]])) ?? []).filter((n) => !given.has(n));
+        if (!own.length) continue;
+        kept.set(group, Math.min(...own));
+        given.add(Math.min(...own));
+      }
+    }
     return groups.map((group): NumberedGroup => {
-      const known = group.flatMap((o) => leads.get(o) ?? []);
+      const known = earlier ? [kept.get(group) ?? []].flat() : group.flatMap((o) => leads.get(o) ?? []);
       // Every rule says where the constants it reads are declared.
       const own = new Set(group.flatMap((o) => this.constantsReadBy(o)));
       const declared = occurrences.filter((o) => o.origin === 'constant' && own.has(named(o)));

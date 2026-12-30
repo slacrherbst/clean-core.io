@@ -12,7 +12,7 @@ import { buildProcessFacts } from '../lib/abap/process-facts';
 import { parsedSourceOf } from '../lib/abap/statement-reader';
 import { buildProcessSkeleton } from '../lib/abap/process-skeleton';
 import { APP_VERSION } from '../lib/version';
-import { corpusFiles, pinnedExamplePath } from './helpers/starter-example-files';
+import { corpusFiles, examplePath, pinnedExamplePath } from './helpers/starter-example-files';
 
 /**
  * Business rules `BR-nnn` — roadmap 3.4.
@@ -84,7 +84,7 @@ type Pinned = [
 // Engine 3.9.1: the test in front of a fixed value decides it ("no material master": the finding), and each arm of an
 // IF … ELSEIF with a value of its own is a rule (blocked customers and export customers are two decisions). Every rule
 // of 3.9.0 keeps its number.
-const PINNED: Pinned[] = [
+const PINNED_391: Pinned[] = [
   // + the two reads that find nothing (L268, L327); 'BLOCKED' / 'EXPORT' (L357, L359) and 'WARN' / 'ERROR' (L638, L640) apart.
   [LEGACY, 145, 36, { rule: 31, control: 5 }, 25, { unreached: 4, 'technical-helper': 2, 'not-in-skeleton': 5 },
     { ids: ['BR-002'], inNoRule: ['C_DEFAULT_WERKS'] }],
@@ -104,6 +104,16 @@ const PINNED: Pinned[] = [
   ['Z_SD_FREIGHT_RATE_CHECK.abap', 41, 21, { rule: 18, control: 3 }, 20, { 'not-in-skeleton': 1 },
     { ids: ['BR-004', 'BR-005', 'BR-006', 'BR-007', 'BR-023'], inNoRule: ['P_TEST'] }],
 ];
+
+// Engine 3.9.2: the record a program asks its own tables for decides, and so does the period of an own setting. Every rule
+// of 3.9.1 keeps its number.
+const PINNED: Pinned[] = PINNED_391.map((row): Pinned => {
+  // + a supplier on the block list (L231), no budget kept for the cost center (L342), no notification set up (L501).
+  if (row[0] === PO) return [PO, 42, 33, { rule: 25, control: 8 }, 15, { unreached: 14, 'not-in-skeleton': 4 }];
+  // + the rate card entry valid today (L247).
+  if (row[0] === 'Z_SD_FREIGHT_RATE_CHECK.abap') return [row[0], 42, 22, { rule: 19, control: 3 }, 21, { 'not-in-skeleton': 1 }, row[6]];
+  return row;
+});
 
 // Engine 3.9.0 (ADR-151): a condition without a fixed number is a rule too (`lv_total > p_limit`), and so is a WHERE
 // that says which records are processed. The rules of 3.8.0 are pinned beside it, in PINNED_380.
@@ -159,11 +169,12 @@ function candidatesSince390(source: string, engine: string) {
 test.describe('the programs this product ships', () => {
   test('the pinned table covers every shipped program', () => {
     expect(PINNED.map(([file]) => file).sort()).toEqual(FILES);
+    expect(PINNED_391.map(([file]) => file).sort()).toEqual(FILES);
     expect(PINNED_390.map(([file]) => file).sort()).toEqual(FILES);
     expect(PINNED_380.map(([file]) => file).sort()).toEqual(FILES);
   });
 
-  for (const [engine, table] of [[undefined, PINNED], ['3.9.0', PINNED_390], ['3.8.0', PINNED_380]] as const) {
+  for (const [engine, table] of [[undefined, PINNED], ['3.9.1', PINNED_391], ['3.9.0', PINNED_390], ['3.8.0', PINNED_380]] as const) {
     for (const [file, candidates, rules, byType, withElement, without, folded] of table) {
       test(`${file} — ${candidates} candidates become ${rules} rules${engine ? ` (engine ${engine})` : ''}`, () => {
         const set = deriveBusinessRules(read(file), engine);
@@ -197,16 +208,36 @@ test.describe('the programs this product ships', () => {
   // the freight charge check adds 30, 14, one and 10; the key-user example of 3.0.19 adds 3, 1, none and none.
   // 3.9.0 adds the conditions without a fixed number: 60 candidates and 41 rules, 14 controls in all.
   // 3.9.1 adds the tests in front of a fixed value (9 candidates) and one rule per arm: 11 rules more, one no longer.
-  test('all ten together: 242 candidates, 102 rules, 16 controls', () => {
+  // 3.9.2 adds three records the PO demo asks its own tables for and the period of the rate card.
+  test('all ten together: 246 candidates, 106 rules, 18 controls', () => {
     const sumOf = (engine: string | undefined, pick: (s: BusinessRuleSet) => number) =>
       FILES.map((file) => deriveBusinessRules(read(file), engine)).reduce((n, s) => n + pick(s), 0);
     const totals = (engine?: string) => [
       sumOf(engine, (s) => s.counts.candidates), sumOf(engine, (s) => s.counts.rules),
       sumOf(engine, (s) => s.counts.byType.control), sumOf(engine, (s) => s.counts.withProcessElement),
     ];
-    expect(totals()).toEqual([242, 102, 16, 69]);
+    expect(totals()).toEqual([246, 106, 18, 70]);
+    expect(totals('3.9.1')).toEqual([242, 102, 16, 69]);
     expect(totals('3.9.0')).toEqual([233, 91, 14, 65]);
     expect(totals('3.8.0')).toEqual([173, 49, 2, 31]);
+  });
+
+  // An answer is stored against `BR-nnn`. The rules 3.9.1 set apart (one per arm) had drawn their numbers last, and 3.9.2
+  // gave the first of those numbers to its new rules until 30.12.2026.
+  test('a rule of 3.9.1 keeps its number in 3.9.2, also one it set apart; the new rules come after all of them', () => {
+    const conditionsOf = (r: BusinessRule) => r.parameters.filter((p) => p.origin !== 'constant').map((p) => `${p.lineStart} ${p.conditionText}`);
+    let apart = 0;
+    for (const file of FILES) {
+      const source = readFileSync(examplePath(file), 'utf8');
+      const before = new Map(deriveBusinessRules(source, '3.9.1').rules.map((r) => [r.id, r]));
+      const last = [...before.keys()].sort().at(-1) ?? 'BR-000';
+      for (const rule of deriveBusinessRules(source).rules) {
+        const held = before.get(rule.id);
+        if (!held) { expect(rule.id > last, `${file} ${rule.id} ${rule.label}`).toBe(true); apart += 1; continue; }
+        expect(conditionsOf(rule), `${file} ${rule.id} was ${held.label}`).toEqual(conditionsOf(held));
+      }
+    }
+    expect(apart, 'no program has a new rule: the test would hold nothing').toBeGreaterThan(3);
   });
 
   test('every sentence has an anchor, and every anchor quotes its lines verbatim', () => {
@@ -515,11 +546,19 @@ test.describe('a rule tied to no process element says why', () => {
     ];
     expect(withoutOf(deriveBusinessRules(read(PO), '3.9.0'))).toEqual(since390);
     // 3.9.1: a mark or a missing entry in front of a fixed value (2 days, 50 points, 'PURCH_LEAD') is a rule too.
-    expect(withoutOf(set)).toEqual([
+    const since391 = [
       ...since390,
       'BR-027 unreached gv_emergency = abap_true',
       'BR-028 unreached sy-subrc = 0',
       'BR-030 not-in-skeleton sy-subrc <> 0',
+    ];
+    expect(withoutOf(deriveBusinessRules(read(PO), '3.9.1'))).toEqual(since391);
+    // 3.9.2: on the block list, no budget kept, no notification set up — answers of the company's own tables.
+    expect(withoutOf(set)).toEqual([
+      ...since391,
+      'BR-031 not-in-skeleton sy-subrc = 0',
+      'BR-032 unreached sy-subrc <> 0',
+      'BR-033 not-in-skeleton sy-subrc = 0',
     ]);
     expect(withoutOf(deriveBusinessRules(read(PO), '3.8.0'))).toEqual([
       "BR-001 declaration-only c_doc_type VALUE 'NB'",

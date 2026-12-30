@@ -214,6 +214,8 @@ test.describe('the business rules of a large source', () => {
       return reads() / facts.statements.length;
     });
 
+    // 3.9.2 reads the rules three times, for the numbers of 3.9.0 and 3.9.1 first: 15.3 until the statements asked for by
+    // kind are found in one walk (`statementsByKind`), 5.6 since.
     for (const reads of perStatement) expect(reads).toBeLessThan(10);
     // Four times the source, no more work per statement — flat, not linear.
     expect(perStatement[2]).toBeLessThan(perStatement[0] * 1.5);
@@ -302,7 +304,16 @@ test.describe('the business rules of a large source', () => {
       'Z_MM_PO_APPROVAL.abap': 'dd345062d5c5b9fbe22befa6741441137cdd600f2521daaf8a23b83eadbbfba8',
     };
     for (const [name, digest] of Object.entries(pinned391)) {
-      expect(sha(deriveBusinessRules(read(name))), `${name} reads differently now (engine 3.9.1)`).toBe(digest);
+      expect(sha(deriveBusinessRules(read(name), '3.9.1')), `${name} reads differently now (engine 3.9.1)`).toBe(digest);
+    }
+    // **Engine 3.9.2 moved one**, 30 → 33 rules: what the program asks its own tables for (block list, budget,
+    // notification) decides. Every rule of 3.9.1 keeps its number.
+    const pinned392: Record<string, string> = {
+      ...pinned391,
+      'Z_MM_PO_APPROVAL.abap': '3bd77ceffef369e822735d4d7858f003b5e5e414789a681fa92ddadbc184aadb',
+    };
+    for (const [name, digest] of Object.entries(pinned392)) {
+      expect(sha(deriveBusinessRules(read(name))), `${name} reads differently now (engine 3.9.2)`).toBe(digest);
     }
   });
 
