@@ -1,10 +1,7 @@
 'use client';
 
 import { useState } from 'react';
-import CcCard from '@/components/cc/Card';
-import CcSwitch from '@/components/cc/Switch';
-import CcMessageStrip from '@/components/cc/MessageStrip';
-import { CcTag } from '@/components/cc/Tag';
+import { Hint, Pill, SavedNote, Strip, Switch, SwitchLine, SwitchRows } from '@/components/ui393';
 import { getAuth } from '@/lib/firebase';
 import {
   MODEL_STAGE_LABELS,
@@ -42,7 +39,7 @@ const COUNT_WORDS: Record<number, string> = { 5: 'Five', 6: 'Six', 7: 'Seven' };
  * Every stage is offered to every account, the workspace's own (roadmap 2.4's
  * business names, 17.10's business sentences) included (roadmap 3.0.1).
  */
-export default function ModelStagesCard({ level = 2 }: { level?: 2 | 3 } = {}) {
+export default function ModelStagesCard() {
   const model = useModelAvailability();
   const stages = offeredModelStages();
   // 3.0.21: a stage that sends nothing in this build is not counted as sending a prompt.
@@ -109,90 +106,74 @@ export default function ModelStagesCard({ level = 2 }: { level?: 2 | 3 } = {}) {
     }
   };
 
+  // A switch, not a checkbox: each one is saved the moment it is flipped (`POST /api/model-stages`), which is the switch
+  // contract of DESIGN.md §2.7.
   return (
-    <div data-model-stages-card="">
-      {/* One section of /settings: a `CcCard` with an `h2` title, like every
-          other section of the page since the 3.0 rebuild. */}
-      <CcCard
-        level={level}
+    <>
+      {error ? (
+        <Strip tone="error" title="The setting was not saved." announce>
+          {error}
+        </Strip>
+      ) : null}
+      <SwitchRows
+        data-model-stages-card=""
         title="Where the AI model is used"
-        meta={
-          model.known && !model.keyAvailable ? (
-            <span data-no-model-key>
-              <CcTag>No key available</CcTag>
-            </span>
-          ) : undefined
+        text={
+          <>
+            <p>
+              {COUNT_WORDS[sending] ?? sending} stages send a prompt to {PROVIDER_LABEL[model.provider ?? PLATFORM_PROVIDER]}
+              {model.keySource === 'byok' ? ' on your own key' : model.keySource === 'community' ? ' on the platform key' : ''}. Switch any of them off and that stage says
+              &ldquo;not generated&rdquo; instead of asking for a key. The Analyze stage&rsquo;s evidence — the findings, the
+              extensibility route and the Clean Core Score — is computed without a model, and the analysis run is signed
+              either way.
+            </p>
+            <p>{autoModelStepsHelp()}</p>
+          </>
         }
-      >
-      <p className="m-0 mb-4 cc-text-body text-cc-ink-muted">
-        {COUNT_WORDS[sending] ?? sending} stages send a prompt to {PROVIDER_LABEL[model.provider ?? PLATFORM_PROVIDER]}
-        {model.keySource === 'byok' ? ' on your own key' : model.keySource === 'community' ? ' on the platform key' : ''}. Switch any of them off and that stage says
-        &ldquo;not generated&rdquo; instead of asking for a key. The Analyze stage&rsquo;s evidence — the findings, the
-        extensibility route and the Clean Core Score — is computed without a model, and the analysis run is signed
-        either way.
-      </p>
-
-      {error && (
-        <div className="mb-4">
-          <CcMessageStrip state="error" headline="The setting was not saved." announce>
-            {error}
-          </CcMessageStrip>
-        </div>
-      )}
-
-      <div
-        data-auto-model-steps={model.autoModelSteps ? 'on' : 'off'}
-        className="mb-4 rounded-cc-row border border-cc-line px-4 py-3"
-      >
-        <CcSwitch
-          label={consentText(CONSENT_TEXTS.autoStepsNotice.switchLabel, 'en')}
-          help={autoModelStepsHelp()}
-          checked={model.autoModelSteps}
-          onChange={() => void toggleMain()}
-          disabled={mainSaving || saving !== null || model.loading}
-          valueState={mainSaving ? 'information' : mainSaved ? 'success' : undefined}
-          message={mainSaving ? 'Saving…' : mainSaved ? `Saved — ${model.autoModelSteps ? 'on' : 'off'}` : undefined}
-          data-auto-model-steps-switch=""
-        />
-      </div>
-
-      {/* A switch, not a checkbox: each one is saved the moment it is flipped
-          (`POST /api/model-stages`), which is the switch contract of §2.7. */}
-      <ul className="space-y-3">
-        {stages.map((stage) => {
+        side={
+          <div data-auto-model-steps={model.autoModelSteps ? 'on' : 'off'}>
+            <SwitchLine
+              label={consentText(CONSENT_TEXTS.autoStepsNotice.switchLabel, 'en')}
+              checked={model.autoModelSteps}
+              onChange={() => void toggleMain()}
+              disabled={mainSaving || saving !== null || model.loading}
+              data-auto-model-steps-switch=""
+            />
+            <SavedNote saving={mainSaving} saved={mainSaved} on={model.autoModelSteps} />
+            {model.known && !model.keyAvailable ? (
+              <span data-no-model-key>
+                <Pill>No key available</Pill>
+              </span>
+            ) : null}
+          </div>
+        }
+        rows={stages.map((stage) => {
           const on = model.stages[stage];
-          return (
-            <li
-              key={stage}
-              data-model-stage={stage}
-              data-model-stage-on={on ? 'true' : 'false'}
-              className="rounded-cc-row border border-cc-line px-4 py-3"
-            >
-              <CcSwitch
-                label={MODEL_STAGE_LABELS[stage]}
-                help={MODEL_STAGE_DESCRIPTIONS[stage]}
-                checked={on}
-                onChange={() => toggle(stage)}
-                disabled={saving !== null || model.loading}
-                valueState={saving === stage ? 'information' : saved === stage ? 'success' : undefined}
-                message={saving === stage ? 'Saving…' : saved === stage ? `Saved — ${on ? 'on' : 'off'}` : undefined}
-              />
-              {paused(stage) && (
-                <p className="m-0 mt-2 cc-text-cell text-cc-ink-muted" data-model-stage-paused={stage}>
-                  {NAMING_PAUSED_REASON}
-                </p>
-              )}
-              {/* 3.0.15 — who answered this stage last: provider, model, whose key. */}
-              {model.answers[stage] && (
-                <p className="m-0 mt-2 cc-text-cell text-cc-ink-muted" data-model-stage-answered-by={stage}>
-                  Last answered by {answeredByLine(model.answers[stage]!)}
-                </p>
-              )}
-            </li>
-          );
+          return {
+            key: stage,
+            title: MODEL_STAGE_LABELS[stage],
+            text: MODEL_STAGE_DESCRIPTIONS[stage],
+            data: { 'data-model-stage': stage, 'data-model-stage-on': on ? 'true' : 'false' },
+            control: <Switch label={MODEL_STAGE_LABELS[stage]} checked={on} onChange={() => void toggle(stage)} disabled={saving !== null || model.loading} />,
+            note: (
+              <>
+                {paused(stage) ? (
+                  <Hint>
+                    <span data-model-stage-paused={stage}>{NAMING_PAUSED_REASON}</span>
+                  </Hint>
+                ) : null}
+                {/* 3.0.15 — who answered this stage last: provider, model, whose key. */}
+                {model.answers[stage] ? (
+                  <Hint>
+                    <span data-model-stage-answered-by={stage}>Last answered by {answeredByLine(model.answers[stage]!)}</span>
+                  </Hint>
+                ) : null}
+                <SavedNote saving={saving === stage} saved={saved === stage} on={on} />
+              </>
+            ),
+          };
         })}
-      </ul>
-      </CcCard>
-    </div>
+      />
+    </>
   );
 }

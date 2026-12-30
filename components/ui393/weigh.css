@@ -253,7 +253,7 @@
     border-top: 1px solid var(--cc-line);
     padding-top: 14px;
   }
-  .u3-strip {
+  .u3-resultstrip {
     margin: 0;
     border-top: 1px solid var(--cc-line);
     padding: 16px 26px;
@@ -331,34 +331,6 @@
     margin: 0;
     min-width: 0;
     color: var(--cc-ink-body);
-  }
-  .u3-field > label {
-    display: block;
-    font-size: 14px;
-    font-weight: 700;
-  }
-  .u3-field > small {
-    display: block;
-    margin-top: 4px;
-    color: var(--cc-ink-muted);
-    font-size: 13px;
-  }
-  .u3-field > select,
-  .u3-field > textarea {
-    width: 100%;
-    min-height: 44px;
-    margin-top: 6px;
-    border: 1px solid var(--cc-field-border);
-    border-radius: var(--cc-radius-row);
-    padding: 8px 10px;
-    background: var(--cc-surface);
-    color: var(--cc-ink);
-    font-size: 14px;
-    font-weight: 600;
-  }
-  .u3-field > textarea {
-    font-weight: 500;
-    resize: vertical;
   }
   .u3-ctlnote {
     display: block;
@@ -790,7 +762,7 @@
     .u3-next .u3-walk > li {
       padding: 0 0 18px 32px;
     }
-    .u3-strip {
+    .u3-resultstrip {
       padding: 16px 20px;
     }
     .u3-waytable > [data-head] {

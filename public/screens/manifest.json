@@ -1,0 +1,195 @@
+{
+  "version": "v3.9.2",
+  "taken": "2026-12-30",
+  "shots": {
+    "hero-analyze": {
+      "drawnBy": "2bfaa9078f8d36b5",
+      "files": {
+        "hero-analyze.webp": {
+          "bytes": 13446,
+          "sha256": "149530bb9d75e2ca"
+        },
+        "hero-analyze@2x.webp": {
+          "bytes": 33758,
+          "sha256": "95273f751b6ca641"
+        },
+        "hero-analyze-large.webp": {
+          "bytes": 46754,
+          "sha256": "1e72919b742b1eca"
+        },
+        "hero-analyze-large@2x.webp": {
+          "bytes": 125574,
+          "sha256": "0f9505e8cc462c6f"
+        }
+      }
+    },
+    "hero-decide": {
+      "drawnBy": "be23c270e14d3bf1",
+      "files": {
+        "hero-decide.webp": {
+          "bytes": 16172,
+          "sha256": "3c1f3840f153160f"
+        },
+        "hero-decide@2x.webp": {
+          "bytes": 40008,
+          "sha256": "8ad7a6aadb501a92"
+        },
+        "hero-decide-large.webp": {
+          "bytes": 58916,
+          "sha256": "a4c0f7e620340efb"
+        },
+        "hero-decide-large@2x.webp": {
+          "bytes": 151334,
+          "sha256": "c77fbf30361aec60"
+        }
+      }
+    },
+    "hero-delivery": {
+      "drawnBy": "bfc8ca9d890c051f",
+      "files": {
+        "hero-delivery.webp": {
+          "bytes": 28810,
+          "sha256": "7f8a03b742f283f0"
+        },
+        "hero-delivery@2x.webp": {
+          "bytes": 76692,
+          "sha256": "a5156c5581111c52"
+        },
+        "hero-delivery-large.webp": {
+          "bytes": 60496,
+          "sha256": "09d426a0431af389"
+        },
+        "hero-delivery-large@2x.webp": {
+          "bytes": 156966,
+          "sha256": "a7c4c77d40456943"
+        }
+      }
+    },
+    "decide": {
+      "drawnBy": "be23c270e14d3bf1",
+      "files": {
+        "decide.webp": {
+          "bytes": 9632,
+          "sha256": "4dc2aa50c6e296ab"
+        },
+        "decide@2x.webp": {
+          "bytes": 24576,
+          "sha256": "39e7e68eda75ee17"
+        },
+        "decide-large.webp": {
+          "bytes": 58916,
+          "sha256": "a4c0f7e620340efb"
+        },
+        "decide-large@2x.webp": {
+          "bytes": 151334,
+          "sha256": "c77fbf30361aec60"
+        }
+      }
+    },
+    "economics": {
+      "drawnBy": "60ff22e7bc503524",
+      "files": {
+        "economics.webp": {
+          "bytes": 12872,
+          "sha256": "b029b0ef57f85132"
+        },
+        "economics@2x.webp": {
+          "bytes": 30890,
+          "sha256": "a512fe9098f86a11"
+        },
+        "economics-large.webp": {
+          "bytes": 47990,
+          "sha256": "162d9b21997cc7e0"
+        },
+        "economics-large@2x.webp": {
+          "bytes": 120334,
+          "sha256": "831450e22f435731"
+        }
+      }
+    },
+    "design": {
+      "drawnBy": "11dd45f9859ce17c",
+      "files": {
+        "design.webp": {
+          "bytes": 19206,
+          "sha256": "e5923ddef2649583"
+        },
+        "design@2x.webp": {
+          "bytes": 47680,
+          "sha256": "6e403c172f196da2"
+        },
+        "design-large.webp": {
+          "bytes": 71164,
+          "sha256": "11e0a70a8609c502"
+        },
+        "design-large@2x.webp": {
+          "bytes": 189252,
+          "sha256": "3f6a668610534952"
+        }
+      }
+    },
+    "transformation": {
+      "drawnBy": "6e1b067254acd4dc",
+      "files": {
+        "transformation.webp": {
+          "bytes": 12248,
+          "sha256": "4472d07f62e0c21b"
+        },
+        "transformation@2x.webp": {
+          "bytes": 29272,
+          "sha256": "130e9076a32d5f4d"
+        },
+        "transformation-large.webp": {
+          "bytes": 41202,
+          "sha256": "2f2e7baaddbde8c0"
+        },
+        "transformation-large@2x.webp": {
+          "bytes": 110236,
+          "sha256": "9d464c4ada4b895a"
+        }
+      }
+    },
+    "testing": {
+      "drawnBy": "2e65cea5cb6388be",
+      "files": {
+        "testing.webp": {
+          "bytes": 12476,
+          "sha256": "1bc3e3a47d897859"
+        },
+        "testing@2x.webp": {
+          "bytes": 28486,
+          "sha256": "89ffb2ef61878f49"
+        },
+        "testing-large.webp": {
+          "bytes": 59026,
+          "sha256": "ec4ddb99b2f5f226"
+        },
+        "testing-large@2x.webp": {
+          "bytes": 149868,
+          "sha256": "a8a2a5b7e7e9a82b"
+        }
+      }
+    },
+    "delivery": {
+      "drawnBy": "bfc8ca9d890c051f",
+      "files": {
+        "delivery.webp": {
+          "bytes": 10830,
+          "sha256": "09fc8631e8bf3727"
+        },
+        "delivery@2x.webp": {
+          "bytes": 25912,
+          "sha256": "3eda853f622bf5e3"
+        },
+        "delivery-large.webp": {
+          "bytes": 55038,
+          "sha256": "8dd88acc5f25c748"
+        },
+        "delivery-large@2x.webp": {
+          "bytes": 145364,
+          "sha256": "5e522da8a05d198a"
+        }
+      }
+    }
+  }
+}

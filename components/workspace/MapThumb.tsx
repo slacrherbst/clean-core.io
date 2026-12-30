@@ -20,17 +20,14 @@ export default function MapThumb({
   thumb,
   objectName,
   steps,
-  className = '',
 }: {
   thumb: string | null | undefined;
   objectName: string;
   steps: number | null;
-  /** Height and outer spacing of the frame — the tile, the next-step card and the list each set their own. */
-  className?: string;
 }) {
   const parsed = parseMapThumb(thumb);
-  const frame =
-    'flex items-center justify-center overflow-hidden rounded-cc-row border border-cc-line bg-cc-surface-muted ' + className;
+  // The card that shows it gives the size and the surface (`ProgramCardView`, `MapFrame`); the picture fills it.
+  const frame = 'flex h-full w-full items-center justify-center overflow-hidden';
   if (!parsed) {
     return (
       <div className={frame} data-map-thumb="none">
@@ -41,7 +38,7 @@ export default function MapThumb({
   const [x, y, w, h] = thumbDisplayViewBox(parsed.viewBox);
   return (
     <div className={frame} role="img" aria-label={mapThumbLabel(objectName, steps)} data-map-thumb="drawn">
-      <svg viewBox={`${x} ${y} ${w} ${h}`} aria-hidden={true} className="size-full p-2" preserveAspectRatio="xMidYMid meet">
+      <svg viewBox={`${x} ${y} ${w} ${h}`} aria-hidden={true} className="size-full p-1" preserveAspectRatio="xMidYMid meet">
         <g fill="none" className="stroke-cc-ink-muted" strokeWidth={1} vectorEffect="non-scaling-stroke">
           {parsed.items.map((item, i) =>
             item.kind === 'flow' || item.kind === 'message' ? (

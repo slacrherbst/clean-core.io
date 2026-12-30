@@ -3,7 +3,7 @@
 import React from 'react';
 import { FileUp, UserPlus, Workflow } from 'lucide-react';
 import StageFrame from '@/components/StageFrame';
-import { Card, Closing, Columns, FootNotes, InlineLink, LineList, Opening, Section, UiButton } from '@/components/ui393';
+import { Card, Closing, Columns, FootNotes, WordLink, LineList, Opening, Section, UiButton } from '@/components/ui393';
 import { DEMO_STEPS, withGuidePlace } from '@/lib/demo-guide';
 import { DEMO_ANALYZE_ROUTE, DEMO_ROUTE } from '@/lib/demo-marks';
 import { OWN_KEY_PROVIDERS_PHRASE } from '@/lib/model-providers';
@@ -80,15 +80,15 @@ export default function DemoEnd() {
       />
       <FootNotes
         items={[
-          <InlineLink key="t" href="/terms">
+          <WordLink key="t" href="/terms">
             Terms of Service
-          </InlineLink>,
-          <InlineLink key="p" href="/datenschutz">
+          </WordLink>,
+          <WordLink key="p" href="/datenschutz">
             Privacy Policy
-          </InlineLink>,
-          <InlineLink key="i" href="/impressum">
+          </WordLink>,
+          <WordLink key="i" href="/impressum">
             Legal Notice
-          </InlineLink>,
+          </WordLink>,
         ]}
       />
     </StageFrame>

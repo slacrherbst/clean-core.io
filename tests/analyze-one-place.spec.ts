@@ -2,6 +2,7 @@ import { openFold } from './helpers/folds';
 import { test, expect, type Page } from './helpers/test';
 import fs from 'fs';
 import path from 'path';
+import { adminGetDoc, adminMergeDoc } from './helpers/admin-seed';
 import { seedStageProject, signInThroughForm } from './helpers/seed-project';
 
 /**
@@ -22,6 +23,17 @@ import { seedStageProject, signInThroughForm } from './helpers/seed-project';
  * plan moved to Economics. The two optional imports are small actions that open
  * their upload in a dialog. The real page and the demo share the structure.
  */
+/** The rich project's analysis with the plan a model writes beside it, on the project and on its run. */
+async function seedModelPlan(acct: { projectId: string; runId: string }): Promise<void> {
+  const stored = await adminGetDoc('projects', acct.projectId);
+  const analysis = JSON.stringify({
+    ...JSON.parse(String(stored?.analysis ?? '{}')),
+    businessValueAnalysis: { legacyAssetScore: 62, technicalDebtLevel: 'High', valueDrivers: ['Blocks risky orders'], plainEnglishActionPlan: ['Retire the old check'] },
+  });
+  await adminMergeDoc('projects', acct.projectId, { analysis });
+  await adminMergeDoc(`projects/${acct.projectId}/runs`, acct.runId, { analysis });
+}
+
 const ROOT = path.resolve(__dirname, '..');
 const read = (rel: string) => fs.readFileSync(path.resolve(ROOT, rel), 'utf8');
 const PAGE = 'app/(app)/project/[projectId]/analyze/page.tsx';
@@ -130,6 +142,8 @@ test.describe('the stage, rendered', () => {
   test('a real project: each answer once, two folds, the imports in dialogs, business value on Economics', async ({ page }) => {
     test.setTimeout(300 * 1000);
     const acct = await seedStageProject({ prefix: 'anlzone', admin: true, acceptTerms: true, rich: true });
+    // A plan a model wrote with the analysis: without one Economics shows its general advice, marked as such.
+    await seedModelPlan(acct);
     await page.setViewportSize({ width: 1440, height: 900 });
     await signInThroughForm(page, acct);
     await page.goto(`/project/${acct.projectId}/analyze?view=it&from=workspace-tools`, { waitUntil: 'domcontentloaded' });
@@ -184,8 +198,10 @@ test.describe('the stage, rendered', () => {
     await trigger.click();
     await expect(plan).toContainText('AI-generated');
     await expect(plan.locator('[data-action-plan-origin]')).toBeVisible();
-    await expect(plan).toContainText('Legacy Asset Value');
-    await expect(plan.locator('[data-money-not-determined]').first()).toBeVisible();
+    await expect(plan).toContainText('Retire the old check');
+    await expect(plan).toContainText('Value of the old code');
+    // It prices nothing, and says so.
+    await expect(plan).toContainText('It puts no money on it.');
   });
 
   test('the demo: the same structure', async ({ page }) => {

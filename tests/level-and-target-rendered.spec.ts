@@ -170,11 +170,9 @@ test.describe('the own-code import asks for the target, and the signed run follo
     await expect(page.locator('[data-own-code-file]')).toHaveCount(1);
 
     const choice = page.locator('[data-cc-own-code] [data-target-edition-choice]');
-    // Visibly preselected, as one line — a one-click start still works
-    // (roadmap 3.0.21 (12)); "Change" opens the choice.
+    // Visibly preselected, both answers open: a one-click start still works (3.9.3).
     await expect(choice).toHaveAttribute('data-target-edition', 'private');
-    await expect(choice.locator('[data-target-edition-line]')).toContainText('Assessed against SAP Cloud ERP Private');
-    await choice.locator('[data-target-edition-change]').click();
+    await expect(choice.locator('[data-target-edition-option="private"]')).toContainText('SAP Cloud ERP Private');
     await expect(choice.getByRole('radio', { checked: true })).toHaveValue('private');
     // A real choice: the radio group is reachable and named.
     await expect(choice.getByRole('radiogroup')).toHaveAccessibleName(/target system/i);

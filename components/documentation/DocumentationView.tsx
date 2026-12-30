@@ -318,7 +318,7 @@ export default function DocumentationView(p: DocumentationViewProps) {
         <Reader title="Contents of the document" chapters={DOC_CHAPTERS.map((c) => ({ id: c.id, title: c.nav }))} names="Show SAP names" placeholder="for example: price" data-doc-reader="">
           <Chapter {...ch('short')} text={<span data-doc-does="">{page.answer.does.map((s) => s.text).join(' ') || 'The process description of this program, read from its code.'}</span>}>
             <div data-doc-answer-facts="">
-              <KeyValues rows={short} />
+              <KeyValues lined items={short.map((r) => ({ label: r.term, value: <WithLines text={r.text} lines={r.lines} /> }))} />
             </div>
             {p.sourceLine ? <p data-doc-source-line="" className="u3-sub mt-3">{p.sourceLine}</p> : null}
           </Chapter>

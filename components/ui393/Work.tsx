@@ -1,10 +1,10 @@
 'use client';
 
 import React, { useState } from 'react';
-import Link from 'next/link';
 import { ChevronRight, File as FileIcon } from 'lucide-react';
 import CcCodeSurface, { type CcCodeLine } from '@/components/cc/CodeSurface';
 import { WithLines } from './LineChip';
+import { Segmented } from './Filters';
 import type { Lines } from './Parts';
 
 type Data = { [data: `data-${string}`]: string | undefined };
@@ -25,19 +25,6 @@ export function StageStrip({ label, items, ...data }: { label: string; items: Re
         </li>
       ))}
     </ol>
-  );
-}
-
-/** One answer of two to five, in one frame: a filter, a reader. The selected one is ink. */
-export function Segments<T extends string>({ label, value, options, onChange }: { label: string; value: T; options: ReadonlyArray<{ value: T; label: string }>; onChange: (value: T) => void }) {
-  return (
-    <div role="group" aria-label={label} className="u3-segs">
-      {options.map((o) => (
-        <button key={o.value} type="button" data-segment={o.value} aria-pressed={o.value === value} onClick={() => onChange(o.value)}>
-          {o.label}
-        </button>
-      ))}
-    </div>
   );
 }
 
@@ -160,7 +147,8 @@ export function CodeCompare({
         ))}
       </div>
       <div className="u3-tabs">
-        <Segments
+        <Segmented
+          dataName="segment"
           label="Old or new code"
           value={side}
           options={[
@@ -201,7 +189,7 @@ export function Meter({ done, bad = 0, total, what }: { done: number; bad?: numb
           of {total} {what}
         </small>
       </strong>
-      <span className="u3-meter" role="img" aria-label={label}>
+      <span className="u3-donebar" role="img" aria-label={label}>
         {total <= 60 ? (
           Array.from({ length: total }, (_, i) => <i key={i} data-tone={i < done - bad ? 'ok' : i < done ? 'bad' : undefined} />)
         ) : (
@@ -234,7 +222,7 @@ export function CaseCard({ eyebrow, title, steps, hint, children, note }: { eyeb
             ))}
           </ul>
           {hint ? (
-            <p className="u3-hint">
+            <p className="u3-case-hint">
               <b>{hint.title}</b> {hint.text}
             </p>
           ) : null}
@@ -335,33 +323,6 @@ export function ActionNote({ children, ...data }: { children: React.ReactNode } 
     <p {...data} className="u3-actnote">
       {children}
     </p>
-  );
-}
-
-/** A box to tick at the end of a workbench's foot. */
-export function CheckBox({ label, checked, onChange }: { label: string; checked: boolean; onChange: (checked: boolean) => void }) {
-  return (
-    <label className="u3-check">
-      <input type="checkbox" checked={checked} onChange={(e) => onChange(e.target.checked)} />
-      {label}
-    </label>
-  );
-}
-
-/** A link inside a sentence, a table cell or a row of links. `onClick` runs beside it (opening the place it jumps to);
- *  an address outside the site opens in a tab of its own. */
-export function InlineLink({ href, onClick, children, ...data }: { href: string; onClick?: () => void; children: React.ReactNode } & Data) {
-  const out = href.startsWith('http');
-  if (out || href.startsWith('#') || href.startsWith('mailto:'))
-    return (
-      <a {...data} href={href} onClick={onClick} className="u3-inlink" {...(out ? { target: '_blank', rel: 'noopener noreferrer' } : {})}>
-        {children}
-      </a>
-    );
-  return (
-    <Link {...data} href={href} onClick={onClick} className="u3-inlink">
-      {children}
-    </Link>
   );
 }
 

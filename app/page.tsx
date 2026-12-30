@@ -23,7 +23,7 @@ import {
   FoldList,
   ForItFold,
   ForReaders,
-  InlineLink,
+  WordLink,
   LevelMark,
   LineMark,
   LinkRow,
@@ -476,7 +476,7 @@ export default function Home() {
                       <div>
                         <h3>{sentence?.text ?? r.plain}</h3>
                         <p>
-                          <LineMark line={r.line} />
+                          <LineMark>{`L${r.line}`}</LineMark>
                           <code>{r.label}</code>
                           <CcProvenanceChip value="reconstructed" />
                           {sentence && <span>{sentence.effect}</span>}
@@ -519,11 +519,11 @@ export default function Home() {
               </ul>
             </ForItFold>
             <LinkRow>
-              <InlineLink href={SHOWCASE}>The map and the rules in the demo →</InlineLink>
-              <InlineLink href="/features/process-blueprints">Process blueprints</InlineLink>
-              <InlineLink href="/abap-custom-code-analysis">ABAP code analysis</InlineLink>
-              <InlineLink href="/features/extensibility-routing">Extensibility routing</InlineLink>
-              <InlineLink href="/features/cloudification-catalog">Cloudification catalog</InlineLink>
+              <WordLink href={SHOWCASE}>The map and the rules in the demo →</WordLink>
+              <WordLink href="/features/process-blueprints">Process blueprints</WordLink>
+              <WordLink href="/abap-custom-code-analysis">ABAP code analysis</WordLink>
+              <WordLink href="/features/extensibility-routing">Extensibility routing</WordLink>
+              <WordLink href="/features/cloudification-catalog">Cloudification catalog</WordLink>
             </LinkRow>
           </div>
         </section>
@@ -563,13 +563,13 @@ export default function Home() {
                           <p key={o.code} className="lp-obj">
                             {o.label && <span>{o.label}</span>}
                             {withPage.has(o.code) ? (
-                              <InlineLink href={catalogHref(o.code)}>
+                              <WordLink href={catalogHref(o.code)}>
                                 <code>{o.code}</code>
-                              </InlineLink>
+                              </WordLink>
                             ) : (
                               <code>{o.code}</code>
                             )}
-                            <LineMark line={o.line} />
+                            <LineMark>{`L${o.line}`}</LineMark>
                             {o.source === 'catalog' ? <CcProvenanceChip value="imported" note="SAP release data" /> : <CcProvenanceChip value="reconstructed" />}
                           </p>
                         ))
@@ -616,7 +616,7 @@ export default function Home() {
                 <li>
                   The free SAP object catalog shows each object&apos;s release state, level and successor, without an
                   account: {catalogObjects} classified, synced {facts.catalogSyncDate}.{' '}
-                  <InlineLink href="/catalog">Open the SAP object catalog →</InlineLink>
+                  <WordLink href="/catalog">Open the SAP object catalog →</WordLink>
                 </li>
                 <li>
                   Target platforms: SAP S/4HANA Cloud Public Edition (part of SAP Cloud ERP) keeps level A only; SAP Cloud
@@ -625,11 +625,11 @@ export default function Home() {
               </ul>
             </ForItFold>
             <LinkRow>
-              <InlineLink href="/clean-core-explained">Clean core, explained without the jargon →</InlineLink>
-              <InlineLink href="/method/levels">How levels are assigned</InlineLink>
-              <InlineLink href="/sap-clean-core-object-classification">Object classification A–D</InlineLink>
-              <InlineLink href="/clean-core-score">Clean Core Score</InlineLink>
-              <InlineLink href="/knowledge">Knowledge base</InlineLink>
+              <WordLink href="/clean-core-explained">Clean core, explained without the jargon →</WordLink>
+              <WordLink href="/method/levels">How levels are assigned</WordLink>
+              <WordLink href="/sap-clean-core-object-classification">Object classification A–D</WordLink>
+              <WordLink href="/clean-core-score">Clean Core Score</WordLink>
+              <WordLink href="/knowledge">Knowledge base</WordLink>
             </LinkRow>
           </div>
         </section>
@@ -676,7 +676,7 @@ export default function Home() {
                   <p className="lp-text">{s.text}</p>
                   {s.link ? (
                     <p className="lp-more">
-                      <InlineLink href={s.link.href}>{s.link.label}</InlineLink>
+                      <WordLink href={s.link.href}>{s.link.label}</WordLink>
                     </p>
                   ) : null}
                 </li>
@@ -692,12 +692,12 @@ export default function Home() {
               <p>The first rule that applies wins. Why 13 months: period-end and year-end programs run once a year.</p>
             </ForItFold>
             <LinkRow>
-              <InlineLink href={`${SHOWCASE}/transformation`}>See every tool in the demo →</InlineLink>
-              <InlineLink href="/how-it-works">How it works, and its limits</InlineLink>
-              <InlineLink href="/features/rap-cap-engine">RAP and CAP drafts</InlineLink>
-              <InlineLink href="/features/modernization-assessment">Modernization assessment</InlineLink>
-              <InlineLink href="/features/audit-evidence">Audit evidence</InlineLink>
-              <InlineLink href="/whitepaper">Whitepaper</InlineLink>
+              <WordLink href={`${SHOWCASE}/transformation`}>See every tool in the demo →</WordLink>
+              <WordLink href="/how-it-works">How it works, and its limits</WordLink>
+              <WordLink href="/features/rap-cap-engine">RAP and CAP drafts</WordLink>
+              <WordLink href="/features/modernization-assessment">Modernization assessment</WordLink>
+              <WordLink href="/features/audit-evidence">Audit evidence</WordLink>
+              <WordLink href="/whitepaper">Whitepaper</WordLink>
             </LinkRow>
           </div>
         </section>
@@ -755,7 +755,7 @@ export default function Home() {
                       <Check size={18} aria-hidden="true" />
                       <span>
                         <b>{item.title}</b>
-                        <InlineLink href={source.href}>{source.label}</InlineLink>
+                        <WordLink href={source.href}>{source.label}</WordLink>
                       </span>
                     </li>
                   );
@@ -786,7 +786,7 @@ export default function Home() {
                     .slice(0, 8)
                     .map((o) => (
                       <li key={o.name}>
-                        {withPage.has(o.name) ? <InlineLink href={`/catalog/${objectToSlug(o.name)}`}>{o.name}</InlineLink> : <span>{o.name}</span>}
+                        {withPage.has(o.name) ? <WordLink href={`/catalog/${objectToSlug(o.name)}`}>{o.name}</WordLink> : <span>{o.name}</span>}
                         <ArrowRight size={15} aria-hidden="true" />
                         <code>{o.successor}</code>
                       </li>
@@ -849,7 +849,7 @@ export default function Home() {
                     text: (
                       <>
                         The source code is public, including the security rules (firestore.rules) and the security model in
-                        SECURITY.md: <InlineLink href={REPO}>github.com/sonnyfrenzel-rgb/clean-core.io</InlineLink>.
+                        SECURITY.md: <WordLink href={REPO}>github.com/sonnyfrenzel-rgb/clean-core.io</WordLink>.
                       </>
                     ),
                   },
@@ -874,11 +874,11 @@ export default function Home() {
               </div>
             </ForItFold>
             <LinkRow>
-              <InlineLink href="/verify-pack">Verify an audit pack →</InlineLink>
-              <InlineLink href="/reference-analysis">Open the reference run</InlineLink>
-              <InlineLink href={SECURITY_MODEL_URL}>SECURITY.md on GitHub</InlineLink>
-              <InlineLink href={architectureUrl}>Architecture</InlineLink>
-              <InlineLink href="/trust">Trust and privacy</InlineLink>
+              <WordLink href="/verify-pack">Verify an audit pack →</WordLink>
+              <WordLink href="/reference-analysis">Open the reference run</WordLink>
+              <WordLink href={SECURITY_MODEL_URL}>SECURITY.md on GitHub</WordLink>
+              <WordLink href={architectureUrl}>Architecture</WordLink>
+              <WordLink href="/trust">Trust and privacy</WordLink>
             </LinkRow>
           </div>
         </section>
@@ -999,7 +999,7 @@ export default function Home() {
                     <p data-faq-answer="">{f.a}</p>
                     {f.more && (
                       <p>
-                        <InlineLink href={f.more.href}>{f.more.label}</InlineLink>
+                        <WordLink href={f.more.href}>{f.more.label}</WordLink>
                       </p>
                     )}
                   </div>

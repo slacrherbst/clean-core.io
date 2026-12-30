@@ -96,11 +96,10 @@ test.describe('an example started for the Public Edition', () => {
     const list = page.locator('[data-cc-workspace]');
     await expect(list).toBeVisible({ timeout: 90000 });
     const choice = list.locator('[data-target-edition-choice]');
-    // Visibly preselected, as one line — a one-click start still works
-    // (roadmap 3.0.21 (12): "Assessed against SAP Cloud ERP Private · Change").
+    // Visibly preselected, both answers open: a one-click start still works (3.9.3).
     await expect(choice).toHaveAttribute('data-target-edition', 'private');
-    await expect(choice.locator('[data-target-edition-line]')).toContainText(`Assessed against ${CLOUD_ERP_PRIVATE}`);
-    await choice.locator('[data-target-edition-change]').click();
+    await expect(choice.locator('[data-target-edition-option="private"]')).toHaveAttribute('data-selected', 'true');
+    await expect(choice.locator('[data-target-edition-option="private"]')).toContainText(CLOUD_ERP_PRIVATE);
     await choice.locator('[data-target-edition-option="public"]').click();
     await expect(choice).toHaveAttribute('data-target-edition', 'public');
 

@@ -238,6 +238,8 @@ export interface ProcessMapProps {
    * `BpmnEditor` unread.
    */
   exportable?: boolean;
+  /** False in the public demo, which stores nothing: the outline then opens and closes for this visit only. */
+  remembers?: boolean;
   /**
    * Whether the signed-in account may save a revision — the owner. Default
    * `true` (the demo edits in the browser). An invited reader gets *Edit model*
@@ -301,6 +303,7 @@ export default function ProcessMap({
   canvasControls = false,
   projectId = null,
   exportable = true,
+  remembers = true,
   draftHolder,
   canEdit = true,
   nameArrival = null,
@@ -402,7 +405,7 @@ export default function ProcessMap({
   const outlineKey = page ? OUTLINE_PAGE_KEY : OUTLINE_KEY;
   const [outlineOpen, setOutlineOpen] = useState<boolean>(() => {
     try {
-      const kept = window.localStorage.getItem(outlineKey);
+      const kept = remembers ? window.localStorage.getItem(outlineKey) : null;
       if (kept === 'open' || kept === 'closed') return kept === 'open';
     } catch {
       /* no storage: the default below */
@@ -422,7 +425,7 @@ export default function ProcessMap({
   const toggleOutline = useCallback(() => {
     const opening = !outlineOpen;
     try {
-      window.localStorage.setItem(outlineKey, opening ? 'open' : 'closed');
+      if (remembers) window.localStorage.setItem(outlineKey, opening ? 'open' : 'closed');
     } catch {
       /* the choice holds for this visit */
     }
@@ -438,7 +441,7 @@ export default function ProcessMap({
       if (!onScreen) column.scrollIntoView({ block: 'start' });
       column.focus({ preventScroll: true });
     });
-  }, [outlineOpen, stage, outlineKey]);
+  }, [outlineOpen, stage, outlineKey, remembers]);
   /** The keyboard hint, behind the map's help button rather than in a column of its own. */
   const [helpOpen, setHelpOpen] = useState(false);
   const [highlight, setHighlight] = useState<PathHighlight>('none');

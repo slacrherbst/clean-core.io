@@ -1,10 +1,10 @@
 'use client';
 
 import React from 'react';
-import CcCheckbox from '@/components/cc/Checkbox';
-import CcRadioGroup from '@/components/cc/RadioGroup';
-import CcSwitch from '@/components/cc/Switch';
-import CcMessageStrip from '@/components/cc/MessageStrip';
+import { FieldGap, Hint, SwitchLine } from '@/components/ui393/Forms';
+import { Segmented } from '@/components/ui393/Filters';
+import { Strip, WordLink } from '@/components/ui393/Page';
+import { Tick } from '@/components/ui393/NamedLines';
 import {
   AUTO_STEPS_SWITCH_LABEL,
   BYOK_ADDENDUM_ACCEPT_TEXT,
@@ -28,15 +28,17 @@ import { PROVIDER_LABEL, providerSuspendedMessage, type ModelKeyProvider } from 
 export function OwnKeyNotices({ provider }: { provider: ModelKeyProvider }) {
   const notices = OWN_KEY_NOTICES[provider];
   return (
-    <div data-own-key-notices={provider} className="flex min-w-0 flex-col gap-2 rounded-cc-card border border-cc-line bg-cc-surface p-3">
-      {notices.field ? <p className="m-0 cc-text-cell font-medium text-cc-ink">{notices.field}</p> : null}
-      <ul className="m-0 flex list-none flex-col gap-2 p-0">
-        {notices.points.map((point) => (
-          <li key={point.title} className="cc-text-cell text-cc-ink-muted">
-            <strong className="font-semibold text-cc-ink">{point.title}:</strong> {point.text}
-          </li>
-        ))}
-      </ul>
+    <div data-own-key-notices={provider}>
+      {notices.field ? (
+        <Hint>
+          <b>{notices.field}</b>
+        </Hint>
+      ) : null}
+      {notices.points.map((point) => (
+        <Hint key={point.title}>
+          <b>{point.title}:</b> {point.text}
+        </Hint>
+      ))}
     </div>
   );
 }
@@ -63,19 +65,20 @@ export function ByokAddendumAcceptance({
   const shown = language === 'de' ? 'clean-core.io/terms/byok-addendum/de' : 'clean-core.io/terms/byok-addendum';
   const [before, after] = text.split(shown);
   return (
-    <div data-byok-addendum={language} className="flex min-w-0 flex-col gap-2">
-      <CcRadioGroup
-        legend="Language version of the agreement"
+    <FieldGap data-byok-addendum={language}>
+      <Segmented
+        label="Language version of the agreement"
+        dataName="byok-addendum-language"
         options={BYOK_ADDENDUM_LANGUAGES.map((l) => ({ value: l, label: BYOK_ADDENDUM_LANGUAGE_LABEL[l] }))}
         value={language}
         onChange={(l) => {
+          if (disabled || l === language) return;
           onLanguage(l);
           // A tick belongs to the wording it was given for.
           onChange(false);
         }}
-        disabled={disabled}
       />
-      <CcCheckbox
+      <Tick
         data-byok-addendum-accept=""
         checked={checked}
         onChange={onChange}
@@ -84,14 +87,14 @@ export function ByokAddendumAcceptance({
         label={
           <span lang={language}>
             {before}
-            <a href={BYOK_ADDENDUM_PATH[language]} target="_blank" rel="noopener noreferrer" className="underline">
+            <WordLink external newTab href={BYOK_ADDENDUM_PATH[language]}>
               {shown}
-            </a>
+            </WordLink>
             {after}
           </span>
         }
       />
-    </div>
+    </FieldGap>
   );
 }
 
@@ -111,34 +114,29 @@ export function OwnKeyAutoSteps({
   onChange: (on: boolean) => void;
 }) {
   return (
-    <div data-own-key-auto-steps={checked ? 'on' : 'off'}>
-      <CcSwitch
-        label={AUTO_STEPS_SWITCH_LABEL}
-        checked={checked}
-        onChange={onChange}
-        disabled={busy || (!tested && !checked)}
-        help={autoStepsNotice(PROVIDER_LABEL[provider])}
-        message={tested ? undefined : 'Test your key first: automatic steps can be switched on only for a key that passed its test.'}
-      />
-    </div>
+    <FieldGap data-own-key-auto-steps={checked ? 'on' : 'off'}>
+      <SwitchLine label={<b>{AUTO_STEPS_SWITCH_LABEL}</b>} checked={checked} onChange={onChange} disabled={busy || (!tested && !checked)} />
+      <Hint>{autoStepsNotice(PROVIDER_LABEL[provider])}</Hint>
+      {tested ? null : <Hint>Test your key first: automatic steps can be switched on only for a key that passed its test.</Hint>}
+    </FieldGap>
   );
 }
 
 /** The stored key has not passed a test: it does not count as configured. */
 export function OwnKeyUntested() {
   return (
-    <CcMessageStrip state="warning" headline="The key has not passed a test yet">
+    <Strip tone="warning" title="The key has not passed a test yet">
       Your key is stored, but it counts as configured only once it passes a test — until then, the free-run limit applies and automatic steps
       stay off. Choose “Test the key”.
-    </CcMessageStrip>
+    </Strip>
   );
 }
 
 /** T01 — the operator switched the key's provider off. */
 export function OwnKeyProviderSuspended({ provider, notice }: { provider: ModelKeyProvider; notice?: string | null }) {
   return (
-    <CcMessageStrip state="warning" headline={`Calls to ${PROVIDER_LABEL[provider]} are switched off`}>
+    <Strip tone="warning" title={`Calls to ${PROVIDER_LABEL[provider]} are switched off`}>
       {notice || providerSuspendedMessage(provider)}
-    </CcMessageStrip>
+    </Strip>
   );
 }

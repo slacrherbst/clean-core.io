@@ -177,21 +177,6 @@ export function Chapter({ id, n, title, text, children, ...data }: { id: string;
   );
 }
 
-export function KeyValues({ rows }: { rows: ReadonlyArray<{ term: string; text: string; lines?: Lines }> }) {
-  return (
-    <dl className="u3-kv">
-      {rows.map((r) => (
-        <div key={r.term}>
-          <dt>{r.term}</dt>
-          <dd>
-            <WithLines text={r.text} lines={r.lines} />
-          </dd>
-        </div>
-      ))}
-    </dl>
-  );
-}
-
 /** A picture of the document with its caption. */
 export function Figure({ caption, children }: { caption: React.ReactNode; children: React.ReactNode }) {
   return (

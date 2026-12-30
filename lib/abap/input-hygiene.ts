@@ -1,5 +1,7 @@
 import { engineReads340Apply } from './engine-reads-340-gate';
 import { engineReads380Apply } from './engine-reads-380-gate';
+import { engineReads392Apply } from './engine-reads-392-gate';
+import { withFromInDeletes } from './delete-without-from';
 
 /**
  * Input hygiene before the engine reads a source — release 3.4.0 (engine review of 22.11.2026, gated
@@ -95,8 +97,9 @@ export function nativeSchemas(code: string): NativeSchemas {
   };
 }
 
-/** The source as the given engine reads it: cleaned from 3.4.0, without schemas in native SQL from 3.8.0, untouched before. */
+/** The source as the given engine reads it: cleaned from 3.4.0, without schemas in native SQL from 3.8.0, `DELETE dbtab WHERE` with its FROM from 3.9.2, untouched before. */
 export function sourceForEngine(code: string, engineVersion: string | null): string {
   const clean = engineReads340Apply(engineVersion) ? cleanSource(code) : code;
-  return engineReads380Apply(engineVersion) ? withoutNativeSchemas(clean) : clean;
+  const native = engineReads380Apply(engineVersion) ? withoutNativeSchemas(clean) : clean;
+  return engineReads392Apply(engineVersion) ? withFromInDeletes(native) : native;
 }

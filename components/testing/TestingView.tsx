@@ -20,7 +20,7 @@ import {
   Pill,
   Section,
   SectionRows,
-  Segments,
+  Segmented,
   UiButton,
   WithLines,
   Workbench,
@@ -180,7 +180,8 @@ export default function TestingView(p: TestingViewProps) {
             }
             list={
               <>
-                <Segments
+                <Segmented
+                  dataName="segment"
                   label="Which cases"
                   value={filter}
                   options={[

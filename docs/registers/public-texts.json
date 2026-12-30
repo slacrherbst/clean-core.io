@@ -772,6 +772,27 @@
       "executed": "2026-09-24"
     },
     {
+      "path": "components/ui393/README.md",
+      "kind": "doc",
+      "purpose": "The parts every screen of 3.9.3 is built from, and the rules for using them",
+      "audience": "Developers, coding agents",
+      "saysToday": "One view for product and demo, the shape of a page, the table of parts, the rules.",
+      "wrongWith30": [],
+      "decision": "keep",
+      "reason": "Working instruction next to the code it describes; DESIGN.md §2.13 points here.",
+      "effort": "none",
+      "guard": {
+        "removed": "check",
+        "terms": "check"
+      },
+      "referencedBy": [
+        "DESIGN.md"
+      ],
+      "measured": {
+        "lines": 93
+      }
+    },
+    {
       "path": "docs/ARCHITECTURE.md",
       "kind": "docs",
       "purpose": "Architecture and runbook (the deep reference next to CLAUDE.md)",

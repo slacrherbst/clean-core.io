@@ -50,7 +50,6 @@ const PAGE = (stage: string) => `app/(app)/project/[projectId]/${stage}/page.tsx
 const BAR_CALLERS = [
   'components/analyze/EvidenceFindingsTable.tsx', // AnalyzeAnchorBar — Analyze's demo
   'components/workspace/ItAnswers.tsx', // the IT view (ADR-086)
-  'app/(app)/settings/page.tsx', // Profile settings in the tools' family (ADR-139 (3))
   // Analyze's three views carry none since 3.9.3 (ADR-153): the opening card's buttons lead to the sections, the rest is folded.
 ];
 
@@ -107,9 +106,11 @@ test.describe('one bar', () => {
     // A hand-made anchor bar marks its link `aria-current="location"`; only the
     // one bar may (the landing page's process explorer is a breadcrumb).
     const ownBars = files.filter(
-      (f) => f !== 'components/PageAnchorBar.tsx' && !f.startsWith('components/landing/') && /aria-current=\{[^}]*'location'/.test(code(f)),
+      (f) => f !== 'components/PageAnchorBar.tsx' && f !== 'components/ui393/AnchorChips.tsx' && !f.startsWith('components/landing/') && /aria-current=\{[^}]*'location'/.test(code(f)),
     );
     expect(ownBars, 'a tool draws an anchor bar of its own').toEqual([]);
+    // The kit's row of section links is for a page outside the tools (DESIGN.md §2.13): Profile settings, and nobody else yet.
+    expect(files.filter((f) => /<AnchorChips\b/.test(code(f)))).toEqual(['app/(app)/settings/page.tsx']);
     for (const gone of ['components/testing/SectionAnchorBar.tsx']) expect(fs.existsSync(path.resolve(ROOT, gone)), gone).toBe(false);
 
     // No tool of the seven draws one since 3.9.3 (the screen kit's opening card and the Reader's contents replace it).

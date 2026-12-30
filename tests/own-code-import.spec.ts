@@ -252,10 +252,12 @@ test.describe('own code: the handoff to Analyze', () => {
   });
 
   test('the new-project page creates nothing for own code', () => {
-    const np = read('components/workspace/NewProject.tsx');
-    expect(np).not.toContain('Untitled project');
-    expect(np).toContain("router.push('/admin/new-project/upload')");
-    // The upload page writes exactly one project, with its source, on start.
+    // Both addresses draw the one page "Add a program" since 3.9.3; the route itself creates nothing.
+    for (const rel of ['app/(app)/admin/new-project/page.tsx', 'app/(app)/admin/new-project/upload/page.tsx']) {
+      expect(read(rel), rel).toContain('OwnCodeImport');
+      expect(read(rel), rel).not.toMatch(/createWithinCeiling|addDoc|Untitled project/);
+    }
+    // The page writes exactly one project, with its source, on start.
     const page = read('components/workspace/OwnCodeImport.tsx');
     // Through the write ceiling's create path (SEC-2026-758), never a bare addDoc.
     expect(page.match(/createWithinCeiling\(/g)?.length).toBe(1);

@@ -385,7 +385,8 @@ test.describe('Delivery: the package carries the step list as a document', () =>
     expect(phase(p, 'delivery')).toMatchObject({ state: 'partial', detail: 'Review material only: key-user checks not recorded as run.', proven: false });
     expect(phase(project(), 'delivery')).toMatchObject({ state: 'partial', detail: 'Review material only: key-user checks not recorded as run, no documentation.' });
     const page = read('app/(app)/project/[projectId]/delivery/page.tsx');
-    expect(page).toMatch(/facts: \{ \.\.\.facts, keyUser\b[^}]*\},/);
+    // The value itself, never `keyUser: null`.
+    expect(page).toMatch(/facts: \{ \.\.\.facts, keyUser(?:, [^}:]+)* \},/);
   });
 });
 

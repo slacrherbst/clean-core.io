@@ -1,10 +1,7 @@
 'use client';
 
 import React, { useCallback, useEffect, useState } from 'react';
-import CcButton from '@/components/cc/Button';
-import CcCard from '@/components/cc/Card';
-import CcField from '@/components/cc/Field';
-import CcMessageStrip from '@/components/cc/MessageStrip';
+import { Actions, Card, CardTitle, FieldGap, Hint, PlainRows, Strip, TextField, UiButton } from '@/components/ui393';
 import { portfolioApi } from '@/lib/portfolio/client';
 import { wt, portfolioReaderSees, portfolioWaitingSince } from '@/lib/workspace-messages';
 import { formatTextDate } from '@/lib/format';
@@ -92,110 +89,71 @@ export default function SharePanel({ selectionId, names }: { selectionId: string
     }
   };
 
+  const access = (rows: ReadonlyArray<{ id: string; email: string; projectIds: string[]; expiresAt?: string }>) => (
+    <PlainRows
+      items={rows.map((r) => ({
+        key: r.id,
+        name: r.email,
+        text: (
+          <>
+            <span data-portfolio-share-sees={r.projectIds.length}>{portfolioReaderSees(r.projectIds.length, total)}</span>
+            {r.expiresAt ? ` · ${portfolioWaitingSince(formatTextDate(r.expiresAt) ?? r.expiresAt)}` : null}
+          </>
+        ),
+        action: <UiButton onClick={() => void withdraw(r.id)}>{wt('portfolio.shareWithdraw')}</UiButton>,
+      }))}
+    />
+  );
+
   return (
-    <CcCard title={wt('portfolio.shareTitle')} level={2}>
-      <div className="flex flex-col gap-3" data-portfolio-share={selectionId}>
-        <p className="m-0 text-[13px] font-semibold text-cc-ink" data-portfolio-share-scope="">
-          {wt('portfolio.shareScope')}
-        </p>
-        <p className="m-0 text-[12px] font-medium text-cc-ink-muted">{wt('portfolio.shareLimits')}</p>
-        <p className="m-0 text-[12px] font-medium text-cc-ink-muted" data-portfolio-share-snapshot="">
-          {wt('portfolio.shareSnapshot')}
-        </p>
-        <div className="flex flex-wrap items-end gap-2">
-          <div className="min-w-[240px] flex-1">
-            <CcField label={wt('portfolio.shareEmail')}>
-              {(c) => (
-                <input
-                  id={c.id}
-                  type="email"
-                  value={email}
-                  autoComplete="off"
-                  aria-describedby={c.describedBy}
-                  className={c.className}
-                  data-portfolio-share-email=""
-                  onChange={(e) => setEmail(e.target.value)}
-                />
-              )}
-            </CcField>
-          </div>
-          <CcButton variant="primary" busy={busy} disabled={busy || !email.trim()} onClick={() => void invite()} data-portfolio-share-send="">
-            {wt('portfolio.shareSend')}
-          </CcButton>
-        </div>
-        {sent ? (
-          <CcMessageStrip state="success" announce>
-            {wt('portfolio.shareSent')}
-          </CcMessageStrip>
-        ) : null}
-        {released ? (
-          <CcMessageStrip state="success" announce>
-            {wt('portfolio.shareReleased')}
-          </CcMessageStrip>
-        ) : null}
-        {error ? (
-          <CcMessageStrip state="error" announce>
-            {error}
-          </CcMessageStrip>
-        ) : null}
-        {list && list.unreleased.length > 0 ? (
-          <div data-portfolio-share-unreleased="">
-            <h3 className="m-0 mb-1 text-[12px] font-semibold uppercase tracking-[0.06em] text-cc-ink-muted">{wt('portfolio.shareUnreleasedTitle')}</h3>
-            <ul className="m-0 mb-2 flex list-none flex-col gap-1 p-0">
-              {list.unreleased.map((id) => (
-                <li key={id} className="truncate text-[12px] font-medium text-cc-ink">
-                  {names[id] ?? id}
-                </li>
-              ))}
-            </ul>
-            {/* Legal texts Fassung 1.1 (privacy policy section 8): releasing is
-                sharing, so the reader's view is said here too, object names included. */}
-            <p className="m-0 mb-2 text-[12px] font-medium text-cc-ink-muted" data-portfolio-share-release-scope="">
-              {wt('portfolio.shareScope')}
-            </p>
-            <CcButton density="compact" busy={busy} disabled={busy} onClick={() => void release()} data-portfolio-share-release="">
+    <Card pad data-portfolio-share={selectionId}>
+      <CardTitle>{wt('portfolio.shareTitle')}</CardTitle>
+      <Hint>
+        <b data-portfolio-share-scope="">{wt('portfolio.shareScope')}</b>
+      </Hint>
+      <Hint>{wt('portfolio.shareLimits')}</Hint>
+      <Hint>
+        <span data-portfolio-share-snapshot="">{wt('portfolio.shareSnapshot')}</span>
+      </Hint>
+      <FieldGap>
+        <TextField label={wt('portfolio.shareEmail')} type="email" value={email} autoComplete="off" data-portfolio-share-email="" onChange={setEmail} />
+      </FieldGap>
+      <Actions>
+        <UiButton variant="primary" busy={busy} disabled={busy || !email.trim()} onClick={() => void invite()} data-portfolio-share-send="">
+          {wt('portfolio.shareSend')}
+        </UiButton>
+      </Actions>
+      {sent ? <Strip tone="success" announce>{wt('portfolio.shareSent')}</Strip> : null}
+      {released ? <Strip tone="success" announce>{wt('portfolio.shareReleased')}</Strip> : null}
+      {error ? <Strip tone="error" announce>{error}</Strip> : null}
+      {list && list.unreleased.length > 0 ? (
+        <FieldGap data-portfolio-share-unreleased="">
+          <CardTitle>{wt('portfolio.shareUnreleasedTitle')}</CardTitle>
+          <PlainRows items={list.unreleased.map((id) => ({ key: id, name: names[id] ?? id }))} />
+          {/* Legal texts Fassung 1.1 (privacy policy section 8): releasing is
+              sharing, so the reader's view is said here too, object names included. */}
+          <Hint>
+            <span data-portfolio-share-release-scope="">{wt('portfolio.shareScope')}</span>
+          </Hint>
+          <Actions>
+            <UiButton busy={busy} disabled={busy} onClick={() => void release()} data-portfolio-share-release="">
               {wt('portfolio.shareRelease')}
-            </CcButton>
-          </div>
-        ) : null}
-        {list && list.waiting.length > 0 ? (
-          <div>
-            <h3 className="m-0 mb-1 text-[12px] font-semibold uppercase tracking-[0.06em] text-cc-ink-muted">{wt('portfolio.shareWaiting')}</h3>
-            <ul className="m-0 flex list-none flex-col gap-1 p-0">
-              {list.waiting.map((w) => (
-                <li key={w.id} className="flex items-center gap-2 text-[12px] font-medium text-cc-ink">
-                  <span className="min-w-0 flex-1 truncate">{w.email}</span>
-                  <span className="text-cc-ink-muted" data-portfolio-share-sees={w.projectIds.length}>
-                    {portfolioReaderSees(w.projectIds.length, total)}
-                  </span>
-                  <span className="text-cc-ink-muted">{portfolioWaitingSince(formatTextDate(w.expiresAt) ?? w.expiresAt)}</span>
-                  <CcButton density="compact" variant="ghost" onClick={() => void withdraw(w.id)}>
-                    {wt('portfolio.shareWithdraw')}
-                  </CcButton>
-                </li>
-              ))}
-            </ul>
-          </div>
-        ) : null}
-        {list && list.readers.length > 0 ? (
-          <div>
-            <h3 className="m-0 mb-1 text-[12px] font-semibold uppercase tracking-[0.06em] text-cc-ink-muted">{wt('portfolio.shareReaders')}</h3>
-            <ul className="m-0 flex list-none flex-col gap-1 p-0">
-              {list.readers.map((r) => (
-                <li key={r.id} className="flex items-center gap-2 text-[12px] font-medium text-cc-ink">
-                  <span className="min-w-0 flex-1 truncate">{r.email}</span>
-                  <span className="text-cc-ink-muted" data-portfolio-share-sees={r.projectIds.length}>
-                    {portfolioReaderSees(r.projectIds.length, total)}
-                  </span>
-                  <CcButton density="compact" variant="ghost" onClick={() => void withdraw(r.id)}>
-                    {wt('portfolio.shareWithdraw')}
-                  </CcButton>
-                </li>
-              ))}
-            </ul>
-          </div>
-        ) : null}
-      </div>
-    </CcCard>
+            </UiButton>
+          </Actions>
+        </FieldGap>
+      ) : null}
+      {list && list.waiting.length > 0 ? (
+        <FieldGap>
+          <CardTitle>{wt('portfolio.shareWaiting')}</CardTitle>
+          {access(list.waiting)}
+        </FieldGap>
+      ) : null}
+      {list && list.readers.length > 0 ? (
+        <FieldGap>
+          <CardTitle>{wt('portfolio.shareReaders')}</CardTitle>
+          {access(list.readers)}
+        </FieldGap>
+      ) : null}
+    </Card>
   );
 }

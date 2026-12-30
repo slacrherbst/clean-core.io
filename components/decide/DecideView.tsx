@@ -230,6 +230,17 @@ export default function DecideView(p: DecideViewProps) {
                         <li key={k.name}>
                           <b>{k.name}.</b> <WithLines text={k.does} lines={k.lines} />
                           {k.check ? <span className="block">To check: {k.check}</span> : null}
+                          {k.sources.length > 0 ? (
+                            <span className="block" data-decide-source="">
+                              Known from:{' '}
+                              {k.sources.map((s, i) => (
+                                <React.Fragment key={`${s.label}${s.url}`}>
+                                  {i > 0 ? ', ' : ''}
+                                  {s.url ? <a href={s.url} target="_blank" rel="noopener noreferrer" className="underline underline-offset-2">{s.label}</a> : s.label}
+                                </React.Fragment>
+                              ))}
+                            </span>
+                          ) : null}
                         </li>
                       ))}
                     </ul>
@@ -288,7 +299,7 @@ export default function DecideView(p: DecideViewProps) {
                 <>
                   {p.pick.reason ? (
                     <div className="pt-2 pb-4" data-decide-reason="">
-                      <TextArea label={p.pick.reason.label} help={p.pick.reason.help} value={p.pick.reason.value} onChange={p.pick.reason.onChange} required maxLength={4000} />
+                      <TextArea label={p.pick.reason.label} hint={p.pick.reason.help} value={p.pick.reason.value} onChange={p.pick.reason.onChange} required maxLength={4000} />
                     </div>
                   ) : null}
                   <PickRow

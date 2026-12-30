@@ -13,7 +13,7 @@ export function PickList<T extends string>({ label, value, items, onPick, first 
   return (
     <div>
       <span className="u3-lab">{label}</span>
-      <ul className="u3-pick" aria-label={label}>
+      <ul className="u3-explorelist" aria-label={label}>
         {shown.map((i) => (
           <li key={i.value}>
             <button type="button" aria-current={i.value === value ? 'true' : undefined} onClick={() => onPick(i.value)}>
