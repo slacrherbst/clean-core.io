@@ -54,7 +54,6 @@ const PAGE = (stage: string) => `app/(app)/project/[projectId]/${stage}/page.tsx
 /** Every file that renders a `PageAnchorBar`, and nothing else may. */
 const BAR_CALLERS = [
   'components/analyze/EvidenceFindingsTable.tsx', // AnalyzeAnchorBar — Analyze's demo
-  'components/analyze/AnalyzeIt.tsx', // Analyze, IT — one page, code first (AB-9, ADR-140)
   'components/transformation/TransformationObjectPage.tsx', // Transformation and its demo
   'components/documentation/DocumentationOnePage.tsx', // Documentation and its demo (ADR-127)
   PAGE('testing'),
@@ -66,14 +65,15 @@ const BAR_CALLERS = [
   'components/tco/EconomicsObjectPage.tsx', // Economics and its demo (ADR-128)
   'components/workspace/ItAnswers.tsx', // the IT view (ADR-086)
   'app/(app)/settings/page.tsx', // Profile settings in the tools' family (ADR-139 (3))
-  'components/analyze/AnalyzeManagement.tsx', // Analyze, Management (AB-10, ADR-143)
+  // Analyze's three views carry none since 3.9.3 (ADR-153): the opening card's buttons lead to the sections, the rest is folded.
   'components/demo/DemoAnalyzeManagement.tsx', // its demo twin (journey review Q8, 26.11.2026)
 ];
 
 /** Where each tool draws its sections — the real page and its demo twin. */
-const RENDERERS: Record<keyof typeof PAGE_ANCHOR_IDS, { real: string[]; demo: string[]; demoIds: string[] }> = {
+const RENDERERS: Record<keyof typeof PAGE_ANCHOR_IDS, { real: string[] | null; demo: string[]; demoIds: string[] }> = {
   analyze: {
-    real: [PAGE('analyze'), 'components/analyze/AnalyzeIt.tsx', 'components/analyze/ItTouches.tsx', 'components/analyze/EvidenceFindingsTable.tsx'],
+    // The project page draws no bar since 3.9.3 (ADR-153); its places are held by `tests/analyze-it-one-page.spec.ts`.
+    real: null,
     demo: ['components/demo/DemoAnalyze.tsx', 'components/analyze/EvidenceFindingsTable.tsx'],
     // The demo has no model summary, and so no anchor for it. No anchor for the
     // score: it is the hero above the bar, the page's top (ADR-093).
@@ -197,7 +197,7 @@ test.describe('only ids that render', () => {
   for (const [tool, ids] of Object.entries(PAGE_ANCHOR_IDS) as Array<[keyof typeof PAGE_ANCHOR_IDS, Record<string, string>]>) {
     test(`${tool}: every section the bar can name is an element of the page — and of the demo`, () => {
       const r = RENDERERS[tool];
-      const missing = Object.values(ids).filter((id) => !rendersId(r.real, id));
+      const missing = r.real ? Object.values(ids).filter((id) => !rendersId(r.real!, id)) : [];
       expect(missing, `${tool}: anchors with no element on the page`).toEqual([]);
       const demoMissing = r.demoIds.map((k) => ids[k]).filter((id) => !rendersId(r.demo, id));
       expect(demoMissing, `${tool}: anchors with no element in the demo`).toEqual([]);
@@ -326,14 +326,13 @@ test.describe('one place', () => {
     // Analyze: the page draws it between the answer and the findings — in both
     // kinds of report — and the findings component no longer draws one inside
     // itself, where it stopped being sticky at the end of the list.
-    // Since 3.5.0 the IT page (`AnalyzeIt`, AB-9) draws the family's bar between the answer card and its first section;
-    // the page itself draws none.
+    // Since 3.9.3 (ADR-153) Analyze's views are built from the screen kit and carry no bar: the opening card's buttons
+    // lead to the sections, and what is long is folded.
     const analyze = code(PAGE('analyze'));
     expect(analyze).not.toMatch(/<AnalyzeAnchorBar\b|<PageAnchorBar\b/);
     expect(analyze.match(/<AnalyzeIt\b/g)?.length).toBe(1);
-    before('components/analyze/AnalyzeIt.tsx', /<PageAnchorBar\b/, 'id="analyze-moves"');
-    const itSrc = code('components/analyze/AnalyzeIt.tsx');
-    expect(itSrc.indexOf('<AnswerCard')).toBeLessThan(itSrc.indexOf('<PageAnchorBar'));
+    for (const rel of ['components/analyze/AnalyzeIt.tsx', 'components/analyze/view/ItView.tsx', 'components/analyze/view/ManagementView.tsx', 'components/analyze/view/BusinessView.tsx']) expect(code(rel), rel).not.toMatch(/<PageAnchorBar\b/);
+    expect(code('components/analyze/view/ItView.tsx')).toContain('jump={ANALYZE_IT_IDS.moves}');
     expect(code('components/demo/DemoAnalyze.tsx')).toMatch(/<AnalysisAnswer\b[\s\S]*?\/>[\s{}]*<AnalyzeAnchorBar\b[\s\S]*?\/>[\s{}]*<EvidenceFindingsTable\b/);
     const table = code('components/analyze/EvidenceFindingsTable.tsx');
     const body = table.slice(table.indexOf('export default function EvidenceFindingsTable'));

@@ -14,9 +14,13 @@ const read = (rel: string) => fs.readFileSync(path.resolve(ROOT, rel), 'utf8');
 const code = (rel: string) => read(rel).replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, '');
 
 test.describe('every page has a way on', () => {
-  test('Analyze IT: the card carries "Re-design this program" as its primary, for the owner of an analysed program', () => {
+  test('Analyze IT: the closing card carries "Re-design this program" as its primary, for the owner of an analysed program', () => {
     const src = code('components/analyze/AnalyzeIt.tsx');
-    expect(src).toMatch(/owner && hasRun \? \(\s*<CcLinkButton href=\{redesignPageHref\(projectId\)\} variant="primary" data-analyze-it-redesign="">\s*Re-design this program/);
+    // The page decides who may go on; the view (3.9.3, ADR-153) draws it, and says who can where the reader cannot.
+    expect(src).toContain('redesignHref={owner && hasRun ? redesignPageHref(projectId) : null}');
+    expect(src).toContain("redesignNote={hasRun ? wt('abiz.redesignReader') : null}");
+    const view = code('components/analyze/view/ItView.tsx');
+    expect(view.slice(view.indexOf('<Closing'))).toMatch(/\{p\.redesignHref \? \(\s*<UiButton variant="primary" href=\{p\.redesignHref\}[^\n]*data-analyze-it-redesign="">\s*Re-design this program/);
   });
 
   test('Analyze Business without a map: the owner is led to the re-run, never left on a sentence alone', () => {
@@ -56,6 +60,9 @@ test.describe('the views are perspectives, not people', () => {
   const FILES = [
     'lib/messages/rule-questions.ts',
     'components/analyze/AnalyzeIt.tsx',
+    'components/analyze/view/BusinessView.tsx',
+    'components/analyze/view/ItView.tsx',
+    'components/analyze/view/ManagementView.tsx',
     'lib/handover.ts',
     'app/(app)/project/[projectId]/design/page.tsx',
     'lib/messages/workspace-decision.ts',

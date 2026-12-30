@@ -363,6 +363,13 @@ const RE_BLUR = /(?<![\w-])backdrop-blur(?:-[\w]+)?(?![\w-])/g;
 /** DESIGN.md §1.2 plus ADR-047 (12 px meta/chip). */
 export const TYPE_SCALE_PX = [11, 12, 13, 14, 15, 22] as const;
 
+/**
+ * The sizes the screen kit adds (`components/ui393/ui393.css`, DESIGN.md §2.13, ADR-153): titles, leads, figures, the
+ * opening screen. They exist in that one stylesheet only; a tsx file still writes none of them (R19), and
+ * `tests/workflow-style-guard.spec.ts` allows them on a page only inside a part of the kit.
+ */
+export const KIT_SCALE_PX = [16, 17, 18, 20, 24, 28, 30, 34, 36, 38, 44, 76] as const;
+
 const AI_ICONS = new Set(['Sparkles', 'Sparkle', 'Bot', 'BotMessageSquare', 'Brain', 'BrainCircuit', 'Wand', 'Wand2', 'WandSparkles', 'Cpu']);
 const NON_SURFACE_BG = /^bg-(?:transparent|none|inherit|current|cover|contain|center|top|bottom|left|right|fixed|local|scroll|repeat|no-repeat|repeat-x|repeat-y|origin-\w+|clip-\w+|opacity-\d+|blend-\w+|auto|\[url)/;
 

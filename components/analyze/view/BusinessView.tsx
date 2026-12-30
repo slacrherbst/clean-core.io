@@ -59,6 +59,8 @@ const AS_IS: Say = (text) => ({ text, engine: text, worded: false });
 export interface BusinessViewProps {
   /** The program as the reader knows it. */
   title: string;
+  /** The program's technical name, where the title is a business name. */
+  programId?: string | null;
   state: 'reading' | 'ready' | 'failed';
   reading: BusinessReading | null;
   /** The signed source and its engine: what the program changes is read from them, on the elements of the map. */
@@ -112,7 +114,7 @@ function Runs({ runs, say, here }: { runs: readonly AroundRun[]; say: Say; here:
     <>
       <ol className="u3-statements" data-around-runs={runs.length}>
         {runs.map((run, i) => (
-          <li key={`${run.title}-${i}`} data-around-run={i + 1} aria-current={at === i ? 'step' : undefined}>
+          <li key={`${run.title}-${i}`} data-around-run={i + 1} data-around-run-here={at === i ? '' : undefined} aria-current={at === i ? 'step' : undefined}>
             <b className="u3-b">
               {`${i + 1}. ${run.title}`}
               {at === i ? ` · ${wt('around.youAreHere')}` : ''}
@@ -193,6 +195,11 @@ export default function BusinessView(p: BusinessViewProps) {
           eyebrow={
             <>
               What this program does
+              {p.programId ? (
+                <code data-stage-program="" className="font-cc-mono [overflow-wrap:anywhere]">
+                  {p.programId}
+                </code>
+              ) : null}
               {does?.sentences.length ? does.by === 'model' ? <CcProvenanceChip value="proposed" note={wt('around.modelNote')} /> : worded ? <WordedChip said={worded} /> : null : null}
               {p.stand}
             </>

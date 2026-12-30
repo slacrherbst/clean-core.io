@@ -5,8 +5,9 @@ import { stageViewHref, stageViewOf } from '../lib/location-search';
 
 /**
  * Owner decision 22.10.2026 (roadmap 3.0.21): the view a tool is read in is
- * visible on every tool screen, top right of the shared header, as the
- * segmented control "Business | IT | Management"; one click switches the view
+ * visible on every tool screen that has views: since 3.9.3 (ADR-153) in the
+ * pinned head under the tool bar, as three large segments "Business | IT |
+ * Management" with the question each answers; one click switches the view
  * and stays on the same tool, every other parameter of the address kept. A view
  * is a view only — it lives in the address and nowhere else.
  *
@@ -33,20 +34,28 @@ test.describe('the view switch of a tool', () => {
     expect(stageViewOf('?view=admin')).toBe('business');
   });
 
-  test('the shared header draws it beside the way back, on the tools whose views differ (ADR-126, ADR-140)', () => {
+  test('the shared header draws it in the pinned head, under the tool bar, on the tools whose views differ (ADR-126, ADR-140, ADR-153)', () => {
     const header = read('components/StageHeader.tsx');
-    // The switch on Analyze and Design; the note "One page for every reader" on the others (lib/family-frame.ts).
-    // `hints`: what each view answers, while Analyze's guide runs (ADR-146).
-    expect(header).toContain("{mode === 'switch' ? <StageViewSwitch search={search} hints={viewHints} /> : null}");
-    expect(header).toContain("{mode === 'one-page' ? (");
-    // In the row of the way back, which only a project or the demo has.
-    const row = header.slice(header.indexOf('data-stage-head-row'), header.indexOf('<StageViewSwitch'));
-    // The way back names where it leads (familyBackLink): My workspace, the workspace's place, or the demo workspace.
+    // The switch on Analyze and Design, nothing on the others (lib/family-frame.ts).
+    expect(header).toContain("{mode === 'switch' ? <StageViewSwitch search={search} tool={toolCurrent} /> : null}");
+    // Inside the pinned head, right after the tool bar: it stays in view while the page scrolls, as the tools do.
+    const pin = header.slice(header.indexOf('data-stage-head-pin=""'), header.indexOf('u3-pin-gap'));
+    expect(pin.indexOf('data-stage-toolbar=""')).toBeGreaterThan(-1);
+    expect(pin.indexOf('<StageViewSwitch')).toBeGreaterThan(pin.indexOf('data-stage-toolbar=""'));
+    // The way back stands under the pin and names where it leads (familyBackLink): My workspace, the workspace's place,
+    // or the demo workspace. Only a project or the demo has one.
+    const row = header.slice(header.indexOf('u3-pin-gap'));
     expect(row).toContain('data-stage-back={way.to}');
-    expect(header).toMatch(/back\.kind === 'link' && way\.kind === 'link' && \(\s*<div data-stage-head-row/);
+    expect(row).toMatch(/back\.kind === 'link' && way\.kind === 'link' \? \(\s*<div data-stage-head-row/);
     const sw = read('components/StageViewSwitch.tsx');
-    expect(sw).toContain('<CcSegmentedControl');
-    expect(sw, 'on a phone the segments share the row').toContain('stretch');
+    expect(sw).toContain('<ViewSwitch');
+    // The kit's switch: one radio group, the arrow keys, the names alone as the accessible names, the question as the
+    // description; on a phone the three segments share the row without their questions.
+    const kit = read('components/ui393/ViewSwitch.tsx');
+    for (const part of ['role="radiogroup"', 'role="radio"', 'aria-checked={v === value}', 'aria-label={UI_VIEW_NAMES[v]}', 'aria-description={asks[v]}', 'ArrowRight: 1', 'ArrowLeft: -1']) expect(kit, part).toContain(part);
+    const css = read('components/ui393/ui393.css');
+    expect(css).toMatch(/\.u3-views \{[^}]*grid-auto-columns: minmax\(0, 1fr\)/);
+    expect(css).toMatch(/\.u3-views small \{\s*display: none;/);
     expect(sw).toContain('cc-no-print');
     // The change goes through switchStageView; the wrapper only hands the focus on to the next view's switch.
     expect(sw).toContain('onChange={onChange}');
@@ -99,7 +108,7 @@ function App() {
   return (
     <div>
       <p data-test-back="">{(() => { const way = familyBackLink({ projectId: 'p-1', search }); return way.kind === 'link' ? way.place : ''; })()}</p>
-      <StageViewSwitch search={search} />
+      <StageViewSwitch search={search} tool="design" />
       <span data-test-renders={renders} />
     </div>
   );
@@ -134,7 +143,8 @@ createRoot(document.getElementById('root')!).render(<App />);
     const group = page.getByRole('radiogroup', { name: 'View' });
     await expect(group).toBeVisible();
     expect(errors).toEqual([]);
-    await expect(group.getByRole('radio')).toHaveText(['Business', 'IT', 'Management']);
+    await expect(group.getByRole('radio').locator('b')).toHaveText(['Business', 'IT', 'Management']);
+    await expect(group.getByRole('radio').locator('small')).toHaveText(['What changes?', 'What is it built from?', 'Can we go ahead?']);
     await expect(group.getByRole('radio', { name: 'Business' })).toHaveAttribute('aria-checked', 'true');
     await expect(page.locator('[data-test-back]')).toHaveText('Analyze');
 

@@ -201,22 +201,25 @@ test.describe('the workspace (roadmap 3.0.4)', () => {
     }
   });
 
-  test('Business reads what the program does, the map, the text around it, then the endings and "What you can do next" — in that order in the DOM (§2.9)', () => {
+  test('Business reads what the program does, the map, the text around it, then the closing card — in that order in the DOM (§2.9)', () => {
     // Since v3.1.0 the Business view is Analyze's page (AB-2, ADR-109), not an
     // order of blocks in the workspace shell: the map is the page. The reading
     // order is the DOM order at every width — no CSS `order` splits the two, so
     // on a phone the focus order is still the reading order.
-    const page = read('components/analyze/AnalyzeBusiness.tsx');
+    // Since 3.9.3 (ADR-153) the order stands in the pure view the product and the demo share.
+    const page = read('components/analyze/view/BusinessView.tsx');
+    expect(read('components/analyze/AnalyzeBusiness.tsx')).toContain('<BusinessView');
     const at = (needle: string) => {
       const i = page.indexOf(needle);
       expect(i, `${needle} is not on the page`).toBeGreaterThan(-1);
       return i;
     };
-    // Since 3.2.0 (AB-6) the text around the map stands where the first insights stood, and (AB-4) the two endings in
-    // full and "What you can do next" follow it where "Next step" stood.
-    const order = [at('<WhatThisProgramDoes'), at('<WorkspaceProcess'), at('<AroundTheMap'), at('data-analyze-what-next-show'), at('<WhatNextCard')];
+    // The opening card says what the program does; the map; the rules, what is worth talking about, the limits and what
+    // it leaves behind; the process in words; then the closing card with the ways on (one of the endings of AB-4 each).
+    const order = [at('data-analyze-summary'), at('p.map'), at('id="try-a-rule"'), at('id="worth-talking-about"'), at('id="limits"'), at('id="leaves-behind"'), at('title="The process in words"'), at('data-analyze-endings="full"')];
     for (let i = 1; i < order.length; i++) expect(order[i], `block ${i} stands before block ${i - 1}`).toBeGreaterThan(order[i - 1]);
     expect(page).not.toMatch(/\border-(first|last|\d+)\b/);
+    expect(read('components/ui393/ui393.css'), 'the look splits no DOM order').not.toMatch(/^\s*order: /m);
     // The tour on the page puts its card above the map on a narrow screen by grid placement, not by `order` (AB-4):
     // the card is first in the DOM, so the focus meets it first at every width.
     const tour = read('components/workspace/ProcessTour.tsx');

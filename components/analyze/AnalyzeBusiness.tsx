@@ -58,14 +58,14 @@ const WorkspaceProcess = dynamic(() => import('@/components/workspace/WorkspaceP
 /**
  * Analyze in the Business view — the page a project opens on (plan
  * `docs/design/analyze-business-first-plan.md` §4.1, AB-2; ADR-109; mockup
- * `docs/roadmap/analyze-business-first-mockup.html`, states 3, 7 and 17).
+ * `docs/roadmap/analyze-business-first-mockup.html`, states 3, 7 and 17). Since 3.9.3 (ADR-153) this file loads and decides; what stands on
+ * the page is `view/BusinessView`, the pure view the public demo draws too.
  *
- * **The map is the page.** Under the stage header (way back to My workspace,
- * the view switch, the seven tools with the soft-gate hint) stand two things:
- * "What this program does" in the engine's own sentence with the invitation —
- * "Walk me through it" (today's tour layer until AB-4) and "I'll look around
- * myself" — and the reconstructed BPMN map from the signed run, with its own
- * tool row (Map | Steps, zoom, fit, Full screen), legend and status below.
+ * **The map is the page.** Under the pinned head (the tools with the soft-gate
+ * hint, the view switch) stand the opening card, "What this program does" in the
+ * engine's own sentences with "Walk me through it" and who is involved, and the
+ * reconstructed BPMN map from the signed run, with its own tool row (Map | Steps,
+ * zoom, fit, Full screen), legend and status below.
  * The code speaks on demand: a step or a line clicked opens its lines in a
  * panel beside the map, never over it, and `#L42` in the address opens the
  * same panel.
@@ -73,20 +73,17 @@ const WorkspaceProcess = dynamic(() => import('@/components/workspace/WorkspaceP
  * **No score, no findings, no code before a click** — those are IT's
  * (`?view=it`, today's Analyze page until AB-9).
  *
- * **The text around the map** (AB-6, release 3.2.0; ADR-116): *What this program
- * does* above the map, and under it *How it runs*, *Why it exists*, *Who is
- * involved* and *Questions to settle with the business* (`AroundTheMap`, read by
- * `useAroundTheMap`), every sentence with its line. It replaced the interim First
- * insights blocks (`FirstLook`, `BusinessOpening`) of 3.1.0.
+ * **Under the map** (AB-6, ADR-116; laid out anew with ADR-153): a rule to follow
+ * both ways, what is worth talking about, the limits built in, what the program
+ * leaves behind, and the process in words, every sentence with its line. The text is
+ * read by `useAroundTheMap`, the rest by `lib/analyze-business-view.ts`.
  *
  * **The walk-through and what follows it** (AB-4, release 3.2.0; ADR-118; mockup
  * states 4, 5, 6, 9, 9b, 10 and 17): "Walk me through it" runs the tour on the
  * page where the map stands (`ProcessTour` `inline`); the summary steps aside and
  * "How it runs" says "you are here". Its last card shows the two equal endings
  * (`AnalyzeEndings`). Once it was finished in this browser the soft-gate hint
- * goes, the summary carries the endings, and under the text stand the endings in
- * full and "What you can do next" (`WhatNextCard`), which "Hide" takes away for
- * this project. A later tool clicked before the walk-through holds for one calm
+ * goes. The closing card holds the ways on at every visit. A later tool clicked before the walk-through holds for one calm
  * note — never a lock. All of it lives in the browser (`lib/analyze-progress.ts`):
  * no write, no phase change.
  *
@@ -486,6 +483,7 @@ export default function AnalyzeBusiness({
       ) : null}
       <BusinessView
         title={title}
+        programId={familyTitleOf(project)?.programId ?? null}
         state={around.state}
         reading={around.view}
         source={signed?.source ?? ''}
