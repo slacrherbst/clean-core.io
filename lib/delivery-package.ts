@@ -1008,7 +1008,7 @@ export function abapOpenReasons(path: string, content: string, activation: AbapA
     const of = methods.filter((m) => m.why === why).map((m) => m.method);
     if (!of.length) continue;
     // Every one by its name, so nobody has to look for the rest.
-    const named = of.slice(0, 60).join(', ') + (of.length > 60 ? ` and ${of.length - 60} more` : '');
+    const named = of.join(', ');
     reasons.push(`${of.length} method${of.length === 1 ? '' : 's'} ${OPEN_WORDS[why][of.length === 1 ? 0 : 1]} (${named})`);
   }
   if (activation && activation.paths.includes(path) && activation.findings.some((f) => f.path === path && (f.kind === 'parser' || f.kind === 'syntax'))) {

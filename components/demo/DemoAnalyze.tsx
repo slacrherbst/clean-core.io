@@ -108,6 +108,7 @@ function Business({ data }: { data: DemoAnalyzeData }) {
       source={data.source}
       engineVersion={APP_VERSION}
       model={data.processMap}
+      stand={<Pill>Demo, never signed</Pill>}
       walk={{ label: walked === null ? wt('abiz.walk') : wt('abiz.walkAgain'), onWalk: walk, done: walked === null ? null : walkedAll(walked), again: walked !== null }}
       touring={walking}
       here={move?.station ? { nodeId: move.station.id, line: move.station.anchor?.lineStart ?? null } : null}
@@ -283,6 +284,7 @@ function Management({ data }: { data: DemoAnalyzeData }) {
   return (
     <ManagementView
       state="ready"
+      stand={<Pill>Demo, never signed</Pill>}
       purpose={m.purpose}
       settles={m.settles}
       stakes={m.stakes}

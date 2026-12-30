@@ -417,8 +417,8 @@ export function saysDecide(f: DecideFacts, given: Answers, r: DecideReading = re
         ? `With your answers, the reasons point to: ${label(points)}.`
         : 'With your answers, the reasons still point to no single way.'
       : points
-        ? `No answer yet. The code alone points to: ${label(points)}.`
-        : 'No answer yet. The code alone points to no single way.',
+        ? `No answer yet. ${measured ? 'The code and the usage figures point' : 'The code alone points'} to: ${label(points)}.`
+        : `No answer yet. ${measured ? 'The code and the usage figures point' : 'The code alone points'} to no single way.`,
     note: (o) => {
       if (f.chosen === o) return 'Your choice';
       if (points === o) return said ? 'With your answers, points here' : 'The evidence points here';

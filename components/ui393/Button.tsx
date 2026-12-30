@@ -71,7 +71,7 @@ export default function UiButton(props: UiButtonProps) {
   );
   if (href && !held && !disabled) {
     return (
-      <Link {...data} href={href} onClick={onClick} aria-label={label} aria-describedby={describedBy} data-cc-button={variant} data-variant={variant} className="u3-btn">
+      <Link {...data} href={href} onClick={click} aria-busy={busy || undefined} aria-label={label} aria-describedby={describedBy} data-cc-button={variant} data-variant={variant} className="u3-btn">
         {inner}
       </Link>
     );

@@ -486,7 +486,7 @@ export default function AnalyzeBusiness({
         programId={familyTitleOf(project)?.programId ?? null}
         state={around.state}
         reading={around.view}
-        source={signed?.source ?? ''}
+        source={signed?.source ?? legacyCode}
         engineVersion={engineVersionOfProject(project)}
         model={model}
         say={around.say}
