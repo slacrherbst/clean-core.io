@@ -260,8 +260,7 @@ test.describe('a signed-in account reading its own project', () => {
     const page = await context.newPage();
     await signInThroughForm(page, own);
     await page.goto(`/project/${DOC}/documentation`, { waitUntil: 'domcontentloaded' });
-    // ADR-127 (1): every way out stands on the page; the caveat stands under the button of the file it is about (3.9.3), never on hover.
-    await page.locator('[data-format="bpmn"]').click({ timeout: 90000 });
+    // ADR-127 (1): every way out stands on the page, the caveat open under the formats whichever is picked (3.9.3), never on hover.
     await page.waitForSelector('[data-export-caveat]', { timeout: 60000 });
     const caveat = page.locator('[data-export-caveat]');
     await expect(caveat).toBeVisible();

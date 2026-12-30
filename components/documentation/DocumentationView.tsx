@@ -145,6 +145,7 @@ function formats(p: DocumentationViewProps): FormatItem[] {
 }
 
 export default function DocumentationView(p: DocumentationViewProps) {
+  const { exports: { bpmnNote } } = p;
   const { analyzeHref } = p;
   // Amounts as every page shows them; the files keep the code's own writing.
   const page = useMemo(() => showAmountsIn(p.page), [p.page]);
@@ -395,7 +396,7 @@ export default function DocumentationView(p: DocumentationViewProps) {
             <div data-documentation-exports="">
               <FormatPicker label="Format" items={items} />
               {/* Said for every reader, whichever format is picked (UX-029). */}
-              {p.exports.bpmnNote ? <ActionNote>{p.exports.bpmnNote}</ActionNote> : null}
+              {bpmnNote ? <ActionNote>{bpmnNote}</ActionNote> : null}
             </div>
           ) : (
             <Honest title="No file yet" text="The files are made from the code the last analysis signed, and this project has none." />
