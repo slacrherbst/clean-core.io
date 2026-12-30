@@ -10,7 +10,7 @@
  * is run here and nothing is estimated. Pure.
  */
 import type { GenerationRecord } from './generation-record';
-import { activationPlainWords, checkPhrase, checkStateOf, orderedChecks, unresolvedSentence, type CheckLike } from './check-words';
+import { ORIGINAL_FAILURE, activationPlainWords, checkPhrase, checkStateOf, orderedChecks, unresolvedSentence, type CheckLike } from './check-words';
 
 export type CheckOutcome = 'passed' | 'failed' | 'not-run' | 'running' | 'waiting' | 'nothing' | 'checklist';
 
@@ -52,6 +52,12 @@ export interface ChecksInput {
   handOpen: number;
 }
 
+/** The functions that leave out lines of their ABAP, each with its lines. */
+function leftOutWords(failing: ReadonlyArray<{ unitId: string; failure: string }>): string {
+  const left = failing.filter((f) => f.failure.startsWith(ORIGINAL_FAILURE));
+  return left.length === 0 ? '' : ` Left out: ${left.slice(0, 6).map((f) => `${f.unitId} ${f.failure.slice(ORIGINAL_FAILURE.length).split(' of the ABAP:')[0].trim()}`).join('; ')}${left.length > 6 ? ` and ${left.length - 6} more functions` : ''}.`;
+}
+
 const errors = (n: number, one: string) => `${n} ${n === 1 ? one : `${one}s`}`;
 
 const SERVER = "Clean-Core.io's server, when the package was stored";
@@ -65,6 +71,9 @@ const LABEL: Record<string, string> = {
   probes: 'Failure-pattern probes',
   types: 'Type check in this browser',
   abap: 'abaplint in this browser',
+  original: 'Each body against its ABAP',
+  'abaplint-unread': 'Files abaplint does not read',
+  'abaplint-sap': 'SAP objects abaplint cannot see',
 };
 
 const outcomeOf = (checks: readonly CheckLike[]): CheckOutcome => {
@@ -165,11 +174,11 @@ export function checksTable(input: ChecksInput): ChecksTable {
       byKind.set(c.kind, [...(byKind.get(c.kind) ?? []), c]);
     }
     for (const [kind, list] of byKind) {
-      rows.push({ key: `engine-${kind}`, check: LABEL[kind] ?? kind, who: BROWSER_GEN, outcome: outcomeOf(list), failure: `${(LABEL[kind] ?? kind).toLowerCase()} failed`, says: `${list.map((c) => checkPhrase(c)).join('; ')}.` });
+      rows.push({ key: `engine-${kind}`, check: LABEL[kind] ?? kind, who: BROWSER_GEN, outcome: outcomeOf(list), failure: `${(LABEL[kind] ?? kind).toLowerCase()} failed`, says: `${list.map((c) => checkPhrase(c)).join('; ')}.${kind === 'original' ? leftOutWords(engine.failing) : ''}` });
     }
     for (const n of engine.notRun) {
       if (byKind.has(n.kind)) continue;
-      rows.push({ key: `not-run-${n.kind}`, check: LABEL[n.kind] ?? n.kind, who: BROWSER_GEN, outcome: 'not-run', says: n.reason });
+      rows.push({ key: `not-run-${n.kind}`, check: LABEL[n.kind] ?? n.kind, who: n.kind.startsWith('abaplint') ? SERVER : BROWSER_GEN, outcome: 'not-run', says: n.reason });
     }
   } else {
     rows.push({ key: 'guards', check: 'Body guards', who: BROWSER_GEN, outcome: 'not-run', says: input.record?.path === 'single-call' ? 'This package came from one model call: there is no frame to guard.' : 'No guard check is on record for this package.' });

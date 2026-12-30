@@ -490,6 +490,8 @@ export interface RunnerVerifierDeps {
   runOnRunner?: (files: readonly FileLike[], signal: AbortSignal) => Promise<VerifyRunAnswer>;
   /** The file-format check of the RAP track (`abapgit-check.ts`, `packageFormatsHook`: AFF JSON and abapGit XML); absent on the Node track, which writes no ABAP object files. */
   formats?: (files: readonly FileLike[]) => { count: CheckCount; failures: CheckFailure[] };
+  /** RAP (3.9.3): every written body against the ABAP it stands for (`fill-coverage.ts`, `originalCheckOf`). */
+  original?: (bodies: ReadonlyMap<string, string>) => { count: CheckCount; failures: CheckFailure[] };
   /** Told the activation check of every round (null when it did not run), so the page can store the last one's words. */
   onActivation?: (activation: AbapActivation | null) => void;
   /**
@@ -526,6 +528,13 @@ export function createRunnerVerifier(deps: RunnerVerifierDeps): Verify {
       const f = deps.formats(files);
       outcome.checks.push({ ...f.count, ms: now() - t0 });
       outcome.failures.push(...f.failures);
+    }
+
+    if (deps.original) {
+      const t0 = now();
+      const o = deps.original(bodies);
+      if (o.count.total > 0) outcome.checks.push({ ...o.count, ms: now() - t0 });
+      outcome.failures.push(...o.failures);
     }
 
     const notRun = (kind: CheckKind, reason: string) => outcome.notRun.push({ kind, reason });

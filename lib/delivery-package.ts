@@ -70,6 +70,7 @@ import { abapGitXmlHolds } from './transformation/abapgit-check';
 import { engineCounterpartsIn } from './transformation/released-counterparts';
 import { inputReadsIn } from './transformation/input-lists';
 import { capAuthorizationIn, capAuthorizationWords } from './transformation/cap-shell';
+import { beforeWriteLines } from './transformation/before-write';
 import { RAP_SAVE_NOT_WIRED, rapNoInputIn, rapNoInputWords, rapSaverUnwired, rapUnresolvedTypesIn, rapUnresolvedTypesWords } from './transformation/rap-save';
 
 import { TARGET_EDITION_NAMES } from './sap-naming';
@@ -980,6 +981,8 @@ export function abapUnfinishedMethods(content: string): Array<{ method: string; 
       .join(' ')
       .trim();
     const statements = body.split(/\.(?=\s|$)/).map((x) => x.trim()).filter(Boolean);
+    // Empty on purpose, and the engine says so in it: the business object's save does this.
+    if (statements.length === 0 && /^\s*" Nothing to connect: /m.test(m[2])) continue;
     if (statements.length === 0) out.push({ method: m[1], why: 'empty' });
     else if (statements.every((x) => /^RAISE\s+EXCEPTION\b/i.test(x))) out.push({ method: m[1], why: statements.some((x) => /_nofill\b/i.test(x)) ? 'stub' : 'raises' });
   }
@@ -989,7 +992,7 @@ export function abapUnfinishedMethods(content: string): Array<{ method: string; 
 const OPEN_WORDS: Record<'empty' | 'raises' | 'stub', [string, string]> = {
   stub: ['is still a stub (not written)', 'are still stubs (not written)'],
   raises: ['only raises an exception — an access still to be bound to a released API', 'only raise an exception — accesses still to be bound to a released API'],
-  empty: ['has an empty body', 'have an empty body'],
+  empty: ['has an empty body and does nothing yet', 'have an empty body and do nothing yet'],
 };
 
 /** Why an ABAP source under `src/` is open, or nothing: its unfinished methods, and abaplint's errors in it. */
@@ -1001,7 +1004,8 @@ export function abapOpenReasons(path: string, content: string, activation: AbapA
   for (const why of ['stub', 'raises', 'empty'] as const) {
     const of = methods.filter((m) => m.why === why).map((m) => m.method);
     if (!of.length) continue;
-    const named = of.slice(0, 6).join(', ') + (of.length > 6 ? ` and ${of.length - 6} more` : '');
+    // Every one by its name, so nobody has to look for the rest.
+    const named = of.slice(0, 60).join(', ') + (of.length > 60 ? ` and ${of.length - 60} more` : '');
     reasons.push(`${of.length} method${of.length === 1 ? '' : 's'} ${OPEN_WORDS[why][of.length === 1 ? 0 : 1]} (${named})`);
   }
   if (activation && activation.paths.includes(path) && activation.findings.some((f) => f.path === path && (f.kind === 'parser' || f.kind === 'syntax'))) {
@@ -1981,6 +1985,7 @@ export function buildStatus(facts: DeliveryFacts, inputs: StatusInputs): string 
   for (const f of notable) lines.push(`- \`${f.path}\` — ${f.status}${f.note ? `: ${f.note}` : ''}`);
   if (notable.length) lines.push('');
 
+  lines.push(...beforeWriteLines(inputs.entries ?? [], facts.source.authorityLines));
   lines.push(...designPackageLines(inputs.designGap));
   lines.push(...howBuiltLines(facts.generation ?? null, facts.abaplintCoverage));
   if (lints) lines.push(...codeChecksLines(lints));

@@ -38,7 +38,7 @@
  */
 
 import { abapCheck } from './abap-check';
-import { unresolvedSentence, type AbapActivation } from './check-words';
+import { leavesWorkOpen, unresolvedSentence, type AbapActivation } from './check-words';
 
 export type AbaplintState = 'passed' | 'failed' | 'not-run';
 
@@ -145,6 +145,19 @@ export function abaplintPackageCheck(files: ReadonlyArray<{ path: string; conten
   };
 }
 
+/** The files abaplint did not read, by format with the reason: nobody takes silence for a pass. */
+export function unreadSentence(notRun: AbaplintRecord['notRun']): string {
+  if (notRun.length === 0) return '';
+  const groups = new Map<string, { format: string; reason: string; n: number }>();
+  for (const f of notRun) {
+    const format = f.path.split('.').slice(-2).join('.');
+    const g = groups.get(format) ?? { format, reason: f.reason, n: 0 };
+    g.n += 1;
+    groups.set(format, g);
+  }
+  return `abaplint did not read ${notRun.length} file${notRun.length === 1 ? '' : 's'}, so nothing here checked ${notRun.length === 1 ? 'it' : 'them'}: ${[...groups.values()].map((g) => `${g.n} ${g.format} (${g.reason})`).join('; ')}.`;
+}
+
 /**
  * The check as the generation record lists checks (`{ kind, total, failed }`)
  * and checks not run (`{ kind, reason }`).
@@ -156,7 +169,7 @@ export function abaplintPackageCheck(files: ReadonlyArray<{ path: string; conten
  * A record from before: as it was — the parse only, `abaplint-syntax` not run.
  */
 export function abaplintCheckEntries(r: AbaplintRecord): { checks: Array<{ kind: string; total: number; failed: number; passed?: number; notRun?: number }>; notRun: Array<{ kind: string; reason: string }> } {
-  const unreadFiles = r.notRun.length > 0 ? `abaplint did not read ${r.notRun.length} file${r.notRun.length === 1 ? '' : 's'} (${[...new Set(r.notRun.map((n) => n.path.split('.').slice(-2).join('.')))].join(', ')}).` : '';
+  const unreadFiles = unreadSentence(r.notRun);
   if (r.state === 'not-run') {
     return { checks: [], notRun: [{ kind: 'abaplint', reason: (r.reason ?? 'abaplint did not run.').slice(0, 500) }] };
   }
@@ -194,8 +207,7 @@ export function withAbaplint<
     if (!r.activation.activatable) out.status = 'not-activatable';
     else if (engine.status === 'not-activatable') {
       // The page saw errors the server does not: the status is the functions' again.
-      const notWritten = (engine as { notWritten?: unknown }).notWritten;
-      out.status = Array.isArray(notWritten) && notWritten.length > 0 ? 'partial' : 'complete';
+      out.status = leavesWorkOpen(engine as { notWritten?: unknown }) ? 'partial' : 'complete';
     }
   }
   return out;
