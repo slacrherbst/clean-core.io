@@ -5,9 +5,9 @@ All notable changes to the Clean-Core.io platform are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [Unreleased] — v3.9.4, engine 6b
+## [v3.9.4] — 2026-12-31
 
-What engine 6b reads and says beyond engine 6. It applies to new runs; a run signed before keeps its reading.
+Engine 6b: what it reads and says beyond engine 6. It applies to new runs; a run signed before keeps its reading.
 
 ### Changed — the four ways are weighed, not ranked (ADR-156)
 
@@ -21,6 +21,10 @@ What engine 6b reads and says beyond engine 6. It applies to new runs; a run sig
 - **RAP business objects**: `READ ENTITIES` and `MODIFY ENTITIES`, also in the short form `MODIFY ENTITY`, are steps named after the business object and what is done to it: "Update sales order". `COMMIT ENTITIES` and `ROLLBACK ENTITIES` end the transaction as COMMIT WORK and ROLLBACK WORK do.
 - **Background units of bgRFC** (`CALL FUNCTION … IN BACKGROUND UNIT`): background work with its own finding, and a call to another system where the source creates the unit for an outbound destination.
 - **Limits in SQL**: a fixed value in a `HAVING` and in a `CASE` of a SELECT is a business rule, with its lines. A limit on a total is said as one: "only groups of records where the total amount is above 10,000".
+
+### Security
+
+- Five points of the security audit of v3.9.2 are fixed: SEC-2026-1265 to 1268 and SEC-2026-1273.
 
 ## [v3.9.3] — 2026-12-30
 
