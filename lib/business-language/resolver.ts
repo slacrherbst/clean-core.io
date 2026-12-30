@@ -249,7 +249,9 @@ export function wordsOfCustomerTable(name: string): PlainTerm | null {
   let parts = name.trim().toLowerCase().replace(/^\/\w+\//, '').split('_').filter(Boolean);
   if (!parts.length || !/^[zy]/.test(name.trim().toLowerCase())) return null;
   const head = parts[0].replace(/^[zy]/, '');
-  if (!head || MODULE_PREFIXES.has(head) || MODULE_PREFIXES.has(head.slice(0, -1)) || (parts.length > 1 && head.length <= 4 && partWord(head, false) === null)) parts = parts.slice(1);
+  // `ZLOG` is a log, not the module LO with a letter behind it: a name of one part keeps it.
+  if (parts.length === 1) parts[0] = head;
+  else if (!head || MODULE_PREFIXES.has(head) || MODULE_PREFIXES.has(head.slice(0, -1)) || (parts.length > 1 && head.length <= 4 && partWord(head, false) === null)) parts = parts.slice(1);
   else parts[0] = head;
   parts = parts.filter((p, i) => !(i > 0 && /^\d+$/.test(p)));
   if (parts.length > 1 && /^t|tab|tbl|tabelle$/.test(parts[0]) && parts[0].length <= 3) parts = parts.slice(1);

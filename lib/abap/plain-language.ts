@@ -325,6 +325,9 @@ export function plainContext(source: string, options: PlainOptions = {}): PlainC
         if (keyword === 'CONSTANTS') {
           const value = /\bVALUE\s+('(?:[^']|'')*'|`[^`]*`|-?\d+)/i.exec(rest)?.[1];
           if (value !== undefined) constants.set(name, unquote(value));
+          // 3.9.0: a number of eight digits is no date.
+          const number = /\bTYPE\s+(i|int8|p|f|decfloat(?:16|34)?)\b/i.exec(rest)?.[1];
+          if (number && wordingEngine(options.engineVersion)) types.set(name, number.toLowerCase());
           continue;
         }
         if (/\b(?:TABLE\s+OF|RANGE\s+OF)\b/i.test(rest)) tables.add(name);
@@ -1638,7 +1641,7 @@ function valueText(operand: string, env: Env): { text: string; literal: boolean 
   const lower = cleanIdentifier(raw);
   const constant = env.ctx.constants.get(lower);
   if (env.ctx.words && constant !== undefined && /^\s*-?\d+(?:[.,]\d+)?\s*$/.test(constant) && constant.length <= 12) {
-    const limit = limitWords(lower, readableDate(constant.trim()), env.ctx.words);
+    const limit = limitWords(lower, readableDate(constant.trim(), env.ctx.types.get(lower)), env.ctx.words);
     return { text: limit.name && !env.short ? (isThing(limit.name) ? `the ${limit.name} (${limit.value})` : `${limit.value} (${limit.name})`) : limit.value, literal: true };
   }
   if (constant !== undefined && constant.trim() && constant.length <= 12) return { text: constant, literal: true };

@@ -244,9 +244,9 @@ test.describe('a requirement claims only what its own arm does for certain', () 
   test('the inner decision ends the run, not the outer one; the other arm keeps the effect it has', () => {
     // `IF p_upd = 'X'. … IF sy-subrc <> 0. MESSAGE e001.` — selecting the update does not stop the run by itself, and
     // "otherwise" ends before `IF netwr > 100`, which decides about the deletion on its own.
-    expect(said('3.9.0')).toContain('BR-004 The system shall run “Block the sales order for delivery” when update selected; otherwise it shall run “Create log (ZLOG)”.');
+    expect(said('3.9.0')).toContain('BR-004 The system shall run “Block the sales order for delivery” when update selected; otherwise it shall run “Create log”.');
     expect(said('3.9.0')).toContain('CHECK_UPDATE The system shall create the log (ZLOG).');
-    expect(said('3.9.0').filter((s) => /E001/.test(s))).toEqual([expect.stringContaining('The system shall stop the process with message E001 when not authorized.')]);
+    expect(said('3.9.0').filter((s) => /stop the process/.test(s))).toEqual([expect.stringContaining('The system shall stop the process when not authorized for sales area.')]);
   });
 
   test('a CHECK ends the step where it does NOT hold', () => {

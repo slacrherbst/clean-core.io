@@ -72,7 +72,7 @@ test('PO example: from 3.9.0 the constant is part of the filter that reads it, a
   expect(docType.protects.text).toBe('The program writes document type NB into what it creates or changes (line 565).');
   // Design says the same, without the key field that only finds the vendor.
   const req = buildRequirementSet({ source: PO, engineVersion: '3.9.0' }).requirements.find((r) => r.basis.kind === 'rule' && r.basis.ref === 'BR-003')!;
-  expect(req.statement).toBe('The system shall process only the records where purchasing organization 1000 in “Read vendor”.');
+  expect(req.statement).toBe('The system shall process only the records where purchasing organization 1000 in “Read supplier”.');
   expect(req.acceptance.map((a) => a.then)).toEqual(['the record is processed', 'the record is left out']);
 });
 

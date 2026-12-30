@@ -315,7 +315,7 @@ class StatementWords {
         if (!this.isName(name)) return all;
         if (this.isTable(name) && !this.ctx.words?.types.has(name.toLowerCase())) return said(`${the ?? ''}${this.tables(name)}`);
         const constant = this.ctx.constants.get(name.toLowerCase());
-        if (constant !== undefined) return said(readableDate(constant) || 'empty');
+        if (constant !== undefined) return said(readableDate(constant, this.ctx.types.get(name.toLowerCase())) || 'empty');
         return said(this.noun(name));
       });
 

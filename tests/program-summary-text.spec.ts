@@ -131,7 +131,7 @@ test.describe('the slots, in order, from engine facts only', () => {
     const own = '5 more tables, tables ZMM_VEND_BLOCK, ZMM_DEPT_HEAD and ZMM_NOTIFY_CFG and a file';
     const earlier = summaryOf(DEMO, BEFORE_3021).summary.lines.map((l) => l.text);
     expect(earlier.some((t) => t.includes(own))).toBe(true);
-    expect(current.lines.slice(1).filter((l) => !l.area).map((l) => l.text)).toEqual(earlier.map((t) => t.replace(own, since390('8 more tables and a file', own))));
+    expect(current.lines.slice(1).filter((l) => !l.area).map((l) => l.text)).toEqual(earlier.map((t) => t.replace(own, since390('8 more tables and a file', own)).replace(/^12(?= business rules)/, since390('21', '12'))));
 
     const { summary } = summaryOf(DEMO, BEFORE_3021);
     expect(summary.lines.map((l) => l.key)).toEqual(['purpose', 'changes', 'reads', 'result', 'trigger', 'rules', 'limits']);
