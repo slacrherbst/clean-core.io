@@ -261,6 +261,10 @@ function shellLoadFiles(pageFile: string): string[] {
     if (dir === SHELL) break;
     dir = path.posix.dirname(dir);
   }
+  // A part a layout mounts through next/dynamic loads on the same page, only later: it is held to the same review.
+  for (const layout of files.filter((rel) => rel.endsWith('/layout.tsx'))) {
+    for (const [, spec] of read(layout).matchAll(/dynamic\(\(\) => import\('@\/([^']+)'\)/g)) files.push(`${spec}.tsx`);
+  }
   return files;
 }
 
