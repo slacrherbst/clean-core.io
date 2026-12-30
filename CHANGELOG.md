@@ -28,6 +28,12 @@ Engine 5: every ABAP statement has an answer, the rule register holds the condit
 - The register now lists the conditions that decide without a fixed number, not only those compared with a value. A constant is shown inside the rule that uses it. Button and function codes are no longer business rules.
 - Each rule states its condition and its consequence; the other branch names every condition it stands for.
 
+### Changed — the process speaks business language (engine 5, ADR-152)
+
+- The process map, its description, the rules, the requirements and the summary name steps, checks and results in the words of the business: *Read discount approvals* instead of *Read ZSD_DISC_APPR*, *Status 10 (new) or 20 (first)?* instead of *Status 10 or 20?*. A library of SAP's tables, fields, function modules, transactions and authorizations stands behind it, written for Clean-Core.io.
+- An early end says what it is about (*Ends early: no freight rate found*); message numbers and variable names stay in the evidence. What the code does not explain is called unexplained, not guessed.
+- The description names the business process a program works in where its tables and transactions show it.
+
 ### Added — a test case or a reason for every rule
 
 - The engine's test cases read the same guards as the rules. A rule without a case says why it has none, on the Testing page and in the package.
@@ -38,6 +44,7 @@ Engine 5: every ABAP statement has an answer, the rule register holds the condit
 - Each unit carries a checklist of what it must keep. Jobs, customer exits and transformations are covered, a projection behavior definition is generated, and a job runs through the action.
 
 - RAP: every `SELECT`, `UPDATE` and `DELETE` has its own access method, named by its key, with the values of its `WHERE` as parameters and the statement quoted. A generated body that leaves them out is refused. `MESSAGE … INTO` is accepted; routines that only show a list are written by the engine, without a model call; a value kept in the ABAP memory and read back in the same run is kept.
+- RAP: where the source rolls back and goes on, the writes waiting for the save are dropped as in the original; a commit before it keeps its own. A `CLEAR` the source does not make is refused.
 - Code of a carried routine that no run reaches, for example behind a switch that is off, is not built. `TRACE.md` names it with its lines, its statements and the reason.
 
 ### Changed — the delivery package says who wrote what
