@@ -181,6 +181,18 @@ const RANGES_EXCEPTION = {
   specs: new Set(['../engine4/blocks', '../engine4/parsed-source', '../engine4/statements', '../engine4/symbols']),
 };
 
+/**
+ * Engine 3.9.1 (`engineReads391Apply`): the things worth talking about, read from the statements, blocks, calls and symbols of
+ * the strand. One door per family of detectors: exactly these two files, exactly these modules.
+ */
+const TALKING_POINTS_EXCEPTIONS = new Map([
+  [path.join('lib', 'abap', 'talking-points', 'effect', 'program.ts'), new Set(['blocks', 'declarations', 'statements', 'symbols', 'tokens'].map((m) => `../../../engine4/${m}`))],
+  [
+    path.join('lib', 'abap', 'talking-points', 'outcome', 'engine.ts'),
+    new Set(['blocks', 'calls', 'conventions', 'effects', 'references', 'statement-kinds', 'statements', 'symbols', 'values'].map((m) => `../../../engine4/${m}`)),
+  ],
+]);
+
 test('nothing in the product imports lib/engine4, except the parse-once reader (ADR-133), the class gap (ADR-141), the switch of engine 3.6.0, and the statement inventory and the deciding conditions and the two reachability adapters of 3.9.0 (ADR-151), and the filled ranges of 3.9.1', () => {
   const bad: string[] = [];
   let constructsSeen = false;
@@ -190,6 +202,7 @@ test('nothing in the product imports lib/engine4, except the parse-once reader (
   let referencesSeen = false;
   let switchSeen = false;
   const reads390Seen = new Set<string>();
+  const pointsSeen = new Map([...TALKING_POINTS_EXCEPTIONS.keys()].map((k) => [k, new Set<string>()]));
   for (const dir of ['app', 'components', 'hooks', 'lib']) {
     for (const file of walk(path.join(ROOT, dir))) {
       const rel = path.relative(ROOT, file);
@@ -202,11 +215,13 @@ test('nothing in the product imports lib/engine4, except the parse-once reader (
         else if (rel === RULES_EXCEPTION.file && RULES_EXCEPTION.specs.has(spec)) rulesSeen = true;
         else if (rel === RANGES_EXCEPTION.file && RANGES_EXCEPTION.specs.has(spec)) rangesSeen.add(spec);
         else if (READS_390_EXCEPTIONS.get(rel)?.has(spec)) reads390Seen.add(rel);
+        else if (TALKING_POINTS_EXCEPTIONS.get(rel)?.has(spec)) pointsSeen.get(rel)!.add(spec);
         else bad.push(`${rel} → ${spec}`);
       }
     }
   }
   expect(bad).toEqual([]);
+  for (const [file, specs] of TALKING_POINTS_EXCEPTIONS) expect([...pointsSeen.get(file)!].sort(), file).toEqual([...specs].sort());
   expect(exceptionSeen).toBe(true);
   expect(referencesSeen).toBe(true);
   expect(switchSeen).toBe(true);
@@ -221,7 +236,7 @@ test('a module the product reads does not call itself inert or unread in its hea
   // could take as a reason to skip them.
   // Every module they reach at run time is on the product path too (QA 88ca06da5ca3).
   const seen = new Set<string>();
-  const queue = [PARSE_ONCE_EXCEPTION.spec, REFERENCES_EXCEPTION.spec, ...SWITCH_EXCEPTION.specs, ...CONSTRUCTS_EXCEPTION.specs, ...RULES_EXCEPTION.specs, ...[...READS_390_EXCEPTIONS.values()].flatMap((s) => [...s])].map((s) => path.join(ENGINE4, `${path.basename(s)}.ts`));
+  const queue = [PARSE_ONCE_EXCEPTION.spec, REFERENCES_EXCEPTION.spec, ...SWITCH_EXCEPTION.specs, ...CONSTRUCTS_EXCEPTION.specs, ...RULES_EXCEPTION.specs, ...[...READS_390_EXCEPTIONS.values(), ...TALKING_POINTS_EXCEPTIONS.values()].flatMap((s) => [...s])].map((s) => path.join(ENGINE4, `${path.basename(s)}.ts`));
   while (queue.length) {
     const file = queue.shift()!;
     if (seen.has(file)) continue;
