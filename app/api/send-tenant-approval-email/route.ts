@@ -44,7 +44,8 @@ export async function POST(request: NextRequest) {
 
     const read = await readBoundedRequestJson(request, SMALL_REQUEST_BODY_LIMITS);
     if (read.tooLarge) return NextResponse.json({ error: 'The request is too large.', code: 'too-large' }, { status: 413 });
-    const { uid, name: rawName } = (read.body && typeof read.body === 'object' ? read.body : {}) as { uid?: unknown; name?: any };
+    const body = (read.body && typeof read.body === 'object' ? read.body : {}) as { uid?: unknown; name?: any };
+    const { uid, name: rawName } = body;
 
     if (typeof uid !== 'string' || !uid || uid.length > 128 || !rawName) {
       return NextResponse.json({ error: 'Missing required fields' }, { status: 400 });

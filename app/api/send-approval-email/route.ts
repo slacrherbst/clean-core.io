@@ -60,7 +60,8 @@ export async function POST(request: NextRequest) {
 
     const read = await readBoundedRequestJson(request, SMALL_REQUEST_BODY_LIMITS);
     if (read.tooLarge) return NextResponse.json({ error: 'The request is too large.', code: 'too-large' }, { status: 413 });
-    const { uid } = (read.body && typeof read.body === 'object' ? read.body : {}) as { uid?: unknown };
+    const body = (read.body && typeof read.body === 'object' ? read.body : {}) as { uid?: unknown };
+    const { uid } = body;
 
     if (!uid || typeof uid !== 'string' || uid.length > 128) {
       return NextResponse.json({ error: 'Missing or invalid uid.' }, { status: 400 });
