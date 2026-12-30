@@ -356,6 +356,12 @@ test.describe('one frame for every stage, rendered', () => {
         await page.setViewportSize({ width: w, height: 900 });
         // Let the layout follow the new width before reading it.
         await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
+        // A phone has no path in the shell bar: there the reader sees the way back; wider, the path leads back.
+        if (!p.demo) {
+          const back = page.locator('[data-stage-header] [data-stage-back]');
+          if (w < 640) await expect.soft(back, `${p.name} at ${w}px: the way back is not to be seen`).toBeVisible();
+          else await expect.soft(page.locator('[data-shell-path] a[href]').first(), `${p.name} at ${w}px: no path leads back`).toBeVisible();
+        }
         (seen[w] ??= []).push({ name: p.name, m: await measure(page) });
       }
     }

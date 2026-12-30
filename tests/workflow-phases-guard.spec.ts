@@ -317,7 +317,7 @@ test.describe('dashboard, stepper and delivery agree on a test draft', () => {
     // tests", in Testing.
     const row = page.locator(`[data-ws-list] [data-workspace-card="${PROJECT_ID}"]`);
     await row.waitFor({ timeout: 60000 });
-    await expect(row).toContainText(/Testing, step \d of 6/);
+    await expect(row).toContainText('Testing, step 5 of 6');
     // Action and target from the one rule table (release 3.5.6), the same as every tool's bar: the tool the step is
     // taken in.
     await expect(row.locator('[data-tile-action]')).toHaveText('Run the tests');

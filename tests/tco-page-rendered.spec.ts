@@ -5,7 +5,7 @@ import firebaseConfig from '../firebase-config.json';
 import { TERMS_VERSION } from '../lib/constants';
 import { adminGetDoc, adminSetDoc } from './helpers/admin-seed';
 import { formatAmount } from '../lib/cost-assumptions';
-import { fillEconomics } from './helpers/economics';
+import { economicsFigures, expectEconomicsAmounts, fillEconomics } from './helpers/economics';
 import { signInViaLanding } from './helpers/sign-in';
 
 /**
@@ -102,6 +102,7 @@ test('the answer comes first, on typical figures that say so, and in the readerâ
   for (const id of WAYS) await expect(page.locator(`[data-economics-cost="${id}"]`)).toBeVisible();
   await expect(page.locator('[data-economics-cost="rebuild"]')).toContainText(CURRENCY);
   await expect(page.locator('[data-economics-cost="do-nothing"]')).toContainText('to compare with');
+  await expectEconomicsAmounts(page, economicsFigures(LOC, SCORE, { currency: CURRENCY, devDayRate: DEV_RATE, testDayRate: USER_RATE, horizonYears: 6, releaseCadence: { perYear: 2, confirmed: true } }));
   const body = await page.locator('body').innerText();
   expect(body, 'no currency the reader did not name').not.toMatch(/â‚¬|EUR \d/);
   // ADR-128 (2): one money model: no payback, no ROI, no savings forecast.
@@ -141,6 +142,15 @@ test('no way is called cheapest while ranges overlap; once one leads, the page s
   const limits = page.locator('[data-economics-limit]');
   await expect(limits).toHaveCount(5);
   for (const sentence of await limits.allInnerTexts()) expect(sentence.trim().length, 'a limit or the reason there is none').toBeGreaterThan(10);
+  // The amounts and the limits on the page are those of the figures just typed, read back from the record.
+  const read = async () => (await adminGetDoc(`projects/${SCORED}/cost_assumptions`, 'current'))?.assumptions ?? null;
+  const days = (a: { options?: { id: string; oneOff: unknown; maintenanceBaselinePerYear: { devDays: number } | null }[] } | null, id: string) => a?.options?.find((o) => o.id === id);
+  await expect.poll(async () => days(await read(), 'do-nothing')?.maintenanceBaselinePerYear?.devDays, { timeout: 15000 }).toBe(40);
+  const stored = await read();
+  expect(days(stored, 'rebuild')?.oneOff).toMatchObject({ low: { devDays: 400 }, high: { devDays: 500 } });
+  await expectEconomicsAmounts(page, economicsFigures(LOC, SCORE, stored));
+  // At least one is a distance: a page that only ever explains itself would pass the loop above.
+  await expect(page.locator('[data-economics-limit="standard"]')).toContainText(new RegExp(`${CURRENCY}\\s[1-9]`));
 });
 
 /**
@@ -153,6 +163,7 @@ test('typical figures fill only what is missing, stay marked, and never touch th
   await openEconomics(page, SCORED);
   // Looking stores nothing.
   expect((await adminGetDoc(`projects/${SCORED}/cost_assumptions`, 'current'))?.assumptions ?? null).toBeNull();
+  await fillEconomics(page, '[data-cost-field="currency"]', CURRENCY);
   await fillEconomics(page, '[data-cost-field="dev-day-rate"]', '1350');
   await expect(page.locator('[data-economics-figure="devDayRate"]')).toHaveAttribute('data-economics-figure-state', 'stated');
   await expect(page.locator('[data-economics-figure="devDayRate"]')).toContainText('1,350');
@@ -168,8 +179,10 @@ test('typical figures fill only what is missing, stay marked, and never touch th
   await expect
     .poll(async () => (await adminGetDoc(`projects/${SCORED}/cost_assumptions`, 'current'))?.assumptions?.typical ?? null, { timeout: 15000 })
     .toEqual(expect.arrayContaining(['testDayRate', 'horizonYears', 'releaseCadence']));
+  // Two figures were typed; the second one's save may still be on its way.
+  await expect.poll(async () => (await adminGetDoc(`projects/${SCORED}/cost_assumptions`, 'current'))?.assumptions?.devDayRate, { timeout: 15000 }).toBe(1350);
   const stored = await adminGetDoc(`projects/${SCORED}/cost_assumptions`, 'current');
-  expect(stored?.assumptions?.devDayRate).toBe(1350);
+  expect(stored?.assumptions?.currency).toBe(CURRENCY);
   expect(stored?.assumptions?.typical).not.toContain('devDayRate');
   expect(stored?.assumptions?.options?.find((o: { id: string }) => o.id === 'rebuild')?.typical).toEqual(['effort']);
 

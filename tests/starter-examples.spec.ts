@@ -12,6 +12,7 @@ import { connectAuthToEmulator } from './helpers/emulator-guard';
 // account fail `requireCurrentTerms` on every protected route, so a version
 // bump would break this spec for a reason that has nothing to do with it.
 import { TERMS_VERSION } from '../lib/constants';
+import { countSourceLines } from '../lib/source-lines';
 import { signInViaLanding } from './helpers/sign-in';
 import { startExampleAsReader } from './helpers/start-example';
 
@@ -94,7 +95,11 @@ test.describe('Dashboard — starter examples', () => {
     for (const ex of STARTER_EXAMPLES) {
       const res = await page.request.get(`/starter-examples/${ex.file}`);
       expect(res.status(), ex.file).toBe(200);
-      expect((await res.text()).toLowerCase(), ex.file).toContain(ex.name.toLowerCase());
+      const text = await res.text();
+      expect(text.toLowerCase(), ex.file).toContain(ex.name.toLowerCase());
+      // Its card says the line count of that file.
+      const card = all.locator('[data-example-kind="example"]').filter({ has: page.getByTestId('starter-example-name').filter({ hasText: new RegExp(`^${ex.name}$`) }) });
+      await expect(card, ex.name).toContainText(`${countSourceLines(text).toLocaleString('en')} lines`);
     }
     await expect(names.filter({ hasText: /^ZLEGACY_ORDER_FULFILLMENT_AUDIT$/ })).toBeVisible();
     await expect(all.getByText('1,000 lines').first()).toBeVisible();

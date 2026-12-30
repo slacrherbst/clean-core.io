@@ -96,7 +96,7 @@ test.describe('on screen', () => {
     const answer = page.locator('[data-design-opening="it"]');
     await expect(answer).toContainText('Route: on-stack, RAP. Draft');
     await expect(page.locator('#design-where')).toContainText('On-stack, ABAP Cloud (RAP)');
-    await expect(page.locator('[data-design-contract]')).toContainText('Chosen: ');
+    await expect(page.locator('[data-design-contract]')).toContainText('Chosen: In-app developer extensibility');
     const note = page.locator('[data-design-stored-route="setting"]');
     await expect(note).toBeVisible();
     await expect(note).toContainText(`Your route setting is ${CAP}`);
@@ -129,6 +129,7 @@ test.describe('on screen', () => {
     // The picture draws the same route, and so does the table of places.
     await expect(page.locator('#design-canvas')).toContainText('srv/service.cds');
     await expect(page.locator('#design-where')).toContainText('Side by side, SAP BTP (CAP)');
+    await expect(page.locator('[data-design-contract]')).toContainText('Chosen: Side-by-side on ');
     await expect(page.locator('[data-design-stored-route]')).toHaveCount(0);
   });
 });

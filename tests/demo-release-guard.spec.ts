@@ -77,6 +77,7 @@ test('every step of the guide has something at its place in this demo', () => {
   expect(stepsWithoutTarget(measured.figures), 'a step of the guide points at nothing').toEqual([]);
   // And the check can fail.
   expect(stepsWithoutTarget({ ...measured.figures, rulesRevealed: 0 })).toEqual(['try needs rulesRevealed >= 1']);
+  expect(stepsWithoutTarget({ ...measured.figures, processLevels: 1 })).toEqual(['map needs processLevels >= 2']);
 });
 
 test('the demo workspace carries no trust-chain field and no account', () => {

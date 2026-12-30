@@ -205,7 +205,12 @@ test('the Analyze stage says "not generated" and shows the evidence instead of a
   expect(text).toMatch(/Extensibility route/i);
   // The signed figures are on the screen as figures, not as a placeholder —
   // and as a grade out of 100, not a compliance percentage (DESIGN.md §6.1).
-  expect(text, 'the score is a grade, not a dash').toMatch(/Effort: \d+ of 100/i);
+  const scored = report.locator('[data-analyze-score-value]').first();
+  await expect(scored, 'the score is a number').toHaveAttribute('data-analyze-score-value', /^\d+$/);
+  const score = await scored.getAttribute('data-analyze-score-value');
+  await expect(scored.locator('[data-score-scale]')).toHaveAttribute('aria-label', new RegExp(`^Clean Core Score ${score} of 100, in the band`));
+  await expect(report.locator('li[data-score-total]')).toContainText(`${score} points`);
+  await expect(report.locator('[data-facet="effort"]'), 'the score is a grade, not a dash').toContainText(`Effort: ${score} of 100`);
   // A dash or a zero where a score belongs is exactly what V25-A12 forbids.
   expect(text).not.toMatch(/Clean Core Score[^\n]*\n\s*[—–-]\s*\n/i);
 

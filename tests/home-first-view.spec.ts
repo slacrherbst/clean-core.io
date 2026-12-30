@@ -284,11 +284,14 @@ test.describe('a fresh account lands on the first view', () => {
       }
       if (name === '1440x900' || name === 'phone') {
         // Both ways in, the own program and an example, are buttons of the opening card: in the first screen.
-        const tops = await page.evaluate(() =>
-          [...document.querySelectorAll('[data-home-first-view] h1 ~ * .u3-btn, [data-home-first-view] h1 ~ .u3-btn')].map((h) => h.getBoundingClientRect().bottom + window.scrollY),
-        );
-        expect(tops.length).toBeGreaterThanOrEqual(2);
-        for (const top of tops.slice(0, 2)) expect(top, 'a way of the start is below the first screen').toBeLessThan(height);
+        const opening = page.locator('[data-home-first-view] [data-u3-opening]');
+        const own = opening.getByRole('link', { name: WORKSPACE_PAGE_MESSAGES['home.go'] });
+        await expect(own).toHaveAttribute('href', '/admin/new-project');
+        for (const way of [own, opening.getByRole('button', { name: WORKSPACE_PAGE_MESSAGES['home.goExample'] })]) {
+          await expect(way).toBeVisible();
+          const foot = await way.evaluate((el) => el.getBoundingClientRect().bottom + window.scrollY);
+          expect(foot, `${name}: a way of the start is below the first screen`).toBeLessThan(height);
+        }
       }
     }
     expect(failures).toEqual([]);
