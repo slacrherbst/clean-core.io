@@ -6,15 +6,14 @@
  * `/method/levels` each wrote their own eyebrow, title and card, and they had
  * drifted into four title sizes in 900 and a green eyebrow on one page only.
  * These are the landing page's shapes in the `--cc-*` tokens: the eyebrow is
- * SectionHeader's pill, the title its 800 weight and tracking at `h1` size.
+ * SectionHeader's line in the accent (ADR-153), the title its 800 weight and tracking at `h1` size.
  *
  * A plain module, not a component file: the pages are server components and
  * read strings from here.
  */
 
-/** The pill above a page title — SectionHeader's eyebrow, light tone. */
-export const CATALOG_EYEBROW =
-  'inline-flex items-center rounded-full border border-cc-brand-strong/25 bg-cc-brand-surface px-3 py-1 text-xs font-bold uppercase tracking-[0.08em] text-cc-brand-strong';
+/** The line above a page title — SectionHeader's eyebrow. */
+export const CATALOG_EYEBROW = 'text-[13px] font-bold text-cc-accent';
 
 /** The page title (`h1`): SectionHeader's weight and tracking, one step larger. */
 export const CATALOG_TITLE = 'font-extrabold tracking-[-0.03em] leading-[1.1] text-balance text-cc-ink';
@@ -25,8 +24,8 @@ export const CATALOG_H2 = 'text-2xl font-extrabold tracking-[-0.02em] text-cc-in
 /** The micro-label heading over a list or a card (`cc-text-label`, §1.2). */
 export const CATALOG_LABEL = 'cc-text-label text-cc-ink-muted';
 
-/** A card on the page ground. Public pages keep their large radius (E-5, §1.4). */
-export const CATALOG_CARD = 'rounded-2xl border border-cc-line bg-cc-surface';
+/** A card on the page ground, with the one radius of a card (§1.4). */
+export const CATALOG_CARD = 'rounded-cc-card border border-cc-line bg-cc-surface';
 
 /** A text link in running copy or a link list — the landing page's link. */
 export const CATALOG_LINK = 'font-semibold text-cc-ink underline underline-offset-4 decoration-cc-field-border hover:decoration-cc-ink';

@@ -220,8 +220,6 @@ export default function WhitepaperDocument({ edition }: { edition: WhitepaperEdi
       <main id="main" tabIndex={-1}>
         {/* ─── Cover ─── */}
         <section className="hero wp-cover" aria-labelledby="wp-title">
-          <div className="mesh" aria-hidden="true" />
-          <div className="gridbg" aria-hidden="true" />
           <div className="wrap">
             <div className="hero-copy">
               <p className="kicker">

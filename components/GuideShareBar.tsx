@@ -94,7 +94,7 @@ export default function GuideShareBar() {
   };
 
   const tile =
-    'group relative flex flex-col items-start gap-3 rounded-2xl border p-5 text-left transition-colors duration-200 focus:outline-none focus-visible:ring-2 focus-visible:ring-cc-focus focus-visible:ring-offset-2';
+    'group relative flex flex-col items-start gap-3 rounded-cc-card border p-5 text-left transition-colors duration-200 focus:outline-none focus-visible:ring-2 focus-visible:ring-cc-focus focus-visible:ring-offset-2';
   const idle = 'border-cc-line bg-cc-surface-muted hover:border-cc-brand hover:bg-cc-brand-surface';
 
   return (
@@ -104,10 +104,10 @@ export default function GuideShareBar() {
       whileInView="show"
       viewport={{ once: true, amount: 0.2 }}
       aria-labelledby="share-heading"
-      className="relative overflow-hidden rounded-3xl border border-cc-line bg-cc-surface p-6 sm:p-9"
+      className="relative overflow-hidden rounded-cc-card border border-cc-line bg-cc-surface p-6 sm:p-9"
     >
       <motion.div variants={item} className="relative mb-6 flex flex-wrap items-center gap-x-4 gap-y-2">
-        <span className="inline-flex items-center gap-2 rounded-full border border-cc-brand bg-cc-brand-surface px-3 py-1 text-xs font-bold uppercase tracking-widest text-cc-brand-strong">
+        <span className="inline-flex items-center gap-2 text-[13px] font-bold text-cc-accent">
           <Share2 size={12} aria-hidden="true" /> Pass it on
         </span>
         <h2 id="share-heading" className="text-lg font-extrabold tracking-tight text-cc-ink">

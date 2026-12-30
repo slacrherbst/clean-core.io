@@ -181,9 +181,15 @@ gcloud builds list --limit=10     # Cloud Build history
 ## Landing page — one style, enforced
 
 `app/page.tsx` must not write a section header of its own. Every one comes from
-`components/SectionHeader.tsx`, which owns the eyebrow pill, the `h2` scale and
-the lead. Three knobs and no more: `align` (`center` | `left`), `tone` (`light` |
-`dark`), `titleId`.
+`components/SectionHeader.tsx`, which owns the eyebrow line, the `h2` scale and
+the lead. One look, left aligned, no `align` and no `tone` since 3.9.3 (ADR-153).
+Everything else on the public pages comes from `components/ui393` (`Public.tsx` for
+what only they need); every row has the one width of `lib/family-frame.ts`.
+
+The pictures of the product are taken from the demo, never drawn: `npm run shots`
+(`scripts/capture-landing-shots.ts`; a view marks its part with `data-shot`).
+`tests/landing-pictures.spec.ts` fails when a new version changed a screen and its
+picture is the old one.
 
 Why it is a component rather than a convention: the page had drifted to three
 eyebrow variants, four heading scales, an emoji on one section, an `h3` where an

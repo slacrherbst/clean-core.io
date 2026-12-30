@@ -1,23 +1,18 @@
+import React from 'react';
 import Link from 'next/link';
-import { RotateCw } from 'lucide-react';
-import { clsx } from 'clsx';
 import SapTrademarkNotice from '@/components/SapTrademarkNotice';
+import { GUTTER_CLASS, SHELL_WIDTH_CLASS } from '@/lib/family-frame';
+import { SECURITY_MODEL_URL } from '@/lib/trust-claims';
+import { APP_RELEASE_DATE, APP_VERSION } from '@/lib/version';
 
 /**
- * Shared site footer — identical on the landing, the (app) marketing pages and the
- * catalog, so every page "comes out" at the same footer.
+ * The one footer of the public pages: the landing page, the pages in the app shell a visitor reads without an account,
+ * the catalog, the feature and the legal pages. Since 3.9.3 (ADR-153) also the same look: until then the landing page
+ * had a dark footer of its own and the other pages a centred light one.
  *
- * - Branded back-to-home row links to `/#site-footer`, returning the visitor to the
- *   landing footer (the same spot they left from) in a consistent look & feel.
- * - Full internal-link map gives every indexable page a crawl-depth-1 path to the core
- *   pages (SEO: avoids "Discovered – currently not indexed").
- *
- * `dark` renders for a dark background (landing footer); default is the light in-app footer.
- *
- * Block D, D.24: tokens instead of the palette, the micro-label (11 px, 600,
- * uppercase, 0.08em — DESIGN.md §1.2) instead of 10 px in black weight, and no
- * green hover (ADR-007: green means "backed by evidence", not "you are
- * pointing here"). The links and their order are unchanged.
+ * - The full link map gives every indexable page a crawl-depth-1 path to the core pages.
+ * - The name links to `/#site-footer`, the same spot on the landing page.
+ * - The two legal lines (a generated output is a draft; the trademark notice) stand on every page that carries it.
  */
 /** The link map, also read by the landing page's footer (roadmap 3.0.6), so the two cannot differ. */
 export const SITE_FOOTER_COLUMNS: { heading: string; links: { href: string; label: string }[] }[] = [
@@ -63,73 +58,64 @@ export const SITE_FOOTER_COLUMNS: { heading: string; links: { href: string; labe
   },
 ];
 
-const MICRO_LABEL = 'text-[11px] font-semibold uppercase tracking-[0.08em]';
-
-export default function SiteFooter({ dark = false }: { dark?: boolean }) {
-  const muted = dark ? 'text-cc-on-dark/70' : 'text-cc-ink-muted';
+export default function SiteFooter({ children }: { /** A line of the page's own, above the legal lines (the shell's contract link). */ children?: React.ReactNode }) {
   return (
-    <div className={clsx('max-w-4xl mx-auto', muted)}>
-      {/* Branded back-to-home — lands you back on the landing footer (same spot). */}
-      <div className="flex flex-col items-center text-center mb-10">
-        <Link
-          href="/#site-footer"
-          aria-label="Back to Clean-Core.io home"
-          className={clsx('inline-flex items-center gap-2 transition-opacity hover:opacity-80', dark ? 'text-cc-on-dark' : 'text-cc-ink')}
-        >
-          <span className={clsx('p-2 rounded-cc-row', dark ? 'bg-cc-brand/15' : 'bg-cc-brand-surface')}>
-            <RotateCw className="w-4 h-4 text-cc-brand" aria-hidden="true" />
-          </span>
-          <span className="font-bold text-base tracking-tight">
-            {/* `--cc-brand` is 3.3:1 on white, an accent and not text (§1.1): on
-                the light footer the word takes the strong brand. */}
-            Clean-Core<span className={dark ? 'text-cc-brand' : 'text-cc-brand-strong'}>.io</span>
-          </span>
-        </Link>
-        <span className={clsx(MICRO_LABEL, 'mt-2', muted)}>Free Community Edition · complementary to SAP tooling</span>
-      </div>
-
-      <nav aria-label="Footer" className="grid grid-cols-2 sm:grid-cols-3 gap-x-6 gap-y-8 text-left max-w-3xl mx-auto">
+    <div className={`mx-auto text-[13px] leading-normal font-medium text-cc-ink-muted ${GUTTER_CLASS} ${SHELL_WIDTH_CLASS}`}>
+      <nav aria-label="Footer" className="grid grid-cols-2 gap-x-8 gap-y-6 pb-6 md:grid-cols-[1.3fr_repeat(3,1fr)]">
+        <div className="col-span-2 md:col-span-1">
+          <Link href="/#site-footer" aria-label="Clean-Core.io home" className="inline-flex min-h-6 items-center text-[15px] font-extrabold tracking-[-0.02em] text-cc-ink no-underline">
+            Clean-Core<span className="text-cc-brand-strong">.io</span>
+          </Link>
+          <p className="m-0 mt-2 max-w-[46ch]">
+            A free community project for the SAP community: from a custom ABAP program nobody can explain to a decision
+            with evidence. Complementary to SAP tooling.
+          </p>
+        </div>
         {SITE_FOOTER_COLUMNS.map((col) => (
           <div key={col.heading}>
-            <h3 className={clsx(MICRO_LABEL, 'mb-3', muted)}>{col.heading}</h3>
-            <ul className="space-y-2">
+            <h3 className="m-0 mb-2 text-[13px] font-bold text-cc-ink">{col.heading}</h3>
+            <ul className="m-0 list-none p-0">
               {col.links.map((l) => (
                 <li key={l.href}>
-                  <Link
-                    href={l.href}
-                    className={clsx(
-                      'text-xs font-medium underline-offset-4 hover:underline',
-                      dark ? 'hover:text-cc-on-dark' : 'hover:text-cc-ink',
-                    )}
-                  >
+                  <Link href={l.href} className="block py-1 text-cc-ink-muted no-underline underline-offset-4 hover:text-cc-ink hover:underline">
                     {l.label}
                   </Link>
                 </li>
               ))}
+              {col.heading === 'Legal' ? (
+                <li>
+                  <a href={SECURITY_MODEL_URL} rel="noopener noreferrer" target="_blank" className="block py-1 text-cc-ink-muted no-underline underline-offset-4 hover:text-cc-ink hover:underline">
+                    SECURITY.md on GitHub
+                  </a>
+                </li>
+              ) : null}
             </ul>
           </div>
         ))}
       </nav>
+      {children}
+      <p className="m-0 border-t border-cc-line py-3 text-[12px]">
+        Generated output is a draft that you review, test and approve before any productive use (
+        <Link href="/terms" className="text-cc-ink underline underline-offset-4">
+          Terms of Service
+        </Link>
+        ). The platform is provided free of charge and without warranty.
+      </p>
+      <div className="border-t border-cc-line py-3">
+        <SapTrademarkNotice />
+      </div>
+      <p className="m-0 border-t border-cc-line pt-3 text-[12px]">
+        © 2026 Clean-Core.io · Version {APP_VERSION} · {APP_RELEASE_DATE}
+      </p>
     </div>
   );
 }
 
-/**
- * The footer of the public pages outside the app shell — the catalog and the
- * feature pages (block D, D.24). The same light footer the app shell renders on
- * its public pages (`app/(app)/layout.tsx`): the link map, then the trademark
- * notice, which those pages had been missing although they name more SAP
- * objects than any other.
- */
+/** The footer element of the public pages outside the app shell; the shell draws the same one (`app/(app)/layout.tsx`). */
 export function PublicFooter() {
   return (
-    <footer className="mt-16 border-t border-cc-line bg-cc-surface">
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-10">
-        <SiteFooter />
-        <div className="mt-8 pt-6 border-t border-cc-line text-center">
-          <SapTrademarkNotice className="max-w-3xl mx-auto" />
-        </div>
-      </div>
+    <footer id="site-footer" className="mt-16 border-t border-cc-line bg-cc-surface py-8">
+      <SiteFooter />
     </footer>
   );
 }

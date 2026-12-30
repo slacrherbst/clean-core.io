@@ -10,7 +10,7 @@
 
 .wp3 .hero-copy { max-width: 1000px; }
 .wp3 .wp-usp { max-width: 880px; font-size: 18px; }
-.wp3 .wp-meta { display: flex; flex-wrap: wrap; justify-content: center; gap: 4px 20px; margin-top: 20px; font-size: 12px; font-weight: 600; letter-spacing: .08em; text-transform: uppercase; color: var(--cc-ink-muted); }
+.wp3 .wp-meta { display: flex; flex-wrap: wrap; gap: 4px 20px; margin-top: 20px; font-size: 12px; font-weight: 600; letter-spacing: .08em; text-transform: uppercase; color: var(--cc-ink-muted); }
 .wp3 .wp-cover-link { margin-top: 18px; font-size: 15px; font-weight: 500; color: var(--cc-ink-muted); }
 .wp3 .wp-cover-link a { color: var(--cc-ink); font-weight: 600; text-decoration: underline; text-underline-offset: 3px; }
 .wp3 .wp-url { font-weight: 500; color: var(--cc-ink-muted); text-decoration: none; }

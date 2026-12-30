@@ -1,6 +1,7 @@
 import Link from 'next/link';
 import { Menu, RotateCw } from 'lucide-react';
 import HeaderAuthButton from '@/components/HeaderAuthButton';
+import { GUTTER_CLASS, SHELL_WIDTH_CLASS } from '@/lib/family-frame';
 
 /**
  * The header of every public page outside the app shell — block D, D.24, UX-082
@@ -18,6 +19,9 @@ import HeaderAuthButton from '@/components/HeaderAuthButton';
  * is the first thing on the page. The page puts `id="main"` (or `skipTo`) on
  * its content.
  *
+ * Since 3.9.3 (ADR-153) it is the shell bar of the product: 56 px, the same width, logo, type and buttons, so the way
+ * from the landing page into the demo or a guide does not change the frame.
+ *
  * `signInHref`: the landing page opens its sign-in dialog for `?auth=signin`
  * (`components/LandingModals.tsx`). That dialog is mounted on the landing page
  * only, so elsewhere the button has to go there — `/?auth=signin`. A relative
@@ -32,6 +36,21 @@ export const PUBLIC_NAV: ReadonlyArray<{ href: string; label: string }> = [
   { href: '/catalog', label: 'SAP object catalog' },
   { href: '/knowledge', label: 'Knowledge base' },
 ];
+
+const MENU_LINK = 'flex min-h-11 items-center px-3 text-[15px] font-semibold text-cc-ink underline-offset-4 hover:underline';
+
+/** The row of public pages in the bar, from 1080 px. The app shell shows it too, on the pages a visitor reads without an account. */
+export function PublicNav() {
+  return (
+    <nav aria-label="Main" className="ml-2 hidden items-center gap-1 min-[1080px]:flex">
+      {PUBLIC_NAV.map((n) => (
+        <Link key={n.href} href={n.href} className="whitespace-nowrap px-2 py-2 text-[13px] font-semibold text-cc-ink-muted no-underline underline-offset-4 hover:text-cc-ink hover:underline">
+          {n.label}
+        </Link>
+      ))}
+    </nav>
+  );
+}
 
 export default function PublicHeader({
   skipTo = '#main',
@@ -52,48 +71,41 @@ export default function PublicHeader({
         </span>
       </a>
 
-      <header data-public-header="" className="sticky top-0 z-50 border-b border-cc-line bg-cc-surface/90 backdrop-blur-md">
-        <div className="mx-auto flex h-[72px] max-w-7xl items-center gap-3 px-4 sm:gap-6 sm:px-6 lg:px-8">
-          <Link href="/" className="flex shrink-0 items-center gap-3" aria-label="Clean-Core.io home">
-            <span className="grid h-9 w-9 place-items-center rounded-[10px] bg-cc-brand-surface text-cc-brand">
-              <RotateCw size={20} aria-hidden="true" />
+      <header data-public-header="" className="sticky top-0 z-50 border-b border-cc-line bg-cc-surface">
+        <div className={`mx-auto flex h-14 items-center gap-3 ${GUTTER_CLASS} ${SHELL_WIDTH_CLASS}`}>
+          <Link href="/" className="flex shrink-0 items-center gap-2 text-cc-ink no-underline" aria-label="Clean-Core.io home">
+            <span className="grid h-8 w-8 place-items-center rounded-cc-row bg-cc-brand-surface text-cc-brand">
+              <RotateCw size={18} aria-hidden="true" />
             </span>
-            <span className="hidden flex-col min-[400px]:flex">
-              <span className="text-base font-extrabold leading-tight tracking-[-0.02em] text-cc-ink sm:text-lg">
+            <span className="flex flex-col">
+              <span className="text-[15px] font-extrabold leading-tight tracking-[-0.02em]">
                 Clean-Core<span className="text-cc-brand-strong">.io</span>
               </span>
-              <span className="text-xs font-semibold leading-tight text-cc-ink-muted">Free Community Edition</span>
+              <span className="text-[11px] font-medium leading-tight text-cc-ink-muted max-sm:hidden">Free Community Edition</span>
             </span>
           </Link>
-          <nav aria-label="Main" className="hidden items-center gap-6 xl:flex">
-            {PUBLIC_NAV.map((n) => (
-              <Link key={n.href} href={n.href} className="whitespace-nowrap py-2 text-[15px] font-semibold text-cc-ink-muted hover:text-cc-ink">
-                {n.label}
-              </Link>
-            ))}
-          </nav>
+          <PublicNav />
           <div className="ml-auto flex shrink-0 items-center gap-2">
             <HeaderAuthButton signInHref={signInHref} />
-            <details className="group relative xl:hidden">
+            <details className="group relative min-[1080px]:hidden">
               <summary
                 aria-label="Menu"
-                className="grid h-11 w-11 cursor-pointer list-none place-items-center rounded-full border border-cc-field-border bg-cc-surface text-cc-ink [&::-webkit-details-marker]:hidden"
+                className="grid h-9 w-11 cursor-pointer list-none place-items-center rounded-cc-row border border-cc-field-border bg-cc-surface text-cc-ink pointer-coarse:h-11 [&::-webkit-details-marker]:hidden"
               >
                 <Menu size={18} aria-hidden="true" />
               </summary>
               <nav
                 aria-label="Main"
-                className="absolute right-0 top-12 hidden w-64 max-w-[calc(100vw-2rem)] rounded-2xl group-open:block border border-cc-line bg-cc-surface p-2 shadow-cc-dialog"
+                className="absolute right-0 top-12 hidden w-64 max-w-[calc(100vw-2rem)] rounded-cc-card group-open:block border border-cc-line bg-cc-surface p-2 shadow-cc-dialog"
               >
                 {PUBLIC_NAV.map((n) => (
-                  <Link
-                    key={n.href}
-                    href={n.href}
-                    className="flex min-h-11 items-center px-3 text-base font-semibold text-cc-ink underline-offset-4 hover:underline"
-                  >
+                  <Link key={n.href} href={n.href} className={MENU_LINK}>
                     {n.label}
                   </Link>
                 ))}
+                <Link href={signInHref} className={`${MENU_LINK} border-t border-cc-line min-[480px]:hidden`}>
+                  Sign in
+                </Link>
               </nav>
             </details>
           </div>

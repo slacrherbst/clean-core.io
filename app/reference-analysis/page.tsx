@@ -68,7 +68,7 @@ export default function ReferenceAnalysisPage() {
       </Link>
 
       <header className="space-y-4">
-        <p className="inline-flex items-center rounded-full border border-cc-brand-strong/25 bg-cc-brand-surface px-3 py-1 text-xs font-bold uppercase tracking-[0.08em] text-cc-brand-strong">
+        <p className="inline-flex items-center gap-2 text-[13px] font-bold text-cc-accent">
           Reproducible reference run
         </p>
         <h1 className="text-4xl sm:text-5xl font-extrabold tracking-[-0.03em] text-cc-ink leading-[1.1] text-balance">
@@ -98,7 +98,7 @@ export default function ReferenceAnalysisPage() {
           { k: 'Analysis time', v: r.durationMs < 1000 ? 'under 1 s' : `${Math.round(r.durationMs / 1000)} s` },
           { k: `Clean Core Score · ${scoreBand(r.cleanCoreScore).label.toLowerCase()}`, v: String(r.cleanCoreScore) },
         ].map((x) => (
-          <div key={x.k} className="rounded-2xl border border-cc-line bg-cc-surface p-5">
+          <div key={x.k} className="rounded-cc-card border border-cc-line bg-cc-surface p-5">
             <div className="text-2xl sm:text-3xl font-extrabold tabular-nums text-cc-ink">{x.v}</div>
             <div className="cc-text-label text-cc-ink-muted mt-1">{x.k}</div>
           </div>
@@ -129,7 +129,7 @@ export default function ReferenceAnalysisPage() {
 
         <div className="space-y-4">
           {buckets.map(({ b, color }) => (
-            <div key={b.label} className="flex items-start gap-4 rounded-2xl border border-cc-line bg-cc-surface p-5">
+            <div key={b.label} className="flex items-start gap-4 rounded-cc-card border border-cc-line bg-cc-surface p-5">
               <span className="shrink-0 inline-flex items-center gap-2 min-w-[3.5rem] h-12 text-2xl font-extrabold tabular-nums text-cc-ink">
                 <span aria-hidden="true" data-chart-segment="" className={`h-3 w-3 rounded-full ${color.bg}`} />
                 {b.count}
@@ -175,7 +175,7 @@ export default function ReferenceAnalysisPage() {
       </section>
 
       {/* Honest limits */}
-      <section className="rounded-2xl border border-cc-warning-border bg-cc-warning-bg p-6 space-y-3">
+      <section className="rounded-cc-card border border-cc-warning-border bg-cc-warning-bg p-6 space-y-3">
         <h2 className="text-lg font-extrabold text-cc-warning">What this run is not</h2>
         <ul className="space-y-2 text-sm text-cc-ink leading-relaxed">
           <li>
@@ -195,7 +195,7 @@ export default function ReferenceAnalysisPage() {
       </section>
 
       {/* Download */}
-      <section className="rounded-[28px] border border-cc-line bg-cc-surface p-8 space-y-4 shadow-sm">
+      <section className="rounded-cc-card border border-cc-line bg-cc-surface p-8 space-y-4 shadow-sm">
         <h2 className="text-2xl font-extrabold tracking-[-0.02em] text-cc-ink">Check it yourself</h2>
         <p className="text-cc-ink-muted leading-relaxed text-sm">
           The exact file this run used. Load it into the free analysis and compare — that is the whole

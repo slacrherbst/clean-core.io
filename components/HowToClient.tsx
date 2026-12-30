@@ -78,7 +78,7 @@ export default function HowToClient() {
   return (
     <div className="grid grid-cols-1 lg:grid-cols-4 gap-8">
       <div className="lg:col-span-3">
-        <div className="bg-cc-surface rounded-3xl p-6 sm:p-8 border border-cc-line flex flex-col gap-6">
+        <div className="bg-cc-surface rounded-cc-card p-6 sm:p-8 border border-cc-line flex flex-col gap-6">
           <div className="space-y-1 border-b border-cc-line pb-5">
             <h2 className="text-2xl font-extrabold text-cc-ink flex items-center gap-3">
               <BookOpen className="text-cc-brand-strong" aria-hidden="true" /> Walkthrough
@@ -95,7 +95,7 @@ export default function HowToClient() {
             aria-label="Walkthrough of the phases"
             tabIndex={0}
             onKeyDown={handleKeyDown}
-            className={`border border-cc-line bg-cc-surface flex flex-col justify-between focus:outline-none focus-visible:ring-2 focus-visible:ring-cc-focus ${isFullscreen ? 'w-screen h-screen overflow-y-auto' : 'rounded-3xl'}`}
+            className={`border border-cc-line bg-cc-surface flex flex-col justify-between focus:outline-none focus-visible:ring-2 focus-visible:ring-cc-focus ${isFullscreen ? 'w-screen h-screen overflow-y-auto' : 'rounded-cc-card'}`}
           >
             <div data-how-to-slide={step.key} aria-live="polite" className="flex-grow p-6 sm:p-10 space-y-6">
               <div className="space-y-2">
@@ -166,7 +166,7 @@ export default function HowToClient() {
         </div>
       </div>
 
-      <nav aria-label="Phases" className="bg-cc-surface rounded-3xl p-6 sm:p-8 border border-cc-line space-y-6 self-start">
+      <nav aria-label="Phases" className="bg-cc-surface rounded-cc-card p-6 sm:p-8 border border-cc-line space-y-6 self-start">
         <h3 className="text-xl font-extrabold text-cc-ink">The phases</h3>
         <ol className="space-y-1">
           {steps.map((s, i) => (

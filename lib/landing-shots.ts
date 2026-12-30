@@ -1,0 +1,95 @@
+/**
+ * The pictures of the product on the landing page (release 3.9.3, ADR-153; owner 30.12.2026: "aktuelle perfekte
+ * Screenshots von den neuesten Screens").
+ *
+ * Here stands what the page says about a picture. How it is taken, from which demo screen and which part of it, stands
+ * in `scripts/capture-landing-shots.ts`; the files and the state they were taken from in `public/screens/`
+ * (`manifest.json`). An alt text describes what is to be seen and names no figure of the example: figures come from the
+ * engine and move with it.
+ */
+export interface Shot {
+  id: string;
+  /** The tool the picture shows, as the enlarged picture is titled. */
+  name: string;
+  alt: string;
+}
+
+export interface HeroShot extends Shot {
+  tool: 'analyze' | 'decide' | 'delivery';
+  /** One line under the picture. */
+  caption: string;
+}
+
+/** Sizes in CSS pixels; every file exists once at 1x and once at 2x, all in 8:5. */
+export const SHOT_SIZES = {
+  card: { width: 480, height: 300 },
+  hero: { width: 720, height: 450 },
+  large: { width: 1120, height: 700 },
+} as const;
+
+export type ShotSize = keyof typeof SHOT_SIZES;
+
+export const shotFile = (id: string, size: ShotSize, density: 1 | 2): string =>
+  `/screens/${id}${size === 'large' ? '-large' : ''}${density === 2 ? '@2x' : ''}.webp`;
+
+export const HERO_SHOTS: readonly HeroShot[] = [
+  {
+    id: 'hero-analyze',
+    tool: 'analyze',
+    name: 'Analyze',
+    alt: 'The process map of the example: check the permission, read the request, read the supplier, check the supplier. Every step carries its program lines.',
+    caption: 'The process as a map. Every step carries its line.',
+  },
+  {
+    id: 'hero-decide',
+    tool: 'decide',
+    name: 'Decide',
+    alt: 'Four ways side by side, each with its cost: keep, rebuild, move to SAP standard, retire. One is marked as the way the evidence points to.',
+    caption: 'Four ways, with their reasons and their cost.',
+  },
+  {
+    id: 'hero-delivery',
+    tool: 'delivery',
+    name: 'Delivery',
+    alt: 'The first page of the handover package: what is done, what is still open and what has to be decided.',
+    caption: 'One package that says openly what is missing.',
+  },
+];
+
+export const CARD_SHOTS = {
+  decide: {
+    id: 'decide',
+    name: 'Decide',
+    alt: 'Four cards: keep, rebuild, move to SAP standard and retire, each with its cost and its reasons for and against.',
+  },
+  economics: {
+    id: 'economics',
+    name: 'Economics',
+    alt: 'A chart of what each way costs over ten years, with the point from which a rebuild is cheaper than keeping the program.',
+  },
+  design: {
+    id: 'design',
+    name: 'Design',
+    alt: 'A question to the department: is the limit for an emergency still the right one? The answers are keep, change and drop.',
+  },
+  transformation: {
+    id: 'transformation',
+    name: 'Transformation',
+    alt: 'Today’s ABAP routine and the draft that takes its place, marked as a draft.',
+  },
+  testing: {
+    id: 'testing',
+    name: 'Testing',
+    alt: 'A test case at the limit for an emergency: what goes in and what should come out.',
+  },
+  delivery: {
+    id: 'delivery',
+    name: 'Delivery',
+    alt: 'The parts of the package with their state: done, open or not run.',
+  },
+} as const satisfies Record<string, Shot>;
+
+export const ALL_SHOTS: ReadonlyArray<Shot & { size: 'card' | 'hero' }> = [
+  ...HERO_SHOTS.map((s) => ({ ...s, size: 'hero' as const })),
+  ...Object.values(CARD_SHOTS).map((s) => ({ ...s, size: 'card' as const })),
+];

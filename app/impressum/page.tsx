@@ -76,13 +76,13 @@ export default function ImpressumPage() {
             </div>
           </section>
 
-          <div className="p-5 bg-cc-warning-bg border border-cc-warning-border rounded-2xl">
+          <div className="p-5 bg-cc-warning-bg border border-cc-warning-border rounded-cc-card">
             <p className="text-sm text-cc-warning font-bold">
               Important Note: Clean-Core.io is a free community tool for assessing and modernizing legacy SAP code. Generated outputs are drafts and must be reviewed, tested and approved by qualified architects before any productive use.
             </p>
           </div>
 
-          <div className="p-5 bg-cc-surface-muted border border-cc-line rounded-2xl">
+          <div className="p-5 bg-cc-surface-muted border border-cc-line rounded-cc-card">
             <p className="text-xs text-cc-ink-muted leading-relaxed">
               <strong className="text-cc-ink">Trademark Notice:</strong> SAP, S/4HANA, ABAP, {BTP_FIRST}, SAP Signavio, SAP Build, and SAP Cloud ALM are trademarks or registered trademarks of SAP SE or its affiliates. Clean-Core.io is an independent project and is not endorsed, certified, or sponsored by SAP SE unless explicitly stated.
             </p>

@@ -146,11 +146,11 @@ A 4 px grid as tokens; there are no other spacings.
 
 | | Workspace | Public pages |
 |---|---|---|
-| Radius card/panel | **12 px** | 22–28 px |
-| Radius row, field, button | **8 px** | Pill |
+| Radius card/panel | **12 px** | the same (ADR-153; 22–28 px before 3.9.3) |
+| Radius row, field, button | **8 px** | the same (ADR-153; a pill before 3.9.3) |
 | Radius chip/tag | Pill | Pill |
-| Shadow | `0 1px 2px rgb(0 0 0 / .04)`; dialog `0 16px 48px rgb(11 28 48 / .18)` | as today |
-| Background | plain `--cc-page` — **no mesh, no grid** | Mesh and grid, `opacity ≤ .18` |
+| Shadow | `0 1px 2px rgb(0 0 0 / .04)`; dialog `0 16px 48px rgb(11 28 48 / .18)` | the same |
+| Background | plain `--cc-page` — **no mesh, no grid** | the same: plain, no mesh, no grid (ADR-153) |
 
 ### 1.5 Buttons — exactly four
 
@@ -161,7 +161,7 @@ A 4 px grid as tokens; there are no other spacings.
 | `ghost` | Surface white, border `--cc-field-border`, text `--cc-ink` (ADR-140 W3; `--cc-ink-muted` before 3.5.0) | Cancel, secondary actions; destructive with `error` text |
 | `dark` | Surface `#030712`, text white | **only** for the binding confirmation (decision) in the message box or the edit footer — never next to a `primary` in the same bar |
 
-Height 32 px *compact*, 40 px *cozy*; a long label wraps balanced inside the button and grows it by the line (ADR-140 W3). Destructive actions go through a **message box** (§2.6), never through `window.confirm`.
+Height 32 px *compact*, 40 px *cozy*, 44 px on the public pages and in an opening card (ADR-153); a long label wraps balanced inside the button and grows it by the line (ADR-140 W3). Destructive actions go through a **message box** (§2.6), never through `window.confirm`.
 
 Not buttons in the sense of this rule, but with a fixed appearance:
 
@@ -193,8 +193,12 @@ radius like the element. Never `outline: none` without this substitute. The focu
   the views stage runs once, everything else moves only on the visitor's action.
 - **Focus on the dark code surface:** the ring takes `--cc-code-name` `#93c5fd` (11.2 : 1 on `#030712`) instead of
   `--cc-focus`, which would be invisible there.
-- **Public pages:** `SectionHeader` keeps pill, size and lead; with 3.0 the weights follow the scale from §1.2
-  (at most 800) — roadmap 3.0.6 adjusts `tests/landing-style-guard.spec.ts` accordingly.
+- **Public pages (ADR-153, 3.9.3):** built from the same kit as the tools (`components/ui393`; what only they need is
+  `Public.tsx`). `SectionHeader` is left aligned: eyebrow 13 px / 700 in the accent, heading 25 → 30 px / 800, lead 16 px
+  in at most 82 characters; no pill, no second tone. Every row has the width of the tools (`lib/family-frame.ts`). The
+  landing page shows pictures of the real screens, taken from the demo by `scripts/capture-landing-shots.ts`, never
+  drawn; `tests/landing-pictures.spec.ts` says when they are out of date. Header and footer are one each
+  (`PublicHeader`, `SiteFooter`); the footer is light.
 
 ### 1.8 Charts
 

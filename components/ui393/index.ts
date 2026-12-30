@@ -6,3 +6,4 @@ export * from './Parts';
 export * from './Controls';
 export { ViewSwitch, ViewGuide, UI_VIEWS, UI_VIEW_NAMES, type UiView } from './ViewSwitch';
 export { lineRangeOf, lineLabel, type LineRange } from './lines';
+export * from './Public';

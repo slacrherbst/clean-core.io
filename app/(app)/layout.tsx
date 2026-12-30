@@ -21,7 +21,8 @@ import { cn } from '@/lib/utils';
 import { PHASES } from '@/lib/workflow-steps';
 import { useUserProfile } from '@/hooks/useUserProfile';
 import { useAccountPage, useAuthWanted } from '@/hooks/useAuthWanted';
-import SapTrademarkNotice from '@/components/SapTrademarkNotice';
+import { PublicNav } from '@/components/PublicHeader';
+import { publicButton } from '@/components/landing/public-button';
 import SiteFooter from '@/components/SiteFooter';
 import { GUTTER_CLASS, LIST_WIDTH_CLASS, SHELL_WIDTH_CLASS, TOOL_WIDTH_CLASS } from '@/lib/family-frame';
 import { END_CONTRACT_FOOTER_CLASS, END_CONTRACT_HREF, END_CONTRACT_LABEL, END_CONTRACT_LABEL_DE } from '@/lib/contract-withdrawal';
@@ -337,6 +338,10 @@ export default function AppLayout({children}: {children: React.ReactNode}) {
             </nav>
           )}
 
+          {/* A visitor without an account on a public page (About, Knowledge …) gets the row every other public page
+              has (3.9.3, ADR-153); on a tool of the demo the place stays with the tools. */}
+          {signedIn === false && !isAppPage ? <PublicNav /> : null}
+
           <div className="ml-auto flex items-center gap-2 sm:gap-3">
             {/* The one place the quota is stated.
                 It used to appear three times in three shapes — and with two
@@ -390,15 +395,22 @@ export default function AppLayout({children}: {children: React.ReactNode}) {
             {/* Neither control until Firebase has answered: the first render
                 (and the server's) must not show a signed-out visitor an account menu. */}
             {signedIn === false ? (
+              <>
               <Link
                 // Back to this page after the sign-in, where the page is one a mail or a bookmark leads to
                 // (`lib/return-path.ts`); every other page signs in to My workspace (roadmap 3.0.21 (1)).
                 href={signInLinkFor(pathname ?? '/')}
                 data-shell-sign-in=""
-                className={cn(SHELL_TRIGGER, 'px-3 text-[13px] font-semibold text-cc-ink no-underline')}
+                className={cn(publicButton('ghost', 'sm'), 'no-underline')}
               >
                 Sign in
               </Link>
+              {!isAppPage ? (
+                <Link href="/?auth=signup" data-shell-start="" className={cn(publicButton('primary', 'sm'), 'no-underline max-sm:hidden')}>
+                  Start free
+                </Link>
+              ) : null}
+              </>
             ) : signedIn === true ? (
             <div ref={accountMenuRootRef} className="relative">
               <button
@@ -557,19 +569,17 @@ export default function AppLayout({children}: {children: React.ReactNode}) {
         </footer>
       ) : (
         <footer className="cc-no-print border-t border-cc-line bg-cc-surface">
-          <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-10">
-            <SiteFooter />
-            {/* C13 (Terms section 13): signed in only — it opens the account's own withdrawal form. Highlighted like the step footer's. */}
-            {profile ? (
-              <p className="m-0 mt-8 text-center text-xs font-medium text-cc-ink-muted">
-                <Link href={END_CONTRACT_HREF} className={END_CONTRACT_FOOTER_CLASS} data-footer-end-contract="">
-                  {END_CONTRACT_LABEL} · <span lang="de">{END_CONTRACT_LABEL_DE}</span>
-                </Link>
-              </p>
-            ) : null}
-            <div className="mt-8 pt-6 border-t border-cc-line text-center">
-              <SapTrademarkNotice className="max-w-3xl mx-auto" />
-            </div>
+          <div className="py-8">
+            <SiteFooter>
+              {/* C13 (Terms section 13): signed in only — it opens the account's own withdrawal form. Highlighted like the step footer's. */}
+              {profile ? (
+                <p className="m-0 border-t border-cc-line py-3">
+                  <Link href={END_CONTRACT_HREF} className={END_CONTRACT_FOOTER_CLASS} data-footer-end-contract="">
+                    {END_CONTRACT_LABEL} · <span lang="de">{END_CONTRACT_LABEL_DE}</span>
+                  </Link>
+                </p>
+              ) : null}
+            </SiteFooter>
           </div>
         </footer>
       )}

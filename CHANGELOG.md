@@ -5,6 +5,14 @@ All notable changes to the Clean-Core.io platform are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Changed — the landing page shows the product (3.9.3, ADR-153)
+
+- Pictures of the real screens in the hero and on every step after Analyze, taken from the demo; a click opens them larger. A check says when a screen has changed and its picture has not.
+- The steps stand in the order of the tool bar: Decide comes before Economics.
+- The public pages have the look of the tools: one width, the same cards, chips and buttons, one header with a menu on phones, one light footer. A signed-out reader of the knowledge and how-to pages now sees the same header as on the landing page.
+
 ## [v3.9.0] — 2026-12-30
 
 Engine 5: every ABAP statement has an answer, the rule register holds the conditions that decide, and tests, transformation and delivery package follow it. New runs only — a signed run of an earlier engine keeps its findings, score, rules, route and contract.
