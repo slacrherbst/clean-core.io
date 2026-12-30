@@ -5,6 +5,7 @@ export { default as SignInToDo } from './SignInToDo';
 export * from './Parts';
 export { default as Fold } from './Fold';
 export * from './Controls';
+export * from './Work';
 export { ViewSwitch, ViewGuide, UI_VIEWS, UI_VIEW_NAMES, type UiView } from './ViewSwitch';
 export * from './Public';
 export { lineRangeOf, lineLabel, showLines, type LineRange } from './lines';
