@@ -37,6 +37,7 @@ import { effectSummary, type EffectSummary } from './effects';
 import { dialogFlow, type DialogFlow } from './flow';
 import { MacroBodies, NodeIds } from './process-lookups';
 import { references, type Reference } from './references';
+import { callbackBody, waitsForEach } from './parallel-join';
 import { kindInfo, unitsOf } from './statement-kinds';
 import type { Statement } from './statements';
 import { lookup } from './symbols';
@@ -206,6 +207,7 @@ class ProcessBuilder {
   private readonly visible: Set<string>;
   /** `L6Options.todaysSteps` / `flagDecisions`: also draw what only today's map shows, for the product to keep where today does. */
   private readonly todaysSteps: boolean;
+  private readonly reads391: boolean;
   private readonly flagDecisions: boolean;
   private readonly todaysEntries: boolean;
   private readonly ids: NodeIds;
@@ -223,6 +225,7 @@ class ProcessBuilder {
     this.ids = new NodeIds(this.prefix);
     this.macroBodies = new MacroBodies(list, tree);
     this.todaysSteps = options.todaysSteps ?? false;
+    this.reads391 = options.reads391 ?? false;
     this.flagDecisions = options.flagDecisions ?? false;
     this.todaysEntries = options.todaysEntries ?? false;
     this.limit = options.limit ?? null;
@@ -536,15 +539,7 @@ class ProcessBuilder {
 
   /** `PERFORMING f ON END OF TASK` / `CALLING m ON END OF TASK` whose routine takes the result (`RECEIVE RESULTS`). */
   private receivesResults(s: Statement): boolean {
-    const u = unitsOf(s.tokens);
-    const k = u.findIndex((w) => w === 'PERFORMING' || w === 'CALLING');
-    if (k < 0) return false;
-    const name = (u[k + 1] ?? '').replace(/^'|'$/g, '').replace(/^ME->/, '');
-    const r = this.graph.routines.find((x) => (x.kind === 'form' || x.kind === 'method') && x.name === name);
-    const b = r ? this.blockById.get(r.block) : undefined;
-    if (!b) return false;
-    for (let i = b.first; i <= b.last; i++) if (this.list[i].kind === 'Receive') return true;
-    return false;
+    return callbackBody(s, this.graph, this.blockById, this.list).some((x) => x.kind === 'Receive');
   }
 
   private isCloser(s: Statement): boolean {
@@ -1006,7 +1001,7 @@ class ProcessBuilder {
       const s = this.list[c.index];
       if (s.context === 'abap' && !this.executable(s)) continue;
       const u = unitsOf(s.tokens);
-      if (s.kind === 'Wait' && (u.includes('UNTIL') || (u[1] === 'FOR' && u[2] === 'ASYNCHRONOUS'))) { join = s; j = w + 1; }
+      if (s.kind === 'Wait' && ((u.includes('UNTIL') && (!this.reads391 || waitsForEach(u, members.map((m) => callbackBody(m, this.graph, this.blockById, this.list))))) || (u[1] === 'FOR' && u[2] === 'ASYNCHRONOUS'))) { join = s; j = w + 1; }
       break;
     }
     if (!join && !members.some((m) => this.receivesResults(m))) return null;
@@ -1442,7 +1437,7 @@ class ProcessBuilder {
  * (CR-07), `todaysEntries` (B1) a function module the source also calls as an entry of its own, `flagDecisions` (B8) a
  * decision whose arms only set fields (owner 25.11.2026: not drawn in L6's reading).
  */
-export interface L6Options { prefix?: string; graph?: CallGraph; elsewhere?: ReadonlySet<string>; todaysSteps?: boolean; flagDecisions?: boolean; todaysEntries?: boolean; chains?: boolean; limit?: CandidateLimit | null; expandsMacro?: (row: number) => boolean }
+export interface L6Options { prefix?: string; graph?: CallGraph; elsewhere?: ReadonlySet<string>; todaysSteps?: boolean; flagDecisions?: boolean; todaysEntries?: boolean; chains?: boolean; reads391?: boolean; limit?: CandidateLimit | null; expandsMacro?: (row: number) => boolean }
 
 /** The process skeleton of a read source or object. */
 export function processSkeleton(
@@ -1459,14 +1454,14 @@ export function processSkeleton(
  * report calling a function module of an uploaded group) linked as a flat reading does inside one object: the call
  * flows into the callee's start, and every end the callee returns from flows on where the call does.
  */
-export function processUpload(objects: ReadonlyArray<{ object: string; statements: Statement[]; tree: BlockTree }>, options: Pick<L6Options, 'todaysSteps' | 'flagDecisions' | 'todaysEntries' | 'chains'> & { candidates?: number; expandsMacro?: (object: string, row: number) => boolean } = {}): { skeletons: Array<{ object: string; skeleton: L6Skeleton }>; edges: L6Edge[] } {
+export function processUpload(objects: ReadonlyArray<{ object: string; statements: Statement[]; tree: BlockTree }>, options: Pick<L6Options, 'todaysSteps' | 'flagDecisions' | 'todaysEntries' | 'chains' | 'reads391'> & { candidates?: number; expandsMacro?: (object: string, row: number) => boolean } = {}): { skeletons: Array<{ object: string; skeleton: L6Skeleton }>; edges: L6Edge[] } {
   const limits = objects.map(() => (options.candidates === undefined ? null : { candidates: options.candidates, cut: new Set<number>() }));
   const graphs = objects.map((o, i) => callGraph(o.statements, o.tree, { chains: options.chains, limit: limits[i] }));
   const owner = new Map<string, number>();
   graphs.forEach((g, i) => { for (const r of g.routines) if (r.kind !== 'program' && r.kind !== 'event' && !owner.has(r.key)) owner.set(r.key, i); });
   const skeletons = objects.map((o, i) => {
     const elsewhere = new Set([...owner].filter(([, j]) => j !== i).map(([k]) => k));
-    return { object: o.object, skeleton: processSkeleton(o.statements, o.tree, { prefix: `${o.object}:`, graph: graphs[i], elsewhere, todaysSteps: options.todaysSteps, flagDecisions: options.flagDecisions, todaysEntries: options.todaysEntries, limit: limits[i], ...(options.expandsMacro ? { expandsMacro: (row: number) => options.expandsMacro!(o.object, row) } : {}) }) };
+    return { object: o.object, skeleton: processSkeleton(o.statements, o.tree, { prefix: `${o.object}:`, graph: graphs[i], elsewhere, todaysSteps: options.todaysSteps, flagDecisions: options.flagDecisions, todaysEntries: options.todaysEntries, reads391: options.reads391, limit: limits[i], ...(options.expandsMacro ? { expandsMacro: (row: number) => options.expandsMacro!(o.object, row) } : {}) }) };
   });
   const regionOf = new Map<string, L6Region>();
   for (const { skeleton } of skeletons) for (const r of skeleton.regions) if (!regionOf.has(r.routine)) regionOf.set(r.routine, r);
