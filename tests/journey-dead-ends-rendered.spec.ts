@@ -65,10 +65,9 @@ test('Analyze IT leads onto the Decide page, and Design, Management leads to the
   // such and the one action is to write it again — rendered, not only read from the source.
   await page.goto(`/project/${seeded.projectId}/redesign`, { waitUntil: 'domcontentloaded' });
   await expect(page.locator('[data-decide-state="choosing"]')).toBeVisible({ timeout: 120_000 });
-  await page.locator('[data-decide-option="rebuild"]').click();
+  await page.locator('[data-u3-way="rebuild"]').click();
   await expect(page.locator('[data-decide-record]')).toBeEnabled({ timeout: 120_000 });
   await page.locator('[data-decide-record]').click();
-  await page.getByRole('dialog').getByRole('button', { name: /^(Record only|Record the decision)$/ }).first().click();
   await expect(page.locator('[data-decide-state="decided"][data-decide-result-option="rebuild"]')).toBeVisible({ timeout: 120_000 });
   await page.goto(`/project/${seeded.projectId}/design?view=management`, { waitUntil: 'domcontentloaded' });
   await expect(answer).toHaveText('This design was written in an older form that has no target. Write it again.', { timeout: 120_000 });

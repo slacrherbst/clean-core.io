@@ -4,6 +4,7 @@ import React, { useMemo, useState } from 'react';
 import StageFrame from '@/components/StageFrame';
 import StageHeader from '@/components/StageHeader';
 import DecideView from '@/components/decide/DecideView';
+import { useBrowserReady } from '@/hooks/useBrowserReady';
 import { initialCostAssumptions } from '@/lib/cost-options';
 import { SourceDialog } from '@/components/ui393';
 import { proposeEffort, proposeMaintenanceBaseline } from '@/lib/cost-assumptions';
@@ -20,12 +21,13 @@ import type { RailStep } from '@/lib/workflow-steps';
  */
 export default function DemoDecide({ title, programName, rail, source, loc, score, edition, facts }: { title: string; programName: string; rail: RailStep[]; source: string; loc: number; score: number | null; edition: string; facts: Omit<DecideFacts, 'cost' | 'chosen'> }) {
   const [at, setAt] = useState<DecisionOption>(facts.indicated ?? 'rebuild');
+  const ready = useBrowserReady();
   const cost = useMemo(
     () => decideCostLine({ stored: null, seed: initialCostAssumptions(), proposals: { effort: proposeEffort(loc), baseline: proposeMaintenanceBaseline(loc, score) } }),
     [loc, score],
   );
   return (
-    <StageFrame stage="redesign" className="cc pb-12" data-redesign="ready" data-demo-redesign="" data-decide-state="demo">
+    <StageFrame stage="redesign" className="cc pb-12" data-redesign="ready" data-demo-redesign="" data-decide-state="demo" data-demo-ready={ready ? 'true' : 'false'}>
       <StageHeader opening tools={{ steps: rail, base: DEMO_ROUTE }} projectName={title} place="redesign" />
       <DecideView
         programName={programName}

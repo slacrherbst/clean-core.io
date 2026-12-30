@@ -5,10 +5,12 @@ import { initializeApp, getApps } from 'firebase/app';
 import { getAuth, connectAuthEmulator, createUserWithEmailAndPassword } from 'firebase/auth';
 import { adminSetDoc } from './helpers/admin-seed';
 import firebaseConfig from '../firebase-config.json';
-import { fillEconomics, revealEconomicsField } from './helpers/economics';
+import { fillEconomics } from './helpers/economics';
 import { signInViaLanding } from './helpers/sign-in';
 import { TERMS_VERSION } from '../lib/constants';
 import { initialCostAssumptions } from '../lib/cost-options';
+import { effectiveAssumptions } from '../lib/economics-view';
+import { proposeEffort, proposeMaintenanceBaseline } from '../lib/cost-assumptions';
 
 /**
  * No amount from figures nobody entered (roadmap E12-F01-US02, ADR-035).
@@ -19,7 +21,7 @@ import { initialCostAssumptions } from '../lib/cost-options';
  * the product altogether — the page prices the options against each other, and nothing else.
  */
 const PAGE = 'app/(app)/project/[projectId]/tco/page.tsx';
-const OBJECT_PAGE = 'components/tco/EconomicsObjectPage.tsx';
+const OBJECT_PAGE = 'components/economics/EconomicsView.tsx';
 const code = (rel: string) =>
   fs
     .readFileSync(path.resolve(__dirname, '..', rel), 'utf8')
@@ -28,7 +30,7 @@ const code = (rel: string) =>
     .replace(/^\s*\/\/.*$/gm, '');
 
 test.describe('the page', () => {
-  test('starts every cost figure empty, not at a default', () => {
+  test('holds no figure nobody entered: the record starts empty, typical values are marked as typical', () => {
     const s = code(PAGE);
     expect(s).toMatch(/\[assumptions, setAssumptions\] = useState<CostAssumptions>\(initialCostAssumptions\)/);
     expect(s).not.toMatch(/useState\(900\)|useState\(650\)|useState\(15000\)/);
@@ -36,6 +38,14 @@ test.describe('the page', () => {
     // The currency is a figure nobody may supply for the reader (roadmap 7.11, ADR-035).
     expect(start).toMatchObject({ currency: '', devDayRate: null, testDayRate: null, horizonYears: null, releaseCadence: null });
     for (const o of start.options) expect([o.oneOff, o.perRelease, o.maintenanceBaselinePerYear]).toEqual([null, null, null]);
+    // 3.9.3: the page calculates with typical values from the first look. Each is marked, says so beside its control,
+    // and is not part of what is stored until the reader changes a figure or keeps them.
+    expect(s).toContain('serializeEconomics(payload)');
+    expect(s).toMatch(/\(\) => \(\{ assumptions, inputs:/);
+    const filled = effectiveAssumptions(start, { effort: proposeEffort(1200), baseline: proposeMaintenanceBaseline(1200, 58) });
+    expect(new Set(filled.typical)).toEqual(new Set(['currency', 'devDayRate', 'testDayRate', 'horizonYears', 'releaseCadence']));
+    for (const o of filled.options) expect(o.typical, o.id).toContain('effort');
+    expect(start.typical ?? []).toEqual([]);
     expect(s + code(OBJECT_PAGE), 'and no euro sign is printed beside an amount').not.toMatch(/€\$\{|€\{/);
   });
 
@@ -45,7 +55,10 @@ test.describe('the page', () => {
     for (const gone of ['tcoForecast', 'TCO_TARGET_SCORE', 'Payback Period', 'Year 1 ROI', 'Annual Net Savings', 'Savings from modernising']) {
       expect(all, gone).not.toContain(gone);
     }
-    expect(code(PAGE), 'the page prices the comparison').toContain('costComparison(assumptions)');
+    // Every amount is `optionCost`'s, through the one view model.
+    expect(code('lib/economics-view.ts')).toContain('optionCost(');
+    expect(code(OBJECT_PAGE)).toContain('saysEconomics(');
+    expect(code(OBJECT_PAGE) + code(PAGE)).not.toMatch(/devDays \* |\* a\.devDayRate/);
   });
 
   test('calls itself a comparison, never a business case', () => {
@@ -55,6 +68,7 @@ test.describe('the page', () => {
     expect(s).not.toContain('Business Value Report');
     expect(s).toContain('Print the comparison');
     expect(s).toContain('not a quote');
+    expect(s).toContain('Typical assumptions, not your own figures:');
   });
 });
 
@@ -86,48 +100,24 @@ test.describe('rendered', () => {
     });
   });
 
-  test('no amount until every shared figure is stated and the effort taken over', async ({ page }) => {
+  test('typical figures are said to be typical, and nothing is stored until a figure is the reader’s', async ({ page }) => {
     test.setTimeout(120 * 1000);
     await page.setViewportSize({ width: 1440, height: 1000 });
     await signInViaLanding(page, EMAIL, PASSWORD);
     await page.goto(`/project/${PROJECT_ID}/tco`, { waitUntil: 'domcontentloaded' });
 
-    const answer = page.locator('[data-economics-answer]');
-    await expect(answer).toContainText('Not determined yet', { timeout: 30000 });
-    await expect(page.locator('[data-economics-page]')).toHaveAttribute('data-economics-page', 'first-visit');
-    await expect(page.locator('[data-economics-chart="not-priced"]')).toBeVisible();
+    const economics = page.locator('[data-economics-page]');
+    await expect(economics).toHaveAttribute('data-economics-typical', 'all', { timeout: 30000 });
+    await expect(economics).toHaveAttribute('data-economics-page', 'priced');
+    await expect(page.locator('[data-economics-figure-state="typical"]')).toHaveCount(4);
+    await expect(page.locator('body')).toContainText('All figures are typical ones');
+    await expect(page.locator('[data-economics-section-save="saved"]')).toHaveCount(0);
 
-    await fillEconomics(page, '[data-cost-field="dev-day-rate"]', '1000');
-    await fillEconomics(page, '[data-cost-field="test-day-rate"]', '700');
-    // Two rates and no unit: still no amount.
-    await expect(answer).toContainText('the currency');
-    await expect(page.locator('[data-cost-option-total]')).toHaveCount(0);
-
-    await fillEconomics(page, '[data-cost-field="currency"]', 'CHF');
-    await fillEconomics(page, '[data-cost-field="horizon-years"]', '5');
-    await fillEconomics(page, '[data-cost-field="release-cadence"]', '2');
-    await page.check('[data-cost-field="release-cadence-confirmed"] input[type="checkbox"]');
-    // The shared figures are in, the proposals are not taken over: still no amount, and the answer says what it waits on.
-    await expect(answer).toContainText('your go on the effort');
-    await expect(page.locator('[data-cost-option-total]')).toHaveCount(0);
-
-    await revealEconomicsField(page, '[data-economics-take-over-all]');
-    // The answer's own next action, as the reader meets it (the fold "Effort in days" offers the same button further down).
-    await page.locator('[data-answer-next] [data-economics-take-over-all]').first().click();
-    // Keep's upgrade deferral is the reader's figure as well (no proposal, no default): Keep has no amount without it,
-    // so the page has no answer and no difference to keeping. The options whose figures are all in are priced in their
-    // own row (ADR-128 (2)); Keep's row says Not determined.
-    await expect(answer).toContainText('the effort of one option');
-    await expect(page.locator('[data-economics-page]')).toHaveAttribute('data-economics-page', 'needs-figures');
-    await expect(answer).not.toContainText(/Keeping it costs/);
-    // In "Options compared" (the effort cards further down say the same of their option).
-    const notDetermined = () => page.locator('[data-cost-totals] [data-cost-option-not-determined]').evaluateAll((els) => els.map((e) => e.getAttribute('data-cost-option-not-determined')));
-    await expect.poll(notDetermined).toEqual(['do-nothing']);
-    await expect(page.locator('[data-cost-option-total="do-nothing"]')).toHaveCount(0);
-    await expect(page.locator('[data-cost-option-difference]').filter({ hasText: /\d/ })).toHaveCount(0);
-    await fillEconomics(page, '[data-cost-field="do-nothing-upgrade-delay"]', '2');
-    await expect(page.locator('[data-economics-page]')).toHaveAttribute('data-economics-page', 'priced', { timeout: 15000 });
-    await expect(answer).toContainText(/Keeping it costs (about )?CHF/);
+    await fillEconomics(page, '[data-cost-field="dev-day-rate"]', '1200');
+    await expect(economics).toHaveAttribute('data-economics-typical', 'some');
+    await expect(page.locator('[data-economics-figure="devDayRate"]')).toHaveAttribute('data-economics-figure-state', 'stated');
+    await expect(page.locator('[data-economics-figure-state="typical"]')).toHaveCount(3);
+    await expect(page.locator('[data-economics-section-save="saved"]').first()).toBeAttached({ timeout: 15000 });
   });
 });
 
@@ -137,7 +127,7 @@ test('the printed comparison names the inputs it was priced with', () => {
   const page = fs.readFileSync(path.join(__dirname, '..', 'app', '(app)', 'project', '[projectId]', 'tco', 'page.tsx'), 'utf8');
   const print = page.slice(page.indexOf('hidden border-t'), page.indexOf('</div>', page.indexOf('data-tco-print-inputs')));
   expect(print).toContain('data-tco-print-inputs');
-  for (const input of ['formatAmount(assumptions.devDayRate, cur)', 'formatAmount(assumptions.testDayRate, cur)', 'formatNumber(loc)']) {
+  for (const input of ['formatAmount(used.devDayRate, cur)', 'formatAmount(used.testDayRate, cur)', 'formatNumber(loc)']) {
     expect(print, `the print footer does not name ${input}`).toContain(input);
   }
   expect(print).not.toContain('entered above');

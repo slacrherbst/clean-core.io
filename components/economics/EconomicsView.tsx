@@ -609,7 +609,7 @@ export default function EconomicsView(p: EconomicsViewProps) {
             <p className="u3-prose" data-action-plan-origin={p.plan.origin}>
               {p.plan.origin === 'model' ? (
                 <>
-                  <Pill tone="draft">Draft</Pill> Written by a language model with the analysis and not checked. It prices nothing.
+                  <Pill tone="draft">AI-generated draft</Pill> Written by a language model with the analysis and not checked. It prices nothing.
                 </>
               ) : (
                 <>

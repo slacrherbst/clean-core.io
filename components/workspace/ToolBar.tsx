@@ -313,8 +313,8 @@ function ToolsNav({
   useEffect(() => {
     if (current && current !== 'analyze') markLaterToolOpened();
   }, [current, markLaterToolOpened]);
-  // The demo reads the way on as if its reading were signed, as its Re-design page does (`DemoRedesign`): otherwise
-  // the bar said "Analyze · Next" while Re-design said "Start with Economics" (owner 26.11.2026, journey review Q3).
+  // The demo reads the way on as if its reading were signed, as its Decide page does (`DemoDecide`): otherwise
+  // the bar said "Analyze · Next" while Decide said "Start with Economics" (owner 26.11.2026, journey review Q3).
   const wayTools = readKey === 'demo' ? tools.map((t) => (t.key === 'analyze' ? { ...t, state: 'done' as const } : t)) : tools;
   const phaseNext = nextPhaseKey(wayTools);
   // Never on the tool the reader is on: the page itself is that step.

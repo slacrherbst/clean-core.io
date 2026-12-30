@@ -21,8 +21,8 @@
  *
  * Which tools carry one, and why the others do not, is ADR-091: Design is a
  * canvas with its own tabs, and the Management view has none (ADR-087).
- * Economics carries one since it leads with its answer (ADR-128, mock-up E6,
- * amending ADR-091's exemption of the old guided four-step flow).
+ * Economics and Decide have none since 3.9.3: their opening card links to the
+ * places a reader needs.
  */
 
 /** One in-page jump of the bar: where it goes, what it is called, what is in it. */
@@ -80,14 +80,6 @@ export const PAGE_ANCHOR_IDS = {
     sapResult: 'testing-sap-result',
     hand: 'testing-hand',
   },
-  economics: {
-    range: 'economics-range',
-    options: 'economics-compare',
-    firm: 'economics-firm',
-    effort: 'economics-effort',
-    how: 'economics-how',
-    model: 'economics-model',
-  },
   delivery: {
     open: 'before-go-live',
     package: 'in-the-package',
@@ -119,7 +111,6 @@ export const PAGE_ANCHOR_LABELS = {
   analyze: 'Sections of Analyze',
   transformation: 'Sections of Transformation',
   testing: 'Sections of Testing',
-  economics: 'Sections of Economics',
   delivery: 'Sections of Delivery',
   design: 'Sections of Design',
 } as const;
@@ -218,28 +209,6 @@ export function testingAnchors(content: {
     out.push({ key: 'acceptance', target: ids.acceptance, label: 'Acceptance checks', count: n(content.acceptance), title: 'How a business tester checks each rule, without ABAP' });
   }
   if (content.developers) out.push({ key: 'developers', target: ids.developers, label: 'For developers', title: 'Test code, run output and the checks of the suite' });
-  return out;
-}
-
-/* ---------------------------------------------------------------- Economics */
-
-/**
- * Economics (ADR-128, mock-up E6): the range chart, the options, *How firm is the answer?*, the effort in days, how
- * it is calculated, and the model's view — the last only where the analysis wrote one.
- */
-export function economicsAnchors(content: {
-  /** The model's business value and action plan is on record. */
-  model: boolean;
-}): PageAnchor[] {
-  const ids = PAGE_ANCHOR_IDS.economics;
-  const out: PageAnchor[] = [
-    { key: 'range', target: ids.range, label: 'Cost range', title: 'What each choice costs, as a range' },
-    { key: 'options', target: ids.options, label: 'Options', title: 'The four answers, with the difference to keeping' },
-    { key: 'firm', target: ids.firm, label: 'How firm', title: 'Which of your figures could change the order' },
-    { key: 'effort', target: ids.effort, label: 'Effort', title: 'The days behind every amount' },
-    { key: 'how', target: ids.how, label: 'Method', title: 'How it is calculated' },
-  ];
-  if (content.model) out.push({ key: 'model', target: ids.model, label: "Model's view", title: 'Business value and action plan, AI-generated' });
   return out;
 }
 

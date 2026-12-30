@@ -44,7 +44,7 @@ test.describe('every page has a way on', () => {
 
 test.describe('one destination, one label', () => {
   test('the decision is "Open the decision" wherever it is linked', () => {
-    for (const f of ['components/economics/EconomicsGuardRail.tsx', 'components/tco/EconomicsObjectPage.tsx', 'app/(app)/project/[projectId]/design/page.tsx']) {
+    for (const f of ['components/economics/EconomicsGuardRail.tsx', 'components/economics/EconomicsView.tsx', 'app/(app)/project/[projectId]/design/page.tsx']) {
       const src = code(f);
       expect(src, f).not.toContain('Take the decision in Re-design');
       expect(src, f).not.toContain('Open the decision in Re-design');
@@ -63,8 +63,8 @@ test.describe('the views are perspectives, not people', () => {
     'lib/family-frame.ts',
     'app/(app)/project/[projectId]/documentation/page.tsx',
     'components/redesign/RedesignPage.tsx',
-    'components/redesign/DecideView.tsx',
-    'components/redesign/DecideResult.tsx',
+    'components/decide/DecideView.tsx',
+    'lib/decide-view.ts',
     'lib/decide.ts',
     'lib/messages/workspace.ts',
     'lib/messages/analyze-business.ts',

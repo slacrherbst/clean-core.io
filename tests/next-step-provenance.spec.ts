@@ -323,14 +323,15 @@ test.describe('the card, as the reader sees it', () => {
     await expect(page.locator('[data-next-step-bar] [data-family-chip="ai"]')).toHaveCount(0);
   });
 
-  test('a project whose tools are on record: the decision is still what waits, with one primary and no model chip', async ({ page }) => {
+  test('a project whose tools are on record: the decision is still what waits, with one button and no model chip', async ({ page }) => {
     test.setTimeout(180 * 1000);
     await signIn(page, ADMIN);
     await page.goto(`/project/${DONE_ID}/redesign`, { waitUntil: 'domcontentloaded' });
     await expect(page.locator('[data-decide-state="choosing"]')).toBeVisible({ timeout: 60000 });
-    // One primary on the page: the bar's confirmation, disabled until an option is chosen.
-    await expect(page.locator('[data-redesign="ready"] [data-cc-button="primary"]')).toHaveCount(1);
-    await expect(page.locator('[data-decide-record]')).toBeDisabled();
+    // Nothing is chosen, and the page names the way looked at on the one button that would record it.
+    await expect(page.locator('[data-decide]')).toHaveAttribute('data-decide-choice', 'none');
+    await expect(page.locator('[data-decide-record]')).toHaveCount(1);
+    await expect(page.locator('[data-decide]')).not.toContainText('AI-generated');
     await expect(page.locator('[data-decide] [data-family-chip="ai"]')).toHaveCount(0);
   });
 });

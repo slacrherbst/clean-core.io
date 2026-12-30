@@ -86,11 +86,11 @@ test('UX-088: the Knowledge Hub says which way the score runs and that it is not
 });
 
 test('UX-089: one name for the legacy asset value', () => {
-  const src = code('components/analyze/BusinessValueAudit.tsx');
+  const src = code('components/economics/EconomicsView.tsx');
   for (const name of ['Business Value Audit', 'Legacy Asset Valuation', 'IP Score']) {
     expect(src, `"${name}" is back`).not.toContain(name);
   }
-  expect(src).toContain('Legacy Asset Value');
+  expect(src).toContain('Value of the old code');
 });
 
 test('UX-106: "Add your key in Settings" leads to Settings', () => {

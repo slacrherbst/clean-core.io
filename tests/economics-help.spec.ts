@@ -23,10 +23,7 @@ import {
 import { costComparison, proposeEffort, proposeMaintenanceBaseline, type CostAssumptions } from '../lib/cost-assumptions';
 import { ECONOMICS_LIMITS, serializeEconomics, ECONOMICS_START_INPUTS, type EconomicsPayload } from '../lib/economics-record';
 import {
-  deferralWords,
   initialCostAssumptions,
-  oneOffWords,
-  pairWords,
   takeOverPatch,
 } from '../lib/cost-options';
 import { formatDays } from '../lib/format';
@@ -98,29 +95,16 @@ test.describe('the hints', () => {
     expect(releasesInHorizonText(null, 5)).toMatch(/your releases per year × the years you compare over/);
   });
 
-  test('stand in the page and the cards', () => {
-    // The shared figures are edited in place in the answer card (ADR-128 (1), mock-up E5).
-    const page = read('components/tco/EconomicsObjectPage.tsx');
-    for (const key of ['devRate', 'testRate', 'horizon']) expect(page).toContain(`hint={RATES_HELP.${key}}`);
-    const fields = read('components/tco/EconomicsChecklist.tsx');
-    expect(fields).toContain('hint={RATES_HELP.cadence}');
-    expect(fields).toContain('label="I confirm this cadence"');
-    const cards = read('components/tco/OptionComparison.tsx');
-    for (const key of ['oneOff', 'perRelease', 'baseline', 'deferral']) expect(cards).toContain(`EFFORT_HELP.${key}`);
-  });
-
-  test('every figure input is a decimal input with its unit in the frame', () => {
-    for (const rel of ['components/tco/EconomicsChecklist.tsx', 'components/tco/OptionComparison.tsx']) {
-      const src = read(rel);
-      const inputs = src.match(/type="number"/g) ?? [];
-      expect(inputs.length, rel).toBeGreaterThan(0);
-      expect((src.match(/inputMode="decimal"/g) ?? []).length, rel).toBe(inputs.length);
-    }
-    const page = read('components/tco/EconomicsObjectPage.tsx');
-    expect((page.match(/prefix=\{cur \|\| undefined\}/g) ?? []).length).toBe(2);
-    expect((page.match(/suffix="\/ day"/g) ?? []).length).toBe(2);
-    expect(page).toContain('suffix="years"');
-    expect(read('components/tco/EconomicsChecklist.tsx')).toContain('suffix="per year"');
+  test('every figure on the page is read by the same rules and keeps the bounds of the record', () => {
+    // 3.9.3: a slider for the common figures and an exact field for each; both write through one reader.
+    const view = read('components/economics/EconomicsView.tsx');
+    for (const rule of ['rate', 'horizon', 'cadence', 'days', 'deferral']) expect(view, rule).toContain(`'${rule}'`);
+    expect(view).toContain('readFigure(');
+    expect(view).toContain('ECONOMICS_LIMITS.maxLoc');
+    // What a figure means stands beside it in words, never as a bare number.
+    for (const words of ['Once, developer', 'Once, test', 'Yearly care', 'Per SAP upgrade', 'This is noted, not priced.']) expect(view, words).toContain(words);
+    const field = read('components/ui393/Money.tsx');
+    expect(field).toMatch(/inputMode="decimal"/);
   });
 });
 
@@ -155,51 +139,19 @@ test.describe('a proposal explains itself', () => {
     expect(linesBasis(5000, 668)).toBe('5,000 lines — the size you set under "Model another size"');
   });
 
-  test('stands beside the proposed figure on the card, behind "How is this proposed?"', () => {
-    const cards = read('components/tco/OptionComparison.tsx');
-    expect(cards).toContain('title="How is this proposed?"');
-    // Hotfix 3.0.22 (HF-e): the option's own proposal (tests/hotfix-3022.spec.ts).
-    expect(cards).toContain('lines={effortDerivation(loc as number, ownProposal)}');
-    expect(cards).toContain('lines={baselineDerivation(loc as number, baselineProposal)}');
+  test('stands on the page: the factors, the lines and the uplift, under "How it is calculated"', () => {
+    const view = read('components/economics/EconomicsView.tsx');
+    expect(view).toContain('title="How it is calculated"');
+    expect(view).toContain('data-economics-factors=""');
+    expect(view).toContain('PROPOSED_DAYS_BY_KIND');
+    expect(view).toContain('data-economics-baseline-formula');
+    // Hotfix 3.0.22 (HF-e): each option's own proposal, never one for all.
+    expect(view).toContain('effortProposalFor(');
     expect(read(PAGE)).toMatch(/loc=\{loc\}\s+sourceLoc=\{sourceLoc\}/);
   });
 });
 
 test.describe('a card shows its figures, and why it has no cost', () => {
-  test('a chip never stands without the value it qualifies', () => {
-    const cards = read('components/tco/OptionComparison.tsx');
-    const body = cards.slice(cards.indexOf('export default function OptionComparison'));
-    // Each provenance chip is the `chip` of a value, once: effort, baseline, and (3.5.1, ADR-144) the upgrade deferral
-    // when "Use typical assumptions" stated it.
-    expect((body.match(/<EffortChip /g) ?? []).length).toBe(3);
-    expect((body.match(/chip=\{[^}<]*<EffortChip /g) ?? []).length).toBe(3);
-    for (const words of ['oneOffWords(option.oneOff)', "pairWords(option.perRelease, 'per release')", "pairWords(option.maintenanceBaselinePerYear, 'per year')", 'deferralWords(option.upgradeDelay)']) {
-      expect(body).toContain(words);
-    }
-  });
-
-  test('the values in words, a half not entered as a dash, never as 0', () => {
-    expect(oneOffWords({ low: { devDays: 1.3, testDays: 0.67 }, high: { devDays: 3.3, testDays: 1.7 } })).toBe(
-      '1.3–3.3 developer and 0.67–1.7 test days once',
-    );
-    expect(oneOffWords({ low: { devDays: 2, testDays: NaN }, high: { devDays: 4, testDays: NaN } })).toBe(
-      '2–4 developer and —–— test days once',
-    );
-    expect(pairWords({ devDays: 1.4, testDays: 0.74 }, 'per year')).toBe('1.4 developer and 0.74 test days per year');
-    expect(deferralWords(null)).toBeNull();
-    expect(deferralWords({ state: 'stated', value: { releasesDeferred: 2 } })).toBe('2 releases deferred');
-    expect(deferralWords({ state: 'stated', value: { releasesDeferred: 1 } })).toBe('1 release deferred');
-    expect(deferralWords({ state: 'not-determined', reason: 'nobody knows' })).toBe('Not determined — nobody knows');
-  });
-
-  test('an open item names itself, says why, and offers its own action', () => {
-    const cards = read('components/tco/OptionComparison.tsx');
-    expect(cards).toContain("action: 'Enter the upgrade deferral'");
-    expect(cards).toContain('data-cost-option-fill=');
-    expect(cards).toContain('Mark as not determined');
-    expect(cards).not.toContain('CircleDashed');
-  });
-
   test('the reasons come from the comparison’s own gaps — step 2 first, with the field to go to', () => {
     const empty = costComparison(initialCostAssumptions());
     const keep = empty.costs.find((c) => c.optionId === 'do-nothing')!;
@@ -246,12 +198,6 @@ test.describe('a card shows its figures, and why it has no cost', () => {
     for (const c of costComparison(done).costs) expect(costBlockers(c.coverage.gaps), c.optionId).toEqual([]);
   });
 
-  test('the chip "Not determined" keeps its own element, and the reason stands beside it', () => {
-    const cards = read('components/tco/OptionComparison.tsx');
-    expect(cards).toMatch(/<span data-cost-option-not-determined=\{option\.id\}>\s*<FamilyChip kind="not-determined" \/>\s*<\/span>/);
-    expect(cards).toContain('data-cost-option-why={option.id}');
-    expect(cards).toContain('onGoToField?.(b.field)');
-  });
 });
 
 test.describe('saved or not, per section', () => {
@@ -316,11 +262,13 @@ test.describe('saved or not, per section', () => {
     expect(savedTimeText('not a date')).toBeNull();
   });
 
-  test('the page shows it for the shared figures, the effort and per card, politely, with a retry', () => {
+  test('the page shows it for the shared figures and the effort, politely, with a retry', () => {
     const page = read(PAGE);
     expect(page).toContain('<SaveStatus status={sectionStatus(\'rates\')} onRetry={retry} live scope="rates" />');
     expect(page).toContain('<SaveStatus status={effortSave} onRetry={retry} live scope="effort" />');
-    expect(page).toContain('<SaveStatus status={sectionStatus(`option:${id}`)} onRetry={retry} scope={`option:${id}`} />');
+    const view = read('components/economics/EconomicsView.tsx');
+    expect(view).toContain('{p.ratesSave}');
+    expect(view).toContain('{p.effortSave}');
     const status = read('components/tco/SaveStatus.tsx');
     expect(status).toContain("'aria-live': 'polite' as const");
     expect(status).toContain('Not saved — {status.message}');

@@ -72,9 +72,8 @@ test.describe('the start a click hands on lives in memory only', () => {
       expect(src.match(/takeStartRequest\(/g)?.length, rel).toBe(1);
     }
     const decide = code('components/redesign/RedesignPage.tsx');
-    // The clicks that hand a start on navigate inside the app (the module survives) and add nothing to the address.
+    // The click that hands a start on navigates inside the app (the module survives) and add nothing to the address.
     expect(decide).toContain("requestStartOnArrival(projectId, 'transformation');\n            router.push(`${base}/transformation`);");
-    expect(decide).toContain("requestStartOnArrival(projectId, 'design');\n        router.push(`${base}/design?view=business`);");
     expect(decide).not.toMatch(/transformation\?generate|#generate/);
   });
 
@@ -87,14 +86,14 @@ test.describe('the start a click hands on lives in memory only', () => {
     expect(design).toContain('headline={startedFromDecision ? DESIGN_AFTER_DECISION_FAILED');
   });
 
-  test('the Rebuild dialog: write and record, or record only; with the design model off only "Record the decision"', () => {
+  test('recording is one click and starts no model; the design is written by Design\'s own button (3.9.3)', () => {
     const decide = code('components/redesign/RedesignPage.tsx');
-    expect(decide).toContain("const writesDesign = choice === 'rebuild' && canDecide && availability.enabled('design');");
-    expect(decide).toContain("confirmLabel={writesDesign ? recordAndWriteDesignLabel(company) : 'Record the decision'}");
-    expect(decide).toContain("secondary={writesDesign ? { label: 'Record only', onClick: () => void record(false) } : undefined}");
-    // The mock-up's green primary in the dialog, as in the bar; "Record only" stays secondary (owner 27.11.2026).
-    expect(decide).toMatch(/confirmLabel=\{writesDesign[^\n]*\n[^\n]*\n\s*confirmVariant="primary"/);
-    expect(code('components/cc/MessageBox.tsx')).toContain("confirmVariant === 'primary' ? 'primary' : 'dark'");
-    expect(decide).toContain('footnote={writesDesign ? <span data-decide-model-hint="">{writeDesignHint(company)}</span> : undefined}');
+    // The page offers one model action, the approved "Generate draft"; the choice itself never starts one.
+    expect(decide.match(/requestStartOnArrival\(/g)?.length).toBe(1);
+    expect(decide).toContain('{generateDraftLabel(company)}');
+    expect(decide).not.toMatch(/recordAndWriteDesignLabel|callGemini|MessageBox/);
+    const view = code('components/decide/DecideView.tsx');
+    expect(view).toContain('It records only your choice, for your account.');
+    expect(view).not.toMatch(/callGemini|requestStartOnArrival|fetch\(/);
   });
 });
