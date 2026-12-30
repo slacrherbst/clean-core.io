@@ -56,8 +56,7 @@ export default function DemoDocumentation({ demo, source, reading }: { demo: Dem
                 <ProcessDocumentationView appendix doc={process.engine} groups={process.document.appendix.groups} />
               </ProcessDocumentAppendix>
             </DocFold>
-            <DocFold id="inventory" title="SAP objects behind the text" count={String(inventory.length)}>
-              <p>{inventorySummary(inventory)}</p>
+            <DocFold id="inventory" title="SAP objects behind the text" count={`${inventory.length}, ${inventorySummary(inventory)}`}>
               <div data-testid="demo-inventory" className="mt-3">
                 <CcTable
                   caption="Objects parsed out of the demo source"
@@ -83,8 +82,7 @@ export default function DemoDocumentation({ demo, source, reading }: { demo: Dem
                 />
               </div>
             </DocFold>
-            <DocFold id="coupling" title="Tables this program is coupled to" count={String(coupling.length)}>
-              <p>{couplingSummary(coupling)}</p>
+            <DocFold id="coupling" title="Tables this program is coupled to" count={`${coupling.length}, ${couplingSummary(coupling)}`}>
               <ul className="m-0 mt-3 grid list-none grid-cols-1 gap-2 p-0 sm:grid-cols-2">
                 {coupling.map((t) => (
                   <li key={t.tableName} className="rounded-cc-row border border-cc-line px-3 py-2 cc-text-cell text-cc-ink-muted">

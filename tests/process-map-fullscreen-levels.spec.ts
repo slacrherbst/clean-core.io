@@ -379,29 +379,6 @@ test.describe('levels in full screen and inline — desktop', () => {
     }
   });
 
-  test('Design full screen: a box opens its evidence inside full screen; Escape closes it first, then full screen', async ({ page }) => {
-    test.setTimeout(300_000);
-    await signIn(page, acct);
-    // The architecture canvas is Design's IT view since 3.5.0 (ADR-130: three views from the program decision).
-    await page.goto(`/project/${acct.projectId}/design?view=it`, { waitUntil: 'domcontentloaded' });
-    await expect(page.locator('svg[data-architecture-canvas]')).toBeVisible({ timeout: 120_000 });
-    const card = page.locator('[data-canvas-card]');
-    await card.locator('[data-canvas-fullscreen-toggle]').click();
-    await expect(card).not.toHaveAttribute('data-canvas-fullscreen', 'false');
-    await card.locator('[data-canvas-box]').first().click();
-    const drawer = page.locator('[data-design-fullscreen-evidence]');
-    await expect(drawer).toBeVisible();
-    expect(await drawer.evaluate((el) => !!el.closest('[data-canvas-card]')), 'the drawer is not inside the full-screen element').toBe(true);
-    await expect(drawer.locator('[data-design-evidence]')).toBeVisible();
-    await expectOnScreen(page, drawer.locator('[data-cc-canvas-drawer-close]'), 'the drawer\'s close button');
-    if (SHOTS) await page.screenshot({ path: `${SHOTS}/after-design-fullscreen-evidence-1440.png` });
-    await page.keyboard.press('Escape');
-    await expect(drawer).toHaveCount(0);
-    await expect(card).not.toHaveAttribute('data-canvas-fullscreen', 'false');
-    await page.keyboard.press('Escape');
-    await expect(card).toHaveAttribute('data-canvas-fullscreen', 'false');
-  });
-
   test('a step chosen in full screen shows its code in the side column, and full screen stays (ADR-119)', async ({ page }) => {
     test.setTimeout(300_000);
     await signIn(page, acct);

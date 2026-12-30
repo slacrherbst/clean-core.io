@@ -126,7 +126,7 @@ function formats(p: DocumentationViewProps): FormatItem[] {
             icon={<Download size={20} aria-hidden={true} />}
             account={x.account}
             onClick={() => x.onExport(k)}
-            label={k === 'html' ? 'Export Confluence' : k === 'bpmn' ? 'Export BPMN 2.0' : undefined}
+            describedBy={k === 'html' && x.stale ? x.staleNoteId : undefined}
             {...EXPORT_ATTRS[k]}
             {...(k === 'html' && x.stale ? { 'data-export-confluence': 'stale' } : {})}
           >

@@ -196,15 +196,15 @@ test('Record and write the design starts the design once, on the click; a failur
 
   // A reload starts nothing: the request was taken.
   await page.reload({ waitUntil: 'domcontentloaded' });
-  await expect(page.locator('#design-answer')).toBeVisible({ timeout: 120_000 });
+  await expect(page.locator('[data-design-opening]')).toBeVisible({ timeout: 120_000 });
   await page.waitForTimeout(5000);
   expect(gemini.count()).toBe(1);
 
-  // Design, Management: the recorded Rebuild without a design offers to write it, in the Business view.
+  // Design, Management: the recorded Rebuild without a design offers to write it, in the IT view, where the document stands (3.9.3).
   await page.goto(`/project/${seeded.projectId}/design?view=management`, { waitUntil: 'domcontentloaded' });
-  await expect(page.locator('#design-answer [data-answer]')).toContainText('Decided: Rebuild as', { timeout: 120_000 });
+  await expect(page.locator('[data-design-opening="management"]')).toContainText(/Recorded: Rebuild (on|beside) your SAP system/, { timeout: 120_000 });
   await expect(page.locator('[data-design-write-link]')).toHaveText('Write the design');
-  await expect(page.locator('[data-design-write-link]')).toHaveAttribute('href', `/project/${seeded.projectId}/design?view=business#design-questions`);
+  await expect(page.locator('[data-design-write-link]')).toHaveAttribute('href', `/project/${seeded.projectId}/design?view=it#design-document`);
 });
 
 /**
@@ -275,7 +275,7 @@ test('Record and write the design, answered: exactly two model calls, the design
   expect(calls, 'the design and its proposals: two calls').toBe(2);
 
   await page.reload({ waitUntil: 'domcontentloaded' });
-  await expect(page.locator('#design-answer')).toBeVisible({ timeout: 120_000 });
+  await expect(page.locator('[data-design-opening]')).toBeVisible({ timeout: 120_000 });
   await page.waitForTimeout(5000);
   expect(calls, 'a reload writes nothing again').toBe(2);
 });

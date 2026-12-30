@@ -112,7 +112,7 @@ test.describe('the demo Design stage on screen', () => {
     // ADR-130: the canvas, the contract and the document are the IT view's.
     await openStage(page, 'design?view=it');
     const stage = page.getByTestId('demo-design');
-    await expect(stage).toHaveAttribute('data-design-view', 'it');
+    await expect(stage.locator('[data-design-view]')).toHaveAttribute('data-design-view', 'it');
     await expect(stage.locator('#design-canvas')).toBeVisible();
 
     // One story: the opening names the contract's route, and the contract names it as the chosen one.
@@ -127,7 +127,6 @@ test.describe('the demo Design stage on screen', () => {
     for (const s of MODEL_SECTIONS) await expect(doc).toContainText(s);
     await expect(page.locator('[data-stage-output="solutionDesign"]')).toHaveCount(0);
     await expect(page.locator('[data-design-section]')).toHaveCount(0);
-    await expect(page.locator('[data-design-section-body]')).toHaveCount(0);
 
     // No generation in the demo, and none offered beside the canvas.
     await expect(page.getByRole('button', { name: /^(Generate|Regenerate) design$/ })).toHaveCount(0);

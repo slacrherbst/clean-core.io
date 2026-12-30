@@ -264,20 +264,6 @@ function bpmnProbe(page: Page, name: string): MapProbe {
   };
 }
 
-function designProbe(page: Page): MapProbe {
-  const surface = page.locator('[data-canvas-scroll]').first();
-  return {
-    name: 'design canvas',
-    surface,
-    read: () =>
-      surface.evaluate((el) => ({
-        scale: Number(el.getAttribute('data-canvas-zoom') ?? '1'),
-        x: -el.scrollLeft,
-        y: -el.scrollTop,
-      })),
-  };
-}
-
 /**
  * The gesture model, on one map. Returns the broken promises rather than
  * throwing on the first, so the before-run lists every one.
@@ -472,20 +458,30 @@ test.describe('phone: every map moves under a finger', () => {
     expect(broken).toEqual([]);
   });
 
-  test('the demo Design drawing, in landscape where it is drawn wide', async ({ page, context }) => {
+  test('the demo Design picture: every part is a target a finger hits, and a swipe over it moves the page', async ({ page, context }) => {
     test.setTimeout(240 * 1000);
-    if (!acct) await seed();
-    await signIn(page);
     const cdp = await (context as BrowserContext).newCDPSession(page);
-    await page.setViewportSize({ width: 844, height: 390 });
-    // The drawing is the IT view's since Design shows three views (ADR-130); Business shows today's steps.
-    await page.goto('/demo/design?view=it', { waitUntil: 'domcontentloaded' });
-    await expect(page.locator('[data-demo-ready="true"]')).toBeAttached({ timeout: 60000 });
-    const probe = designProbe(page);
-    await expect(probe.surface).toBeVisible({ timeout: 60000 });
-    const broken = await exerciseTouch(page, cdp, probe, { vertical: false });
-    broken.push(...(await smallTargets(page.locator('[data-canvas-controls] button'), 'design canvas controls')));
-    console.log(`[mobile-responsive] design canvas:\n${broken.join('\n') || '(none)'}`);
+    const broken: string[] = [];
+    // The parts are buttons in lanes since 3.9.3 (DESIGN.md §2.13): nothing to zoom or to pan, upright or turned.
+    for (const [width, height] of [[390, 844], [844, 390]] as const) {
+      await page.setViewportSize({ width, height });
+      await page.goto('/demo/design?view=it', { waitUntil: 'domcontentloaded' });
+      await expect(page.locator('[data-demo-ready="true"]')).toBeAttached({ timeout: 60000 });
+      const picture = page.locator('#design-canvas [data-lanes]');
+      await expect(picture).toBeVisible({ timeout: 60000 });
+      broken.push(...(await smallTargets(picture.locator('[data-lane-part]'), `design parts at ${width} px`)));
+      const sideways = await picture.evaluate((el) => el.scrollWidth - el.clientWidth);
+      if (sideways > 1) broken.push(`the picture scrolls sideways by ${sideways} px at ${width} px`);
+      // A finger that starts on a part scrolls the page; the picture swallows nothing.
+      await picture.locator('[data-lane-part]').nth(1).evaluate((el) => el.scrollIntoView({ block: 'center' }));
+      await page.waitForTimeout(300);
+      const box = (await picture.locator('[data-lane-part]').nth(1).boundingBox())!;
+      const before = await page.evaluate(() => window.scrollY);
+      await cdp.send('Input.synthesizeScrollGesture', { x: Math.round(box.x + box.width / 2), y: Math.round(box.y + box.height / 2), yDistance: -120, gestureSourceType: 'touch' });
+      await page.waitForTimeout(300);
+      if ((await page.evaluate(() => window.scrollY)) <= before) broken.push(`a swipe over a part does not move the page at ${width} px`);
+    }
+    console.log(`[mobile-responsive] design picture:\n${broken.join('\n') || '(none)'}`);
     expect(broken).toEqual([]);
   });
 

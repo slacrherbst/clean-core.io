@@ -70,7 +70,7 @@ function screenOf(source: string, extra: Partial<DesignScreen> = {}): DesignScre
       requirements: '/project/p1/design/requirements',
       view: (v, hash = '') => `/project/p1/design?view=${v}${hash}`,
     },
-    requirements: { state: 'not started', wait: null },
+    requirements: { kind: 'not-started', state: 'not started', wait: null },
     document: { note: 'not written yet', open: false, content: React.createElement('p', null, 'Write the design') },
     folds: [],
     ...extra,
@@ -192,7 +192,7 @@ test.describe('IT: what is it built from?', () => {
   });
 
   test('while the design is written, the requirements cannot be opened and the page says why; otherwise it is the link', () => {
-    const wait = draw('it', screenOf(EXAMPLE, { requirements: { state: 'not started', wait: 'The solution design is being written.' } }));
+    const wait = draw('it', screenOf(EXAMPLE, { requirements: { kind: 'not-started', state: 'not started', wait: 'The solution design is being written.' } }));
     expect(wait).toContain('data-spec-open-wait=""');
     expect(wait).toContain('The solution design is being written.');
     expect(wait).toMatch(/<button[^>]*disabled[^>]*data-spec-open|<button[^>]*data-spec-open[^>]*disabled/);

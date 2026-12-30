@@ -256,8 +256,9 @@ test.describe('the signed-in Documentation stage', () => {
     await page.keyboard.press('Enter');
     await expect(trigger).toHaveAttribute('aria-expanded', 'false');
 
-    // The Confluence export carries every row, folded or not. It stands beside the answer (ADR-127 (1)).
-    const button = page.getByRole('button', { name: /Export Confluence/ });
+    // The Confluence export carries every row, folded or not. It is one of the formats under the document (3.9.3).
+    await page.locator('[data-format="html"]').click({ timeout: 90000 });
+    const button = page.locator('[data-export-confluence]');
     await expect(button).toBeEnabled({ timeout: 60000 });
     const [download] = await Promise.all([page.waitForEvent('download', { timeout: 60000 }), button.click()]);
     const file = path.join(os.tmpdir(), `cc-doc-lists-${PROJECT_ID}.html`);
@@ -281,15 +282,18 @@ test.describe('the demo Documentation stage', () => {
 
     expect(demo.documentation.coupling.length).toBeGreaterThan(LONG_LIST_ROWS);
     expect(demo.documentation.inventory.length).toBeGreaterThan(LONG_LIST_ROWS);
-    const { long } = await expectTheRule(page);
-    expect(long).toEqual(expect.arrayContaining(['inventory', 'coupling']));
-
-    const coupling = page.locator('[data-doc-list="coupling"]');
-    await expect(coupling.locator('[data-cc-disclosure-trigger]')).toContainText('Tables this program is coupled to');
-    await expect(coupling.locator('[data-cc-disclosure-trigger]')).toContainText(`(${demo.documentation.coupling.length})`);
-    await expect(coupling.locator('[data-cc-disclosure-summary]')).toHaveText(couplingSummary(demo.documentation.coupling));
-    const inventory = page.locator('[data-doc-list="inventory"]');
-    await expect(inventory.locator('[data-cc-disclosure-summary]')).toHaveText(inventorySummary(demo.documentation.inventory));
+    // Folds of the appendix since 3.9.3: closed, with the count and the one-line summary on the closed line.
+    const coupling = page.locator('[data-doc-fold="coupling"]');
+    const inventory = page.locator('[data-doc-fold="inventory"]');
+    for (const [fold, title, count, summary] of [
+      [coupling, 'Tables this program is coupled to', demo.documentation.coupling.length, couplingSummary(demo.documentation.coupling)],
+      [inventory, 'SAP objects behind the text', demo.documentation.inventory.length, inventorySummary(demo.documentation.inventory)],
+    ] as const) {
+      await expect(fold).toHaveJSProperty('open', false);
+      await expect(fold.locator('summary')).toBeVisible();
+      await expect(fold.locator('summary')).toContainText(title);
+      await expect(fold.locator('summary')).toContainText(`${count}, ${summary}`);
+    }
 
     // On paper both are open.
     await page.emulateMedia({ media: 'print' });
@@ -297,10 +301,10 @@ test.describe('the demo Documentation stage', () => {
     await expect(inventory.locator('[data-testid="demo-inventory"]')).toBeVisible();
     await page.emulateMedia({ media: 'screen' });
 
-    await open(coupling);
-    await expect(coupling.locator('[data-cc-disclosure-region] li')).toHaveCount(demo.documentation.coupling.length);
-    await expect(coupling.locator('[data-cc-disclosure-region] li').last()).toBeVisible();
-    await open(inventory);
+    await coupling.locator('summary').click();
+    await expect(coupling.locator('li')).toHaveCount(demo.documentation.coupling.length);
+    await expect(coupling.locator('li').last()).toBeVisible();
+    await inventory.locator('summary').click();
     await expect(inventory.locator('[data-testid="demo-inventory"] tbody tr')).toHaveCount(demo.documentation.inventory.length);
   });
 });
