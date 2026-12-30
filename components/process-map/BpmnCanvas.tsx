@@ -207,6 +207,7 @@ interface CanvasService extends ViewboxCanvas {
   setRootElement(element: object): void;
   findRoot(id: string): object | undefined;
   getRootElement(): { id: string } | null;
+  getGraphics(element: object): SVGElement | undefined;
 }
 
 /**
@@ -580,7 +581,7 @@ export default function BpmnCanvas({
 
         // The line anchor under the name: inside an activity at its foot, under
         // the external label of an event or a gateway. The layout left the room.
-        if (node.anchor) placeAnchor(overlays, shape, node.anchor, node.fact);
+        if (node.anchor) placeAnchor(overlays, shape, node.anchor, node.fact, shape.label ? (canvas.getGraphics(shape.label)?.querySelectorAll('tspan').length ?? 0) : 0);
       }
 
       // Drilling into a sub-process is bpmn-js's own behaviour on a collapsed

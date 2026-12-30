@@ -85,8 +85,8 @@ export const SOURCES: Record<string, ShotSource> = {
   transformation: {
     route: '/demo/transformation',
     drawnBy: [KIT, 'components/transformation'],
-    frame: { shot: 'transformation-compare', inside: '.u3-words', press: [/^Check cost center/], zoom: 1.235, view: 632 },
-    large: { inside: '.u3-compare', zoom: 1, view: undefined },
+    frame: { shot: 'transformation-compare', inside: '.u3-words', press: [/^Check cost center/], dy: 10, zoom: 1.235, view: 632 },
+    large: { inside: '.u3-compare', dy: 0, zoom: 1, view: undefined },
   },
   testing: {
     route: '/demo/testing',
@@ -97,7 +97,7 @@ export const SOURCES: Record<string, ShotSource> = {
   delivery: {
     route: '/demo/delivery',
     drawnBy: [KIT, 'components/delivery'],
-    frame: { shot: 'delivery-parts', inside: '.u3-folder:not([hidden])', zoom: 1.08, view: 550 },
+    frame: { shot: 'delivery-parts', inside: '.u3-folder:not([hidden])', zoom: 1.04, view: 550 },
     large: { inside: '.u3-bench', zoom: 1, view: undefined },
   },
 };
