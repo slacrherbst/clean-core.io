@@ -74,7 +74,7 @@ function found(r: Reading, uses: readonly Use[], writes: readonly Use[], reads: 
       if (looks && !mayBeMissing(p, write.statement)) continue;
       const guards = [...askedBy(p, write.statement), ...(p.routineOf(loop) === p.routineOf(write.statement) ? [] : p.callers(p.routineOf(write.statement)).flatMap((e) => askedBy(p, e.statement)))].filter((g) => p.loops(g).includes(loop) || p.loops(write.statement)[0] === loop);
       if (!looks && (!guards.length || guards.every((g) => fixedForRun(p, g)) || !guards.every((g) => p.list[g].kind !== 'Case' || fromData(p, g)))) continue;
-      if (guards.some((g) => p.usesAt(g).some((x) => x.key === write.key || lastSeen(p, x.key, g, loop)))) continue;
+      if (guards.some((g) => p.usesAt(g).some((x) => x.key === write.key || lastSeen(p, x.key, g, write.statement, loop)))) continue;
       const stop = (i: number) => i === loop || stops.has(i);
       // This pass: filled, then used, and still there when the next one starts.
       const on = p.walk(p.after(write.statement).filter((i) => i >= 0), { stop, up: true, known: r.real.known }).seen;
@@ -136,8 +136,8 @@ function inGroup(p: Program, i: number): boolean {
 }
 
 /** The guard compares with something the loop itself sets behind it: the key of the record before. */
-function lastSeen(p: Program, key: string, guard: number, loop: number): boolean {
-  return (p.uses.get(key) ?? []).some((x) => x.statement > guard && ['write', 'clear'].includes(x.mode) && p.loops(x.statement).includes(loop) && p.list[x.statement].kind === 'Assignment' && askedBy(p, x.statement).includes(guard));
+function lastSeen(p: Program, key: string, guard: number, write: number, loop: number): boolean {
+  return (p.uses.get(key) ?? []).some((x) => x.statement > guard && ['write', 'clear'].includes(x.mode) && p.loops(x.statement).includes(loop) && p.list[x.statement].kind === 'Assignment' && (askedBy(p, x.statement).includes(guard) || (p.routineOf(guard) !== p.routineOf(write) && p.routineOf(x.statement) === p.routineOf(write))));
 }
 
 /** The use stands under a question that goes with the filling one: the two are never apart. */

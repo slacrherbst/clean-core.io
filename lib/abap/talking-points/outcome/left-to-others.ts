@@ -23,7 +23,7 @@ export function folderOnly(r: Reading): TalkingPoint[] {
     'The entry only goes into a folder (a batch input session) that somebody has to process. The program changes the record at once, so a later run finds it done, even if the entry in the folder fails.',
     'Who compares the processed folder with the records that are marked as done?')];
   return [point(p, 'folder-only', 2, put[0].statement, put.map((a) => a.statement),
-    'The program only prepares entries; somebody still has to have them processed.',
+    acts.some((a) => a.kind === 'post' && r.whole.has(a.statement)) ? 'Some entries are only prepared; somebody still has to have them processed.' : 'The program only prepares entries; somebody still has to have them processed.',
     'The entries go into a folder (a batch input session). Until that folder is processed, nothing is booked or changed, and entries with errors stay in it.',
     'Who processes the folder, and who looks after the entries that stay behind?')];
 }

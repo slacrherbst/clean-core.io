@@ -67,6 +67,8 @@ export function tooEarly(r: Reading): TalkingPoint[] {
       if (!end.checked || !end.failed.length) continue;
       if (before) { const first = before(b.statement); if (!from.some((i) => first.has(i))) continue; }
       const after = p.walk(end.failed, { stop: pass }).seen;
+      // Already there, so it is changed instead: no failure.
+      if (acts.some((x) => x !== b && x.kind === 'store' && x.object === b.object && after.has(x.statement))) continue;
       if (acts.some((x) => after.has(x.statement) && ((x.kind === 'deleteFile' && a.kind === 'file') || (x.kind === 'store' && x.object === a.object && a.kind === 'store')))) continue;
       const id = `${kind}|${a.object}`;
       if (told.has(id)) break;

@@ -64,6 +64,8 @@ export function outcomeOf(p: Program, i: number): Outcome {
       const mentions = (x: Set<string>) => u.some((w) => isName(w) && x.has(keyOf(p.graph.symbols, w, k)));
       const [yes, no] = split(p, k);
       const make = (worked: number, failed: number): Outcome => {
+        // No message of type E, so the source looks for one of type A: not decided yet.
+        if (worked >= 0 && p.list[worked].kind === 'ReadTable' && p.usesAt(worked).some((x) => keys.has(x.key))) return { ...none, checked: true };
         const w = worked >= 0 ? [worked] : [];
         const f = failed >= 0 ? [failed] : [];
         return { checked: true, worked: w.length ? w : [k], failed: f, known: excludes(p, f), at: k };

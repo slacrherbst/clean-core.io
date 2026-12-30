@@ -2,7 +2,7 @@ import { isCustomerName } from '../../../engine4/conventions';
 import { businessFunctionOf, businessTransactionOf } from '../../../business-language/activities';
 import { newTrace, tableWords, type SourceWords } from '../../../business-language/context-words';
 import { businessCallWord, plainContext } from '../../plain-language';
-import { isName } from './names';
+import { entryOf, isName } from './names';
 import type { Program } from './program';
 
 /**
@@ -79,10 +79,13 @@ export function actsOf(p: Program, words: Words): Act[] {
     };
     for (const e of p.effects(i)) {
       if (e.kind === 'dbWrite') {
+        // `MODIFY t.` in the short form of a table of this program.
+        const own = e.object ? entryOf(p.graph.symbols, e.object, i) : null;
+        if (own && own.kind !== 'tables' && own.kind !== 'type') continue;
         const verb = s.kind === 'Delete' ? 'delete' : s.kind === 'Update' ? 'change' : 'store';
         const log = !!e.object && words.isLog(e.object);
         const thing = e.object ? words.table(e.object) : null;
-        put('store', log ? 'write its log' : `${verb} ${thing ?? (e.object && !isCustomerName(e.object) ? 'data of the SAP standard' : 'its own records')}`, log ? 'the log' : thing, e.object, true, log);
+        put('store', log ? 'write its log' : `${verb === 'store' && thing ? 'store entries for' : verb} ${thing ?? (e.object && !isCustomerName(e.object) ? 'data of the SAP standard' : 'its own records')}`, log ? 'the log' : thing, e.object, true, log);
       } else if (e.kind === 'commit' || e.kind === 'entityCommit') put('commit', 'save', null, null, false);
       else if (e.kind === 'rollback' || e.kind === 'entityRollback') put('rollback', 'take back', null, null, false);
       else if (e.kind === 'lock') put('lock', 'lock', null, e.object, false);
