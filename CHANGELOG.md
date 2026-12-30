@@ -5,7 +5,7 @@ All notable changes to the Clean-Core.io platform are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [Unreleased] — v3.9.0
+## [v3.9.0] — 2026-12-30
 
 Engine 5: every ABAP statement has an answer, the rule register holds the conditions that decide, and tests, transformation and delivery package follow it. New runs only — a signed run of an earlier engine keeps its findings, score, rules, route and contract.
 
