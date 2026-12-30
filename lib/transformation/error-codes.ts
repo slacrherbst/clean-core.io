@@ -156,6 +156,13 @@ export const TRANSFORMATION_CODES = {
     kind: 'settings',
     counted: false,
   },
+  'platform-model-share-used': {
+    title: 'your share of the community key is used up',
+    explain: 'This account has used its share of the community model key for 24 hours, so the call was refused before anything was asked.',
+    action: 'Generate again tomorrow, or add your own model key in Settings.',
+    kind: 'settings',
+    counted: false,
+  },
   // ── /api/gemini, after the lease counted the call ──
   'model-timeout': {
     title: 'the model took too long',

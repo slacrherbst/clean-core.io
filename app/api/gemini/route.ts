@@ -76,7 +76,14 @@ import { ALLOWED_MODELS, EVALUATION_ONLY_MODELS } from '@/lib/gemini-register';
 import { MODEL_CALL_DEADLINE_MS, MODEL_NETWORK_CODE, MODEL_TIMEOUT_CODE, errorCodes, modelDeadline, modelTimeoutMessage, providerConnectionFailure, type ModelDeadline } from '@/lib/model-deadline';
 import { isModelCallStage, STAGE_MAX_OUTPUT_TOKENS } from '@/lib/model-call-stage';
 import { NAMING_PAUSED_CODE, NAMING_PAUSED_REASON, NAMING_STAGE, namingPromptAllowed } from '@/lib/process-naming';
-import { PLATFORM_BUDGET_CODE, platformBudgetMessage, reservePlatformModelCall, returnPlatformModelCall } from '@/lib/platform-model-budget';
+import {
+  PLATFORM_BUDGET_CODE,
+  PLATFORM_SHARE_CODE,
+  platformBudgetMessage,
+  reservePlatformModelCall,
+  returnPlatformModelCall,
+} from '@/lib/platform-model-budget';
+import { takePlatformShare } from '@/lib/platform-model-share';
 import { AUTO_MODEL_STEPS_OFF_CODE, autoModelStepsOffMessage, autoModelStepsOn } from '@/lib/auto-model-steps';
 import {
   AUTO_STEPS_NOTICE_PENDING_CODE,
@@ -672,6 +679,17 @@ export async function POST(request: NextRequest) {
     // for is counted; an own key is never counted or refused here. Asked
     // before a lease counts the call, so a refused call costs the lease nothing;
     // a call the lease then refuses is given back to the budget below.
+    //
+    // Release 3.9.0: first the account's own share of that budget, so no one account uses it up for all.
+    if (!ownKey && !stubbed) {
+      try {
+        await takePlatformShare(decodedToken.uid, decodedToken.admin === true);
+      } catch (shareErr: unknown) {
+        if (shareErr instanceof QuotaError) return NextResponse.json({ error: shareErr.message, code: PLATFORM_SHARE_CODE }, { status: 429 });
+        logger.error('platform model share check failed', { route: 'api/gemini', error: shareErr instanceof Error ? shareErr.name : 'unknown' });
+        return NextResponse.json({ error: 'The usage check could not run. Please try again shortly.' }, { status: 503 });
+      }
+    }
     // The day the community budget counted this call on, when it did.
     let platformDay: string | null = null;
     if (!ownKey && !stubbed) {
@@ -839,6 +857,7 @@ export async function POST(request: NextRequest) {
     const fallbackCounted = async (): Promise<boolean> => {
       if (!platformDay) return true;
       try {
+        await takePlatformShare(decodedToken.uid, decodedToken.admin === true);
         const { db, FieldValue } = await getAdminDb();
         return (await reservePlatformModelCall(db, (n) => FieldValue.increment(n))).ok;
       } catch (budgetErr: unknown) {
