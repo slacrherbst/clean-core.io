@@ -135,7 +135,8 @@ export function ScoreMoves({ score, base = score, points, verdictOf, of = 100, c
           .filter((p) => !on.includes(p.key) && p.points > 0)
           .map((p) => (
             <span key={p.key} style={{ flexGrow: p.points }}>
-              {p.points >= 3 ? `−${p.points}` : ''}
+              {/* Drawn whole or not at all: a part too narrow for its figure leaves it to the list below. */}
+              {p.points >= 3 ? <span>{`−${p.points}`}</span> : null}
             </span>
           ))}
       </div>
@@ -216,7 +217,10 @@ function Abap({ text }: { text: string }) {
 
 const PAGE = 400;
 
-/** The program, one routine at a time: routines, their code, and what was found in the lines shown. */
+/**
+ * The program, one routine at a time: routines, their code, and what was found in the lines shown. It opens at the top
+ * of the program with no line chosen; only `start`, a line somebody asked for, opens another routine at that line.
+ */
 export function CodeExplorer({ source, routines, notes, start }: { source: string; routines: readonly Routine[]; notes: readonly CodeNote[]; start?: number | null }) {
   const lines = useMemo(() => source.split(/\r\n|\r|\n/), [source]);
   const own = useMemo(() => {
@@ -234,6 +238,7 @@ export function CodeExplorer({ source, routines, notes, start }: { source: strin
   const [page, setPage] = useState(PAGE);
   const srcRef = useRef<HTMLDivElement>(null);
   const noteRef = useRef<HTMLUListElement>(null);
+  const listRef = useRef<HTMLUListElement>(null);
   const startSeen = useRef(start);
   useEffect(() => {
     if (start && start !== startSeen.current) {
@@ -242,6 +247,12 @@ export function CodeExplorer({ source, routines, notes, start }: { source: strin
       setLine(start);
     }
   }, [start, routines]);
+  // A line somebody asked for may stand in a routine far down the list: the list shows it.
+  useEffect(() => {
+    const list = listRef.current;
+    const here = start && list ? list.querySelector<HTMLElement>(`[aria-current='true']`) : null;
+    if (list && here) list.scrollTop = Math.max(0, here.offsetTop - list.clientHeight / 3);
+  }, [start]);
   useEffect(() => {
     const box = srcRef.current;
     const row = line && box ? box.querySelector<HTMLElement>(`[data-n="${line}"]`) : null;
@@ -258,7 +269,7 @@ export function CodeExplorer({ source, routines, notes, start }: { source: strin
   const shown = lines.slice(from - 1, Math.min(routine.to, from - 1 + page));
   return (
     <div className="u3-card u3-code" data-u3-code={routine.key} data-short={lines.length <= 24 ? '' : undefined}>
-      <ul className="u3-rt" aria-label="Routines">
+      <ul className="u3-rt" ref={listRef} aria-label="Routines">
         {routines.map((r) => {
           const f = own.get(r.key) ?? [];
           return (
@@ -269,7 +280,7 @@ export function CodeExplorer({ source, routines, notes, start }: { source: strin
                 onClick={() => {
                   setAt(r.key);
                   setPage(PAGE);
-                  setLine(own.get(r.key)?.[0]?.line ?? null);
+                  setLine(null);
                 }}
               >
                 <span>{r.title}</span>

@@ -239,8 +239,11 @@ test.describe('rendered: Analyze, Business on the seeded PO example at 1440 × 9
     expect(Math.min(900, canvas.y + canvas.height) - canvas.y, 'less than 180 px of the canvas in the first screen').toBeGreaterThanOrEqual(180);
     // "Map | Steps" leads the canvas's own row; what reads about the map stands under the canvas.
     await expect(page.locator('[data-map-view-tools]').getByRole('radio', { name: /Map/ })).toBeVisible();
-    const title = (await page.locator('[data-process-map-title]').boundingBox())!;
-    expect(title.y, 'the map\'s title and counts stand above the canvas').toBeGreaterThan(canvas.y + canvas.height - 1);
+    const about = (await page.locator('[data-process-map-about]').boundingBox())!;
+    expect(about.y, 'the map\'s counts stand above the canvas').toBeGreaterThan(canvas.y + canvas.height - 1);
+    // One closed line since 3.9.3; the honest sentence stands open above the map.
+    await expect(page.locator('[data-process-map-about]')).not.toHaveAttribute('open', /.*/);
+    await expect(page.locator('[data-analyze-business]')).toContainText('Not evidence of how the process runs in production.');
     await expect(page.locator('[data-process-map-outline-column]')).toBeHidden();
     // One row of tools above the page, its soft-gate note at its end.
     await expect(page.locator('[data-stage-header] [data-tools-hint]')).toHaveCount(0);
