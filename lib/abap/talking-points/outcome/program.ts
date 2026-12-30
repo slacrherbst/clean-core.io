@@ -1,10 +1,7 @@
-import { callGraph, type CallEdge, type CallGraph } from '../../../engine4/calls';
-import { effectSummary, type Effect } from '../../../engine4/effects';
-import { references, type ReferenceTable } from '../../../engine4/references';
-import type { Block, BlockNode, BlockTree } from '../../../engine4/blocks';
-import { unitsOf } from '../../../engine4/statement-kinds';
-import type { Statement } from '../../../engine4/statements';
-import { CANDIDATES_READ } from '../../../engine4/values';
+import {
+  callGraph, CANDIDATES_READ, effectSummary, references, unitsOf,
+  type Block, type BlockNode, type BlockTree, type CallEdge, type CallGraph, type Effect, type ReferenceTable, type Statement,
+} from './engine';
 import { sourceForEngine } from '../../input-hygiene';
 import { readReachability } from '../../reachability';
 import { parsedSourceOf, withParsedSource } from '../../statement-reader';

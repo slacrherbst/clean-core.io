@@ -1,4 +1,4 @@
-import { isCustomerName } from '../../../engine4/conventions';
+import { isCustomerName } from './engine';
 import { businessFunctionOf, businessTransactionOf } from '../../../business-language/activities';
 import { newTrace, tableWords, type SourceWords } from '../../../business-language/context-words';
 import { businessCallWord, plainContext } from '../../plain-language';

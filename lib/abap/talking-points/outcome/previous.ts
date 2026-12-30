@@ -1,6 +1,6 @@
 import type { TalkingPoint } from '../types';
 import { variableWords, newTrace } from '../../../business-language/context-words';
-import { isCustomerName } from '../../../engine4/conventions';
+import { isCustomerName } from './engine';
 import { declared } from './assume';
 import type { Use } from './names';
 import { point } from './point';

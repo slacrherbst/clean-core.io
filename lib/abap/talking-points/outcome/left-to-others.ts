@@ -1,5 +1,5 @@
 import type { TalkingPoint } from '../types';
-import { isCustomerName } from '../../../engine4/conventions';
+import { isCustomerName } from './engine';
 import { listed } from './acts';
 import { both } from './conditions';
 import { point } from './point';

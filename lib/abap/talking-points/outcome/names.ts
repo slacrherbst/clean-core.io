@@ -1,5 +1,4 @@
-import { lookup, type SymbolEntry, type SymbolTable } from '../../../engine4/symbols';
-import type { StatementKind } from '../../../engine4/statement-kinds';
+import { lookup, type StatementKind, type SymbolEntry, type SymbolTable } from './engine';
 
 /**
  * What a statement does with the names it holds: which variable it reads, writes, fills or clears. The rule per

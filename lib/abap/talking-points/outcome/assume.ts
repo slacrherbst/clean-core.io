@@ -1,4 +1,4 @@
-import type { SymbolEntry } from '../../../engine4/symbols';
+import type { SymbolEntry } from './engine';
 import { evaluate, type Known } from './conditions';
 import { baseOf, isName, keyOf } from './names';
 import type { Program, Walk } from './program';

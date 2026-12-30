@@ -1,4 +1,4 @@
-import type { SymbolEntry } from '../../../engine4/symbols';
+import type { SymbolEntry } from './engine';
 import type { Program } from './program';
 
 /**
