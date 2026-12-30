@@ -170,7 +170,7 @@ test.describe('Transformation: a key-user decision generates no code — no scaf
     expect(page).toContain('if (!canStart) return;');
     const early = page.slice(page.indexOf('if (keyUserWhole) return ('), page.indexOf('/** The legacy source beside the generated code'));
     expect(early).toContain('<KeyUserSteps list={keyUserList} mode="whole" view="steps" />');
-    expect(early).toContain('<StageHeader stage="transformation" tools={{ steps: phases, current: \'transformation\' }}');
+    expect(early).toContain('<StageHeader opening stage="transformation" tools={{ steps: phases, current: \'transformation\' }}');
     for (const call of ['generateTransformation', 'fetchGenerationDecision', 'prepareScaffold', 'requestLease', 'callGemini']) expect(early).not.toContain(call);
   });
 

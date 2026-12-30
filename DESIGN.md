@@ -515,18 +515,28 @@ option, route, run, answers, limits and reason. After it the result: *What happe
 next action (Rebuild: Design to write the design, then Transformation; the others: *Done*, Design optional), *Withdraw
 the decision…*, and the record's bindings and timeline folded. Every "go on" link of Analyze leads here; Economics is
 never the next step.
-**Transformation in the frame** (ADR-129, `docs/roadmap/transformation-next-mockup.html`): one page for every reader
-(`view="one-page"`). The answer card asks *What became of <program>?* and answers per state (nothing yet, writing,
-written, not ready, demo); facets *Target* (aims at level A, never "is"), *Released target* (a successor or the project
-route; the rest is open, `releasedTargets`), *Code written*, *Checks*. The next step: Generate while nothing is written
-or the package is not ready, else *Continue in Documentation* (the next tool). *On this page*: Findings · Open ·
-Package · Checks · Trace. Sections: one flow finding → target → object (the object from `traceability.json`), *Still
-open* as one numbered list with one action each, the package by object with its functions and a **Code drawer** (old
-ABAP beside the new function, every line marked engine or model in the gutter), one **Checks** table (check, who ran
-it, check passed / check failed / not run here; the personal checklist a row, never counted), the trace folded. Side
-column: Status of the code, Built on, Not carried over and why. Strips only for what stops the page (prerequisites,
-stale, refused contract, error, unsaved draft); while the code is written the generation screen stands first in the
-main column of the same page. All code side by side is a side drawer (`CcDialog` side + wide, 1040 px).
+**Transformation, Testing and Delivery on the screen kit (3.9.3)**: each is one page for every reader, built from
+`components/ui393/` and nothing else, one pure view for product and demo (`TransformationObjectPage.tsx`,
+`TestingView.tsx`, `DeliveryView.tsx`; data from `lib/transformation-screen.ts`, `lib/testing-screen.ts`,
+`lib/delivery-screen.ts`). They replace the answer card, the facets and the *On this page* bar of these three tools:
+the opening card carries the title, one main action and four facts; sections follow in reading order; long detail is
+folded under *For developers*; the closing card leads to the next tool.
+- **Transformation** (contents after ADR-129): *Where the code stands*, a strip Draft written · Checked on this site ·
+  Activated in SAP (the last is never done here); *What was written* from left to right (page, service, business
+  object, rules, connector, SAP standard, the tests beside them); *Old and new, side by side*, one routine at a time;
+  what the new code does differently, only where the old program does it and the frame of the package enforces it; one
+  table of checks in three groups (on this site, by a person, only in SAP); what is open, with who settles it. Folded:
+  where each finding went, all files, how the draft was made and writing it again, what is not carried over. Generated
+  code is a **draft** everywhere; a check on this site is never called an activation. An empty routine is a warning,
+  not an error; a package with one still opens with "not ready". The code drawer stays (every line marked engine or
+  model).
+- **Testing**: cases to try, one at a time (what to enter, what has to happen, with lines), and two answers, *Worked
+  like this* and *Different*. The marks live on the open page only and travel in the list of cases; nothing is stored
+  and the page says so. Then what a result is worth by where it comes from, what is not proven, and folded for
+  developers: the written tests, where they ran, rules tested, checks by hand, acceptance, closure.
+- **Delivery**: one row per step of the handover, the package by folder with the real file names, what proves what,
+  the signed audit pack with its chain, importing, the timeline, checking a package. States are words in chips, never
+  only an icon.
 
 **Widths** (ADR-140 W1, UX review Q9): the shell bar and the slim one-line footer stand at 1536 px on every page; the
 content of a tool at 1536 px, of a list or reading page at 1280 px, the gutter 16 / 24 / 32 px. A tool's frame starts 16

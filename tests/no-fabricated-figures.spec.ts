@@ -118,8 +118,9 @@ test.describe('no fabricated figures on measured values', () => {
     // every condition this line has had. Narrower still since codex code-trust-04:
     // a pass recorded against mocks is Demonstrated · mock, never Proven, so the
     // tick is green only when the proven run was not a mock.
-    expect(source).toContain('testingPhase.proven && !testingPhase.mock ? (');
-    expect(source).not.toContain('testingPhase.done ? (');
+    // Since 3.9.3 the tick is the "done" of the row on the first page of the package.
+    expect(source).toContain("const done = key === 'testing' ? testingPhase.proven && !testingPhase.mock : p.done;");
+    expect(source).not.toContain('testingPhase.done');
     // And the line beside the tick says which of the two it is.
     expect(source).toContain('no test run is on record behind these verdicts');
   });

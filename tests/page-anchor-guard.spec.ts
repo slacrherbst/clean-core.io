@@ -6,12 +6,9 @@ import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import {
   analyzeAnchors,
-  deliveryAnchors,
   economicsAnchors,
   PAGE_ANCHOR_IDS,
   PAGE_ANCHOR_LABELS,
-  testingAnchors,
-  transformationAnchors,
   type PageAnchor,
 } from '../lib/page-anchors';
 import { IT_ANCHORS } from '../lib/it-sections';
@@ -55,12 +52,7 @@ const PAGE = (stage: string) => `app/(app)/project/[projectId]/${stage}/page.tsx
 const BAR_CALLERS = [
   'components/analyze/EvidenceFindingsTable.tsx', // AnalyzeAnchorBar — Analyze's demo
   'components/analyze/AnalyzeIt.tsx', // Analyze, IT — one page, code first (AB-9, ADR-140)
-  'components/transformation/TransformationObjectPage.tsx', // Transformation and its demo
   'components/documentation/DocumentationOnePage.tsx', // Documentation and its demo (ADR-127)
-  PAGE('testing'),
-  'components/demo/DemoTesting.tsx',
-  PAGE('delivery'),
-  'components/delivery/DemoDelivery.tsx',
   PAGE('design'), // ADR-130 (G12): Design's sections per view and decision case
   'components/demo/DemoDesign.tsx',
   'components/tco/EconomicsObjectPage.tsx', // Economics and its demo (ADR-128)
@@ -82,14 +74,14 @@ const RENDERERS: Record<keyof typeof PAGE_ANCHOR_IDS, { real: string[]; demo: st
   transformation: {
     real: ['components/transformation/TransformationObjectPage.tsx', PAGE('transformation')],
     demo: ['components/transformation/TransformationObjectPage.tsx'],
-    // The code is in a drawer, not a section (ADR-129); the demo draws all five sections.
+    // No bar since 3.9.3; the ids stay the targets of links from other tools.
     demoIds: ['flow', 'open', 'package', 'checks', 'trace'],
   },
   testing: {
-    real: [PAGE('testing')],
-    demo: ['components/demo/DemoTesting.tsx'],
-    // ADR-131 (S12): the demo runs nothing, so it has no "Where it ran" and no developer depth.
-    demoIds: ['tested', 'open', 'acceptance', 'hand'],
+    real: ['components/testing/TestingView.tsx', PAGE('testing')],
+    demo: ['components/testing/TestingView.tsx', 'components/demo/DemoTesting.tsx'],
+    // The demo runs nothing: no written tests, no run, no result from SAP to name.
+    demoIds: ['open', 'ran', 'acceptance', 'developers', 'hand'],
   },
   economics: {
     real: ['components/tco/EconomicsObjectPage.tsx', PAGE('tco')],
@@ -98,9 +90,9 @@ const RENDERERS: Record<keyof typeof PAGE_ANCHOR_IDS, { real: string[]; demo: st
     demoIds: ['range', 'options', 'firm', 'effort', 'how'],
   },
   delivery: {
-    real: [PAGE('delivery'), 'components/delivery/DeliveryObjectPage.tsx'],
-    demo: ['components/delivery/DemoDelivery.tsx', 'components/delivery/DeliveryObjectPage.tsx'],
-    demoIds: ['open', 'package', 'proof', 'pack'],
+    real: ['components/delivery/DeliveryView.tsx', PAGE('delivery')],
+    demo: ['components/delivery/DeliveryView.tsx', 'components/delivery/DemoDelivery.tsx'],
+    demoIds: ['open', 'package', 'proof', 'pack', 'import', 'timeline'],
   },
   design: {
     real: [PAGE('design'), 'components/design/DesignCanvasStage.tsx'],
@@ -110,8 +102,11 @@ const RENDERERS: Record<keyof typeof PAGE_ANCHOR_IDS, { real: string[]; demo: st
   },
 };
 
-/** The section's element carries the id as written — `id="analyze-focus"`. */
-const rendersId = (files: string[], id: string) => files.some((f) => code(f).includes(`id="${id}"`));
+/** The section's element carries the id as written — `id="analyze-focus"`, or as one arm of `id={… ? 'audit-pack' : …}`. */
+const rendersId = (files: string[], id: string) =>
+  files.some((f) => code(f).includes(`id="${id}"`) || new RegExp(`\\bid=\\{[^}\\n]*'${id}'[^}\\n]*\\}`).test(code(f)));
+/** The tools whose opening card took the bar's place (3.9.3): no bar, but every id still lands. */
+const NO_BAR: ReadonlyArray<keyof typeof PAGE_ANCHOR_IDS> = ['transformation', 'testing', 'delivery'];
 
 function walk(dir: string, out: string[] = []): string[] {
   for (const entry of fs.readdirSync(path.resolve(ROOT, dir), { withFileTypes: true })) {
@@ -135,7 +130,6 @@ test.describe('one bar', () => {
     );
     expect(ownBars, 'a tool draws an anchor bar of its own').toEqual([]);
     for (const gone of ['components/testing/SectionAnchorBar.tsx']) expect(fs.existsSync(path.resolve(ROOT, gone)), gone).toBe(false);
-    expect(code('components/delivery/DeliveryObjectPage.tsx')).not.toContain('DeliveryAnchorBar');
 
     // Management has none (ADR-087). Design has the one bar since ADR-130 (G12); its canvas component draws none of
     // its own. Economics draws its bar in the object page it shares with the demo (ADR-128), not in the route or the
@@ -201,9 +195,24 @@ test.describe('only ids that render', () => {
       expect(missing, `${tool}: anchors with no element on the page`).toEqual([]);
       const demoMissing = r.demoIds.map((k) => ids[k]).filter((id) => !rendersId(r.demo, id));
       expect(demoMissing, `${tool}: anchors with no element in the demo`).toEqual([]);
-      expect(PAGE_ANCHOR_LABELS[tool]).toMatch(/^Sections of /);
+      if (!NO_BAR.includes(tool)) expect(PAGE_ANCHOR_LABELS[tool as keyof typeof PAGE_ANCHOR_LABELS]).toMatch(/^Sections of /);
+      else expect(Object.keys(PAGE_ANCHOR_LABELS), `${tool}: a label for a bar it does not have`).not.toContain(tool);
     });
   }
+
+  test('Transformation, Testing and Delivery: every jump of the opening card lands on an element of the page (3.9.3)', () => {
+    for (const files of [
+      ['components/transformation/TransformationObjectPage.tsx', PAGE('transformation')],
+      ['components/testing/TestingView.tsx', PAGE('testing')],
+      ['components/testing/TestingView.tsx', 'components/demo/DemoTesting.tsx'],
+      ['components/delivery/DeliveryView.tsx', PAGE('delivery')],
+      ['components/delivery/DeliveryView.tsx', 'components/delivery/DemoDelivery.tsx'],
+    ]) {
+      const jumps = [...new Set(files.flatMap((f) => [...code(f).matchAll(/\bjump="([^"]+)"/g)].map((m) => m[1])))];
+      expect(jumps.length, files.join(' + ')).toBeGreaterThan(0);
+      expect(jumps.filter((id) => !rendersId(files, id)), files.join(' + ')).toEqual([]);
+    }
+  });
 
   test('the IT view and Documentation name only sections that render', () => {
     const it = code('components/workspace/ItAnswers.tsx') + code('components/workspace/ItRail.tsx');
@@ -252,20 +261,6 @@ test.describe('only ids that render', () => {
     check('analyze', itBare);
     expect(itBare.map((a) => a.key)).toEqual(['kinds', 'touch', 'detail']);
 
-    // Transformation (ADR-129, mock-up T10) — Findings · Open · Package · Checks · Trace, always all five; the package
-    // counts its objects only once one is stored, Open and a failed check count in amber.
-    const demoTf = transformationAnchors({ findings: 12, open: 3, objects: null, checksFailed: 0 });
-    check('transformation', demoTf);
-    expect(demoTf.map((a) => a.label)).toEqual(['Findings', 'Open', 'Package', 'Checks', 'Trace']);
-    expect(demoTf.find((a) => a.key === 'package')!.count).toBeNull();
-    expect(demoTf.find((a) => a.key === 'open')!.tone).toBe('open');
-    const tf = transformationAnchors({ findings: 12, open: 0, objects: 9, checksFailed: 1 });
-    check('transformation', tf);
-    expect(tf.find((a) => a.key === 'package')!.count).toBe('9');
-    expect(tf.find((a) => a.key === 'open')!.count).toBe('none');
-    expect(tf.find((a) => a.key === 'open')!.tone).toBeUndefined();
-    expect(tf.find((a) => a.key === 'checks')).toMatchObject({ count: '1 failed', tone: 'open' });
-
     // Design (ADR-130, G12) — each view and case names its own sections, at most six, never a 0.
     for (const view of ['business', 'it', 'management'] as const) {
       for (const c of ['none', 'rebuild', 'standard', 'retire', 'keep'] as const) {
@@ -276,32 +271,6 @@ test.describe('only ids that render', () => {
       }
     }
     expect(designAnchors('business', 'rebuild', { open: 2, objects: 19, steps: 13 }).find((a) => a.key === 'questions')).toMatchObject({ count: '2', tone: 'open' });
-
-    // Testing (ADR-131, S14) — What was tested · Where it ran · Not proven (amber) · Acceptance checks · For developers.
-    const testingDemo = testingAnchors({ rules: 12, ran: false, notProven: 1, acceptance: 0, developers: false });
-    check('testing', testingDemo);
-    expect(testingDemo.map((a) => a.key)).toEqual(['tested', 'open']);
-    const testingFull = testingAnchors({ rules: 12, ran: true, notProven: 4, acceptance: 11, developers: true });
-    check('testing', testingFull);
-    expect(testingFull.map((a) => [a.key, a.count ?? null, a.tone ?? null])).toEqual([
-      ['tested', '12', null], ['ran', null, null], ['open', '4', 'open'], ['acceptance', '11', null], ['developers', null, null],
-    ]);
-    expect(testingAnchors({ rules: null, ran: true, notProven: 0, acceptance: null, developers: true }).find((a) => a.key === 'open')!.count).toBeNull();
-
-    // Delivery (ADR-132 L13) — Before go-live carries an amber count only while something blocks; the demo has no
-    // import and no timeline, and its package no count.
-    const d = deliveryAnchors({ blocking: 0, parts: 6, events: 4 });
-    check('delivery', d);
-    expect(d.map((a) => [a.key, a.count ?? null])).toEqual([
-      ['open', null], ['package', '6'], ['proof', null], ['pack', null], ['import', null], ['timeline', '4'],
-    ]);
-    const blocked = deliveryAnchors({ blocking: 3, parts: 0, packNote: 'blocked', events: 0 });
-    check('delivery', blocked);
-    expect(blocked.find((a) => a.key === 'open')).toMatchObject({ count: '3', tone: 'open' });
-    expect(blocked.find((a) => a.key === 'package')!.count).toBe('none');
-    const demo = deliveryAnchors({ blocking: 5, parts: null, events: null });
-    check('delivery', demo);
-    expect(demo.map((a) => a.key)).toEqual(['open', 'package', 'proof', 'pack']);
 
     // Economics — the model's view only where the analysis wrote one (ADR-128, mock-up E6).
     const econ = economicsAnchors({ model: true });
@@ -339,11 +308,6 @@ test.describe('one place', () => {
     const body = table.slice(table.indexOf('export default function EvidenceFindingsTable'));
     expect(body).not.toMatch(/AnchorBar\b/);
 
-    before('components/transformation/TransformationObjectPage.tsx', /<PageAnchorBar\b/, 'id="tf-flow"');
-    before(PAGE('testing'), /<PageAnchorBar\b/, 'id="testing-tested"');
-    before('components/demo/DemoTesting.tsx', /<PageAnchorBar\b/, 'id="testing-tested"');
-    before(PAGE('delivery'), /<PageAnchorBar\b/, 'id="before-go-live"');
-    before('components/delivery/DemoDelivery.tsx', /<PageAnchorBar\b/, 'id="before-go-live"');
     // Economics: under the answer card, before the range chart (ADR-128).
     before('components/tco/EconomicsObjectPage.tsx', /<AnswerCard\b/, '<PageAnchorBar');
     before('components/tco/EconomicsObjectPage.tsx', /<PageAnchorBar\b/, 'id="economics-range"');
@@ -354,15 +318,6 @@ test.describe('one place', () => {
     before(PAGE('design'), /<PageAnchorBar\b/, 'id="design-answer"');
     before('components/demo/DemoDesign.tsx', /<PageAnchorBar\b/, 'id="design-answer"');
 
-    // The bar is never wrapped in a section's own container: on Testing and
-    // Delivery it is a direct child of the frame.
-    for (const stage of ['testing', 'delivery']) {
-      const src = code(PAGE(stage));
-      const at = src.search(/<PageAnchorBar\b/);
-      const indent = src.slice(src.lastIndexOf('\n', at) + 1, at);
-      // StageFrame's children stand at six spaces.
-      expect(indent.length, `${stage}: the bar is nested inside a section`).toBeLessThanOrEqual(8);
-    }
     // Documentation (ADR-127): a direct child of the page's own element, which runs to the foot of the page.
     const one = code('components/documentation/DocumentationOnePage.tsx');
     const at = one.search(/<PageAnchorBar\b/);
