@@ -9,7 +9,7 @@ import { engineReads390Apply } from './engine-reads-390-gate';
 import { sourceForEngine } from './input-hygiene';
 import { readReachability, type Unreached } from './reachability';
 import { readHeaderRules, type HeaderRuleCandidate } from './header-rules';
-import type { ValueFlow } from './deciding-conditions';
+import { meaningKey, type ValueFlow } from './deciding-conditions';
 import {
   buildProcessSkeletonFrom,
   type ProcessSkeleton,
@@ -508,6 +508,8 @@ interface Occurrence extends SourceRange {
   statement?: AbapStatement;
   /** Set for condition occurrences: the text-identity key (join rule 4). */
   sameTestKey?: string;
+  /** From engine 3.9.1: the same test in other words (`a = b`, `b EQ a`) has the same key; it stands in for `sameTestKey` once the rules are numbered. */
+  meaningKey?: string;
 }
 
 /** A rule before it is written: its number, its places, and the constants whose value reaches it through a field. */
@@ -604,6 +606,8 @@ class RuleSetBuilder {
   /** The fixed values that reach a condition through a field (3.9.0; empty for an earlier engine). */
   private flows: ValueFlow[];
   private screenRows: ReadonlySet<number>;
+  /** From engine 3.9.1: what a condition asks, in one wording; empty before. */
+  private meanings: ReadonlyMap<string, string>;
   private program: string | null;
   private unreached: Set<string>;
   /** From engine 3.9.0: why no run reaches a line (`reachability.ts`); null before. */
@@ -627,6 +631,7 @@ class RuleSetBuilder {
     this.constants = report.constants;
     this.flows = report.flows ?? [];
     this.screenRows = report.screenRows ?? new Set();
+    this.meanings = report.meanings ?? new Map();
     this.program = this.readProgram();
     this.index = buildIndex(facts, skeleton);
     this.unreached = new Set(skeleton.notDrawn.unreached.map((u) => u.name));
@@ -800,6 +805,13 @@ class RuleSetBuilder {
           ? `when:${conditionKey(candidate.subject ?? '', renumbered)}:${conditionKey(candidate.conditionText, renumbered)}`
           : `cond:${conditionKey(candidate.conditionText, renumbered)}`;
         occurrence.sameTestKey = `${scope}|${body}`;
+        // `CASE x. WHEN 'A'.` asks what `IF x = 'A'` asks.
+        const oneValue = this.meanings.size > 0 && candidate.origin === 'when' && candidate.subject && /^'[^']*'$/.test(candidate.conditionText.trim());
+        const meaning = oneValue
+          ? `${candidate.subject!.toUpperCase()} = ${candidate.conditionText.trim()}`
+          : this.meanings.get(meaningKey(candidate.lineStart, candidate.conditionText));
+        // An entry an earlier engine numbered is never split: `sy-subrc` keeps its place in the text there.
+        if (meaning && !renumbered && (candidate.deciding || !/\bsy-subrc\b/i.test(candidate.conditionText))) occurrence.meaningKey = `any|${meaning}`;
       }
 
       byPlace.set(key, occurrence);
@@ -841,9 +853,11 @@ class RuleSetBuilder {
     const isNew = (o: Occurrence) => o.members.every((m) => this.candidates[m].deciding);
     const before = occurrences.filter((o) => !isNew(o));
     const numbered = this.numbered(this.join(before, true), this.join(before, false));
-    if (before.length === occurrences.length && !this.flows.length) return numbered.map((group, i) => ({ number: i + 1, group, reached: [] }));
+    if (before.length === occurrences.length && !this.flows.length && !this.meanings.size) return numbered.map((group, i) => ({ number: i + 1, group, reached: [] }));
     const numberOf = new Map(numbered.flatMap((group, i) => group.flatMap((o) => o.members.map((m) => [m, i + 1] as const))));
     let next = numbered.length;
+    // The numbers are given over the texts, so they do not move; the rules are joined over what the texts mean.
+    for (const o of occurrences) o.sameTestKey = o.meaningKey ?? o.sameTestKey;
     const groups = this.join(occurrences, true).map((group): NumberedGroup => {
       const numbersOf = (of: Occurrence[]) => of.flatMap((o) => o.members.flatMap((m) => numberOf.get(m) ?? []));
       const tested = numbersOf(group.filter((o) => o.origin !== 'constant'));

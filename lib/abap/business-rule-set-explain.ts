@@ -19,6 +19,7 @@ import { reachesAChange } from './value-reach';
 import { customerTextProvenance, type CustomerTexts } from './customer-texts';
 import { dateValuesOf, datesInWords, declaredScalarTypes } from './date-values';
 import { engineReads390Apply } from './engine-reads-390-gate';
+import { engineReads391Apply } from './engine-reads-391-gate';
 
 /**
  * Business rules explained for a business reader — roadmap 3.0.20 "with it",
@@ -740,12 +741,16 @@ interface RuleContext {
   valueFree: boolean;
   /** From engine 3.9.0, for a rule that begins with a `WHERE`: what the statement does with the records it selects. */
   records: string | null;
+  /** From engine 3.9.1 (`engine-reads-391-gate.ts`). */
+  reads391: boolean;
+  /** From engine 3.9.1: `sy-subrc` right after a `SELECT` — the test asks whether a record exists, not how the program ran. */
+  asksForRecord: boolean;
 }
 
 /** What a statement does with the records its `WHERE` selects: "reads", "goes through", "deletes", "changes". */
 const RECORDS: Readonly<Record<string, string>> = { LOOP: 'goes through', DELETE: 'deletes', UPDATE: 'changes', MODIFY: 'changes' };
 
-function contextOf(rule: BusinessRule, facts: ExplainFacts, ctx: PlainContext, reads3020 = false, reads3021 = false, run: RunFacts | null = null): RuleContext {
+function contextOf(rule: BusinessRule, facts: ExplainFacts, ctx: PlainContext, reads3020 = false, reads3021 = false, run: RunFacts | null = null, reads391 = false): RuleContext {
   const reads390 = run !== null;
   const tests = testsOf(rule);
   const first = tests[0] ?? rule.parameters[0];
@@ -789,6 +794,8 @@ function contextOf(rule: BusinessRule, facts: ExplainFacts, ctx: PlainContext, r
     writes,
     valueFree: reads390 && tests.length > 0 && tests.every((p) => valuesOf(p).length === 0),
     records: tests[0]?.origin === 'where' ? RECORDS[facts.statements[statementIndex]?.keyword.toUpperCase() ?? ''] ?? 'reads' : null,
+    reads391,
+    asksForRecord: reads391 && /^(?:SELECT|ENDSELECT)$/.test(facts.statements[statementIndex - 1]?.keyword.toUpperCase() ?? ''),
   };
 }
 
@@ -852,7 +859,7 @@ function technicalOf(rc: RuleContext, demo: boolean): ExplainedSentence | null {
   const routines = rule.sources.map((s) => (s.routine ?? '').toUpperCase());
   const where = rc.anchor;
   if (demo) return { text: 'It selects the program’s own demo data — test data, not a business decision.', anchors: [where] };
-  if (rc.stems.some((s) => /^sy-|^(?:subrc|tabix|index|dbcnt)$/.test(s))) {
+  if (rc.stems.some((s) => /^sy-|^(?:subrc|tabix|index|dbcnt)$/.test(s) && !(rc.asksForRecord && /^(?:sy-)?subrc$/.test(s)))) {
     return { text: 'It reads a system field of the program run, not a business value.', anchors: [where] };
   }
   // A number alone proves nothing: 999999 can be a business limit on an amount.
@@ -929,9 +936,16 @@ function recordsWords(rc: RuleContext, ctx: PlainContext): string {
     if (t) t.values.push(...valuesOf(p));
     else byField.set(key, { p, op: operatorOf(p), values: valuesOf(p), subject: subjectWords(p, ctx), mixed: false, partners: [] });
   }
+  // 3.9.1: a blank or set mark (`loekz = space`) is a value the code names, though not a number or a code.
+  const markOf = (p: RuleParameter): string | null => {
+    const name = (p.subject ?? '').replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    const mark = rc.reads391 ? new RegExp(`(?:^|\\s)${name}\\s*(=|<>|EQ|NE)\\s*@?(space|abap_true|abap_false|'\\s*'|'X')(?=\\s|$)`, 'i').exec(whole) : null;
+    const phrase = mark ? phraseOf(`${p.subject} ${mark[1]} ${mark[2]}`, ctx, p.lineStart) : null;
+    return phrase && phrase !== 'its condition holds' ? phrase : null;
+  };
   return joinWords([...byField.values()].map((t) => (t.values.length
     ? `${theSubject(t.subject)} ${conditionWords(t)}`
-    : `${theSubject(t.subject)} is ${OPERATOR_WORDS[t.op] ?? 'compared with'} a value known only when the program runs`)));
+    : markOf(t.p) ?? `${theSubject(t.subject)} is ${OPERATOR_WORDS[t.op] ?? 'compared with'} a value known only when the program runs`)));
 }
 
 function protectsOf(rc: RuleContext, sidesHolds: string[], sidesOtherwise: string[], ctx: PlainContext): ExplainedSentence {
@@ -1356,7 +1370,7 @@ function proposalOf(rc: RuleContext, technical: boolean, hasInclude: boolean): R
   if (tests.some((p) => (operatorOf(p) === 'CP' || operatorOf(p) === '=') && valuesOf(p).some((v) => /^(?:TEST|DUMMY|DEMO|XXX)/i.test(v)))) {
     return say('drop', `The values look like test data (${values.filter((v) => /^(?:TEST|DUMMY|DEMO|XXX)/i.test(v)).join(', ')}). If no such documents are created in production, the rule can go.`);
   }
-  if (rc.valueFree) return say('keep', `It fixes no value: data of the case itself decides. Nothing here belongs in configuration — keep it, unless the business now decides this differently.`);
+  if (rc.valueFree) return say('keep', `${rc.reads391 ? 'The condition names no fixed value' : 'It fixes no value'}: data of the case itself decides. Nothing here belongs in configuration — keep it, unless the business now decides this differently.`);
   const numeric = tests.find((p) => isNumeric(valuesOf(p)[0] ?? '') && ['>', '>=', '<', '<='].includes(operatorOf(p)));
   if (numeric) {
     const v = numberWords(valuesOf(numeric)[0]);
@@ -1894,7 +1908,7 @@ export function explainBusinessRules(
   const words = ctx.words;
   const explained: RuleExplanation[] = set.rules.map((derived) => {
     const rule = words ? { ...derived, parameters: derived.parameters.map((p) => straightened(statesCurrency(p, words) ? { ...p, caveat: undefined } : p)) } : derived;
-    const rc = contextOf(rule, facts, ctx, reads3020, reads3021, run);
+    const rc = contextOf(rule, facts, ctx, reads3020, reads3021, run, engineReads391Apply(engineVersion));
     const technical = technicalOf(rc, demoIds.has(rule.id));
     const sides = sidesOf(rc, facts, ctx);
     const { where, parents } = whereOf(rc, facts, ctx);
