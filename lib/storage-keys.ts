@@ -63,26 +63,6 @@ export function policyName(entry: Pick<StorageKeyEntry, 'key' | 'match'>): strin
 export const STORAGE_KEYS: readonly StorageKeyEntry[] = Object.freeze([
   /* ------------------------------------------------------------------ local storage */
   {
-    key: 'cleancore.demo.v1',
-    match: 'exact',
-    area: 'local',
-    holds: 'the state of the demo workspace (which stages were opened, choices made in it)',
-    purpose: 'the demo picks up where the reader left it',
-    lifetime: 'until "Reset demo" or cleared site data',
-    writtenFor: 'demo',
-    namedInPolicy: true,
-  },
-  {
-    key: 'cc.demo.tour.v1',
-    match: 'exact',
-    area: 'local',
-    holds: 'how far the demo tour got',
-    purpose: 'the tour resumes at its station',
-    lifetime: 'until "Show tips again" or cleared site data',
-    writtenFor: 'demo',
-    namedInPolicy: true,
-  },
-  {
     key: 'cc.workspace.firstLook.seen',
     match: 'exact',
     area: 'local',
@@ -308,6 +288,11 @@ export interface StorageCleanupEntry {
   held: string;
   /** Since when nothing writes it, and why it is removed. */
   why: string;
+  /**
+   * The privacy policy version that still names it. Naming a key nothing writes any more is harmless, but only until the
+   * next version: the spec fails once a later version is current and still names it.
+   */
+  namedUntilAfter?: string;
 }
 
 /** The dismissed coach marks of the old workspace page, gone with 3.5.0 (statement 22c, 1). */
@@ -315,6 +300,10 @@ export const RETIRED_COACH_MARKS_KEY = 'cc.workspace.coachMarks.dismissed';
 
 /** The lens "Read as Business · IT · Management" of My workspace, gone with 3.5.4 (owner decision 27.11.2026). */
 export const RETIRED_WORKSPACE_LENS_KEY = 'cc.workspace.lens';
+
+/** The state of the demo and of its tour, gone with 3.9.3 (ADR-154): the demo keeps the reader's place in the address. */
+export const RETIRED_DEMO_STATE_KEY = 'cleancore.demo.v1';
+export const RETIRED_DEMO_TOUR_KEY = 'cc.demo.tour.v1';
 
 export const STORAGE_CLEANUPS: readonly StorageCleanupEntry[] = Object.freeze([
   {
@@ -332,5 +321,21 @@ export const STORAGE_CLEANUPS: readonly StorageCleanupEntry[] = Object.freeze([
     held: '"business", "it" or "management" — the view the tiles of My workspace were read in',
     why:
       'My workspace shows one view for everyone since 3.5.4 (owner decision 27.11.2026): the lens and its key are gone; a value a browser kept is removed once at the next signed-in visit (lib/storage-cleanup.ts). Privacy policy 1.6 no longer names it (owner decision 27.11.2026, on the pattern of statement 22c, 1)',
+  },
+  {
+    key: RETIRED_DEMO_STATE_KEY,
+    match: 'exact',
+    area: 'local',
+    held: 'the state of the demo workspace (which stages were opened, choices made in it)',
+    why: 'the demo stores nothing since 3.9.3 (ADR-154); a value a browser kept is removed once at the next signed-in visit (lib/storage-cleanup.ts)',
+    namedUntilAfter: '1.7',
+  },
+  {
+    key: RETIRED_DEMO_TOUR_KEY,
+    match: 'exact',
+    area: 'local',
+    held: 'how far the demo tour got',
+    why: 'the guide of the demo keeps its step in the address since 3.9.3 (ADR-154); a value a browser kept is removed once at the next signed-in visit (lib/storage-cleanup.ts)',
+    namedUntilAfter: '1.7',
   },
 ]);

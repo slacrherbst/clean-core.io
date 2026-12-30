@@ -1,5 +1,5 @@
 import { isWorkspaceView, LAYER_ADDRESSES, VIEW_LABELS, type LayerKey, type WorkspaceView } from '@/lib/workspace-model';
-import { DEMO_ROUTE, DEMO_WORKSPACE_ROUTE } from '@/lib/demo-marks';
+import { DEMO_ROUTE, DEMO_ANALYZE_ROUTE } from '@/lib/demo-marks';
 import { nav, navViewLabel } from '@/lib/messages/navigation';
 import { BUSINESS_LAYER_ELSEWHERE, BUSINESS_MAP_ID } from '@/lib/business-layers';
 import { IT_LAYER_ELSEWHERE, IT_SECTION_IDS } from '@/lib/it-sections';
@@ -40,14 +40,13 @@ export function workspaceBackHref({
 }
 
 /**
- * The same rule for the demo: its stages lead back to the demo workspace
- * (`/demo/workspace`), in the view and layer they were opened from (owner
+ * The same rule for the demo: its stages lead back to its Analyze
+ * (`/demo/analyze`), in the view and layer they were opened from (owner
  * 02.10.2026: "from the demo, a button back to the workspace at the top").
- * The tour's place lives in the browser (`lib/demo-tour.ts`), so it is kept
- * without travelling in the address.
+ * The guide's place is added by the guide itself (`components/demo/DemoGuide.tsx`).
  */
 export function demoWorkspaceBackHref(search: string): string {
-  return backTo(DEMO_WORKSPACE_ROUTE, search);
+  return backTo(DEMO_ANALYZE_ROUTE, search);
 }
 
 function backTo(workspace: string, search: string): string {
@@ -127,7 +126,7 @@ export function stageBackLink({
 }: {
   projectId: string;
   search: string;
-  /** A demo stage (`/demo/<stage>`): back to `/demo/workspace`. */
+  /** A demo stage (`/demo/<stage>`): back to `/demo/analyze`. */
   demo?: boolean;
 }): { kind: 'none' } | { kind: 'link'; href: string; origin?: StageOriginLink } {
   if (!demo && !projectId) return { kind: 'none' };

@@ -75,17 +75,10 @@ test('in the tour: said as the demo\'s, nothing to answer', async () => {
   expect(first).toContain(TOUR.stations[0].title);
 });
 
-test('the demo shows it in the Business view, above the map, and it reaches nothing that stores or calls a model', () => {
-  // The demo's Business view is its Analyze page since v3.1.0 (AB-2, O10); the invitation above the map opens it.
-  const business = read('components/demo/DemoAnalyzeBusiness.tsx');
-  expect(business.indexOf('<DemoWalkThrough')).toBeGreaterThan(-1);
-  expect(business.indexOf('<DemoWalkThrough')).toBeLessThan(business.indexOf('<ProcessMap'));
-  expect(business).toMatch(/open=\{walkOpen\}\s+onOpenChange=\{setWalkOpen\}/);
-  expect(business).not.toContain('entry={false}');
-  // The tour stands where the map stood while it runs (AB-4): the map steps aside, the summary too.
-  expect(business).toContain('data-demo-business-map="" className="scroll-mt-20" hidden={walkOpen}');
-  expect(business).toMatch(/<WhatThisProgramDoes[\s\S]{0,120}hidden=\{walkOpen\}/);
-  expect(read('components/demo/DemoWorkspaceShell.tsx')).not.toContain('<DemoWalkThrough');
+test('the demo shows it in the Business view, where the map stood, and it reaches nothing that stores or calls a model', () => {
+  const page = read('components/demo/DemoAnalyze.tsx');
+  expect(page).toMatch(/\{walking \? \(\s*<DemoWalkThrough[\s\S]*?\) : \(\s*<DemoMap/);
+  expect(page).toMatch(/open\s+onOpenChange=\{setWalking\}/);
   const demo = read('components/demo/DemoWalkThrough.tsx');
   expect(demo).not.toMatch(/fetch\(|-client'|gemini|usePlainWording|process-states-client|firebase/);
   expect(demo).toContain('demo={true}');

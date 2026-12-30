@@ -187,6 +187,7 @@ test.describe('every stage renders its title identically', () => {
       // measured there. Both boxes in one read: since roadmap 3.0.1 the way back stands from the
       // first render, and a stage that swaps its loading header for the loaded
       // one between two separate reads would compare a detached element.
+      await page.setViewportSize({ width: 390, height: 844 });
       await expect
         .poll(
           () =>
@@ -198,6 +199,7 @@ test.describe('every stage renders its title identically', () => {
           { message: `${stage}: "Back to workspace" is not above the title`, timeout: 15000 },
         )
         .toBe(true);
+      await page.setViewportSize({ width: 1440, height: 1000 });
 
       // An icon, where a stage has one, stands neutral: no surface, --cc-ink-muted. Since 3.5.0 it is the eyebrow's
       // mark before "Tool · …", 16 px (DESIGN.md §2.12, the family frame), no longer a 20 px header icon.
@@ -320,89 +322,23 @@ test.describe('every stage stays on the type scale', () => {
 });
 
 /**
- * The "On this page" bar sits in the same place on every tool that has one
- * (ADR-091) — the rendered half of `tests/page-anchor-guard.spec.ts`.
- *
- * The four bars it replaced each stood somewhere else: Analyze's inside the
- * findings (sticky only until the list ended), Transformation's and Testing's
- * bled into the gutter with negative margins, Delivery's had its own surface.
- * Here, on a used project at desktop width: the bar starts at the frame's x
- * and spans the frame, sticks under the shell bar and the tool's pinned head, says
- * "On this page", stands above every section it names, and is still in view
- * after scrolling to the last of them. Economics carries one since ADR-128 (mock-up E6), Design since it joined the
- * family frame (ADR-130, ADR-140: the shared "On this page" bar on every tool).
+ * Until 3.9.2 every tool carried an "On this page" bar, and this test held its place. Since 3.9.3 (ADR-153) no tool
+ * does: the opening card's buttons lead to the sections, and what is long is folded. A bar that comes back on one tool
+ * alone would stand between the pinned head and the opening of that tool only, so none may.
  */
-test.describe('the "On this page" bar stands in the same place on every tool', () => {
-  test('same x, full width, sticky under the shell bar, above its sections — Design included', async ({ page }) => {
+test.describe('no tool carries an "On this page" bar', () => {
+  test('all seven stages open with the pinned head and the opening card', async ({ page }) => {
     test.setTimeout(6 * 60 * 1000);
     const seeded = await seedStageProject({ prefix: 'stagebar', admin: true, acceptTerms: true, rich: true });
     await page.setViewportSize({ width: 1440, height: 1000 });
     await signInThroughForm(page, { email: seeded.email, password: seeded.password });
-
-    // Since 3.9.3 (ADR-153) Analyze, Transformation, Testing and Delivery carry none: the opening card's buttons lead on.
-    const WITH_BAR = ['design', 'tco'];
-    const offSpec: string[] = [];
     for (const stage of STAGES) {
       await page.goto(`/project/${seeded.projectId}/${stage}${stage === 'analyze' ? '?view=it' : ''}`, { waitUntil: 'domcontentloaded', timeout: 120_000 });
-      await page.locator('[data-stage-title]').first().waitFor({ timeout: 90_000 });
+      await page.locator('[data-stage-title]').first().waitFor({ state: 'attached', timeout: 90_000 });
       await page.waitForFunction(pageSettled, 750, { polling: 150, timeout: 60_000 });
-      const bars = page.locator('[data-page-anchors]');
-      if (!WITH_BAR.includes(stage) && stage !== 'documentation') {
-        await expect(bars, `${stage} carries an anchor bar (ADR-091 says none)`).toHaveCount(0);
-        continue;
-      }
-      // Documentation draws its chapter bar once a description is on record.
-      if (stage === 'documentation' && (await bars.count()) === 0) continue;
-      await expect(bars, `${stage}: no "On this page" bar`).toHaveCount(1);
-      const m = await page.evaluate(() => {
-        const bar = document.querySelector('[data-page-anchors]') as HTMLElement;
-        const frame = document.querySelector('[data-stage-frame]') as HTMLElement;
-        const b = bar.getBoundingClientRect();
-        const f = frame.getBoundingClientRect();
-        const s = getComputedStyle(bar);
-        const targets = Array.from(bar.querySelectorAll('a[href^="#"]')).map((a) => (a.getAttribute('href') || '').slice(1));
-        const missing = targets.filter((id) => !document.getElementById(id));
-        const tops = targets.map((id) => document.getElementById(id)?.getBoundingClientRect().top ?? Infinity);
-        // Owner 26.11.2026: the bar is flush with the frame, outer edge on the frame's edge (no bleed into the gutter).
-        return {
-          left: b.left, width: b.width, frameLeft: f.left, frameWidth: f.width, height: b.height,
-          position: s.position, top: s.top, text: bar.textContent || '', missing, targets,
-          // Since 3.6.1 the bar sticks under the tool's pinned head: 56 px of shell bar and `--cc-stage-pin`.
-          pin: parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--cc-stage-pin')) || 0,
-          aboveAll: tops.every((top) => top >= b.bottom - 1),
-        };
-      });
-      if (Math.abs(m.left - m.frameLeft) > 1) offSpec.push(`${stage}: the bar starts at x=${m.left}, the frame at ${m.frameLeft}`);
-      if (Math.abs(m.width - m.frameWidth) > 1) offSpec.push(`${stage}: the bar is ${m.width} px wide, the frame ${m.frameWidth}`);
-      if (m.position !== 'sticky' || Math.abs(parseFloat(m.top) - (56 + m.pin)) > 1 || m.pin < 30) {
-        offSpec.push(`${stage}: the bar is ${m.position} at ${m.top}, wants sticky at 56px + the pinned head (${m.pin}px)`);
-      }
-      if (Math.abs(m.height - 48) > 1) offSpec.push(`${stage}: the bar is ${m.height} px high, wants the 48 px strip of ADR-126 (3)`);
-      if (!m.text.includes('On this page')) offSpec.push(`${stage}: the bar does not say "On this page"`);
-      if (m.missing.length) offSpec.push(`${stage}: the bar names sections that are not on the page: ${m.missing.join(', ')}`);
-      if (!m.aboveAll) offSpec.push(`${stage}: the bar stands below a section it names`);
-
-      // Still in view at the last section it names: it was not left behind in a container that ended earlier.
-      const last = m.targets.at(-1);
-      if (last) {
-        await page.evaluate((id) => document.getElementById(id)?.scrollIntoView({ block: 'start' }), last);
-        await page.waitForTimeout(300);
-        // Since 3.6.1 the tool's head row and tool row stay under the shell bar (`[data-stage-head-pin]`, replacing the
-        // slim head of 3.5.4), and the bar right under them. Both strips are measured, so neither can drift alone.
-        const at = await page.evaluate(() => {
-          const pin = document.querySelector('[data-stage-head-pin]') as HTMLElement | null;
-          const r = pin?.getBoundingClientRect();
-          return {
-            top: (document.querySelector('[data-page-anchors]') as HTMLElement).getBoundingClientRect().top,
-            pin: r && r.height > 0 ? { top: r.top, bottom: r.bottom } : null,
-          };
-        });
-        if (!at.pin) offSpec.push(`${stage}: scrolled to #${last}, the pinned head does not stand`);
-        else if (Math.abs(at.pin.top - 56) > 2) offSpec.push(`${stage}: scrolled to #${last}, the pinned head is at y=${at.pin.top}, not under the shell bar`);
-        if (Math.abs(at.top - (at.pin ? at.pin.bottom : 56)) > 2) offSpec.push(`${stage}: scrolled to #${last}, the bar is at y=${at.top}, not under the head`);
-      }
+      await expect(page.locator('[data-page-anchors]'), `${stage} carries an anchor bar`).toHaveCount(0);
+      await expect(page.locator('[data-stage-head-pin]').first(), `${stage} has no pinned head`).toBeAttached();
     }
-    expect(offSpec, 'the "On this page" bar is off its place').toEqual([]);
   });
 });
 

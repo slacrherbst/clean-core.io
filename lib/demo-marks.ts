@@ -29,34 +29,10 @@
 
 /**
  * Where the demo lives. One route, one demo, for every account: `/demo` itself is
- * the public showcase since 3.5.0 (`app/demo/page.tsx`, no account), and the demo
- * project's own pages stand under it (`/demo/analyze`, `/demo/workspace`, a stage).
+ * its front door since 3.9.3 (Analyze with the guide, no account), and the
+ * other tools stand under it (`/demo/analyze`, `/demo/redesign`, a stage, `/demo/end`).
  */
 export const DEMO_ROUTE = '/demo';
-
-/**
- * Where a visitor without an account goes from a demo page that needs one (the
- * demo workspace, the demo's Analyze in the Business view): the public demo
- * showcase, never the sign-in dialog (owner go 26.11.2026, Q8). Every other demo
- * tool page renders for anyone, so no `/demo/*` address ends in a sign-in
- * redirect; the showcase itself offers the sign-in.
- */
-export const DEMO_SIGNED_OUT_ROUTE = DEMO_ROUTE;
-
-/**
- * Whether this browser lets a page read its storage. Where it refuses, a page cannot read the sign-in hint and cannot
- * tell a signed-out visitor from a signed-in one; the sign-in dialog finds out (and leads a signed-in reader straight
- * back), the public showcase would strand them (pre-push run 26.11.2026, demo-workspace-tour "refuses storage").
- */
-export function storageReadable(): boolean {
-  try {
-    if (typeof window === 'undefined') return false;
-    window.localStorage.getItem('cc-storage-probe');
-    return true;
-  } catch {
-    return false;
-  }
-}
 
 /**
  * Whether a path is one of the demo's screens — `/demo` and everything under it.
@@ -76,18 +52,7 @@ export const DEMO_ASSISTANT_NOTICE =
   'The demo makes no model call, and neither does this assistant while you are in it. ' +
   'A glossary term is answered from its entry; any other question, ask on your dashboard or in a project of your own.';
 
-/**
- * The same demo in the 3.0 workspace, with its tour (roadmap 3.0.7). Every
- * signed-in account's since roadmap 3.0.1; a visitor without an account who
- * opens it lands on the public showcase (`DEMO_SIGNED_OUT_ROUTE`).
- */
-export const DEMO_WORKSPACE_ROUTE = '/demo/workspace';
-
-/**
- * Where the demo opens since 3.1.0, like a project (plan AB-2, O10): its
- * Analyze, Business view, the map page. `/demo/workspace` in Business (or with
- * no view) leads here; its IT and Management views stay where they were.
- */
+/** The demo's Analyze, a project's three views on the example. `/demo` is its front door, with the guide running. */
 export const DEMO_ANALYZE_ROUTE = '/demo/analyze';
 
 /** The eighth starter example — the case the 3.0 mockups are drawn around. */
@@ -118,9 +83,6 @@ export const DEMO_LIST_TAGLINE = 'Engine reading on every stage · fictitious co
 export const DEMO_STRIP_NOTICE =
   'Demo project — fictitious code and the engine’s reading only, no model drafts or test runs. Nothing you do here is saved.';
 
-/** The recurring invitation. At most one per screen, never a dialog. */
-export const DEMO_INVITATION = 'Try an example or your own code';
-
 /**
  * Said on every demo screen, not only on the one where it would be missed.
  *
@@ -144,13 +106,7 @@ export const DEMO_ABOUT_TITLE = 'About the demo';
 /** The demo costs nothing, because nothing about it reaches the server. */
 export const DEMO_QUOTA_NOTICE =
   'Nothing here counts against your five free analysis runs: the demo is the same for every account, ' +
-  'and what you change lives in this browser only.';
-
-/** The browser key the demo's own state lives under. Cleared by "Reset demo". */
-export const DEMO_STORAGE_KEY = 'cleancore.demo.v1';
-
-/** The label of the control that throws that state away. */
-export const DEMO_RESET_LABEL = 'Reset demo';
+  'and what you change on a page is gone when you leave it.';
 
 /**
  * Fields that mean "this happened, to this account, and here is the proof".

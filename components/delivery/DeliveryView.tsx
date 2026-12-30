@@ -187,7 +187,7 @@ export default function DeliveryView(p: DeliveryViewProps) {
         linked
       />
 
-      <Section id="before-go-live" title="The first page of the package" sub="Whoever opens the package reads this first. It always reflects the state on the day of the download." data-handover-open="">
+      <Section id="before-go-live" data-shot="delivery-page-one" title="The first page of the package" sub="Whoever opens the package reads this first. It always reflects the state on the day of the download." data-handover-open="">
         <FoldTable
           label="The first page of the package"
           head={{ title: p.program, text: `${firstPageLine(p.page, today)}${p.nothingOpen ? ` ${p.nothingOpen}` : ''}` }}
@@ -197,7 +197,7 @@ export default function DeliveryView(p: DeliveryViewProps) {
         />
       </Section>
 
-      <Section id="in-the-package" title="What is inside, and who needs it" sub="Eight folders. Pick a reader to see what matters for them, or open a folder." data-handover-package="">
+      <Section id="in-the-package" data-shot="delivery-parts" title="What is inside, and who needs it" sub="Eight folders. Pick a reader to see what matters for them, or open a folder." data-handover-package="">
         <Workbench
           listWidth="minmax(0, 0.8fr)"
           top={

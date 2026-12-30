@@ -63,7 +63,7 @@ export default function FactsPage() {
       </Link>
 
       <header className="space-y-4">
-        <p className="inline-flex items-center rounded-full border border-cc-brand-strong/25 bg-cc-brand-surface px-3 py-1 text-xs font-bold uppercase tracking-[0.08em] text-cc-brand-strong">
+        <p className="inline-flex items-center gap-2 text-[13px] font-bold text-cc-accent">
           One source, every page
         </p>
         <h1 className="text-4xl sm:text-5xl font-extrabold tracking-[-0.03em] text-cc-ink leading-[1.1] text-balance">
@@ -87,7 +87,7 @@ export default function FactsPage() {
       {/* The dated paragraph and the 3.0 answer (roadmap 3.0.8, item 4) — from
           lib/release-summary.ts, the same words /llms.txt and the landing FAQ use;
           version and date follow lib/version.ts. */}
-      <section className="space-y-6 rounded-2xl border border-cc-line bg-cc-surface p-6" aria-labelledby="as-of-title">
+      <section className="space-y-6 rounded-cc-card border border-cc-line bg-cc-surface p-6" aria-labelledby="as-of-title">
         <div className="space-y-2">
           <h2 id="as-of-title" className="text-2xl font-extrabold tracking-[-0.02em] text-cc-ink">
             {AS_OF_TITLE}
@@ -117,7 +117,7 @@ export default function FactsPage() {
           { k: CATALOG_CHANGE_LABEL, v: facts.catalogSyncDate || 'unknown' },
           { k: 'Engine version', v: facts.engineVersion },
         ].map((x) => (
-          <div key={x.k} className="rounded-2xl border border-cc-line bg-cc-surface p-5">
+          <div key={x.k} className="rounded-cc-card border border-cc-line bg-cc-surface p-5">
             <div className="text-2xl sm:text-3xl font-extrabold tabular-nums text-cc-ink">{x.v}</div>
             <div className="cc-text-label text-cc-ink-muted mt-1">{x.k}</div>
           </div>
@@ -137,7 +137,7 @@ export default function FactsPage() {
         </p>
         <div className="grid grid-cols-2 sm:grid-cols-5 gap-4">
           {grades.map((g) => (
-            <div key={g} className="rounded-2xl border border-cc-line bg-cc-surface p-5 text-center">
+            <div key={g} className="rounded-cc-card border border-cc-line bg-cc-surface p-5 text-center">
               <div className="text-2xl font-extrabold tabular-nums text-cc-ink">
                 {facts.levelDistribution[g].toLocaleString('en-US')}
               </div>
@@ -160,7 +160,7 @@ export default function FactsPage() {
         </p>
         <div className="space-y-3">
           {facts.catalogArtifacts.map((a) => (
-            <div key={a.file} className="rounded-2xl border border-cc-line bg-cc-surface p-5 space-y-1">
+            <div key={a.file} className="rounded-cc-card border border-cc-line bg-cc-surface p-5 space-y-1">
               <div className="font-extrabold text-cc-ink">{a.file}</div>
               <div className="text-sm text-cc-ink-muted">{a.question}</div>
               <div className="text-xs font-semibold text-cc-ink-muted font-cc-mono break-all">
@@ -172,7 +172,7 @@ export default function FactsPage() {
       </section>
 
       {/* Rule version */}
-      <section className="rounded-2xl border border-cc-line bg-cc-surface p-6 space-y-2">
+      <section className="rounded-cc-card border border-cc-line bg-cc-surface p-6 space-y-2">
         <h2 className="text-lg font-extrabold text-cc-ink">A–D rule version</h2>
         <p className="text-sm text-cc-ink leading-relaxed font-cc-mono break-all">
           {facts.ruleVersion}
@@ -185,7 +185,7 @@ export default function FactsPage() {
       </section>
 
       {/* Reference run */}
-      <section className="rounded-2xl border border-cc-line bg-cc-surface p-6 space-y-2">
+      <section className="rounded-cc-card border border-cc-line bg-cc-surface p-6 space-y-2">
         <h2 className="text-lg font-extrabold text-cc-ink">Reference run</h2>
         <p className="text-sm text-cc-ink-muted leading-relaxed">
           One reproducible run over {facts.referenceRun.linesOfCode.toLocaleString('en-US')} lines of

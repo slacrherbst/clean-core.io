@@ -6,7 +6,7 @@ import { connectAuthToEmulator } from './helpers/emulator-guard';
 import { TERMS_VERSION } from '../lib/constants';
 import { adminGetDoc, adminSetDoc as seedDoc } from './helpers/admin-seed';
 import { ECONOMICS_LIMITS, ECONOMICS_START_INPUTS, serializeEconomics, type EconomicsRecord } from '../lib/economics-record';
-import { initialCostAssumptions } from '../components/tco/OptionComparison';
+import { initialCostAssumptions } from '../lib/cost-options';
 
 /**
  * The route that stores the Economics figures (owner report 03.10.2026),

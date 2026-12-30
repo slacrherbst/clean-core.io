@@ -18,7 +18,7 @@ import { raciFileTable } from '../lib/raci-edit';
 import { buildEngineConfluenceHtml } from '../lib/documentation-export';
 import { businessSopMarkdown } from '../lib/business-sop-markdown';
 import { currentAnchorKey } from '../lib/page-anchors';
-import { DOC_CHAPTERS } from '../lib/documentation-page';
+import { DOC_CHAPTERS, chapterNumber } from '../lib/documentation-page';
 import { pinnedExamplePath } from './helpers/starter-example-files';
 
 /**
@@ -280,11 +280,14 @@ test.describe('the business layer on screen', () => {
 test.describe('the chapter bar: the RACI is its own section, never "Open questions"', () => {
   // ADR-127: the RACI is chapter 6, *Who does what* — named in the bar as "Roles" — and the model's SOP and RACI
   // proposal stands inside it, read-only. The chapter bar of the old page (`DocumentChapterBar`) retired with it.
-  test('the RACI is chapter 6 of the one bar, and the model proposal stands inside it', () => {
+  test('the roles are chapter 6 of the contents, and the model proposal stands in the appendix, never among the questions', () => {
     const roles = DOC_CHAPTERS.find((c) => c.key === 'roles');
-    expect(roles).toMatchObject({ number: '6', title: 'Who does what', nav: 'Roles' });
+    expect(roles).toMatchObject({ title: 'Who is involved', nav: 'Who is involved' });
+    expect(chapterNumber('roles')).toBe(6);
     const page = fs.readFileSync(path.join(ROOT, 'app', '(app)', 'project', '[projectId]', 'documentation', 'page.tsx'), 'utf8');
-    expect(page).toContain('roles={proposalsCard}');
+    expect(page).toContain('proposals={proposalsCard}');
+    const view = fs.readFileSync(path.join(ROOT, 'components', 'documentation', 'DocumentationView.tsx'), 'utf8');
+    expect(view).toMatch(/<Chapter \{\.\.\.ch\('appendix'\)\}[\s\S]{0,200}\{p\.proposals\}/);
     expect(page).toContain('data-model-proposals=""');
     expect(page).not.toMatch(/DocumentChapterBar|beforeAppendix/);
     const bar = fs.readFileSync(path.join(ROOT, 'components', 'PageAnchorBar.tsx'), 'utf8');

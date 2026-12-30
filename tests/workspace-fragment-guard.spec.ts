@@ -4,7 +4,7 @@
  * (Sonny, 10.10.2026: from IT on `#architecture`, Business bounced straight
  * back to IT).
  *
- * Source pin for the redirect page, the demo shell and the helper; the behaviour in a
+ * Source pin for the redirect page and the helper; the behaviour in a
  * browser is held by `workspace-view-switch.spec.ts`.
  */
 import { test, expect } from '@playwright/test';
@@ -17,18 +17,10 @@ import { BUSINESS_MAP_ID } from '../lib/business-layers';
 import { MANAGEMENT_IDS } from '../lib/management-sections';
 
 const PAGE = path.join(__dirname, '..', 'app', '(app)', 'project', '[projectId]', 'page.tsx');
-const DEMO = path.join(__dirname, '..', 'components', 'demo', 'DemoWorkspaceShell.tsx');
 
-test('the demo workspace view switch carries the fragment the helper lets through, and opens at the top', () => {
-  // The project's workspace page is a redirect into Analyze since 3.5.0 (AB-11) and switches no view of its own;
-  // the demo workspace keeps its switch.
+test('the old workspace page switches no view of its own: it is a redirect into Analyze (AB-11)', () => {
   const page = fs.readFileSync(PAGE, 'utf8');
   expect(page).not.toContain('router.push(`?${query.toString()}');
-  const demo = fs.readFileSync(DEMO, 'utf8');
-  const set = demo.slice(demo.indexOf('const setView = useCallback('));
-  const body = set.slice(0, set.indexOf('[router, searchParams]'));
-  expect(body).toContain('viewSwitchHash(window.location.hash)');
-  expect(body).toContain('window.scrollTo({ top: 0 });');
 });
 
 test('a subject is carried over, a place of the old view is not', () => {

@@ -1,3 +1,4 @@
+import { openFold } from './helpers/folds';
 import { test, expect } from './helpers/test';
 import { seedStageProject, signInThroughForm, type SeededProject } from './helpers/seed-project';
 import { adminMergeDoc } from './helpers/admin-seed';
@@ -44,7 +45,7 @@ const core = buildAbapEvidence(SOURCE, FILE, 'private', coreKey);
 const browserBuilt = buildAbapEvidence(SOURCE, 'main.abap', 'private');
 
 /**
- * The note of the IT answer's "Clean core levels" facet (`components/analyze/AnalyzeIt.tsx`): the levels other than
+ * The note of the "Clean core levels" line under the IT score (`components/analyze/AnalyzeIt.tsx`): the levels other than
  * the worst with their counts, the unknown ones, then the catalog.
  */
 function levelFacetNote(findings: typeof core.findings): string {
@@ -123,6 +124,7 @@ test.describe('a PCE project shows the core result on Analyze, Transformation an
     await signInThroughForm(page, acct);
     await page.goto(`/project/${acct.projectId}/analyze?view=it`);
 
+    await openFold(page, '[data-analysis-findings]');
     const findings = page.locator('[data-analysis-findings]');
     await expect(findings).toBeVisible({ timeout: 60000 });
     // One group per kind of finding the core result has, and no other.
@@ -132,9 +134,10 @@ test.describe('a PCE project shows the core result on Analyze, Transformation an
       .toEqual(kinds);
     // The object the PCE list releases is no finding here.
     await expect(findings).not.toContainText(PCE_ONLY);
-    // The IT answer's level facet (ADR-140; the level bar of the old hero is gone) counts the core findings at
+    // The level line under the score (ADR-153; a facet until 3.9.2) counts the core findings at
     // the core levels: the worst level's count, then the others and the unknown ones.
-    const facet = page.locator('[data-facet="levels"]');
+    await openFold(page, '[data-score-reading="levels"]');
+    const facet = page.locator('[data-score-reading="levels"]');
     await expect(facet).toContainText(levelFacetNote(core.findings), { timeout: 60000 });
     await expect(facet).not.toContainText(levelFacetNote(browserBuilt.findings));
   });

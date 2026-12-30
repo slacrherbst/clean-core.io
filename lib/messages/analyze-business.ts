@@ -16,7 +16,7 @@ export const ANALYZE_BUSINESS_MESSAGES = {
   'abiz.walk': 'Walk me through it',
   'abiz.lookAround': "I'll look around myself",
   'abiz.lookAroundLine': 'Look around. The walk-through is here when you want it:',
-  'abiz.softGate': 'Best after the business walk-through',
+  'abiz.softGate': 'The other tools read best after the business walk-through.',
   'abiz.codeTitle': 'The code behind it',
   'abiz.codeClose': 'Close the code',
   'abiz.codeLine': 'The name on the map is written from these lines.',

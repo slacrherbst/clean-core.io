@@ -5,21 +5,21 @@ import {
   DEMO_RELEASE_FILE,
   demoReleaseDrift,
   measureDemoRelease,
-  stationsWithoutTarget,
-  TOUR_TARGETS,
+  GUIDE_TARGETS,
+  stepsWithoutTarget,
   type DemoRelease,
   type DemoReleaseRecord,
 } from '../lib/demo-release';
 import { buildDemoWorkspace } from '../lib/demo-workspace';
 import { assertNoTrustChain } from '../lib/demo-project';
-import { TOUR_PLACES } from '../lib/demo-tour';
+import { DEMO_GUIDE } from '../lib/demo-guide';
 
 /**
  * The demo is regenerated with every release that changes the engine or the
  * rule version — roadmap 3.0.7, `DESIGN.md` §6.1.2.
  *
  * The demo is computed on request, so what a reader sees cannot drift from the
- * engine. What drifts is everything built on it: the tour's stations need
+ * engine. What drifts is everything built on it: the steps of its guide need
  * something at their place, and the figures quoted about the demo are quoted
  * from somewhere. `lib/demo-release.json` records the engine output, the rule
  * version and the headline figures the demo was last regenerated under; this
@@ -72,14 +72,11 @@ test('the record is not a vacuous one', () => {
   expect(recorded.source.file).toBe('Z_MM_PO_APPROVAL.abap');
 });
 
-test('every tour station has something at its place in this demo', () => {
-  expect(Object.keys(TOUR_TARGETS).sort()).toEqual([...TOUR_PLACES].sort());
-  expect(stationsWithoutTarget(measured.figures), 'a tour station points at nothing').toEqual([]);
+test('every step of the guide has something at its place in this demo', () => {
+  expect(Object.keys(GUIDE_TARGETS).sort()).toEqual(DEMO_GUIDE.map((s) => s.key).sort());
+  expect(stepsWithoutTarget(measured.figures), 'a step of the guide points at nothing').toEqual([]);
   // And the check can fail.
-  expect(stationsWithoutTarget({ ...measured.figures, rulesRevealed: 0 }).length).toBe(2);
-  expect(stationsWithoutTarget({ ...measured.figures, processLevels: 1 })).toEqual([
-    'process-levels needs processLevels >= 2',
-  ]);
+  expect(stepsWithoutTarget({ ...measured.figures, rulesRevealed: 0 })).toEqual(['try needs rulesRevealed >= 1']);
 });
 
 test('the demo workspace carries no trust-chain field and no account', () => {

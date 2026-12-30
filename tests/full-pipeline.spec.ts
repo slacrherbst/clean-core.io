@@ -310,7 +310,7 @@ test.describe('Clean-Core.io End-to-End Pipeline & Safe Examples Verification', 
     await page.waitForURL(new RegExp(`/project/${projectId}/analyze\\?first=1`), { timeout: 180000 });
     // Since AB-2 the first run continues in Analyze, Business view (the map); the report is IT's, one view switch away.
     await expect(page.locator('[data-analyze-business="ready"]')).toBeVisible({ timeout: 90000 });
-    await page.locator('[data-stage-view-switch] [data-u3-view="it"]').click({ timeout: 60000 });
+    await page.locator('[data-stage-view-switch] [role="radio"][aria-label="IT"]').click({ timeout: 60000 });
     await page.waitForURL(new RegExp(`/project/${projectId}/analyze\\?.*view=it`), { timeout: 60000 });
     // The stage answers first since the tool-page rebuild (ADR-029, ADR-050).
     await expect(page.locator('[data-analysis-answer]')).toBeVisible({ timeout: 90000 });
@@ -327,7 +327,7 @@ test.describe('Clean-Core.io End-to-End Pipeline & Safe Examples Verification', 
     // "What we build", which holds the blueprint.
     // Since Design shows three views (ADR-130) the design is written in the Business view, under the business
     // questions, and read in the IT view, whose canvas holds the document and "Confirm target".
-    const viewRadio = (name: string) => page.locator('[data-stage-view-switch] [role="radio"]', { hasText: name });
+    const viewRadio = (name: string) => page.locator(`[data-stage-view-switch] [role="radio"][aria-label="${name}"]`);
     await viewRadio('Business').click({ timeout: 60000 });
     const gate = page.locator('[data-design-write-gate]');
     await expect(gate).toHaveAttribute('data-design-write-gate', /^(ready|open)$/, { timeout: 120_000 });
@@ -354,7 +354,7 @@ test.describe('Clean-Core.io End-to-End Pipeline & Safe Examples Verification', 
     await expect(page.locator('[data-design-confirm]')).toHaveCount(0);
     await page.locator('[data-design-decide]').click();
     await expect(page.locator('[data-decide-state="choosing"]')).toBeVisible({ timeout: 120_000 });
-    await page.locator('[data-decide-option="rebuild"]').click();
+    await page.locator('[data-u3-way="rebuild"]').click();
     await expect(page.locator('[data-decide-record]')).toBeEnabled({ timeout: 120_000 });
 
     // Listen for console errors during the click
@@ -363,7 +363,6 @@ test.describe('Clean-Core.io End-to-End Pipeline & Safe Examples Verification', 
     });
 
     await page.locator('[data-decide-record]').click();
-    await page.locator('[data-cc-message-box]').getByRole('button', { name: /^(Record only|Record the decision)$/ }).first().click();
     // One confirmation: the decision, its route and its record, by the signed-in account.
     await expect(page.locator('[data-decide-state="decided"][data-decide-result-option="rebuild"]')).toBeVisible({ timeout: 60000 });
     console.log('Decision recorded.');

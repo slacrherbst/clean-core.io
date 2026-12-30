@@ -102,23 +102,21 @@ const llmItems = [
  * product does not have.
  */
 const PAGE = 'mx-auto max-w-5xl space-y-12 px-4 py-10 text-cc-ink sm:px-6';
-const HERO = 'relative overflow-hidden rounded-3xl border border-cc-line bg-cc-surface p-8 shadow-cc sm:p-12';
-const HERO_MESH =
-  'radial-gradient(38% 42% at 10% 12%,var(--cc-seq-3) 0%,transparent 70%),radial-gradient(34% 40% at 90% 10%,var(--cc-brand) 0%,transparent 70%),radial-gradient(46% 40% at 55% 62%,var(--cc-chart-3) 0%,transparent 72%)';
+const HERO = 'relative overflow-hidden rounded-cc-card border border-cc-line bg-cc-surface p-8 shadow-cc sm:p-12';
 const EYEBROW =
-  'inline-flex items-center gap-2 rounded-full border border-cc-line bg-cc-brand-surface px-4 py-1 text-xs font-bold uppercase tracking-[0.08em] text-cc-brand-strong';
+  'inline-flex items-center gap-2 text-[13px] font-bold text-cc-accent';
 const H1 = 'text-4xl font-extrabold leading-none tracking-[-0.035em] text-cc-ink sm:text-6xl';
 const H2 = 'text-3xl font-extrabold tracking-[-0.03em] text-cc-ink';
 const H3 = 'text-lg font-bold text-cc-ink';
 const STEP_ICON =
   'flex h-12 w-12 shrink-0 items-center justify-center rounded-xl border border-cc-line bg-cc-brand-surface text-cc-brand-strong';
 const CHECK = 'shrink-0 text-cc-brand-strong';
-const FAQ_BOX = 'space-y-6 rounded-3xl border border-cc-line bg-cc-surface-muted p-8';
+const FAQ_BOX = 'space-y-6 rounded-cc-card border border-cc-line bg-cc-surface-muted p-8';
 const FAQ_TITLE = 'text-2xl font-extrabold text-cc-ink';
 const FOOTER_LINE =
   'border-t border-cc-line pt-10 text-center font-cc-mono text-xs font-semibold uppercase tracking-wider text-cc-ink-muted';
 
-const STAGE_CARD = 'space-y-4 rounded-3xl border border-cc-line bg-cc-surface p-6';
+const STAGE_CARD = 'space-y-4 rounded-cc-card border border-cc-line bg-cc-surface p-6';
 const STAGE_NUMBER = 'flex h-10 w-10 items-center justify-center rounded-xl bg-cc-ink text-sm font-bold text-cc-on-dark';
 const STAGE_TEXT = 'text-sm font-medium leading-relaxed text-cc-ink-muted';
 const SOURCE_LINE = 'font-cc-mono text-xs font-semibold text-cc-ink-muted [overflow-wrap:anywhere]';
@@ -178,7 +176,6 @@ export default function HowItWorksPage() {
 
       {/* Hero Banner */}
       <div className={HERO}>
-        <div aria-hidden="true" className="pointer-events-none absolute inset-0 opacity-[0.18]" style={{ background: HERO_MESH }} />
         <div className="relative max-w-4xl space-y-6">
           <div className={EYEBROW}>
             <GitBranch size={14} aria-hidden="true" /> Methodology
@@ -243,7 +240,7 @@ export default function HowItWorksPage() {
             </p>
             <dl className="m-0 grid grid-cols-1 gap-3 sm:grid-cols-2">
               {DECISION_OPTIONS.map((option) => (
-                <div key={option} className="rounded-2xl border border-cc-line bg-cc-surface-muted p-4">
+                <div key={option} className="rounded-cc-card border border-cc-line bg-cc-surface-muted p-4">
                   <dt className="text-sm font-bold text-cc-ink">{DECISION_OPTION_LABELS[option]}</dt>
                   <dd className="mt-1 text-sm font-medium leading-relaxed text-cc-ink-muted">{DECISION_OPTION_MEANINGS[option]}</dd>
                 </div>
@@ -336,7 +333,7 @@ export default function HowItWorksPage() {
         </div>
         <dl className="m-0 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
           {PROVENANCE_VALUES.map((value) => (
-            <div key={value} className="space-y-2 rounded-2xl border border-cc-line bg-cc-surface p-4">
+            <div key={value} className="space-y-2 rounded-cc-card border border-cc-line bg-cc-surface p-4">
               <dt>
                 <CcProvenanceChip value={value} />
               </dt>
@@ -361,7 +358,7 @@ export default function HowItWorksPage() {
         {/* One table on every width: CcTable turns its rows into cards on S
             (DESIGN.md §2.4, §2.9), so the #anchor deep links resolve on a phone
             too — they used to point into a table hidden below md. */}
-        <div className="rounded-2xl border border-cc-line bg-cc-surface px-2 pt-3">
+        <div className="rounded-cc-card border border-cc-line bg-cc-surface px-2 pt-3">
           <CcTable
             caption="Coverage matrix"
             columns={[
@@ -390,8 +387,8 @@ export default function HowItWorksPage() {
         <h2 className={FAQ_TITLE}>Frequently Asked Questions (FAQ)</h2>
         <div className="grid grid-cols-1 gap-6 text-sm">
           {faqs.map((faq, idx) => (
-            <details key={idx} className="group overflow-hidden rounded-2xl border border-cc-line bg-cc-surface">
-              <summary className="flex cursor-pointer list-none items-center justify-between rounded-2xl px-6 py-4 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-cc-focus">
+            <details key={idx} className="group overflow-hidden rounded-cc-card border border-cc-line bg-cc-surface">
+              <summary className="flex cursor-pointer list-none items-center justify-between rounded-cc-card px-6 py-4 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-cc-focus">
                 <h3 className="pr-4 font-bold text-cc-ink">{faq.question}</h3>
                 <ChevronDown size={18} aria-hidden="true" className="shrink-0 text-cc-ink-muted transition-transform group-open:rotate-180 motion-reduce:transition-none" />
               </summary>

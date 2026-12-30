@@ -11,7 +11,7 @@ import { buildProcessMapModel } from '../lib/process-map';
 import { applyNaming, namingContextOf } from '../lib/process-naming';
 import { buildProcessDocumentation } from '../lib/process-documentation-build';
 import { ECONOMICS_START_INPUTS, serializeEconomics } from '../lib/economics-record';
-import { initialCostAssumptions } from '../components/tco/OptionComparison';
+import { initialCostAssumptions } from '../lib/cost-options';
 
 /**
  * Owner report, 12.10.2026 — the Delivery tool after he downloaded the signed

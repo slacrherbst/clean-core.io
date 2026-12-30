@@ -50,8 +50,8 @@ sealed as an immutable, signed run, and the handover pack is signed over it.
 One workspace, three views of the same facts: the Business view ("Do I still need this,
 and what changes for me?"), the IT view ("What exactly, where to, and is it right?") and
 the Management view ("What do I risk, what do I decide?"). A view orders what is shown;
-it changes no result. The seven stages — Analyze, Economics, Design, Transformation,
-Documentation, Testing, Delivery — are tools in that workspace. The process leaves as a
+it changes no result. Analyze, Decide, Economics, Design, Transformation,
+Documentation, Testing and Delivery are the tools in that workspace. The process leaves as a
 BPMN 2.0 XML file; there is no connection to a Signavio workspace. Generated RAP or CAP
 code is a draft for a person to review.
 
@@ -122,8 +122,8 @@ Details and limits: ${baseUrl}/how-it-works.
 - A portfolio: a batch run over many programs, open only to an account whose own model
   key is stored and tested. The batch calls no model; every program stays its own
   project and signed run, and the aggregated view is not signed.
-- Seven tools: Analyze, Economics, Design, Transformation, Documentation, Testing,
-  Delivery. Their layout is oriented on SAP Fiori patterns; it is not an SAP Fiori app
+- Eight tools: Analyze, Decide, Economics, Design, Transformation, Documentation,
+  Testing, Delivery. Their layout is oriented on SAP Fiori patterns; it is not an SAP Fiori app
   and not endorsed by SAP.
 - Read access by invitation: a link bound to one confirmed e-mail address, including
   the source code, until the owner withdraws it; a link nobody accepts expires. No
@@ -160,7 +160,7 @@ Apache-2.0. Normalized and enriched by Clean-Core.io.
 - [How it works](${baseUrl}/how-it-works): the chain from the ABAP code to a signed run — process as BPMN, Level A–D, the decision, design, code draft and tests — with the boundary between engine and language model, and the coverage matrix.
 - [ABAP custom code analysis](${baseUrl}/abap-custom-code-analysis): free browser-based first-pass static analysis.
 - [SAP cloudification explained](${baseUrl}/sap-cloudification): what "cloudify" means for custom ABAP.
-- [Whitepaper](${baseUrl}/whitepaper): the whole story for the people who decide what happens to custom ABAP — the chain of evidence, the process as BPMN, levels A–D, the seven tools and their limits. Also as PDF: ${baseUrl}/Clean-Core_S4HANA_Modernization_Whitepaper.pdf.
+- [Whitepaper](${baseUrl}/whitepaper): the whole story for the people who decide what happens to custom ABAP — the chain of evidence, the process as BPMN, levels A–D, the tools and their limits. Also as PDF: ${baseUrl}/Clean-Core_S4HANA_Modernization_Whitepaper.pdf.
 - [Clean core explained](${baseUrl}/clean-core-explained): what SAP clean core is, in one definition and short answers, then from first principles, without the jargon.
 - [Your first run](${baseUrl}/first-run): what one analysis shows, step by step.
 - [Reference analysis](${baseUrl}/reference-analysis): one published, reproducible run on real legacy ABAP.

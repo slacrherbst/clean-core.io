@@ -166,7 +166,7 @@ export default function TestingView(p: TestingViewProps) {
       />
       {p.notices}
 
-      <Section id="cases" title="What has to be tried?" sub="The expected result is what the program does today, read from its code. Where today’s behaviour looks odd, the case says so." data-testing-cases="">
+      <Section id="cases" data-shot="testing-case" title="What has to be tried?" sub="The expected result is what the program does today, read from its code. Where today’s behaviour looks odd, the case says so." data-testing-cases="">
         {now ? (
           <Workbench
             data-case-count={String(n)}

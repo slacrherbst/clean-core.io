@@ -1,7 +1,7 @@
 import { test, expect } from './helpers/test';
 import { initializeApp, getApps } from 'firebase/app';
 import { getAuth, connectAuthEmulator, createUserWithEmailAndPassword } from 'firebase/auth';
-import { adminSetDoc } from './helpers/admin-seed';
+import { adminGetDoc, adminSetDoc } from './helpers/admin-seed';
 import firebaseConfig from '../firebase-config.json';
 import { signInViaLanding } from './helpers/sign-in';
 import { TERMS_VERSION } from '../lib/constants';
@@ -57,60 +57,51 @@ test.describe('Decide rendered: one choice, one dialog, and a Retire that ends t
     });
   });
 
-  test('nothing pre-selected, no button without effect; choose Retire with a reason, one dialog, and the walk ends', async ({ page }) => {
+  test('nothing pre-selected, no button without effect; choose Retire with a reason, one click, and the walk ends', async ({ page }) => {
     test.setTimeout(240 * 1000);
     await page.setViewportSize({ width: 1440, height: 1000 });
     await signInViaLanding(page, OWNER, PASSWORD);
     await page.goto(`/project/${ID}/redesign`, { waitUntil: 'domcontentloaded' });
     await expect(page.locator('[data-decide-state="choosing"]')).toBeVisible({ timeout: 90000 });
 
-    // Nothing is pre-selected, and the one button is disabled until a click would record something.
-    await expect(page.locator('[data-decide-option][aria-checked="true"]')).toHaveCount(0);
-    const record = page.locator('[data-decide-record]');
-    await expect(record).toBeDisabled({ timeout: 60000 });
-    await expect(page.locator('[data-decide-bar-summary]')).toContainText('Choose one of the four options.');
-    // The cost line is a simulation, priced before any figure is entered.
-    await expect(page.locator('[data-decide-cost] [data-family-chip="simulation"]')).toBeVisible();
+    // Nothing is chosen: a way is looked at, and the record is empty until the green button.
+    await expect(page.locator('[data-decide]')).toHaveAttribute('data-decide-choice', 'none');
+    // The costs are a simulation, shown before any figure is entered.
+    await expect(page.locator('[data-decide]')).toContainText('Costs are a simulation on typical figures');
 
-    // Retire is not the indication here, so the reason is required before the button records anything.
-    await page.locator('[data-decide-option="retire"]').click();
-    await expect(page.locator('[data-decide-option="retire"]')).toHaveAttribute('aria-checked', 'true');
-    await expect(page.locator('[data-decide-needs="nothing-built"] [data-decide-follows]')).toContainText('Nothing is built.');
+    // Retire is not what the evidence points to here, so one sentence is required before the button records anything.
+    const record = page.locator('[data-decide-record]');
+    await page.locator('[data-u3-way="retire"]').click();
+    await expect(page.locator('[data-u3-way="retire"]')).toHaveAttribute('aria-pressed', 'true');
     await expect(record).toBeDisabled();
+    await expect(page.locator('[data-decide-pick]')).toContainText('Write one sentence first.', { timeout: 60000 });
     await page.locator('[data-decide-reason] textarea').fill('Nobody has run it since the plant closed; we switch it off.');
     await expect(record).toBeEnabled({ timeout: 60000 });
+    expect((await adminGetDoc('projects', ID))?.approvedByArchitect ?? false).toBe(false);
 
-    // One dialog, listing what is recorded; nothing is written until it is confirmed.
+    // One click, no dialog; what was recorded stands where the button was, and what it rests on in the fold.
     await record.click();
-    const box = page.getByRole('dialog');
-    await expect(box).toContainText('Record: Retire?');
-    await expect(box.locator('[data-decide-dialog-lines]')).toContainText('Retire: nothing is built');
-    await expect(box.locator('[data-decide-dialog-lines]')).toContainText('Bound to the signed run');
-    await expect(box.locator('[data-decide-dialog-lines]')).toContainText('Your reason: “Nobody has run it since the plant closed; we switch it off.”');
-    await expect(box).toContainText('A self-declaration by the signed-in account, not an organisational mandate.');
-    await box.getByRole('button', { name: 'Record the decision', exact: true }).click();
-
-    // The result: decided, nothing built, Design optional, nothing waiting.
     await expect(page.locator('[data-decide-state="decided"][data-decide-result-option="retire"]')).toBeVisible({ timeout: 90000 });
-    await expect(page.locator('#decide-answer')).toContainText('Decided: Retire. Nothing is built.');
-    await expect(page.locator('#decide-answer')).toContainText('Nothing is waiting.');
-    // The one rule table's quiet line (release 3.5.6): the same words every tool's bar shows, and no primary.
-    await expect(page.locator('[data-decide-done-line]')).toHaveText('Done: Retire builds nothing');
-    await expect(page.locator('#decide-answer [data-cc-button="primary"]')).toHaveCount(0);
-    const next = page.locator('[data-decide-next="design-optional"]');
-    await expect(next).toHaveText('Read the switch-off list in Design');
-    await expect(page.locator('#decide-answer').getByRole('link', { name: 'Open Design' })).toHaveCount(0);
+    await expect(page.getByRole('dialog')).toHaveCount(0);
+    const picked = page.locator('[data-decide-picked="retire"]');
+    await expect(picked).toContainText('Your choice: Retire');
+    await expect(picked).toContainText(OWNER);
+    await expect(page.locator('[data-decide-kept-reason]')).toContainText('Nobody has run it since the plant closed; we switch it off.');
+    await expect(page.locator('[data-decide-record-fold]')).toContainText('The choice is a statement of your account.');
+    // Nothing is built: the one way on is to read what it means, in Design.
+    await expect(page.locator('[data-decide-closing="retire"]')).toContainText('Nothing is built there.');
+    await expect(page.locator('[data-decide-next="design"]')).toBeVisible();
+    expect((await adminGetDoc('projects', ID))?.targetArchitecture).toBe('retire');
 
     // A reload reads the same from the record: nothing here is held in the page.
     await page.reload({ waitUntil: 'domcontentloaded' });
     await expect(page.locator('[data-decide-state="decided"][data-decide-result-option="retire"]')).toBeVisible({ timeout: 90000 });
 
-    // Withdraw: back to choosing, and the earlier choice is named, never pre-selected.
+    // Taken back in one click: back to choosing, and nothing is chosen.
     await page.locator('[data-decide-withdraw]').click();
-    await page.getByRole('dialog').getByRole('button', { name: 'Withdraw the decision', exact: true }).click();
     await expect(page.locator('[data-decide-state="choosing"]')).toBeVisible({ timeout: 90000 });
-    await expect(page.locator('[data-decide-earlier]')).toContainText('Retire was chosen earlier and never recorded.');
-    await expect(page.locator('[data-decide-option][aria-checked="true"]')).toHaveCount(0);
+    await expect(page.locator('[data-decide]')).toHaveAttribute('data-decide-choice', 'none');
+    expect(((await adminGetDoc('projects', ID))?.decision as { status?: string }).status).toBe('withdrawn');
   });
 
   test('Rebuild: the route and the business questions come with the decision; a contract that blocks it is said before a click', async ({ page }) => {
@@ -119,14 +110,14 @@ test.describe('Decide rendered: one choice, one dialog, and a Retire that ends t
     await signInViaLanding(page, OWNER, PASSWORD);
     await page.goto(`/project/${ID}/redesign`, { waitUntil: 'domcontentloaded' });
     await expect(page.locator('[data-decide-state="choosing"]')).toBeVisible({ timeout: 90000 });
-    await page.locator('[data-decide-option="rebuild"]').click();
-    await expect(page.locator('[data-decide-needs="rebuild"] [data-decide-route]')).toBeVisible();
-    await expect(page.locator('[data-decide-needs="rebuild"] [data-decide-questions]')).toBeVisible();
+    await page.locator('[data-u3-way="rebuild"]').click();
+    await expect(page.locator('[data-decide-route]')).toBeVisible();
+    await expect(page.locator('[data-decide-questions]')).toBeVisible();
     // This source writes EKPO directly: its architecture contract carries a blocking limit, so a Rebuild on the
-    // contract's route cannot be confirmed. The bar says so and the button stays closed: no click without effect, and
-    // no click the server refuses. (The Rebuild dialog's lines are held server-free in decide-page.spec.ts.)
+    // contract's route cannot be recorded. The page says so and the button stays closed: no click without effect, and
+    // no click the server refuses.
     const record = page.locator('[data-decide-record]');
-    await expect(page.locator('[data-decide-bar-summary]')).toContainText('A limit of the architecture contract blocks a Rebuild on this route', { timeout: 60000 });
+    await expect(page.locator('[data-decide-pick]')).toContainText('A limit of the architecture contract blocks a rebuild there', { timeout: 60000 });
     await expect(record).toBeDisabled();
     await expect(page.locator('[data-decide-state="choosing"]')).toBeVisible();
   });

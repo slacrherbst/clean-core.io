@@ -143,8 +143,8 @@ test.describe('a stored analysis with amounts in its prose', () => {
     // Closed again, so the page is read as shown; it is opened once more for the download below.
     await page.keyboard.press('Escape');
     // The model's summary is folded since 02.10.2026; open it, so the prose is read as shown.
-    await page.locator('#analyze-summary [data-cc-disclosure-trigger]').first().click();
-    await expect(page.locator('#analyze-summary [data-cc-disclosure-region]').first()).toBeVisible();
+    await page.locator('#analyze-summary > summary').click();
+    await expect(page.locator('#analyze-summary')).toHaveAttribute('open', /.*/);
     const text = await page.locator('body').innerText();
     for (const amount of AMOUNTS) expect(text, `the stage shows ${amount}`).not.toContain(amount);
     // Not vacuous: the prose is on the page, with its amount replaced.
@@ -202,10 +202,13 @@ test('an analysis type carries no money field', () => {
 });
 
 test('the Analyze stage and its export say "not determined" instead of an amount', () => {
-  const audit = read('components/analyze/BusinessValueAudit.tsx');
-  expect((audit.match(/data-money-not-determined/g) || []).length).toBe(2);
-  expect(audit).not.toMatch(/style: 'currency'|toLocaleString\(/);
-  expect(audit).not.toMatch(/Estimated Cloud ROI|ROI Calculator/);
+  // The model's own view stands on Economics (3.9.3): it carries no amount and says that it prices nothing.
+  const plan = read('lib/economics-plan.ts');
+  expect(plan).not.toMatch(/estimatedMaintenanceCost|cloudRoiSummary/);
+  const view = read('components/economics/EconomicsView.tsx');
+  expect(view).toContain('It puts no money on it.');
+  expect(view).toContain('It prices nothing.');
+  expect(view).not.toMatch(/style: 'currency'|toLocaleString\(|Cloud ROI|ROI Calculator/);
   const page = read(ANALYZE);
   expect(page).not.toMatch(/Expected Cloud ROI|bizFallback\.cloudRoiSummary|bizFallback\.estimatedMaintenanceCost/);
   const exported = read(ANALYSIS_EXPORT);

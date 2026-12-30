@@ -1652,7 +1652,7 @@ function AnalyzeScorePage() {
 
     if (analysisData) {
       // The business value assessment and the action plan are read on
-      // Economics since 02.10.2026 (components/tco/BusinessValuePlan.tsx).
+      // Economics since 02.10.2026 (lib/economics-plan.ts).
       const checkpoints = analysisData.extensibilityRouting?.decisionTreeCheckpoints;
       const comparative = analysisData.extensibilityRouting?.comparativeAnalysis;
       const shownRoute = project.extensibilityRoute || analysisData.extensibilityRouting?.recommendedRoute || null;

@@ -37,8 +37,8 @@ const bandLabels = SCORE_BANDS.map((b) => `${b.label} (${b.from}–${b.to})`).jo
 export const LANDING_FAQ: LandingFaq[] = [
   {
     q: 'Is there a demo without an account?',
-    a: 'Yes. A four-minute demo at /demo shows one fictitious program, Z_MM_PO_APPROVAL, read end to end: no account, nothing saved, no AI call. The interactive demo project lives in your workspace and needs a free account.',
-    more: { href: '/demo', label: 'Try the 4-minute demo' },
+    a: 'Yes. The demo at /demo shows one fictitious program, Z_MM_PO_APPROVAL, on the same pages as the product, with a guide in seven steps: no account, nothing saved, no AI call. What records a result or makes a file needs a free account.',
+    more: { href: '/demo', label: 'Try the demo' },
   },
   {
     q: 'What does it cost?',
@@ -48,7 +48,7 @@ export const LANDING_FAQ: LandingFaq[] = [
   // "Is my code kept confidential?"; who can open a project moved into the storage answer below.
   {
     q: 'Does Clean-Core.io only analyze, or does it rebuild too?',
-    a: 'Both, in that order. Analyze reads the program before any model and draws its process as BPMN, with the hard-coded rules and the clean core level of each SAP object it uses. Re-design then prices it on your own figures and records your decision. For a rebuild, when you choose to write the design, a model then drafts the target design, RAP or CAP code, documentation and test scenarios, ending in a signed audit pack; keep, move to SAP standard or retire builds nothing. The code is a draft for review. Clean-Core.io deploys nothing to your system.',
+    a: 'Both, in that order. Analyze reads the program before any model and draws its process as BPMN, with the hard-coded rules and the clean core level of each SAP object it uses. Re-design then records your decision and prices the ways on your own figures. For a rebuild, when you choose to write the design, a model then drafts the target design, RAP or CAP code, documentation and test scenarios, ending in a signed audit pack; keep, move to SAP standard or retire builds nothing. The code is a draft for review. Clean-Core.io deploys nothing to your system.',
     more: { href: '/how-it-works', label: 'How it works, and its limits' },
   },
   {

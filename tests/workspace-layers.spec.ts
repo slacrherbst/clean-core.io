@@ -129,7 +129,7 @@ test.describe('what a layer holds (roadmap 6.2)', () => {
     expect(page).not.toMatch(/location\.replace\(`#/);
     // The demo keeps its workspace and its layer rule.
     expect(read('lib/layer-redirect.ts')).toContain('MANAGEMENT_LAYER_ELSEWHERE[layer]');
-    expect(read('components/demo/DemoWorkspaceShell.tsx')).not.toMatch(/location\.replace\(`#/);
+    expect(read('components/demo/DemoAnalyze.tsx')).not.toMatch(/location\.replace\(`#/);
   });
 
   test('one answer for an old layer address in every view (3.0.7 follow-up)', () => {
@@ -495,7 +495,7 @@ test.describe('the layers on the screen', () => {
     // bounced the reader back.
     await page.evaluate(() => window.scrollTo(0, 600));
     await page
-      .locator('[data-cc-segmented][aria-label="View"] button[role="radio"]', { hasText: 'Management' })
+      .locator('[data-stage-view-switch] [role="radio"][aria-label="Management"]')
       .click();
     await expect(page).toHaveURL(/[?&]view=management$/, { timeout: 30000 });
     expect(new URL(page.url()).hash).toBe('');
@@ -503,7 +503,7 @@ test.describe('the layers on the screen', () => {
 
     // Back into IT: IT opens at its top, not at Run & trust.
     await page
-      .locator('[data-cc-segmented][aria-label="View"] button[role="radio"]', { hasText: 'IT' })
+      .locator('[data-stage-view-switch] [role="radio"][aria-label="IT"]')
       .click();
     await expect(page).toHaveURL(/[?&]view=it$/, { timeout: 30000 });
     // An old layer address linked into IT still goes where it lives now.
@@ -516,7 +516,7 @@ test.describe('the layers on the screen', () => {
     await page.goto(`/project/${RUN_ID}?view=it`, { waitUntil: 'domcontentloaded' });
     await expect(page.locator('[data-stage-view-switch="it"]')).toBeVisible({ timeout: 60000 });
     const radio = (name: string) =>
-      page.locator('[data-cc-segmented][aria-label="View"] button[role="radio"]', { hasText: name });
+      page.locator(`[data-stage-view-switch] [role="radio"][aria-label="${name}"]`);
     await radio('IT').focus();
     await page.keyboard.press('ArrowRight');
     await expect(page).toHaveURL(/[?&]view=management\b/, { timeout: 30000 });

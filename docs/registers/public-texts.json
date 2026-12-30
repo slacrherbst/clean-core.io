@@ -828,7 +828,7 @@
         "tests/project-command-boundary.spec.ts",
         "tests/ui-hardening-b88c77b.spec.ts",
         "tests/unearned-verdicts-guard.spec.ts",
-        "components/analyze/BusinessValueAudit.tsx"
+        "lib/economics-plan.ts"
       ],
       "measured": {
         "lines": 549

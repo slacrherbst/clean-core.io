@@ -13,7 +13,7 @@ const ANSWERS = ['Keep', 'Change', 'Drop', 'Clarify'] as const;
 export default function RuleAnswer({ initial }: { initial?: (typeof ANSWERS)[number] }) {
   const [answer, setAnswer] = useState<string | undefined>(initial);
   return (
-    <div className="answer" role="group" aria-label="Your answer to this rule">
+    <div className="lp-answers" role="group" aria-label="Your answer to this rule">
       {ANSWERS.map((a) => (
         <button key={a} type="button" aria-pressed={answer === a} onClick={() => setAnswer(a)}>
           {a}

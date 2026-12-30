@@ -62,7 +62,8 @@ export interface BusinessViewProps {
   /** The program's technical name, where the title is a business name. */
   programId?: string | null;
   state: 'reading' | 'ready' | 'failed';
-  reading: BusinessReading | null;
+  /** Without the parse behind it: the page needs its result only, and the demo sends no more than that. */
+  reading: Omit<BusinessReading, 'reading'> | null;
   /** The signed source and its engine: what the program changes is read from them, on the elements of the map. */
   source: string;
   engineVersion: string | null;
@@ -306,7 +307,7 @@ export default function BusinessView(p: BusinessViewProps) {
                 <Fold title={wt('around.questionsTitle')} note={String(questions.length + (text?.questionsMore ?? 0))} open={!talk.length} data-around-questions={String(questions.length)}>
                   <Statements items={questions.map((q) => ({ key: q.id, text: q.text, lines: q.anchor, 'data-around-question': q.from }))} />
                   {text?.basket ? (
-                    <p className="u3-sub" data-rule-basket-line="" data-rules-total={text.basket.total}>
+                    <p className="u3-sub" data-rule-basket-line="" data-questions={text.basket.questions} data-rules-total={text.basket.total}>
                       {basketLineText(text.basket.questions, text.basket.rulesAsked, text.basket.technical)}
                     </p>
                   ) : null}
@@ -340,7 +341,7 @@ export default function BusinessView(p: BusinessViewProps) {
             {stops ? (
               <Fold title="All ways a case can end" note={String(stops.rows.length)} data-fact-chart="ends">
                 <p className="u3-sub">{stops.sentence}</p>
-                <Statements items={stops.rows.map((r) => ({ key: r.key, title: r.label, text: r.detail ?? '', lines: r.lines.slice(0, 4).map((l) => `L${l}`), 'data-fact-row': r.key }))} />
+                <Statements items={stops.rows.map((r) => ({ key: r.key, title: r.label, text: r.detail ?? '', lines: r.lines.slice(0, 4).map((l) => `L${l}`), lit: lit === r.key, onLight: onLight && r.elementIds.length ? () => light(r.key, r.label, r.elementIds) : undefined, 'data-fact-row': r.key }))} />
               </Fold>
             ) : null}
           </FoldList>
@@ -421,7 +422,7 @@ export default function BusinessView(p: BusinessViewProps) {
                 </UiButton>
               ) : null}
               {p.shareHref ? (
-                <UiButton variant={p.redesign.href ? 'secondary' : 'primary'} href={p.shareHref} icon={<ClipboardList size={20} aria-hidden={true} />} data-analyze-ending-open="handover">
+                <UiButton account variant={p.redesign.href ? 'secondary' : 'primary'} href={p.shareHref} icon={<ClipboardList size={20} aria-hidden={true} />} data-analyze-ending-open="handover">
                   Share this summary
                 </UiButton>
               ) : null}

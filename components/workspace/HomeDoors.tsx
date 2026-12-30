@@ -3,7 +3,7 @@
 import React from 'react';
 import Link from 'next/link';
 import { ArrowRight, FileText, PlayCircle } from 'lucide-react';
-import { DEMO_WORKSPACE_ROUTE } from '@/lib/demo-marks';
+import { DEMO_ANALYZE_ROUTE } from '@/lib/demo-marks';
 import { wt } from '@/lib/workspace-messages';
 
 /**
@@ -21,7 +21,7 @@ export default function HomeDoors() {
         icon={<PlayCircle size={18} aria-hidden={true} />}
         title={wt('homeList.doorDemoTitle')}
         body={wt('homeList.doorDemoBody')}
-        href={DEMO_WORKSPACE_ROUTE}
+        href={DEMO_ANALYZE_ROUTE}
         action={wt('homeList.doorDemoAction')}
         marker="demo"
       />

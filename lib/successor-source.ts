@@ -20,7 +20,7 @@
  * client components, exports and server routes.
  */
 
-import { SAP_API_CATALOG_VERSION } from './abap/sap-api-catalog-stamp';
+import { SAP_API_CATALOG_REVIEWED, SAP_API_CATALOG_VERSION } from './abap/sap-api-catalog-stamp';
 
 export type SuccessorSource = 'sap' | 'curated' | 'unconfirmed';
 
@@ -30,6 +30,12 @@ export function successorSource(confidence: string | null | undefined): Successo
   if (confidence === 'Verified') return 'curated';
   return 'unconfirmed';
 }
+
+/**
+ * The review stamp a curated successor carries wherever it is shown (QA leftovers of hotfix 2, roadmap 3.0.13): the
+ * mapping is hand-written for one release and not refreshed by any sync, so it never reads as current.
+ */
+export const CURATED_SUCCESSOR_STAMP = `Curated mapping compiled for ${SAP_API_CATALOG_VERSION}, reviewed ${SAP_API_CATALOG_REVIEWED}; not synced from SAP`;
 
 /** The words for each source. */
 export const SUCCESSOR_SOURCE_LABEL: Readonly<Record<Exclude<SuccessorSource, 'unconfirmed'>, string>> = Object.freeze({

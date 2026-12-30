@@ -2,6 +2,7 @@ import { test, expect } from '@playwright/test';
 import fs from 'fs';
 import path from 'path';
 import { modelActionPlan } from '../lib/action-plan';
+import { economicsPlanOf } from '../lib/economics-plan';
 
 // QA 18c913d26e13: an empty plan from the model is no plan — the page must fall
 // back to its generic guidance and must not call that guidance an AI-generated draft.
@@ -24,39 +25,38 @@ test.describe('modelActionPlan', () => {
 
 // QA 44adc3b1d5b0: the helper only protects the page if the page asks it — for the
 // fallback, for the origin line and for the chip, and nowhere a plain `||` or truthiness.
-// Since 02.10.2026 the plan is shown on Economics (components/tco/BusinessValuePlan.tsx),
-// which decides it once and reads that one decision for all three; Analyze no longer reads it.
+// The plan is shown on Economics (3.9.3: `lib/economics-plan.ts` decides it once, the view reads that one decision).
 test('the plan and its origin are decided through modelActionPlan wherever it is shown', () => {
   const read = (...p: string[]) => fs.readFileSync(path.join(__dirname, '..', ...p), 'utf8');
   const analyzePage = read('app', '(app)', 'project', '[projectId]', 'analyze', 'page.tsx');
   expect(analyzePage, 'Analyze reads the action plan again').not.toMatch(/plainEnglishActionPlan/);
-  // The Confluence export moved to lib/analysis-export.ts in D.28.
-  const planModule = read('components', 'tco', 'BusinessValuePlan.tsx');
+  const planModule = read('lib', 'economics-plan.ts');
   const exportModule = read('lib', 'analysis-export.ts');
-  for (const [name, source] of [['components/tco/BusinessValuePlan.tsx', planModule], ['lib/analysis-export.ts', exportModule]]) {
-    expect(source, `${name} does not import modelActionPlan`).toContain("import { modelActionPlan } from '@/lib/action-plan';");
-  }
+  expect(planModule).toContain("import { modelActionPlan } from './action-plan';");
+  expect(exportModule).toContain("import { modelActionPlan } from '@/lib/action-plan';");
+  // Every read of the plan goes through the helper (QA f0cde36e47bf).
+  expect(planModule.match(/plainEnglishActionPlan/g)).toHaveLength(1);
+  expect(planModule).toContain('modelActionPlan(value.plainEnglishActionPlan)');
   const GUARDED = /modelActionPlan\(\s*[a-zA-Z]+\.businessValueAnalysis\?\.plainEnglishActionPlan\s*\)/g;
-  expect(planModule.match(GUARDED)?.length ?? 0, 'Economics: one decision').toBe(1);
-  // The fallback, the origin line and the chip all read that one decision.
-  expect(planModule).toMatch(/const steps = plan \?\? \[/);
-  expect(planModule).toMatch(/data-action-plan-origin=\{plan \? 'model' : 'generic'\}/);
-  expect(planModule).toMatch(/\{plan \? \(\s*<FamilyChip kind="ai" \/>/);
-  expect(exportModule.match(GUARDED)?.length ?? 0, 'the export: its fallback').toBeGreaterThanOrEqual(1);
-  const page = `${planModule}
-${exportModule}`;
-  // Every read of the plan goes through the helper — no `&&`, ternary, `!!` or
-  // `||` on the raw field can decide the fallback or the origin (QA f0cde36e47bf).
-  const reads = page.match(/businessValueAnalysis\?\.plainEnglishActionPlan/g)?.length ?? 0;
-  const guarded = page.match(GUARDED)?.length ?? 0;
-  expect(reads, 'the plan is read somewhere without modelActionPlan').toBe(guarded);
+  const reads = exportModule.match(/businessValueAnalysis\?\.plainEnglishActionPlan/g)?.length ?? 0;
+  expect(reads, 'the plan is read somewhere without modelActionPlan').toBe(exportModule.match(GUARDED)?.length ?? 0);
+  expect(reads).toBeGreaterThanOrEqual(1);
+  // The title, the origin line and the mark all read that one decision.
+  const view = read('components', 'economics', 'EconomicsView.tsx');
+  expect(view).not.toContain('plainEnglishActionPlan');
+  expect(view).toContain('data-action-plan-origin={p.plan.origin}');
+  expect(view).toMatch(/p\.plan\.origin === 'model' \? \([\s\S]{0,60}<Pill tone="draft">AI-generated draft<\/Pill>/);
 });
 
-// Owner, 03.10.2026: without the model's narrative there is nothing to show
-// and no button here that writes it, so the section is left out rather than
-// shown as an empty "Not generated" box.
-test('the business value section is left out when the run has no narrative', () => {
-  const src = fs.readFileSync(path.join(__dirname, '..', 'components', 'tco', 'BusinessValuePlan.tsx'), 'utf8');
-  expect(src).toMatch(/if \(!data\) return null;/);
+// Owner, 03.10.2026: without the model's narrative the page claims none: no empty box, no button that writes one.
+test('without a plan of the model the page says so and shows the general steps as general', () => {
+  const none = economicsPlanOf(null);
+  expect(none).toMatchObject({ origin: 'generic', assetScore: null, debtLevel: null, drivers: [] });
+  expect(none.steps).toHaveLength(3);
+  expect(economicsPlanOf({ businessValueAnalysis: { plainEnglishActionPlan: ['', ' '] } }).origin).toBe('generic');
+  const written = economicsPlanOf({ businessValueAnalysis: { plainEnglishActionPlan: ['1. Call SAP', '2. Test it'], legacyAssetScore: 70 } });
+  expect(written).toMatchObject({ origin: 'model', steps: ['Call SAP', 'Test it'], assetScore: 70 });
+  const src = fs.readFileSync(path.join(__dirname, '..', 'components', 'economics', 'EconomicsView.tsx'), 'utf8');
+  expect(src).toContain('These steps are the same for every program and price nothing.');
   expect(src).not.toContain('<NotGenerated');
 });
