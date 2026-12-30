@@ -413,7 +413,7 @@ test.describe('generationPrerequisites', () => {
     // The generate button carries no title: its reason is on the page.
     const at = code.indexOf('data-generate-code');
     expect(at).toBeGreaterThan(-1);
-    const button = code.slice(code.lastIndexOf('<CcButton', at), code.indexOf('{generateLabel}', at));
+    const button = code.slice(code.lastIndexOf('<UiButton', at), code.indexOf('{generateLabel}', at));
     expect(button).not.toMatch(/\btitle=/);
   });
 });

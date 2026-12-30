@@ -138,6 +138,14 @@ async function openTesting(page: Page, projectId: string) {
   await expect(page.locator('[data-testing-flow]')).toBeVisible({ timeout: 90000 });
 }
 
+/** The small checks and where they run stand folded for developers (3.9.3): open both. */
+async function openFolds(page: Page) {
+  for (const id of ['testing-developers', 'testing-ran', 'testing-tested']) {
+    const fold = page.locator(`details#${id}`);
+    if (!(await fold.evaluate((el) => (el as HTMLDetailsElement).open))) await fold.locator('> summary').click();
+  }
+}
+
 test.describe('the Testing tool as one guided flow', () => {
   test.describe.configure({ mode: 'serial' });
   let account: SeededProject;
@@ -168,19 +176,18 @@ test.describe('the Testing tool as one guided flow', () => {
       await page.setViewportSize({ width, height });
       await openTesting(page, emptyId);
 
-      // What the tool does, in one sentence, and where every result runs (ADR-131).
+      // What the tool does, in one sentence (3.9.3): the cases a person tries, or that the code shows none.
       const lead = page.locator('[data-testing-lead]');
-      await expect(lead).toContainText('isolated runner against SAP mocks');
+      await expect(lead).toContainText(/SAP test system|the code shows none/);
       await expect(lead).not.toContainText(/simulat/i);
+      const first = (await page.locator('[data-testing-opening] [data-cc-button="primary"]').boundingBox())!;
+      expect(first.y + first.height, `${width}px: the first action is below the fold`).toBeLessThanOrEqual(height);
 
-      // The answer first (S2): not tested, and the one next step beside it.
+      // The part for developers opens on the one step it needs: write the small checks.
       await expect(page.locator('[data-testing-answer="not-started"]')).toContainText('Not tested yet');
-      const generate = page.locator('[data-answer-card]').getByRole('button', { name: 'Write the scenarios' });
+      const generate = page.locator('[data-testing-console]').getByRole('button', { name: 'Write the scenarios' });
       await expect(generate).toBeVisible();
       await expect(generate).toHaveAttribute('data-cc-button', 'primary');
-      const box = (await generate.boundingBox())!;
-      expect(box.y + box.height, `${width}px: the first action is below the fold`).toBeLessThanOrEqual(height);
-      await expect(page.locator('[data-facet="open"]')).toContainText('Everything');
 
       // No pipeline of zeros, no run button before there is anything to run.
       await expect(page.locator('[data-test-pipeline]')).toHaveCount(0);
@@ -199,20 +206,21 @@ test.describe('the Testing tool as one guided flow', () => {
     }
   });
 
-  test('with scenarios the answer offers the run, the facets count them, and the tenant is a place in Settings', async ({ page }) => {
+  test('with scenarios the part for developers offers the run and counts them, and the tenant is a place in Settings', async ({ page }) => {
     test.setTimeout(240 * 1000);
     await testingModelAvailable(page);
     await signInThroughForm(page, account);
     await openTesting(page, account.projectId);
 
-    // The facets, from the case list and the record: three written, not run —
-    // whatever the stored "Passed" strings say.
+    await openFolds(page);
+
+    // From the case list and the record: three written, not run, whatever the stored "Passed" strings say.
     await expect(page.locator('[data-testing-answer="written"]')).toContainText('Not tested yet');
-    await expect(page.locator('[data-facet="scenarios"]')).toContainText('3 written');
-    await expect(page.locator('[data-facet="result"]')).toContainText('Not run');
+    await expect(page.locator('#testing-developers > summary')).toContainText('3 scenarios');
+    await expect(page.locator('#testing-ran > summary')).toContainText('Nothing recorded yet');
     await expect(page.locator('[data-scenario-verdict="not-run"]')).toHaveCount(3);
 
-    const run = page.locator('[data-answer-card]').getByRole('button', { name: 'Run the 3 scenarios against SAP mocks' });
+    const run = page.locator('[data-testing-console]').getByRole('button', { name: 'Run the 3 scenarios against SAP mocks' });
     await expect(run).toBeEnabled();
     await expect(page.locator('[data-testing-ran] [data-test-place="here"][data-test-place-active]')).toBeVisible();
     // Still no counters: nothing has run.
@@ -236,9 +244,10 @@ test.describe('the Testing tool as one guided flow', () => {
     );
     await signInThroughForm(page, account);
     await openTesting(page, account.projectId);
+    await openFolds(page);
 
     const sent = page.waitForRequest((r) => r.url().includes('/api/run-tests') && r.method() === 'POST');
-    await page.locator('[data-answer-card]').getByRole('button', { name: 'Run the 3 scenarios against SAP mocks' }).click();
+    await page.locator('[data-testing-console]').getByRole('button', { name: 'Run the 3 scenarios against SAP mocks' }).click();
     const body = (await sent).postDataJSON();
     expect(body.projectId).toBe(account.projectId);
     expect(body.selectedTestIds).toEqual(['t1', 't2', 't3']);
@@ -257,16 +266,18 @@ test.describe('the Testing tool as one guided flow', () => {
     await testingModelAvailable(page);
     await signInThroughForm(page, account);
     await openTesting(page, runnableId);
+    await openFolds(page);
 
     const response = page.waitForResponse((r) => r.url().includes('/api/run-tests') && r.request().method() === 'POST', { timeout: 240000 });
-    await page.locator('[data-answer-card]').getByRole('button', { name: 'Run the 1 scenario against SAP mocks' }).click();
+    await page.locator('[data-testing-console]').getByRole('button', { name: 'Run the 1 scenario against SAP mocks' }).click();
     expect((await response).status(), 'the run was refused').toBe(200);
 
     await expect(page.locator('[data-scenario-verdict="pass"]')).toHaveCount(1, { timeout: 60000 });
     await expect(page.locator('[data-test-pipeline]')).toBeVisible();
     await expect(page.locator('[data-test-run-error]')).toHaveCount(0);
     await expect(page.locator('[data-testing-answer="passed"]')).toContainText('Passed against SAP mocks');
-    await expect(page.locator('[data-facet="result"]')).toContainText('Not in your SAP system');
+    // A run against stand-ins proves nothing about SAP: the opening keeps the question open.
+    await expect(page.locator('[data-testing-opening] [data-stage-title]')).toContainText('No result from SAP yet');
   });
 
   test('an ABAP Cloud project offers no run, and says why before the click', async ({ page }) => {
@@ -278,6 +289,7 @@ test.describe('the Testing tool as one guided flow', () => {
     });
     await signInThroughForm(page, account);
     await openTesting(page, abapId);
+    await openFolds(page);
 
     const ran = page.locator('[data-testing-ran]');
     await expect(ran).toContainText('Nothing is compiled or executed in SAP ADT here');
@@ -286,7 +298,7 @@ test.describe('the Testing tool as one guided flow', () => {
     await expect(ran.locator('[data-test-place="here"]')).toContainText('Not for this route');
     // No run is offered; the next step is to record the result from your system.
     await expect(page.getByRole('button', { name: /against SAP mocks$/ })).toHaveCount(0);
-    await expect(page.locator('[data-answer-card]').getByRole('link', { name: 'Record the result from your system' })).toBeVisible();
+    await expect(page.locator('[data-testing-console]').getByRole('button', { name: 'Record the result from your system' })).toBeVisible();
     // No result appears from nowhere either.
     await expect(page.locator('[data-scenario-verdict="none"]')).toHaveCount(0);
     expect(runRequests).toEqual([]);
@@ -315,9 +327,10 @@ test.describe("a saved connection is not Testing's to show", () => {
     test.setTimeout(240 * 1000);
     await signInThroughForm(page, account);
     await openTesting(page, account.projectId);
+    await openFolds(page);
 
     // The connection lives in Settings (ADR-131 (5)); Testing shows no form and no saved URL.
-    await expect(page.locator('[data-answer-card]')).toBeVisible({ timeout: 30000 });
+    await expect(page.locator('[data-testing-opening]')).toBeVisible({ timeout: 30000 });
     await expect(page.getByText('https://my000000-api.s4hana.cloud.sap')).toHaveCount(0);
     await expect(page.locator('[data-live-test-lock] a')).toHaveAttribute('href', '/settings#sap-test-system');
     // The stored 'live' is not a mode: the run of the scenarios is offered and enabled.

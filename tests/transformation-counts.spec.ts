@@ -43,11 +43,11 @@ test('the seeded project counts findings as Analyze does and names the places in
   const tool = page.locator('[data-transformation-object-page]');
   await expect(tool).toBeVisible({ timeout: 120_000 });
 
-  // ADR-129 (T3): the answer counts released targets of the findings, never the places.
-  await expect(tool.locator('[data-facet="released"]')).toContainText(`of ${findings} findings`);
-  await expect(tool.locator('[data-facet="released"] [data-transformation-places]')).toHaveAttribute('data-transformation-places', String(places));
+  // The count stands on the line that opens the findings one by one (3.9.3), the places beside it.
+  await expect(tool.locator('[data-transformation-places]')).toHaveAttribute('data-transformation-places', String(places));
   await expect(tool.locator('[data-transformation-flow] svg[role="img"]')).toContainText(`YOUR CODE · ${findings} FINDINGS`);
-  await expect(tool.locator('[data-code-status]')).toContainText(`${findings} findings at ${places} places in the code`);
+  await expect(tool.locator('#tf-flow > summary')).toContainText(`Where each of the ${findings} findings`);
+  await expect(tool.locator('#tf-flow > summary')).toContainText(`at ${places} places`);
   // The anchor bar's count chip (PageAnchorBar, ADR-091) — the number alone, no parentheses.
   await expect(tool.locator('a[href="#tf-flow"] [data-tf-anchor-count]')).toHaveText(String(findings));
   await expect(tool).not.toContainText(`${places} findings`);
@@ -98,9 +98,9 @@ test('the demo counts its distinct findings wherever it counts findings, never i
   const withTarget = DEMO_FINDINGS_WITH_TARGET;
   await page.goto('/demo/transformation', { waitUntil: 'domcontentloaded' });
   await expect(page.locator('[data-transformation-object-page]')).toBeVisible({ timeout: 120_000 });
-  // One number for the findings on the page (journey review 26.11.2026, Q2): the answer card's "of its 31 findings";
+  // One number for the findings on the page (journey review 26.11.2026, Q2): the opening's "of 31 findings";
   // the lead no longer counts the 28 with a target route beside it.
-  await expect(page.getByText(`of its ${DEMO_DISTINCT_FINDINGS} findings`).first()).toBeVisible();
+  await expect(page.locator('[data-transformation-opening]').getByText(`of ${DEMO_DISTINCT_FINDINGS} findings`).first()).toBeVisible();
   await expect(page.locator('body')).not.toContainText(`${withTarget} findings with a target route`);
   await expect(page.locator('body')).not.toContainText(`${places} findings`);
 

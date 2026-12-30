@@ -47,6 +47,11 @@ async function testingModelAvailable(page: Page) {
 async function openTesting(page: Page, projectId: string) {
   await page.goto(`/project/${projectId}/testing`, { waitUntil: 'domcontentloaded' });
   await expect(page.locator('[data-testing-flow]')).toBeVisible({ timeout: 90000 });
+  // The small checks and where they run stand folded for developers (3.9.3).
+  for (const id of ['testing-developers', 'testing-ran']) {
+    const fold = page.locator(`details#${id}`);
+    if (!(await fold.evaluate((el) => (el as HTMLDetailsElement).open))) await fold.locator('> summary').click();
+  }
 }
 
 test.describe('the decided target wins on the Testing page', () => {
@@ -91,7 +96,7 @@ test.describe('the decided target wins on the Testing page', () => {
     await expect(ran.locator('[data-test-place="here"]')).not.toContainText('Not for this route');
     // The run against SAP mocks is offered; recording an ABAP Unit result from the own system is not.
     await expect(page.locator('[data-testing-results]').getByRole('button', { name: /against SAP mocks$/ })).toBeEnabled();
-    await expect(page.locator('[data-answer-card]').getByRole('link', { name: 'Record the result from your system' })).toHaveCount(0);
+    await expect(page.locator('[data-testing-console]').getByRole('button', { name: 'Record the result from your system' })).toHaveCount(0);
   });
 
   test('the control, no decision: the engine route stands and the page reads ABAP Unit', async ({ page }) => {
