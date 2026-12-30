@@ -1,3 +1,4 @@
+import { openFold } from './helpers/folds';
 import { test, expect, type Page } from './helpers/test';
 import { seedStageProject, signInThroughForm } from './helpers/seed-project';
 import { adminMergeDoc } from './helpers/admin-seed';
@@ -37,9 +38,13 @@ test('a direct visit to Transformation and a reload of it send nothing to a mode
   await signInThroughForm(page, seeded);
   const seen = watchModelWork(page);
   await page.goto(`/project/${seeded.projectId}/transformation`, { waitUntil: 'domcontentloaded' });
+  // A stored draft folds "writing it again" (ADR-153): the page is ready once the button is there to be opened.
+  await openFold(page, '[data-generate-code]', 120_000);
   await expect(page.locator('[data-generate-code]')).toBeVisible({ timeout: 120_000 });
   await page.waitForTimeout(6000);
   await page.reload({ waitUntil: 'domcontentloaded' });
+  // A stored draft folds "writing it again" (ADR-153): the page is ready once the button is there to be opened.
+  await openFold(page, '[data-generate-code]', 120_000);
   await expect(page.locator('[data-generate-code]')).toBeVisible({ timeout: 120_000 });
   await page.waitForTimeout(6000);
   expect(seen).toEqual([]);

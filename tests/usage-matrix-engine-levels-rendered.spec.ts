@@ -1,3 +1,4 @@
+import { openFold } from './helpers/folds';
 import { test, expect } from './helpers/test';
 import type { Page, Request } from '@playwright/test';
 import { adminGetDoc, adminMergeDoc } from './helpers/admin-seed';
@@ -68,9 +69,10 @@ const isMatrixLookup = (req: Request) => {
 async function matrixLookup(page: Page): Promise<Request> {
   const waiting = page.waitForRequest(isMatrixLookup, { timeout: 90_000 });
   await page.goto(`/project/${seeded.po}/analyze?view=it`);
-  const fold = page.getByRole('button', { name: /technical detail/i }).first();
+  // The technical detail is a fold of the page since 3.9.3 (a `<details>`): opened by its line, as a reader does.
+  const fold = page.locator('[data-analysis-technical-detail] > summary');
   await expect(fold).toBeVisible({ timeout: 60_000 });
-  if ((await fold.getAttribute('aria-expanded')) !== 'true') await fold.click();
+  if ((await fold.evaluate((el) => (el.parentElement as HTMLDetailsElement).open)) === false) await fold.click();
   return waiting;
 }
 

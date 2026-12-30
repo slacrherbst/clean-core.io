@@ -42,6 +42,8 @@ const ROWS = 6;
 
 export interface ItViewProps {
   data: ItViewData;
+  /** The program's technical name, where the page is titled by a business name (ADR-140). */
+  programId?: string | null;
   glance: readonly ItGlance[];
   source: string;
   /** Still reading what the program uses. */
@@ -118,6 +120,11 @@ export default function ItView(p: ItViewProps) {
           eyebrow={
             <>
               How it is built, and what is in the way
+              {p.programId ? (
+                <code data-stage-program="" className="font-cc-mono [overflow-wrap:anywhere]">
+                  {p.programId}
+                </code>
+              ) : null}
               {p.stand}
             </>
           }

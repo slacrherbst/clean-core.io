@@ -1,3 +1,4 @@
+import { openFold } from './helpers/folds';
 import { test, expect } from './helpers/test';
 import { readFileSync } from 'fs';
 import { join, resolve } from 'path';
@@ -769,6 +770,8 @@ test.describe('the panel a reader actually meets', () => {
     // determine — the side card "Not determined", the panel one action
     // deeper under the entry's "Details" (§2.11; one place since 02.10.2026).
     // Since ADR-093 (wave 2) the list itself is folded under "What this analysis could not settle".
+    // Since 3.9.3 that card stands in a fold of the page (ADR-153).
+    await openFold(page, '[data-not-determined-items]');
     await page.locator('[data-not-determined-items] [data-cc-disclosure-trigger]').first().click({ timeout: 60000 });
     await page.locator('[data-not-determined-detail="check-tasks"] [data-cc-disclosure-trigger]').first().click({ timeout: 60000 });
 
