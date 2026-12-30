@@ -64,8 +64,8 @@ export function messageType(s: Statement): string | null {
   return m ? m[1] : null;
 }
 
-/** A test for more or less, and the run's own counters. */
-const ORDERS = / (?:<=?|>=?|LT|LE|GT|GE) /;
+/** A test for more or less than a limit (zero is none: it asks whether there is any), and the run's own counters. */
+const ORDERS = / (?:<=?|>=?|LT|LE|GT|GE) (?!0 )/;
 const COUNTS_THE_RUN = /\bSY-(?:TABIX|INDEX|DBCNT|SUBRC)\b|\b(?:LINES|STRLEN) ?\(/;
 const SETS_KINDS = new Set(['Assignment', 'Move', 'Add', 'Subtract', 'Perform']);
 

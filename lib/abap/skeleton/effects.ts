@@ -290,13 +290,13 @@ function buildsWhileDeciding(input: EffectsInput, block: Block): boolean {
 /**
  * Does this routine grade a case by a limit (3.9.1)? A branch asks whether an amount lies above or below another and sets
  * a field: `IF g_ot_total > 1200. g_level = 2.`, `IF d_proz <= 2. t_score-points = 20.` – the decision a reader looks for,
- * whether or not the routine writes anything itself.
+ * whether or not the routine writes anything itself. More than zero is no limit: it asks whether there is any.
  */
 function gradesByLimit(input: EffectsInput, block: Block): boolean {
   return input.control.branches.some((branch) => branch.kind === 'if' && branch.openIndex > block.openIndex && branch.closeIndex < block.closeIndex
     && branch.arms.some((arm, k) => {
       const condition = maskLiterals(arm.condition);
-      if (!/(?:^|\s)(?:<=?|>=?|LT|LE|GT|GE)(?=\s)/i.test(condition) || /\bsy-(?:tabix|index|dbcnt|subrc)\b|\b(?:lines|strlen)\s*\(/i.test(condition)) return false;
+      if (!/(?:^|\s)(?:<=?|>=?|LT|LE|GT|GE)(?=\s)(?!\s+0(?:\s|$))/i.test(condition) || /\bsy-(?:tabix|index|dbcnt|subrc)\b|\b(?:lines|strlen)\s*\(/i.test(condition)) return false;
       const end = branch.arms[k + 1]?.headerIndex ?? branch.closeIndex;
       return input.statements.slice(arm.headerIndex + 1, end).some((s) => /^(?:ADD|SUBTRACT|MOVE|PERFORM)\b|^[\w<>/~-]+(?:->[\w~]+)?(?:\([^)]*\))?\s*[-+*/]?=\s/i.test(s.text));
     }));

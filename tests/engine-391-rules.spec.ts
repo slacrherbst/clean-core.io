@@ -126,6 +126,13 @@ test.describe('one condition, one rule', () => {
   });
 });
 
+test('every rule of 3.9.0 keeps its number, new ones are numbered after the last', () => {
+  const source = program("SELECT SINGLE * FROM zcond INTO gs_cond WHERE lifnr = gs_lfa1-lifnr.\nIF sy-subrc <> 0.\n  gv_limit = 150.\nENDIF.\nIF gs_ekpo-menge > gs_ekpo-ktmng.\n  MESSAGE 'Too much' TYPE 'E'.\nENDIF.\nIF gs_ekpo-netwr > gv_limit.\n  MESSAGE 'Too expensive' TYPE 'E'.\nENDIF.");
+  const rows = (engine: string) => read(source, engine).rules.map((r) => `${r.id} ${r.label}`);
+  expect(rows(OLD)).toHaveLength(2);
+  expect(rows(NEW)).toEqual([...rows(OLD), 'BR-003 sy-subrc <> 0']);
+});
+
 test('a constant of a class belongs to the condition that names it', () => {
   const source = `REPORT z.
 CLASS lcl_check DEFINITION.
@@ -152,10 +159,12 @@ test.describe('the map', () => {
     expect(at(grading, line(grading, 'IF gv_sum'))).toEqual(['gateway']);
     expect(at(grading, line(grading, 'IF gv_sum'), OLD)).toEqual([]);
   });
-  test('a routine that only counts its run stays folded', () => {
-    const counting = grading.replace('gv_sum > 1200', 'sy-tabix > 1200');
-    expect(at(counting, line(counting, 'IF sy-tabix'))).toEqual([]);
-  });
+  for (const [name, condition] of [['only counts its run', 'sy-tabix > 1200'], ['asks whether there is any', 'gv_sum  > 0']]) {
+    test(`a routine that ${name} stays folded`, () => {
+      const other = grading.replace('gv_sum > 1200', condition);
+      expect(at(other, line(other, `IF ${condition}`))).toEqual([]);
+    });
+  }
   test('a read of one row in SELECT … ENDSELECT is a read', () => {
     const source = program("SELECT * FROM zcond INTO gs_cond UP TO 1 ROWS WHERE lifnr = lfa1-lifnr.\nENDSELECT.\nIF sy-subrc <> 0.\n  MESSAGE 'No condition' TYPE 'E'.\nENDIF.");
     expect(at(source, line(source, 'SELECT *'))).toEqual(['read']);
