@@ -326,7 +326,7 @@ test.describe('the graph on the screen sends the reader to the table row', () =>
     await signInThroughForm(page, acct);
     await page.goto(`/project/${acct.projectId}/analyze?view=it`, { waitUntil: 'domcontentloaded' });
     // The IT page draws once the run's evidence has been read (Analyze keeps its loading state until then).
-    await expect(page.locator('[data-analysis-answer] [data-answer-card]'), 'the IT answers never arrived').toBeVisible({ timeout: 90000 });
+    await expect(page.locator('[data-analysis-answer]'), 'the IT answers never arrived').toBeVisible({ timeout: 90000 });
 
     const graph = page.locator('[data-it-graph]');
     await expect(graph, 'the dependency graph never rendered').toBeVisible({ timeout: 60000 });
@@ -387,7 +387,7 @@ test.describe('the graph on the screen sends the reader to the table row', () =>
     await signInThroughForm(page, acct);
     await page.goto(`/project/${acct.projectId}/analyze?view=it`, { waitUntil: 'domcontentloaded' });
     // The IT page draws once the run's evidence has been read (Analyze keeps its loading state until then).
-    await expect(page.locator('[data-analysis-answer] [data-answer-card]'), 'the IT answers never arrived').toBeVisible({ timeout: 90000 });
+    await expect(page.locator('[data-analysis-answer]'), 'the IT answers never arrived').toBeVisible({ timeout: 90000 });
     const graph = page.locator('[data-it-graph]');
     await expect(graph).toBeVisible({ timeout: 60000 });
     const table = page.locator('[data-it-objects-table]');

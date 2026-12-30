@@ -568,6 +568,7 @@
           {
             "field": "extensibilityRoute",
             "locator": "[data-stage-output=\"extensibilityRoute\"]",
+            "opensWith": "Why this route",
             "why": "the badge in the Extensibility Router card; it prints the route as a label (\"BTP Side-by-Side\"), never the stored string, so only its presence is asserted"
           }
         ],
@@ -679,7 +680,7 @@
             "field": "legacyCode",
             "locator": "[data-stage-output=\"legacyCode\"]",
             "text": "{lines:project.legacyCode} lines",
-            "why": "the line count in the side column \"What the figures rest on\", visible without opening anything — the only form the source takes on this page"
+            "why": "the line count in the table \"How firm is this?\", visible without opening anything — the only form the source takes on this page"
           }
         ],
         "onlyAfterARun": [],

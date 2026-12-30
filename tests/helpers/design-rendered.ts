@@ -77,8 +77,8 @@ const FIRST_LOOK_DONE = '[data-around-the-map="ready"]';
  */
 const VIEW_READY = {
   business: `[data-analyze-business="ready"] [data-analyze-map], ${FIRST_LOOK_DONE}`,
-  it: '[data-analyze-it] [data-answer-card]',
-  management: '[data-analyze-management="ready"] [data-answer-card]',
+  it: '[data-analyze-it] [data-analysis-answer]',
+  management: '[data-analyze-management="ready"] [data-analyze-management-view]',
 } as const;
 
 export const STAGES = ['analyze', 'design', 'transformation', 'documentation', 'testing', 'tco', 'delivery'] as const;

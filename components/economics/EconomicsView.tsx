@@ -358,7 +358,7 @@ export default function EconomicsView(p: EconomicsViewProps) {
               <UiButton variant="primary" icon={<ChartLine />} jump="economics-compare">
                 See the cost over time
               </UiButton>
-              <UiButton icon={<Scale />} jump="economics-firm">
+              <UiButton variant="secondary" icon={<Scale />} jump="economics-firm">
                 How firm is this?
               </UiButton>
             </>
@@ -435,7 +435,7 @@ export default function EconomicsView(p: EconomicsViewProps) {
                 none: true,
                 cells: [
                   'Size of the program',
-                  size,
+                  <span key="size" data-stage-output="legacyCode">{size}</span>,
                   missing > 0 ? <WithLines key="missing" text={`Every way could cost more: ${files.toLowerCase()} missing, so the real program is larger.`} lines={missingAt} /> : 'The days follow from the number of lines. A program that is harder than its size suggests costs more.',
                 ],
               },

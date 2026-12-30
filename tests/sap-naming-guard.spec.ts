@@ -513,7 +513,7 @@ test.describe('SAP naming (roadmap 3.0.15) — rendered', () => {
     const routes: { url: string; ready: string }[] = [
       // Analyze in its three views (the workspace page redirects there since 3.5.0, AB-11), and Re-design, the way on (ADR-143).
       { url: `/project/${acct.projectId}/analyze?view=business`, ready: '[data-analyze-business="ready"] h1' },
-      { url: `/project/${acct.projectId}/analyze?view=it`, ready: '[data-analyze-it] [data-answer-card]' },
+      { url: `/project/${acct.projectId}/analyze?view=it`, ready: '[data-analyze-it] [data-analysis-answer]' },
       { url: `/project/${acct.projectId}/analyze?view=management`, ready: '[data-analyze-management="ready"] [data-answer-card]' },
       { url: `/project/${acct.projectId}/redesign`, ready: '[data-redesign="ready"] [data-decide], [data-redesign="ready"] [data-decide-result]' },
       ...STAGES.map((s) => ({ url: `/project/${acct.projectId}/${s}`, ready: '[data-stage-title]' })),

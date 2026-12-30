@@ -194,7 +194,7 @@ test.describe('the IT view after a signed run of Z_SALES_ORDER_CREATOR', () => {
   async function openIt(page: Page): Promise<void> {
     await signInViaLanding(page, ADMIN, PASSWORD);
     await page.goto(`/project/${PROJECT_ID}/analyze?view=it`, { waitUntil: 'domcontentloaded' });
-    await expect(page.locator('[data-analysis-answer] [data-answer-card]'), 'the IT answers never arrived').toBeVisible({ timeout: 90000 });
+    await expect(page.locator('[data-analysis-answer]'), 'the IT answers never arrived').toBeVisible({ timeout: 90000 });
   }
 
   /** The row of "What it touches in SAP" that names an object. */
@@ -205,7 +205,7 @@ test.describe('the IT view after a signed run of Z_SALES_ORDER_CREATOR', () => {
     await page.setViewportSize({ width: 1440, height: 900 });
     await openIt(page);
     // The answer does not say "no findings" on its own beside a program that calls SAP.
-    await expect(page.locator('[data-answer-card] [data-answer]')).not.toHaveText('No findings in the staged source');
+    await expect(page.locator('[data-analysis-answer]')).not.toContainText('No findings in the staged source');
     await expect(page.locator('#analyze-touch')).toHaveAttribute('data-analyze-touch', '3', { timeout: 60000 });
 
     // (1) The called BAPIs, each with its line anchor (one notation, UX review Q11) and its level.
@@ -242,7 +242,7 @@ test.describe('the IT view after a signed run of Z_SALES_ORDER_CREATOR', () => {
 
     // (4) The explanation starts at the top. The coach marks retired with the workspace page (3.5.0, AB-11); what
     // carries it now is the answer card above everything and each section's first sentence, visible without a click.
-    const answerBox = await page.locator('[data-answer-card]').boundingBox();
+    const answerBox = await page.locator('[data-analysis-answer]').boundingBox();
     const usesBox = await page.locator('#analyze-touch').boundingBox();
     expect(answerBox && usesBox && answerBox.y < usesBox.y).toBe(true);
     await expect(page.locator('#analyze-touch')).toContainText('Every object with the statement that touches it.');

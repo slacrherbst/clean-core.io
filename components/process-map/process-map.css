@@ -248,6 +248,9 @@
 /* A phase's counted fact, above its anchor, in the page face; the anchor in mono. */
 .cc-map-fact {
   display: block;
+  overflow: hidden;
+  padding: 0 6px;
+  text-overflow: ellipsis;
 }
 
 .cc-map-anchor-code {

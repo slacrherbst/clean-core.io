@@ -116,6 +116,7 @@ export function StepPicture({ nodes, links = [] }: { nodes: readonly PictureNode
         const fill = { plain: 'var(--cc-surface)', strong: 'var(--cc-accent)', muted: 'var(--cc-surface)', warn: 'var(--cc-warning-bg)' }[tone];
         return (
           <g key={i}>
+            <title>{n.label}</title>
             <circle cx={at[i]} cy={40} r={25} fill={fill} stroke={ring} strokeWidth={2} />
             <g color={tone === 'strong' ? 'var(--cc-on-dark)' : ring}>{React.cloneElement(n.icon, { x: at[i] - 11, y: 29, width: 22, height: 22 })}</g>
             <text x={at[i]} y={86}>

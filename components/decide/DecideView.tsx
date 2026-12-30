@@ -161,7 +161,7 @@ export default function DecideView(p: DecideViewProps) {
             <UiButton variant="primary" icon={<Route />} jump={REDESIGN_DECIDE_ID}>
               Look at the four ways
             </UiButton>
-            <UiButton icon={<CircleHelp />} jump="decide-open">
+            <UiButton variant="secondary" icon={<CircleHelp />} jump="decide-open">
               What is still open?
             </UiButton>
           </>
