@@ -1,6 +1,7 @@
 'use client';
 
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { showAmountsIn } from '@/lib/format';
 import Link from 'next/link';
 import { ArrowRight, BookOpen, Check, CircleDashed, Download, FileDown, FileText, Hash, ListChecks, ScanLine, UserRound, Workflow } from 'lucide-react';
 import FamilyChip from '@/components/family/FamilyChip';
@@ -144,7 +145,10 @@ function formats(p: DocumentationViewProps): FormatItem[] {
 }
 
 export default function DocumentationView(p: DocumentationViewProps) {
-  const { page, document: doc, analyzeHref } = p;
+  const { analyzeHref } = p;
+  // Amounts as every page shows them; the files keep the code's own writing.
+  const page = useMemo(() => showAmountsIn(p.page), [p.page]);
+  const doc = useMemo(() => showAmountsIn(p.document), [p.document]);
   const reading = p.reading === 'failed' ? null : p.reading;
   const [open, setOpen] = useState<number | null>(null);
   const root = useRef<HTMLDivElement | null>(null);

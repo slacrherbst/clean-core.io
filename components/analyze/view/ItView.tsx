@@ -197,7 +197,7 @@ export default function ItView(p: ItViewProps) {
         {data.solve.length ? (
           <Columns of={2} aligned>
             {data.solve.map((s) => (
-              <Card key={s.key} pad data-analyze-focus-card={s.key}>
+              <Card key={s.key} pad data-analyze-focus-card={s.key} data-focus-kind={s.kind}>
                 <Pills>
                   <Pill tone={SEVERITY_TONE[s.severity] ?? 'neutral'}>{s.severity}</Pill>
                 </Pills>
