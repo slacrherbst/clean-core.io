@@ -1,6 +1,6 @@
 import { test, expect } from './helpers/test';
 import JSZip from 'jszip';
-import { createHash, generateKeyPairSync, sign, type KeyObject } from 'crypto';
+import { createHash, createHmac, generateKeyPairSync, sign, type KeyObject } from 'crypto';
 import { verifyAuditPack, ed25519Label, SIGNING_KEY_DOCUMENT_PATH } from '../lib/audit-pack-verify';
 import { canonicalAuditManifest, MANIFEST_VERSION_ED25519, MANIFEST_VERSION_HMAC } from '../lib/audit-pack-canonical';
 import { buildEvidenceChain, coversOf } from '../lib/evidence-chain';
@@ -46,14 +46,14 @@ const doc = (...keys: Array<{ pair: Pair; status: 'active' | 'retired' }>) => ({
 });
 
 /** A pack sealed the way `/api/audit-pack/create` seals one, with or without Ed25519. */
-async function pack(opts: { signer?: KeyObject; keyId?: string; signedHash?: string; body?: string } = {}) {
+async function pack(opts: { signer?: KeyObject; keyId?: string; signedHash?: string; body?: string; hmac?: string } = {}) {
   const version = opts.signer ? MANIFEST_VERSION_ED25519 : MANIFEST_VERSION_HMAC;
   const manifestHash = sha(
     canonicalAuditManifest({ files: FILES, attested: ATTESTED, covers: COVERS, ...bound, version, generatedAt: GENERATED }),
   );
   const manifest: Record<string, unknown> = {
     version, ...bound, generatedAt: GENERATED, files: FILES, attested: ATTESTED, covers: COVERS, manifestHash,
-    signed: true, signature: '',
+    signed: true, signature: opts.hmac ?? '',
   };
   if (opts.signer) {
     manifest.signatureEd25519 = sign(null, Buffer.from(opts.signedHash ?? manifestHash, 'utf8'), opts.signer).toString('base64');
@@ -152,10 +152,35 @@ test.describe('the Ed25519 signature, checked by the web verifier', () => {
     expect(asked, 'the verifier followed the key URL the pack named').toEqual([SIGNING_KEY_DOCUMENT_PATH]);
   });
 
-  test('an HMAC-only pack says not present, and the verdict is unchanged', async () => {
+  test('a pack without any signature says not present, and only its integrity is stated', async () => {
     const result = await verify(await pack(), () => Promise.reject(new Error('must not be asked')));
     expect(result.ed25519).toEqual({ state: 'not-present', keyId: null, reason: null });
+    expect(result.signatureValid).toBeNull();
     expect(result.status).toBe('integrity-only');
+  });
+
+  test('a pack that carries only an HMAC takes its verdict from the issuer', async () => {
+    const hmac = createHmac('sha256', 'issuer-secret').update('pack').digest('hex');
+    const verdict = async (valid: boolean) => {
+      const asked: Array<{ url: string; signature: unknown }> = [];
+      const realFetch = globalThis.fetch;
+      globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+        asked.push({ url: String(input), signature: JSON.parse(String(init?.body)).signature });
+        return new Response(JSON.stringify({ valid }), { status: 200 });
+      }) as typeof fetch;
+      try {
+        const result = await verify(await pack({ hmac }), () => Promise.reject(new Error('must not be asked')));
+        expect(asked).toEqual([{ url: '/api/export/verify', signature: hmac }]);
+        return result;
+      } finally {
+        globalThis.fetch = realFetch;
+      }
+    };
+    const good = await verdict(true);
+    expect(good.ed25519?.state).toBe('not-present');
+    expect([good.signatureValid, good.status]).toEqual([true, 'authentic']);
+    const bad = await verdict(false);
+    expect([bad.signatureValid, bad.status]).toEqual([false, 'failed']);
   });
 
   test('a changed file still fails, whatever the signature says', async () => {
