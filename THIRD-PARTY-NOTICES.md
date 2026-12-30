@@ -169,6 +169,39 @@ Commons Attribution 3.0 Unported License
 `tests/fixtures/bpmn-miwg/`, unchanged, next to the upstream licence notice. They
 are never served or bundled.
 
+## Business glossary (single terms and word pairs)
+
+The business glossary (`lib/business-language/glossary-public.data.ts` and
+`glossary-names.data.ts`, written by `scripts/glossary/import-terms.ts`) holds
+business terms, other names for them and German-English word pairs. Part of them
+rests on general professional usage, part was found in the public sources below,
+read on 30.12.2026. **Changes:** only single terms and word pairs were taken,
+selected and assigned to process areas; no sentence and no definition is included.
+No source endorses Clean-Core.io or the way it uses the terms.
+
+- **Legal acts of the European Union**, English and German text, © European Union,
+  from the Publications Office of the European Union
+  (http://publications.europa.eu), reused under the Creative Commons Attribution
+  4.0 International License (CC BY 4.0,
+  https://creativecommons.org/licenses/by/4.0/): Directives 2006/112/EC, 2011/7/EU,
+  2013/34/EU, 2014/24/EU, 2014/55/EU, (EU) 2015/2366, (EU) 2018/851, (EU) 2019/944
+  and (EU) 2022/2464; Regulations (EC) 1221/2009, (EU) 1169/2011, (EU) 260/2012,
+  (EU) 952/2013 and (EU) 2015/2447.
+- **German statutes and ordinances** from https://www.gesetze-im-internet.de —
+  official works without copyright (section 5(1) UrhG).
+- **OASIS Universal Business Language 2.4**
+  (https://docs.oasis-open.org/ubl/UBL-2.4.html), © OASIS Open. All Rights Reserved.
+  Names of business documents and their parts only.
+- **US Federal Acquisition Regulation** (https://www.acquisition.gov/far/) — a work
+  of the US government.
+- **O*NET**: This glossary uses terms from the O*NET 31.1 Database by the U.S.
+  Department of Labor, Employment and Training Administration (USDOL/ETA)
+  (https://www.onetcenter.org/database.html). Used under the CC BY 4.0 license
+  (https://creativecommons.org/licenses/by/4.0/). O*NET is a trademark of USDOL/ETA.
+  Terms were selected and explained anew.
+- **SAP Cloudification Repository** — words inside the names of released objects;
+  licence as stated at the top of this file.
+
 ## Trademarks
 
 SAP, S/4HANA, ABAP and other SAP product and service names are trademarks or

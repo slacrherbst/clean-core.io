@@ -1611,3 +1611,274 @@ export function businessValueOf(field: string, value: string): string | undefine
 
 /** Keys that stand twice in the data — an error (`tests/engine-390-language.spec.ts`). */
 export const DUPLICATE_FIELD_ROWS: readonly string[] = rows.map((r) => r[0]).filter((k, i, all) => all.indexOf(k) !== i);
+
+/** Fields added for engine 3.9.1. Same format and provenance. */
+const ROWS_391 = `
+validto|end of validity|ends of validity
+validfrom|start of validity|starts of validity
+adat|reading date
+ahnr|request number
+abrvw|usage of the item
+aktnr|promotion
+andat|creation date
+anfnr|request for quotation
+aplfl|sequence
+ardau|duration
+arbei|work
+aufps|order item
+avprs|average price
+bahns|railway station
+bankk|bank key
+beikz|provided by the customer
+blckd|blocked
+bnddt|quotation valid-to date
+bsgru|reason for ordering
+bztxt|district
+cumlm|quantity in the interval
+empfb|receiving plant
+empst|receiving point
+expirydate|expiry date
+faksp|billing block of the item
+fixkz|fixed
+gueab|valid-from date
+instn|installation
+katr1|customer attribute 1
+katr2|customer attribute 2
+katr3|customer attribute 3
+katr4|customer attribute 4
+katr5|customer attribute 5
+klabc|customer classification
+klmeng|confirmed quantity
+kobli|commitments
+lfmng|minimum delivery quantity
+lichn|supplier batch
+lifsp|delivery block of the schedule line
+losmg|lot size
+manum|task number
+mbdat|material availability date
+mfrgr|material freight group
+obknr|object list number
+panum|package number
+prdha|product hierarchy
+pruefl|inspection lot
+qmgrp|code group
+qmcod|damage code
+qndat|notification completion date
+raube|storage condition
+refdt|reference date
+rfposnr|reference item
+ruest|setup time
+schzw|payment method
+shtyp|shipment type
+spdnr|carrier
+swenr|building complex
+tdlnr|carrier
+tempb|temperature condition
+terms|terms of delivery
+umvkz|sales unit numerator
+umvkn|sales unit denominator
+wertn|value
+wmeng|requested quantity
+ztext|text
+zukri|allocation criterion
+stoff|hazardous substance number
+gefst|hazardous substance
+xchar|batch management required
+sernp|serial number profile
+lgbkz|storage section
+eprio|withdrawal priority
+stprs|standard price
+verpr|moving average price
+salk3|stock value
+lbkum|valued stock
+umlmc|stock in transfer
+speme|blocked stock
+insme|stock in quality inspection
+einme|restricted stock
+retme|returns stock
+trame|stock in transit
+bstmg|order quantity
+wemng|received quantity
+remng|invoiced quantity
+rueck|confirmation number
+rmzhl|confirmation counter
+lmnga|confirmed yield
+xmnga|scrap quantity
+rmnga|rework quantity
+ism01|confirmed activity 1
+gmnga|total confirmed yield
+gmein|unit of the order
+glvor|business transaction
+stgrd|reversal reason
+awsys|source system
+rassc|trading partner
+hslvt|balance carried forward
+racct|G/L account
+gkoar|type of the offsetting account
+spgrp|price block
+spgrm|quantity block
+spgrt|date block
+spgrg|order price quantity block
+spgrq|quality inspection block
+lst_actdt|actual date
+umdat|rescheduling date
+auskt|exception message
+auffx|firmed
+gsmng|planned quantity
+bstmi|minimum lot size
+bstma|maximum lot size
+bstfe|fixed lot size
+bstrf|rounding value
+mabst|maximum stock level
+plzyk|planning cycle
+beskz|procurement type
+sobsl|special procurement
+fhori|scheduling margin key
+wzeit|total replenishment lead time
+dzeit|in-house production time
+webaz|goods receipt processing time
+pkbst|kanban status
+pknum|control cycle
+behaz|number of kanban bins
+behmg|quantity per kanban
+payend|end of the payment
+dar01|date
+plmin|quantity sign
+vbtyp_n|category of the following document
+vbtyp_v|category of the preceding document
+aenst|change status
+sumid|total qualifier
+cdchgid|change type
+attyp|material category
+auldt|sold on
+usrc1|user field 1
+usrc2|user field 2
+usrd1|user date 1
+xrech|invoice
+poart|item type
+abgru|reason for rejection
+perfk|invoicing schedule
+zwende|end of use
+posid|WBS element
+prart|project type
+pspnr|WBS element
+objnr|status object
+stat|status
+inact|inactive
+warpl|maintenance plan
+wapos|maintenance item
+abnum|call number
+nplda|planned date
+horda|call date
+termk|scheduling indicator
+eqart|type of the technical object
+ingrp|planner group
+iwerk|maintenance planning plant
+swerk|maintenance plant
+stort|location
+msgrp|room
+beber|plant section
+abckz|criticality
+datab|valid-from date
+datbi|valid-to date
+kbetr|condition amount
+konwa|condition currency
+kpein|condition pricing unit
+knumh|condition record
+kschl|condition type
+kappl|application
+kotabnr|condition table
+bonus|bonus
+boart|agreement type
+abrex|external description of the agreement
+stceg|VAT registration number
+stcd1|tax number 1
+stcd2|tax number 2
+xegld|EU member state
+gsber|business area
+segment|segment
+prctr|profit center
+fkber|functional area
+geber|fund
+fistl|funds center
+fipex|commitment item
+grant_nbr|grant
+augdt|clearing date
+augbl|clearing document
+zfbdt|baseline date for payment
+zbd1t|days for cash discount 1
+zbd2t|days for cash discount 2
+zbd3t|net payment days
+zbd1p|cash discount percentage 1
+zbd2p|cash discount percentage 2
+skfbt|amount eligible for cash discount
+sknto|cash discount amount
+wskto|cash discount amount
+mansp|dunning block
+manst|dunning level
+madat|last dunning date
+mahns|dunning level
+maber|dunning area
+zlspr|payment block
+zlsch|payment method
+hbkid|house bank
+hktid|bank account
+bvtyp|partner bank type
+rebzg|invoice reference
+umskz|special G/L indicator
+umsks|special G/L transaction class
+bstat|document status
+stblg|reversal document
+stjah|year of the reversal document
+xreversal|reversal
+usnam|user
+tcode|transaction
+cpudt|entry date
+cputm|entry time
+aedat|change date
+ernam|created by
+erdat|creation date
+erzet|creation time
+aenam|changed by
+laeda|last change date
+lvorm|deletion flag
+loekz|deletion indicator
+elikz|delivery completed
+erekz|final invoice
+wepos|goods receipt expected
+repos|invoice expected
+webre|invoice verification based on goods receipts
+xersy|evaluated receipt settlement
+frgke|release status
+frgzu|release state
+frggr|release group
+frgsx|release strategy
+procstat|processing status
+memory|incomplete
+uebto|overdelivery tolerance
+untto|underdelivery tolerance
+uebtk|unlimited overdelivery
+bednr|requirement tracking number
+afnam|requisitioner
+banfn|purchase requisition
+bnfpo|requisition item
+ekgrp|purchasing group
+ekorg|purchasing organization
+infnr|purchasing info record
+idnlf|supplier material number
+konnr|contract
+ktpnr|contract item
+etenr|schedule line
+eindt|delivery date
+slfdt|statistical delivery date
+mahnz|number of reminders
+`;
+
+export const BUSINESS_FIELDS_391: Readonly<Record<string, FieldTerm>> = Object.freeze(Object.fromEntries(
+  parseRows(ROWS_391).filter(([key]) => !own(BUSINESS_FIELDS, key)).map(([key, singular, plural]) => [key, { singular, plural: plural || pluralOf(singular) }]),
+));
+
+/** The word for a field only engine 3.9.1 reads. */
+export function businessFieldOf391(field: string): FieldTerm | undefined {
+  return own(BUSINESS_FIELDS_391, field.trim().toLowerCase());
+}
