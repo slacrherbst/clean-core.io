@@ -362,7 +362,7 @@ export function AskList({
   items,
   children,
 }: {
-  items: ReadonlyArray<{ title: string; text: React.ReactNode; mark?: React.ReactNode; who?: { icon: React.ReactNode; title: string; text?: string }; side?: React.ReactNode }>;
+  items: ReadonlyArray<{ title: string; text: React.ReactNode; mark?: React.ReactNode; who?: { icon: React.ReactNode; title: string; text?: React.ReactNode }; side?: React.ReactNode }>;
   children?: React.ReactNode;
 }) {
   return (

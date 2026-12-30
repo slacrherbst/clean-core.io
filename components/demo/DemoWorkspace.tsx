@@ -2,11 +2,11 @@
 
 import { useState } from 'react';
 import Link from 'next/link';
-import { ArrowRight } from 'lucide-react';
+import { ArrowRight, PencilLine } from 'lucide-react';
+import { SourceDialog, UiButton } from '@/components/ui393';
 import StageHeader from '@/components/StageHeader';
 import StageFrame from '@/components/StageFrame';
 import DemoTesting from '@/components/demo/DemoTesting';
-import CcLinkButton from '@/components/cc/LinkButton';
 import CcAnchor from '@/components/cc/Anchor';
 import CcMessageStrip from '@/components/cc/MessageStrip';
 import CcTable from '@/components/cc/Table';
@@ -155,21 +155,38 @@ function Transformation({ demo }: { demo: DemoProject }) {
   return (
     <div data-testid="demo-plan">
       <TransformationObjectPage
+        eyebrow={`What would become of ${DEMO_SOURCE_FILE.replace(/\.abap$/i, '')}?`}
         findings={reachedFindings(demo.analyze.findings, APP_VERSION)}
         coverage={demo.analyze.coverage}
         track={track}
         codeKind={track === 'side-by-side' ? 'Node.js (TypeScript)' : 'ABAP Cloud (RAP)'}
         files={null}
         program={DEMO_SOURCE_FILE.replace(/\.abap$/i, '')}
-        openSignOffs={null}
+        legacySource={demo.analyze.source}
+        engineVersion={APP_VERSION}
         hrefOf={(action) => (action === 'business' ? '/demo/analyze?view=business' : `/demo/${action}`)}
         action={
-          <CcLinkButton variant="primary" href="/dashboard" icon={<ArrowRight size={16} aria-hidden={true} />}>
-            Upload your own program
-          </CcLinkButton>
+          <UiButton account variant="primary" icon={<PencilLine size={20} aria-hidden={true} />}>
+            Write the draft
+          </UiButton>
         }
-        actionNote="Free. Your code stays in your project."
+        actionNote="A language model writes it in a project of your own. Free, and your code stays in your project."
+        closing={{
+          title: 'Next: describe it in words',
+          text: 'Documentation explains the old program in a text your team can keep. It does not need the draft.',
+          actions: (
+            <>
+              <UiButton href="/demo/design" variant="secondary">
+                Back to Design
+              </UiButton>
+              <UiButton href="/demo/documentation" variant="primary" iconEnd={<ArrowRight size={20} aria-hidden={true} />}>
+                Go to Documentation
+              </UiButton>
+            </>
+          ),
+        }}
       />
+      <SourceDialog source={demo.analyze.source} fileName={DEMO_SOURCE_FILE} />
     </div>
   );
 }
