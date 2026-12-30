@@ -63,6 +63,7 @@ import { detectFindings } from '@/lib/abap/findings-detector';
 import { buildClassModel } from '@/lib/abap/class-model-resolver';
 import StageHeader from '@/components/StageHeader';
 import StageFrame from '@/components/StageFrame';
+import { READ_THE_DECISION, WAITING_FOR_OWNER } from '@/lib/next-step-rule';
 import { workflowSteps, staleness, previousBasis, generationPrerequisites } from '@/lib/workflow-steps';
 import { designOnOpen } from '@/lib/design-on-open';
 import StaleNotice from '@/components/StaleNotice';
@@ -1410,6 +1411,13 @@ ${DESIGN_ANSWER_REMINDER}`;
         />
       ) : null,
     olderForm: decision.case === 'rebuild' && olderForm,
+    // Read, and nothing on record: the same step as the tool row marks (`lib/next-step-rule.ts`).
+    decideFirst:
+      decisionRead.state === 'ready' && decision.case === 'none'
+        ? isOwner
+          ? { text: 'First comes the decision: keep, rebuild, move or retire.', label: 'Take the decision' }
+          : { text: `${WAITING_FOR_OWNER}.`, label: READ_THE_DECISION }
+        : null,
     readerNote: project && !isOwner ? wt('input.ownerOnly') : null,
   };
 

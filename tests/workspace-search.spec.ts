@@ -1,3 +1,4 @@
+import { openFold } from './helpers/folds';
 import { test, expect, type Page } from './helpers/test';
 import { AUTOMATIC_WORDING_REFUSAL, isAutomaticWordingCall } from './helpers/automatic-model-calls';
 import fs from 'fs';
@@ -880,6 +881,8 @@ test.describe('a Fachwort in the answer carries the glossary with it', () => {
     await page.goto(`/project/${acct.projectId}/analyze?view=it`, { waitUntil: 'domcontentloaded' });
     const card = page.locator('#analyze-route');
     await expect(card).toBeVisible({ timeout: 90000 });
+    // The route is explained in its own fold since 3.9.3.
+    await openFold(page, '#analyze-route [data-glossary-term]');
 
     const term = card.locator('[data-glossary-term]').first();
     await expect(term, 'the Fachwort in the route carries no glossary trigger').toBeVisible({ timeout: 60000 });

@@ -21,6 +21,10 @@ import { TERMS_VERSION } from '../lib/constants';
  * an invited reader waiting for the owner's decision, and a Keep chosen before 3.5.4 with a design built that is
  * recorded, never sent to Design. At 390 and 1440 px.
  *
+ * Release 3.9.3 (ADR-153): a page of the screen kit has no bar. The same table is said there by the tool row's "Next" tag
+ * and by the closing card's main button; the bar stays on the tool pages without an opening card, such as Design's
+ * requirements. Every state is asserted at all three.
+ *
  * `NEXT_STEP_SHOTS` (a directory) keeps a screenshot of the bar in six of the states, at both widths.
  */
 const SHOTS = process.env.NEXT_STEP_SHOTS ?? null;
@@ -43,6 +47,28 @@ const DESIGN_JSON = JSON.stringify({
   roadmap: [{ phase: 'Phase 1', title: 'RAP', deliverables: ['BO'] }],
 });
 const READER_PASSWORD = 'NextStepReader123!';
+
+/** Design's requirements workspace: a tool page without an opening card, so it carries the bar. It stands on Design. */
+const BAR_PAGE = 'design/requirements';
+const closing = (page: Page) => page.locator('[data-u3-closing]');
+const mainWay = (page: Page) => closing(page).locator('a[data-cc-button="primary"]');
+
+/** What the tool row marks as next: a tool, `decide`, or nothing. One mark at most, and never the page itself. */
+async function tagged(page: Page, next: string | null) {
+  await expect(page.locator('[data-stage-tools-group-next]'), `the row marks ${next ?? 'nothing'}`).toHaveCount(next === 'decide' ? 1 : 0, { timeout: 60_000 });
+  const tools = page.locator('a[data-workspace-tool-next]');
+  await expect(tools).toHaveCount(next === null || next === 'decide' ? 0 : 1, { timeout: 60_000 });
+  if (next !== null && next !== 'decide') await expect(tools).toHaveAttribute('data-workspace-tool', next);
+}
+
+/** Opens a page of the screen kit and waits for its closing card. The bar is not on it. */
+async function openTool(page: Page, projectId: string, tool: string) {
+  await page.goto(`/project/${projectId}/${tool}`, { waitUntil: 'domcontentloaded' });
+  await expect(closing(page)).toBeVisible({ timeout: 120_000 });
+  await expect(bar(page)).toHaveCount(0);
+  const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+  expect(overflow).toBeLessThanOrEqual(1);
+}
 
 const bar = (page: Page) => page.locator('[data-next-step-bar]');
 
@@ -125,30 +151,45 @@ test.describe('the next-step bar, rendered, along a Rebuild', () => {
     // 1. Analysed, no decision: the decision, and the tool row tags the "Decide ›" group, not a tool.
     for (const width of WIDTHS) {
       await page.setViewportSize({ width, height: width === 390 ? 844 : 900 });
-      await openBar(page, id, 'design', 'decide');
+      await openBar(page, id, BAR_PAGE, 'decide');
       await expect(bar(page).locator('[data-next-step-target]')).toHaveText('Decide: keep, rebuild, move or retire');
       await expect(bar(page).locator('[data-next-step-target]')).toHaveAttribute('href', `/project/${id}/redesign#decide`);
-      await expect(page.locator('[data-stage-tools-group-open][data-stage-tools-group-next]')).toHaveCount(1);
-      await expect(page.locator('a[data-workspace-tool-next]')).toHaveCount(0);
+      await tagged(page, 'decide');
       await barHolds(page, 'design');
+      // Design itself: every view ends with the decision, before the new code and before the design is written.
+      for (const view of ['business', 'it', 'management']) {
+        await openTool(page, id, `design?view=${view}`);
+        await tagged(page, 'decide');
+        await expect(mainWay(page)).toHaveText('Take the decision', { timeout: 60_000 });
+        await expect(mainWay(page)).toHaveAttribute('href', `/project/${id}/redesign#decide`);
+      }
+      await openTool(page, id, 'tco');
+      await tagged(page, 'decide');
+      await expect(mainWay(page)).toHaveText('Go to Decide');
+      await expect(mainWay(page)).toHaveAttribute('href', `/project/${id}/redesign#decide`);
       await shoot(page, `1-decide-on-design-${width}`);
     }
 
     // 2. Rebuild recorded, no design: Write the design, where Design asks its questions; on Design, what follows it.
     await decide(request, id, token, 'rebuild');
     await page.setViewportSize({ width: 1440, height: 900 });
-    await openBar(page, id, 'tco', 'write-design');
-    await expect(bar(page).locator('[data-next-step-target]')).toHaveText('Write the design');
-    await expect(bar(page).locator('[data-next-step-target]')).toHaveAttribute('href', `/project/${id}/design?view=business#design-questions`);
-    await expect(page.locator('a[data-workspace-tool="design"][data-workspace-tool-next]')).toHaveCount(1);
-    await barHolds(page, 'tco');
-    await openBar(page, id, 'design', 'generate');
+    await openTool(page, id, 'tco');
+    await tagged(page, 'design');
+    await expect(mainWay(page)).toHaveText('Open Design');
+    await expect(mainWay(page)).toHaveAttribute('href', new RegExp(`^/project/${id}/design`));
+    // On Design the step is this page: the closing card leads to where the design is written, and the row marks nothing.
+    await openTool(page, id, 'design');
+    await tagged(page, null);
+    await expect(mainWay(page)).toHaveText('Write the design', { timeout: 60_000 });
+    await expect(mainWay(page)).toHaveAttribute('href', `/project/${id}/design?view=it#design-document`);
+    // The bar on Design's requirements says what follows Design.
+    await openBar(page, id, BAR_PAGE, 'generate');
     await expect(bar(page)).toContainText('After this page');
     await expect(bar(page).locator('[data-next-step-target]')).toHaveText('Generate the code');
     for (const width of WIDTHS) {
       await page.setViewportSize({ width, height: width === 390 ? 844 : 900 });
-      await openBar(page, id, 'tco', 'write-design');
-      await barHolds(page, 'tco');
+      await openTool(page, id, 'tco');
+      await tagged(page, 'design');
       await shoot(page, `2-write-design-on-economics-${width}`);
     }
 
@@ -158,21 +199,21 @@ test.describe('the next-step bar, rendered, along a Rebuild', () => {
     // with its need "not determined", stays current (owner decision 03.12.2026): no "Decide again" here.
     for (const width of WIDTHS) {
       await page.setViewportSize({ width, height: width === 390 ? 844 : 900 });
-      await openBar(page, id, 'documentation', 'generate');
-      await expect(bar(page).locator('[data-next-step-target]')).toHaveText('Generate the code');
-      await expect(bar(page).locator('[data-next-step-target]')).toHaveAttribute('href', `/project/${id}/transformation`);
-      await barHolds(page, 'documentation');
+      await openTool(page, id, 'documentation');
+      await tagged(page, 'transformation');
+      await expect(mainWay(page)).toHaveText('Generate the code', { timeout: 60_000 });
+      await expect(mainWay(page)).toHaveAttribute('href', `/project/${id}/transformation`);
+      await expect(closing(page).getByRole('link', { name: 'Open Testing' })).toHaveAttribute('data-cc-button', 'secondary');
       await shoot(page, `3-generate-on-documentation-${width}`);
     }
     await page.setViewportSize({ width: 1440, height: 900 });
-    // On Transformation, the next step is this page: the bar names what follows it. Opening Documentation above may
-    // have written its process description already (it runs without a model on open), so what follows is the
-    // documentation or, with it on record, the tests.
-    await page.goto(`/project/${id}/transformation`, { waitUntil: 'domcontentloaded' });
-    await expect(bar(page)).toHaveAttribute('data-next-step-kind', /^(write-docs|prepare-tests)$/, { timeout: 120_000 });
-    await expect(bar(page)).toContainText('After this page');
-    await expect(bar(page).locator('[data-next-step-target]')).toHaveText(/^(Write the documentation|Prepare the tests)$/);
-    await barHolds(page, 'transformation');
+    // On Transformation, the next step is this page: its closing card names what follows it. Opening Documentation above
+    // may have written its process description already (it runs without a model on open), so what follows is the
+    // documentation or, with it on record, the tests; without a draft the card leads to the text of the program.
+    await openTool(page, id, 'transformation');
+    await tagged(page, null);
+    await expect(mainWay(page)).toHaveAttribute('data-transformation-next', /^(write-docs|prepare-tests)$/, { timeout: 60_000 });
+    await expect(mainWay(page)).toHaveAttribute('href', `/project/${id}/documentation`);
 
     // 4. Code, documentation and a passed run on record: the hand-over, instead of no bar at all.
     const stored = await adminGetDoc('projects', id);
@@ -188,19 +229,24 @@ test.describe('the next-step bar, rendered, along a Rebuild', () => {
       status: 'completed',
       testRunReceipt: receiptFor(executed as never),
     });
-    await openBar(page, id, 'design', 'hand-over');
+    await openBar(page, id, BAR_PAGE, 'hand-over');
+    await tagged(page, 'delivery');
     await expect(bar(page).locator('[data-next-step-target]')).toHaveText('Hand over the package');
     await expect(bar(page).locator('[data-next-step-target]')).toHaveAttribute('href', `/project/${id}/delivery`);
     for (const width of WIDTHS) {
       await page.setViewportSize({ width, height: width === 390 ? 844 : 900 });
-      await openBar(page, id, 'testing', 'hand-over');
-      await barHolds(page, 'testing');
+      await openTool(page, id, 'testing');
+      await tagged(page, 'delivery');
+      await expect(mainWay(page)).toHaveAttribute('data-testing-next', 'hand-over', { timeout: 60_000 });
+      await expect(mainWay(page)).toHaveText('Hand over the package');
+      await expect(mainWay(page)).toHaveAttribute('href', `/project/${id}/delivery`);
       await shoot(page, `4-hand-over-on-testing-${width}`);
     }
-    // On Delivery itself the bar does not point to Delivery: nothing follows the hand-over.
-    await openBar(page, id, 'delivery', 'nothing-after');
-    await expect(bar(page).locator('[data-next-step-line]')).toHaveText('Nothing else is open after this page.');
-    await expect(bar(page).locator('[data-next-step-target]')).toHaveCount(0);
+    // On Delivery itself nothing follows the hand-over: no mark, and no way on in the closing card to any tool.
+    await openTool(page, id, 'delivery');
+    await tagged(page, null);
+    await expect(closing(page).getByRole('heading')).toHaveText('Let others look at it');
+    await expect(closing(page).locator('a[href]')).toHaveCount(0);
   });
 });
 
@@ -239,14 +285,22 @@ test.describe('the next-step bar, rendered: a reader waits, a Retire is done, a 
     await page.waitForURL(`**/project/${id}**`, { timeout: 60_000 });
     for (const width of WIDTHS) {
       await page.setViewportSize({ width, height: width === 390 ? 844 : 900 });
-      await openBar(page, id, 'design', 'decide');
+      await openBar(page, id, BAR_PAGE, 'decide');
       await expect(bar(page)).toHaveAttribute('data-next-step-reader', '');
       await expect(bar(page).locator('[data-next-step-line]')).toHaveText('Waiting for the owner’s decision');
       await expect(bar(page).locator('[data-next-step-target]')).toHaveText('Read the decision');
       await expect(bar(page)).not.toContainText('Decide: keep, rebuild, move or retire');
       // A quiet step tags nothing in the tool row.
-      await expect(page.locator('[data-stage-tools-group-next]')).toHaveCount(0);
+      await tagged(page, null);
       await barHolds(page, 'design');
+      for (const view of ['business', 'it', 'management']) {
+        await openTool(page, id, `design?view=${view}`);
+        await expect(closing(page)).toContainText('Waiting for the owner’s decision.', { timeout: 60_000 });
+        await expect(mainWay(page)).toHaveText('Read the decision');
+        await expect(mainWay(page)).toHaveAttribute('href', `/project/${id}/redesign#decide`);
+        await expect(page.getByText('Take the decision')).toHaveCount(0);
+        await tagged(page, null);
+      }
       await shoot(page, `5-reader-waits-on-design-${width}`);
     }
 
@@ -258,19 +312,29 @@ test.describe('the next-step bar, rendered: a reader waits, a Retire is done, a 
     await signInThroughForm(page, seeded);
     for (const width of WIDTHS) {
       await page.setViewportSize({ width, height: width === 390 ? 844 : 900 });
-      await openBar(page, id, 'design', 'done-nothing');
+      await openBar(page, id, BAR_PAGE, 'done-nothing');
       await expect(bar(page).locator('[data-next-step-line]')).toHaveText('Done: Retire builds nothing');
       await expect(bar(page).locator('[data-next-step-target]')).toHaveText('Open the decision');
       await expect(bar(page).locator('[data-next-step-target]')).toHaveAttribute('href', `/project/${id}/redesign#decide`);
       await expect(bar(page).locator('[data-next-step-target]')).toHaveAttribute('data-cc-button', 'ghost');
       await barHolds(page, 'design');
-      // Design asks for no price either: Economics is a quiet link beside the decision, not a button.
-      await expect(page.locator('[data-economics-guard-rail-quiet]')).toHaveText('Economics');
-      await expect(page.getByRole('link', { name: 'Price it in Economics' })).toHaveCount(0);
+      // Design ends with the decision on record, and asks for no price and no code either.
+      await openTool(page, id, 'design');
+      await expect(closing(page).getByRole('heading')).toHaveText('Nothing to build on this way.', { timeout: 60_000 });
+      await expect(mainWay(page)).toHaveText('Open Decide');
+      await expect(mainWay(page)).toHaveAttribute('href', `/project/${id}/redesign#decide`);
+      await expect(closing(page).locator('a[href*="/tco"], a[href*="/transformation"]')).toHaveCount(0);
       await shoot(page, `6-retire-done-on-design-${width}`);
     }
-    for (const tool of ['tco', 'transformation', 'testing', 'delivery']) {
-      await openBar(page, id, tool, 'done-nothing');
+    for (const tool of ['tco', 'design', 'transformation', 'documentation', 'testing', 'delivery']) {
+      await openTool(page, id, tool);
+      await tagged(page, null);
+      if (tool === 'tco') await expect(page.locator('[data-economics-where-next-after]')).toContainText('Retire is decided and builds nothing: no tool follows.');
+      if (tool === 'documentation') {
+        await expect(closing(page)).toContainText('Done: Retire builds nothing.', { timeout: 60_000 });
+        await expect(closing(page).getByRole('link', { name: 'Open the decision' })).toHaveAttribute('href', `/project/${id}/redesign#decide`);
+        await expect(mainWay(page)).toHaveCount(0);
+      }
     }
   });
 
@@ -299,7 +363,7 @@ test.describe('the next-step bar, rendered: a reader waits, a Retire is done, a 
     // The owner, signed in: the decision is the owner's action.
     await page.setViewportSize({ width: 1440, height: 900 });
     await signInThroughForm(page, seeded);
-    await openBar(page, id, 'design', 'decide');
+    await openBar(page, id, BAR_PAGE, 'decide');
     await expect(bar(page)).not.toHaveAttribute('data-next-step-reader', '');
     await expect(bar(page).locator('[data-next-step-target]')).toHaveText('Decide: keep, rebuild, move or retire');
 
@@ -314,7 +378,7 @@ test.describe('the next-step bar, rendered: a reader waits, a Retire is done, a 
     await page.waitForURL(`**/project/${id}**`, { timeout: 60_000 });
 
     // The reader's own read names the step: waiting for the owner, never the owner's action held from before.
-    await openBar(page, id, 'design', 'decide');
+    await openBar(page, id, BAR_PAGE, 'decide');
     await expect(bar(page)).toHaveAttribute('data-next-step-reader', '');
     await expect(bar(page).locator('[data-next-step-line]')).toHaveText('Waiting for the owner’s decision');
     await expect(bar(page).locator('[data-next-step-target]')).toHaveText('Read the decision');
@@ -328,10 +392,17 @@ test.describe('the next-step bar, rendered: a reader waits, a Retire is done, a 
     await adminMergeDoc('projects', seeded.projectId, { targetArchitecture: 'keep', approvedByArchitect: true, solutionDesign: '# Keep as is\n' });
     await page.setViewportSize({ width: 1440, height: 900 });
     await signInThroughForm(page, seeded);
+    await openBar(page, seeded.projectId, BAR_PAGE, 'record');
+    await expect(bar(page).locator('[data-next-step-target]')).toHaveText('Record the decision');
+    await expect(bar(page).locator('[data-next-step-target]')).toHaveAttribute('href', `/project/${seeded.projectId}/redesign#decide`);
     for (const tool of ['design', 'transformation', 'tco']) {
-      await openBar(page, seeded.projectId, tool, 'record');
-      await expect(bar(page).locator('[data-next-step-target]')).toHaveText('Record the decision');
-      await expect(bar(page).locator('[data-next-step-target]')).toHaveAttribute('href', `/project/${seeded.projectId}/redesign#decide`);
+      await openTool(page, seeded.projectId, tool);
+      await tagged(page, 'decide');
+      if (tool === 'design') {
+        await expect(mainWay(page)).toHaveText('Open Decide', { timeout: 60_000 });
+        await expect(mainWay(page)).toHaveAttribute('href', `/project/${seeded.projectId}/redesign#decide`);
+      }
+      if (tool === 'tco') await expect(page.locator('[data-economics-where-next-after]')).toContainText('Keep is chosen, not recorded yet: record it in Decide.');
     }
   });
 });

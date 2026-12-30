@@ -536,11 +536,19 @@ export default function DesignIt({ ctx, board, decisions }: { ctx: DesignViewCon
 
       <Closing
         title={!build ? 'Nothing to build on this way.' : decisions.length > 0 ? `The draft can start with ${plural(decisions.length, 'open decision', 'open decisions')}.` : 'The draft can start.'}
+        note={build ? screen.decideFirst?.text : undefined}
         text={!build ? 'The way is recorded on the Decide page.' : decisions.length > 0 ? 'Each stays an empty method in the access layer, with its old line in the comment.' : 'The access still has to be linked in your system.'}
         actions={
-          <UiButton href={build ? hrefs.build : hrefs.decide} variant="primary" iconEnd={<ArrowRight aria-hidden={true} />}>
-            {build ? 'Go to the new code' : 'Open Decide'}
-          </UiButton>
+          <>
+            <UiButton href={build ? hrefs.build : hrefs.decide} variant={build && screen.decideFirst ? 'secondary' : 'primary'} iconEnd={<ArrowRight aria-hidden={true} />}>
+              {build ? 'Go to the new code' : 'Open Decide'}
+            </UiButton>
+            {build && screen.decideFirst ? (
+              <UiButton href={hrefs.decide} variant="primary" iconEnd={<ArrowRight aria-hidden={true} />} data-design-decide-first="">
+                {screen.decideFirst.label}
+              </UiButton>
+            ) : null}
+          </>
         }
       />
       <FootNotes items={['Levels from the SAP catalog. Every successor has to be confirmed for your release.', 'Nothing here was activated in an SAP system.']} />

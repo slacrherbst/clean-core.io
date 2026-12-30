@@ -21,7 +21,7 @@ import DemoWalkThrough from '@/components/demo/DemoWalkThrough';
 import ReviewTasks, { reviewTasksTitle } from '@/components/ReviewTasks';
 import StageFrame from '@/components/StageFrame';
 import StageHeader from '@/components/StageHeader';
-import { Actions, jumpTo, showLines, SourceDialog, UiButton } from '@/components/ui393';
+import { Actions, jumpTo, Pill, showLines, SourceDialog, UiButton } from '@/components/ui393';
 import { DdicTypesCard } from '@/components/workspace/ItAnswers';
 import OpenQuestions from '@/components/workspace/OpenQuestions';
 import type { TourMove } from '@/components/workspace/ProcessTour';
@@ -191,6 +191,7 @@ function It({ data }: { data: DemoAnalyzeData }) {
     <>
       <ItView
         data={it.view}
+        stand={<Pill>Demo, never signed</Pill>}
         glance={it.glance}
         source={source}
         objectsState="ready"
@@ -198,14 +199,14 @@ function It({ data }: { data: DemoAnalyzeData }) {
         sequence={it.sequence}
         risks={it.risks}
         scoreDetail={
-          <div className="flex flex-col gap-4" data-analyze-it-provenance="">
+          <div className="flex flex-col gap-4" data-analyze-it-provenance="" data-analysis-meta="">
             <div data-analyze-score-value={String(score)}>
               <ScoreScale score={score} />
             </div>
             <ScoreDeductions bare score={score} breakdown={breakdown} model={it.model} edition={deployment} signedLabel="Clean Core Score of the example" onOpenLine={showLines} questionsHref={null} rerunHref={null} />
             <EditionRule score={score} edition={deployment} freeWrites={breakdown.freeOwnTableWrites} other={other} engine={APP_VERSION} />
             <p className="u3-sub break-words" data-score-run="">
-              {`No signed run: a demo is never signed. Engine ${APP_VERSION}, catalog ${catalogForReader(data.catalogVersion)}, ${TARGET_EDITION_NAMES[deployment]} assumed. No model was involved.`}
+              {`No signed run: a demo is never signed. Engine ${APP_VERSION}, catalog ${catalogForReader(data.catalogVersion)}, ${TARGET_EDITION_NAMES[deployment]} assumed. ${fileName}, ${data.lines} lines. No model was involved.`}
             </p>
             <Actions>
               <UiButton onClick={() => setExplained(true)}>How it is computed</UiButton>
@@ -292,6 +293,7 @@ function Management({ data }: { data: DemoAnalyzeData }) {
       consequences={m.consequences}
       risks={m.risks}
       distance={m.distance}
+      levels={m.levels}
       needs={m.needs}
       stillOpen={m.stillOpen}
       next={{ href: demoRedesignHref('decide'), label: 'Decide what happens to it', note: DECIDE_NOTE, kind: 'decide' }}

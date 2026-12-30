@@ -217,6 +217,7 @@ export default function DesignManagement({ ctx, board, decisions }: { ctx: Desig
 
       <Closing
         title={outside ? 'Next: correct the figures.' : decided ? 'Next: settle what is open.' : 'Next: choose the way.'}
+        note={screen.readerNote ? screen.decideFirst?.text : undefined}
         text={outside ? 'Economics shows what changed since the decision.' : decided ? 'The decision stands on the Decide page, with its figures and its date.' : build ? 'Decide puts the four ways side by side and records your choice. The target is confirmed there, not here.' : 'You are looking at another way than the rebuild. Decide compares all four.'}
         actions={
           <>
@@ -224,7 +225,7 @@ export default function DesignManagement({ ctx, board, decisions }: { ctx: Desig
               Print for the meeting
             </UiButton>
             <UiButton href={outside ? hrefs.economics : hrefs.decide} variant="primary" iconEnd={<ArrowRight aria-hidden={true} />}>
-              {outside ? 'Go to Economics' : 'Go to Decide'}
+              {outside ? 'Go to Economics' : (screen.decideFirst?.label ?? 'Go to Decide')}
             </UiButton>
           </>
         }
