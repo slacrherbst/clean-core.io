@@ -26,15 +26,14 @@ import CcDisclosure from '@/components/cc/Disclosure';
 import { provenance } from '@/lib/provenance';
 // The runner executes against mocks only, so a pass is "Demonstrated · mock", never "Proven".
 const RUNNER_PASS = provenance('demonstrated-mock').label;
-import nextDynamic from 'next/dynamic';
 import Link from 'next/link';
 import { clsx } from 'clsx';
 import StageFooter from '@/components/StageFooter';
 
-const ReactMarkdown = nextDynamic(() => import('react-markdown'), { ssr: false });
 
 
 import { saveAs } from '@/lib/fileSaver';
+import { renderMarkdownSafe } from '@/lib/sanitize-html';
 import StageHeader from '@/components/StageHeader';
 import { useJourneyNext } from '@/hooks/useJourneyNext';
 import { shownStep } from '@/lib/journey-next';
@@ -1259,9 +1258,7 @@ export default function TestingSandboxPage() {
                       Why the run failed, as the model reads it
                       <FamilyChip kind="ai" />
                     </h3>
-                    <div className="cc-prose">
-                      <ReactMarkdown>{aiExplanation}</ReactMarkdown>
-                    </div>
+                    <div className="cc-prose" dangerouslySetInnerHTML={{ __html: renderMarkdownSafe(aiExplanation) }} />
                   </div>
                 ) : null}
                 {testCases.length > 0 ? (

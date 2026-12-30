@@ -83,6 +83,7 @@ import {
   reservePlatformModelCall,
   returnPlatformModelCall,
 } from '@/lib/platform-model-budget';
+import { MATERIAL_RULE } from '@/lib/model-material-rule';
 import { takePlatformShare } from '@/lib/platform-model-share';
 import { AUTO_MODEL_STEPS_OFF_CODE, autoModelStepsOffMessage, autoModelStepsOn } from '@/lib/auto-model-steps';
 import {
@@ -800,9 +801,10 @@ export async function POST(request: NextRequest) {
                   ...(responseSchema ? { responseJsonSchema: responseSchema } : {}),
                   ...(thinkingConfig ? { thinkingConfig } : {}),
                   maxOutputTokens,
+                  systemInstruction: MATERIAL_RULE,
                   abortSignal: callSignal,
                 }
-              : { ...(thinkingConfig ? { thinkingConfig } : {}), maxOutputTokens, abortSignal: callSignal },
+              : { ...(thinkingConfig ? { thinkingConfig } : {}), maxOutputTokens, systemInstruction: MATERIAL_RULE, abortSignal: callSignal },
           }).catch((providerErr: unknown) => {
             // A failed attempt is a call too: its duration is logged, its
             // counts are null.
@@ -880,9 +882,10 @@ export async function POST(request: NextRequest) {
                 ...(responseSchema ? { responseJsonSchema: responseSchema } : {}),
                 ...(fallbackThinking ? { thinkingConfig: fallbackThinking } : {}),
                 maxOutputTokens,
+                systemInstruction: MATERIAL_RULE,
                 abortSignal: callSignal,
               }
-            : { ...(fallbackThinking ? { thinkingConfig: fallbackThinking } : {}), maxOutputTokens, abortSignal: callSignal },
+            : { ...(fallbackThinking ? { thinkingConfig: fallbackThinking } : {}), maxOutputTokens, systemInstruction: MATERIAL_RULE, abortSignal: callSignal },
         }).catch((providerErr: unknown) => {
           logger.warn('gemini usage', modelUsageLog({ usage: undefined, model: fallbackModel, stage: stage ?? null, responseShape: shape ?? null, leased: lease !== null, durationMs: Date.now() - attemptAt, failed: true }));
           throw providerErr;
