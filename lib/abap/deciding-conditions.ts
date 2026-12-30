@@ -3,6 +3,8 @@ import type { ParsedSource } from '../engine4/parsed-source';
 import type { Statement } from '../engine4/statements';
 import { baseName, lookup, symbols, typeOfPath, type SymbolEntry, type SymbolTable } from '../engine4/symbols';
 import type { Token } from '../engine4/tokens';
+import { filledRanges, rangeCondition, type FilledRange } from './filled-ranges';
+import type { SourceRange } from './statement-reader';
 
 /**
  * The deciding conditions without a fixed number — engine 5 (3.9.0, ADR-151).
@@ -71,9 +73,20 @@ export interface DecidingCondition {
     /** The same for every arm of one expression. */
     expression: string;
   };
+  /** From engine 3.9.1: the range tables of a `WHERE` the code fills with fixed values; `text` and `tests` name the values. */
+  ranges?: RangeFill[];
 }
 
-interface Unit {
+/** Where a range table gets the fixed values a filter reads. */
+export interface RangeFill {
+  name: string;
+  /** The lines that write its rows. */
+  lines: SourceRange[];
+  /** The line of the condition every including row is written under; null where the table is always filled. */
+  onlyUnder: number | null;
+}
+
+export interface Unit {
   text: string;
   up: string;
   kind: 'name' | 'literal' | 'number' | 'other';
@@ -87,7 +100,7 @@ interface Unit {
 const JOINERS = new Set(['-', '~', '->', '=>']);
 const LITERALS = new Set(['textLiteral', 'stringLiteral', 'template']);
 
-function unitsOf(tokens: readonly Token[]): Unit[] {
+export function unitsOf(tokens: readonly Token[]): Unit[] {
   const out: Unit[] = [];
   for (let i = 0; i < tokens.length; i += 1) {
     const t = tokens[i];
@@ -150,7 +163,7 @@ function testsOf(units: readonly Unit[]): Test[] {
   return out;
 }
 
-function closes(units: readonly Unit[], from: number): number {
+export function closes(units: readonly Unit[], from: number): number {
   let depth = 0;
   for (let i = from; i < units.length; i += 1) {
     if (units[i].text === '(') depth += 1;
@@ -200,7 +213,7 @@ const ZERO = /^['`]?0+(?:[.,]0+)?['`]?$/;
 
 const lastPart = (name: string): string => name.split(/->|=>|-|~/).pop() ?? name;
 
-interface Known {
+export interface Known {
   table: SymbolTable;
   /** Base names the source uses as an internal table (`LOOP AT x`, `READ TABLE x`, `INTO TABLE x`, `x[]`), whatever their type. */
   itabs: Set<string>;
@@ -330,7 +343,7 @@ function whereUnits(units: readonly Unit[]): Unit[] | null {
  * a fixed value or a limit. A blank mark (`loekz = space`) reads what is not deleted or closed and names no value;
  * `datab <= d AND datbi >= d` finds the record valid on a day; a message type says whether a call worked.
  */
-function filtersOf(known: Known, tests: readonly Test[], at: number): Test[] {
+function filtersOf(known: Known, tests: readonly Test[], at: number, filled: (test: Test) => boolean = () => false): Test[] {
   const parts = tests.map(partsOf);
   const fixed = (u: Unit): boolean => u.kind === 'literal' || u.kind === 'number' || RUN_DATE.test(u.up)
     || (u.kind === 'name' && constantOf(known, u.up, at) !== null);
@@ -341,6 +354,7 @@ function filtersOf(known: Known, tests: readonly Test[], at: number): Test[] {
     const { left, op, right } = parts[i];
     if (only(left)?.kind !== 'name') return false;
     if (/^(?:TYPE|MSGTY|MSGTYP)$/.test(lastPart(left[0].up)) && right.every((u) => /^['`][AEISWX]+['`]$/i.test(u.text))) return false;
+    if (filled(tests[i])) return true;
     if (op === 'BETWEEN') return true;
     if (ORDERING.test(op)) return !(upTo.has(written(right)) && from.has(written(right)));
     if (op === 'IN') return right[0]?.text === '(' && right.some(fixed) && !right.some((u) => u.up === 'SELECT');
@@ -386,7 +400,7 @@ export interface ValueFlow {
 }
 
 /** The declaration of the constant a name stands for: `gc_limit`, or `gc_level-team` of a constant structure; else null. */
-function constantOf(known: Known, name: string, at: number): SymbolEntry | null {
+export function constantOf(known: Known, name: string, at: number): SymbolEntry | null {
   const entry = lookup(known.table, baseName(name), at);
   if (entry?.kind !== 'constant') return null;
   if (!name.includes('-') || name.startsWith('ME->')) return entry;
@@ -395,7 +409,7 @@ function constantOf(known: Known, name: string, at: number): SymbolEntry | null 
 }
 
 /** What an assignment writes to and the units of its right side; null for any other statement. */
-function assignmentOf(s: Statement): { target: Unit; right: Unit[] } | null {
+export function assignmentOf(s: Statement): { target: Unit; right: Unit[] } | null {
   const u = unitsOf(s.tokens);
   if (s.kind === 'Move') {
     const to = u.findIndex((x) => x.up === 'TO');
@@ -550,6 +564,17 @@ function expressionsOf(units: readonly Unit[]): Arm[][] {
   return out.filter((arms) => arms.length > 0);
 }
 
+/** Line ranges in source order, neighbours joined. */
+function placesOf(lines: readonly SourceRange[]): SourceRange[] {
+  const out: SourceRange[] = [];
+  for (const l of [...lines].sort((a, b) => a.lineStart - b.lineStart || a.lineEnd - b.lineEnd)) {
+    const last = out[out.length - 1];
+    if (last && l.lineStart <= last.lineEnd + 1) last.lineEnd = Math.max(last.lineEnd, l.lineEnd);
+    else out.push({ ...l });
+  }
+  return out;
+}
+
 export interface DecidingReading {
   conditions: DecidingCondition[];
   flows: ValueFlow[];
@@ -558,11 +583,12 @@ export interface DecidingReading {
 }
 
 /** The deciding conditions of a source and the fixed values that reach a condition through a field, in source order. Pure. */
-export function decidingReading(parsed: ParsedSource): DecidingReading {
+export function decidingReading(parsed: ParsedSource, readsRanges = false): DecidingReading {
   const list = parsed.statements;
   const known: Known = { table: symbols(list, parsed.tree), itabs: usedAsTable(list) };
   const out: DecidingCondition[] = [];
   const screenRows = new Set<number>();
+  const rangeAt = readsRanges ? filledRanges(parsed, known) : () => null;
   const namedValue = (u: Unit, at: number) => ({ text: u.text, declaredAt: u.kind === 'name' ? constantOf(known, u.up, at)?.row ?? null : null });
   const testOf = (test: Test, units: readonly Unit[], at: number): DecidingTest => {
     const { left, op, right, negated } = partsOf(test);
@@ -582,6 +608,51 @@ export function decidingReading(parsed: ParsedSource): DecidingReading {
   const add = (s: Statement, origin: ConditionOrigin, units: Unit[], deciding: readonly Test[]) => {
     if (!deciding.length) return;
     out.push({ statement: s.index, origin, text: textOf(units, parsed.source), tests: deciding.map((test) => testOf(test, units, s.index)) });
+  };
+  /** `belnr IN r_belnr` with a range the code fills reads as the comparisons its rows stand for. */
+  const addWhere = (s: Statement, units: Unit[]) => {
+    const tests = testsOf(units);
+    const filled = new Map<Test, { made: NonNullable<ReturnType<typeof rangeCondition>>; range: FilledRange; name: string; parts: Parts }>();
+    for (const test of tests) {
+      const parts = partsOf(test);
+      const [field, table] = [only(parts.left), only(parts.right)];
+      const range = parts.op === 'IN' && field?.kind === 'name' && table?.kind === 'name' ? rangeAt(table.up, s.index) : null;
+      const made = range && field && table ? rangeCondition(field.text, table.text, range) : null;
+      if (made && range && table && made.rows.some((r) => valued(known, r.low, r.at))) filled.set(test, { made, range, name: table.text, parts });
+    }
+    const deciding = filtersOf(known, tests, s.index, (t) => filled.has(t));
+    if (!filled.size) { add(s, 'where', units, deciding); return; }
+    const offset = (to: number): number => textOf([{ ...units[0], end: to }], parsed.source).length;
+    let text = textOf(units, parsed.source);
+    let moved = 0;
+    const read: DecidingTest[] = [];
+    const ranges: RangeFill[] = [];
+    for (const test of tests) {
+      const range = filled.get(test);
+      if (!range) {
+        if (deciding.includes(test)) { const t = testOf(test, units, s.index); read.push({ ...t, at: t.at + moved }); }
+        continue;
+      }
+      const { made, parts } = range;
+      const from = offset(parts.left[0].token.offset) + moved;
+      const to = offset(parts.right[parts.right.length - 1].end) + moved;
+      // `f NOT IN r`: the NOT stands inside what is replaced; a `NOT` before the test stays where it is.
+      const inside = isWord(test.units[1], /^NOT$/);
+      const whole = made.rows.length === 1 && !range.range.open;
+      const brackets = inside || (!whole && tests.length > 1 && made.text.includes(' OR ')) || (!whole && test.negated) || (!whole && tests.length > 1 && made.text.includes(' AND ') && /\sOR\s/i.test(text));
+      const lead = inside ? 'NOT ( ' : brackets ? '( ' : '';
+      const said = `${lead}${made.text}${brackets ? ' )' : ''}`;
+      text = text.slice(0, from) + said + text.slice(to);
+      moved += said.length - (to - from);
+      for (const t of made.tests) {
+        const values = t.values.filter((u) => valued(known, u, s.index) || ZERO.test(u.text));
+        if (values.length) read.push({ subject: parts.left[0].text, operator: comparisonOf(t.operator, parts.negated).replace(/^NOT NOT /, ''), values: values.map((u) => namedValue(u, s.index)), at: from + lead.length + t.at });
+      }
+      const around = new Set(headersAround(parsed, s.index));
+      const under = made.rows.filter((r) => r.sign === 'I').map((r) => headersAround(parsed, r.at).find((h) => !around.has(h)) ?? null);
+      ranges.push({ name: range.name, lines: placesOf(made.rows.map((r) => r.lines)), onlyUnder: under.length && under.every((h) => h !== null) ? under[0] : null });
+    }
+    out.push({ statement: s.index, origin: 'where', text, tests: read, ranges });
   };
   const addArm = (s: Statement, arm: Arm, expression: string, target: string | null) => {
     const divided = new Set((arm.value ?? []).filter((_, i, all) => /^(?:\/|DIV)$/.test(all[i - 1]?.up ?? '')).map((u) => u.up));
@@ -628,9 +699,12 @@ export function decidingReading(parsed: ParsedSource): DecidingReading {
       continue;
     }
     const where = whereUnits(units);
-    if (where?.length) add(s, 'where', where, filtersOf(known, testsOf(where), s.index));
+    if (where?.length) addWhere(s, where);
     const target = assignmentOf(s)?.target.text ?? null;
     expressionsOf(units).forEach((arms, k) => arms.forEach((arm) => addArm(s, arm, `${s.index}.${k}`, target)));
   }
-  return { conditions: out, flows: valueFlows(parsed, known), screenRows };
+  // What is written into a range table read above is its row, not a value of a field.
+  const rangeNames = new Set(out.flatMap((c) => c.ranges?.map((r) => r.name.toUpperCase()) ?? []));
+  const flows = valueFlows(parsed, known).filter((f) => !f.target || !rangeNames.has(f.target.toUpperCase().replace(/-(?:SIGN|OPTION|LOW|HIGH)$/, '')));
+  return { conditions: out, flows, screenRows };
 }

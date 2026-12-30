@@ -3,7 +3,7 @@ import type { Block, BlockStructure } from './block-structure';
 import type { Branch, BranchArm, ControlFlowReport } from './control-flow';
 import type { BusinessRule, BusinessRuleSet, RuleParameter } from './business-rule-set';
 import { enclosingBranches, type EnclosingBranch } from './enclosing-branches';
-import { conditionToPhrase, humaniseField, humaniseRoutine, plainContext, stepWords, ruleConditionText, type PlainContext } from './plain-language';
+import { conditionToPhrase, humaniseField, humaniseRoutine, patternPredicate, patternPredicateNot, plainContext, stepWords, ruleConditionText, type PlainContext } from './plain-language';
 import { ruleStandardHint } from '../rule-standard-hints';
 import { hasDemoCases, readDemoSwitches } from './demo-switches';
 import { APP_VERSION } from '../version';
@@ -437,6 +437,10 @@ function effectOf(statement: AbapStatement, facts: ExplainFacts, ctx: PlainConte
   const text = statement.text.trim();
   const keyword = statement.keyword.toUpperCase();
   const index = facts.statements.indexOf(statement);
+  // From 3.9.1: which class does the work is what a branch decides that only creates an object.
+  const made = ctx.reads391
+    ? /^CREATE\s+OBJECT\s+([\w<>~>-]+)\s+TYPE\s+([\w/]+)/i.exec(text) ?? /^([\w<>~>-]+)\s*\??=\s*NEW\s+([\w/]+)\s*\(/i.exec(text) : null;
+  if (made) return `uses the class ${made[2].toUpperCase()} for the ${lcFirst(humaniseField(made[1], ctx))}`;
   switch (keyword) {
     case 'PERFORM': {
       const name = /^PERFORM\s+([\w/]+)/i.exec(text)?.[1];
@@ -569,7 +573,12 @@ const OPERATOR_WORDS: Record<string, string> = {
 
 
 /** "starting with TEST", "ending with -X", "containing DUMMY" — a `CP` pattern in words. */
-function patternWords(value: string): string {
+function patternWords(value: string, reads391 = false): string {
+  // From 3.9.1: `+` stands for one character, not for a plus sign.
+  if (reads391) {
+    const said = patternPredicate(value);
+    return said.startsWith('is ') ? said.slice(3) : said.replace(/^(\w+)s with /, '$1ing with ').replace(/^contains /, 'containing ');
+  }
   const v = value.replace(/^\*|\*$/g, '');
   if (value.startsWith('*') && value.endsWith('*')) return `containing ${v}`;
   if (value.endsWith('*')) return `starting with ${v}`;
@@ -930,7 +939,7 @@ function recordsWords(rc: RuleContext, ctx: PlainContext): string {
     else byField.set(key, { p, op: operatorOf(p), values: valuesOf(p), subject: subjectWords(p, ctx), mixed: false, partners: [] });
   }
   return joinWords([...byField.values()].map((t) => (t.values.length
-    ? `${theSubject(t.subject)} ${conditionWords(t)}`
+    ? `${theSubject(t.subject)} ${conditionWords(t, ctx.reads391)}`
     : `${theSubject(t.subject)} is ${OPERATOR_WORDS[t.op] ?? 'compared with'} a value known only when the program runs`)));
 }
 
@@ -957,9 +966,11 @@ function protectsOf(rc: RuleContext, sidesHolds: string[], sidesOtherwise: strin
     const places = [...new Map(alike.map((p) => [p.lineStart, { kind: 'filter' as const, lineStart: p.lineStart, lineEnd: p.lineEnd, routine: null }])).values()];
     const at = places.length > 1 ? ` (${usesLines(places)})` : '';
     const constant = rule.parameters.find((p) => p.origin === 'constant');
+    // 3.9.1: a range table that is filled under a condition only.
+    const filled = rule.sentences.flatMap((s) => (s.key === 'range-filled' ? /under the condition on line (\d+)/.exec(s.text)?.[1] ?? [] : []))[0];
     const written = rc.writes.length > 0 ? ` It also writes ${valuesOf(constant!).map(valueWords).join(', ')} into what it creates or changes (${usesLines(rc.writes)}).` : '';
     return {
-      text: `The program ${rc.records} only records where ${recordsWords(rc, ctx)}${at}; any other record is left out.${written}`,
+      text: `The program ${rc.records} only records where ${recordsWords(rc, ctx)}${at}; any other record is left out.${filled === undefined ? '' : ` That is so only when the condition on line ${filled} holds; otherwise the records are not limited this way.`}${written}`,
       anchors: [...anchors, ...usesAnchors([...places.slice(1), ...rc.writes])],
     };
   }
@@ -1004,7 +1015,7 @@ function protectsOf(rc: RuleContext, sidesHolds: string[], sidesOtherwise: strin
     return { text: `It treats every ${t.subject} except ${joinWords(values.map(valueWords))} differently from the rest.`, anchors };
   }
   if ((op === 'CP' || op === 'NP') && values.length > 0) {
-    return { text: `It picks out cases whose ${t.subject} is ${values.map(patternWords).join(' or ')} for their own handling.`, anchors };
+    return { text: `It picks out cases whose ${t.subject} is ${values.map((v) => patternWords(v, ctx.reads391)).join(' or ')} for their own handling.`, anchors };
   }
   if (values.length > 0 && (op === '=' || op === 'IN')) {
     return { text: `It gives cases with ${t.subject} ${either(values)} their own handling.`, anchors };
@@ -1074,7 +1085,7 @@ function exampleOf(rc: RuleContext, siblings: ReadonlyMap<string, string[]>, ctx
     };
   }
   if ((op === 'CP' || op === 'NP') && values.length > 0) {
-    const words = values.map(patternWords);
+    const words = values.map((v) => patternWords(v, ctx.reads391));
     return {
       text: `${Subject} ${words.join(' or ')}: the rule ${op === 'CP' ? 'applies' : 'does not apply'}${rest}. Any other ${subject}: it ${op === 'CP' ? 'does not' : 'does'}.`,
       anchors,
@@ -1199,7 +1210,11 @@ function placesOf(rc: RuleContext): number {
  * processed"). Null for every other rule: its condition already names it.
  */
 function headlineOf(rc: RuleContext, technical: boolean, ctx: PlainContext, holdsStops: boolean): string | null {
-  const decl = rc.rule.parameters[0];
+  // From 3.9.1 a rule is not named after a value no one can explain while another of its constants has a name.
+  const testOf = (d: RuleParameter) => rc.tests.find((p) => p.viaConstant?.toLowerCase() === d.subject?.toLowerCase());
+  const explained = ctx.reads391
+    ? rc.rule.parameters.find((d) => operatorOf(d) === 'VALUE' && testOf(d) && !/^(?:the )?unexplained/i.test(subjectWords(testOf(d), ctx))) : undefined;
+  const decl = explained ?? rc.rule.parameters[0];
   if (!decl || operatorOf(decl) !== 'VALUE') return null;
   const value = valuesOf(decl)[0] ?? '';
   const status = ctx.words ? systemStatusOf(decl) : undefined;
@@ -1714,10 +1729,12 @@ function outcomeWords(q: QuestionInput): string {
 }
 
 /** "is above 500,000", "is ZOR, ZEXP or RE", "is not EUR", "starts with Z9". */
-function conditionWords(t: FirstTest): string {
+function conditionWords(t: FirstTest, reads391 = false): string {
   const either = (list: readonly string[]) => joinWords(list.map(valueWords)).replace(/ and ([^,]+)$/, ' or $1');
   if (isLimit(t)) return `is ${OPERATOR_WORDS[t.op]} ${numberWords(t.values[0])}`;
   if (t.op === '<>') return `is not ${either(t.values)}`;
+  if (reads391 && t.op === 'CP') return t.values.map(patternPredicate).join(' or ');
+  if (reads391 && t.op === 'NP') return t.values.map(patternPredicateNot).join(' and ');
   if (t.op === 'CP') return t.values.map(patternVerb).join(' or ');
   if (t.op === 'NP') return `does not ${t.values.map((v) => patternVerb(v).replace(/^(\w+?)s /, '$1 ')).join(' or ')}`;
   return `is ${either(t.values)}`;
@@ -1742,7 +1759,7 @@ function amountInCurrency(rc: RuleContext, ctx: PlainContext): { limit: RulePara
 /** How many comparisons one question names before it counts the rest. */
 const COMPARISONS_SHOWN = 4;
 
-function questionOf(group: QuestionInput[], ctx: PlainContext): RuleQuestion {
+function questionOf(group: QuestionInput[], ctx: PlainContext): RuleQuestion | null {
   const first = group[0];
   const ids = group.map((g) => g.explanation.id);
   const anchors = group.map((g) => g.rc.anchor);
@@ -1795,6 +1812,8 @@ function questionOf(group: QuestionInput[], ctx: PlainContext): RuleQuestion {
       ask: 'Are these still the right values?',
     };
   }
+  // From 3.9.1 several rules on one subject that do not read as one list are asked about one by one.
+  if (ctx.reads391 && group.length > 1) return null;
   // One rule — or several on one subject that do not read as one list: the weightiest speaks for them.
   const more = group.length > 1 ? ` The same subject is tested at ${group.length - 1} more ${group.length === 2 ? 'place' : 'places'}.` : '';
   // A constant that filters or sets (3.0.21): what it does, and whether that is still the business's choice.
@@ -1822,7 +1841,7 @@ function questionOf(group: QuestionInput[], ctx: PlainContext): RuleQuestion {
   const t = first.t;
   const caveat = t && isLimit(t) && t.p.caveat ? ' The code does not say in which currency or unit.' : '';
   const when = t && !t.mixed
-    ? `When ${theSubject(subject)} ${conditionWords(t)}`
+    ? `When ${theSubject(subject)} ${conditionWords(t, ctx.reads391)}`
     : `When ${phraseOf(t ? conditionFor(first.rc.rule, t.p) : first.rc.rule.label, ctx, first.rc.anchor.lineStart)}`;
   return {
     ...base,
@@ -1844,7 +1863,11 @@ function questionsOf(inputs: readonly QuestionInput[], ctx: PlainContext): RuleQ
     groups.set(key, [...(groups.get(key) ?? []), q]);
   }
   return [...groups.values()]
-    .map((g) => questionOf([...g].sort((a, b) => b.explanation.impact.score - a.explanation.impact.score || numberOf(a.explanation.id) - numberOf(b.explanation.id)), ctx))
+    .flatMap((g) => {
+      const sorted = [...g].sort((a, b) => b.explanation.impact.score - a.explanation.impact.score || numberOf(a.explanation.id) - numberOf(b.explanation.id));
+      const together = questionOf(sorted, ctx);
+      return together ? [together] : sorted.flatMap((one) => questionOf([one], ctx) ?? []);
+    })
     .sort((a, b) => b.weight - a.weight || RULE_TOPICS.indexOf(a.topic) - RULE_TOPICS.indexOf(b.topic) || numberOf(a.ruleIds[0]) - numberOf(b.ruleIds[0]));
 }
 

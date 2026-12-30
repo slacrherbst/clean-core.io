@@ -6,6 +6,7 @@ import { readDecisionTable } from './decision-table';
 import { isDemoSubject, readDemoSwitches, type DemoSwitches } from './demo-switches';
 import { APP_VERSION } from '../version';
 import { engineReads390Apply } from './engine-reads-390-gate';
+import { engineReads391Apply } from './engine-reads-391-gate';
 import { sourceForEngine } from './input-hygiene';
 import { readReachability, type Unreached } from './reachability';
 import { readHeaderRules, type HeaderRuleCandidate } from './header-rules';
@@ -59,6 +60,13 @@ import {
  *
  * Two thresholds on one field stay two rules (`GE c_critical_score` and `GE
  * c_medium_score`): each is a number somebody may want to change on its own.
+ *
+ * From engine 3.9.1 that holds for the branches as well: joins 2 and 3 bring
+ * conditions together only when they test the same fixed values. `waers = 'EUR'
+ * AND diff > gc_tol_eur` and `ELSEIF waers = 'USD' AND diff > gc_tol_usd` are two
+ * limits, so two rules with a decision each. A constant several rules read is
+ * declared in each of them. Two things stay one rule: the filters (`WHERE`) that
+ * read one constant, and the arms of one `COND` or `SWITCH`, which fill one field.
  *
  * **Rule or control, read off the code.** A test is a *control* when the code
  * ends the flow on it: the branch where it holds leaves the routine (`RETURN`,
@@ -143,6 +151,8 @@ export type SentenceKey =
   | 'condition-while'
   /** 3.9.0: a `WHERE` that says which records are processed. */
   | 'condition-where'
+  /** 3.9.1: where the range table of such a `WHERE` gets its fixed values. */
+  | 'range-filled'
   /** 3.9.0: an arm of a `COND` or `SWITCH` and the value it gives. */
   | 'condition-expression'
   | 'repeated'
@@ -609,6 +619,8 @@ class RuleSetBuilder {
   /** From engine 3.9.0: why no run reaches a line (`reachability.ts`); null before. */
   private unreachedAt: ((line: number) => Unreached | null) | null;
   private helpers: Set<string>;
+  /** From engine 3.9.1: a condition that tests other fixed values is a rule of its own. */
+  private valuesApart: boolean;
   private cloneOf = new Map<string, number>();
   private index: RuleSetIndex;
 
@@ -631,6 +643,7 @@ class RuleSetBuilder {
     this.index = buildIndex(facts, skeleton);
     this.unreached = new Set(skeleton.notDrawn.unreached.map((u) => u.name));
     this.unreachedAt = engineReads390Apply(engineVersion) ? readReachability(sourceForEngine(source, engineVersion)).at : null;
+    this.valuesApart = engineReads391Apply(engineVersion);
     this.helpers = new Set(skeleton.notDrawn.technicalHelpers.map((h) => h.name));
     skeleton.notDrawn.clones.forEach((group, i) => {
       for (const name of group.names) this.cloneOf.set(name, i);
@@ -838,6 +851,39 @@ class RuleSetBuilder {
    * joins two of them keeps the lower one (a condition's before a constant's), and the new rules are numbered after all of them.
    */
   private numberedGroups(occurrences: Occurrence[]): NumberedGroup[] {
+    const joined = this.joinedGroups(occurrences);
+    return this.withReachedConstants(this.valuesApart ? this.apart(occurrences, joined) : joined).sort((a, b) => a.number - b.number);
+  }
+
+  /**
+   * From engine 3.9.1: the groups with every other set of tested values standing apart. The number of a rule 3.9.0 joined
+   * stays with the condition it was named after; the others are numbered after all of them, in source order.
+   */
+  private apart(occurrences: Occurrence[], joined: NumberedGroup[]): NumberedGroup[] {
+    const leads = new Map(joined.map(({ number, group }) => [group.find((o) => o.origin !== 'constant') ?? group[0], number]));
+    let next = Math.max(0, ...joined.map((g) => g.number));
+    const named = (o: Occurrence) => (this.candidates[o.members[0]].subject ?? '').toUpperCase();
+    const read = new Set(occurrences.flatMap((o) => this.constantsReadBy(o)));
+    const groups = this.join(occurrences, true, true).filter((group) => group.some((o) => o.origin !== 'constant' || !read.has(named(o))));
+    return groups.map((group): NumberedGroup => {
+      const known = group.flatMap((o) => leads.get(o) ?? []);
+      // Every rule says where the constants it reads are declared.
+      const own = new Set(group.flatMap((o) => this.constantsReadBy(o)));
+      const declared = occurrences.filter((o) => o.origin === 'constant' && own.has(named(o)));
+      return {
+        number: known.length ? Math.min(...known) : (next += 1),
+        group: [...declared, ...group].sort((a, b) => Math.min(...a.members) - Math.min(...b.members)),
+        reached: [],
+      };
+    });
+  }
+
+  /** The constants whose value a condition tests, upper-cased. */
+  private constantsReadBy(occurrence: Occurrence): string[] {
+    return occurrence.members.flatMap((m) => this.candidates[m].viaConstant?.name.toUpperCase() ?? []);
+  }
+
+  private joinedGroups(occurrences: Occurrence[]): NumberedGroup[] {
     const isNew = (o: Occurrence) => o.members.every((m) => this.candidates[m].deciding);
     const before = occurrences.filter((o) => !isNew(o));
     const numbered = this.numbered(this.join(before, true), this.join(before, false));
@@ -850,7 +896,7 @@ class RuleSetBuilder {
       const known = tested.length ? tested : numbersOf(group);
       return { number: known.length ? Math.min(...known) : (next += 1), group, reached: [] };
     });
-    return this.withReachedConstants(groups).sort((a, b) => a.number - b.number);
+    return groups;
   }
 
   /**
@@ -881,7 +927,7 @@ class RuleSetBuilder {
   }
 
   /** Union of the four joins in the header. Returns the groups in source order. */
-  private join(occurrences: Occurrence[], splitArms: boolean): Occurrence[][] {
+  private join(occurrences: Occurrence[], splitArms: boolean, valuesApart = false): Occurrence[][] {
     const parent = occurrences.map((_, i) => i);
     const find = (i: number): number => {
       while (parent[i] !== i) {
@@ -894,6 +940,14 @@ class RuleSetBuilder {
       const ra = find(a);
       const rb = find(b);
       if (ra !== rb) parent[Math.max(ra, rb)] = Math.min(ra, rb);
+    };
+
+    // From 3.9.1 a constant joins the filters that read it, and the branches that test the same fixed values; `apart` adds
+    // where it is declared.
+    const testedBy = (o: Occurrence): string => [...new Set(o.members.flatMap((m) => this.candidates[m].values))].sort().join('\u0000');
+    const linkConstant = (name: string, occurrence: Occurrence, o: number) => {
+      const apart = !valuesApart || occurrence.origin === 'constant' ? '' : occurrence.origin === 'where' ? '|where' : `|${testedBy(occurrence)}`;
+      link(`const:${name.toUpperCase()}${apart}`, o);
     };
 
     const firstBy = new Map<string, number>();
@@ -909,15 +963,17 @@ class RuleSetBuilder {
         const candidate = this.candidates[member];
         // 2. one value list — except the arms of a CASE with more than two:
         // roadmap 3.0.7, one rule per arm (`armsStandApart`).
-        if (candidate.valueSetId && !(splitArms && armsStandApart(occurrence))) link(`set:${candidate.valueSetId}`, o);
+        if (candidate.valueSetId && !valuesApart && !(splitArms && armsStandApart(occurrence))) link(`set:${candidate.valueSetId}`, o);
         // 3. one constant: the declaration and every reader.
-        if (candidate.origin === 'constant' && candidate.subject) link(`const:${candidate.subject.toUpperCase()}`, o);
+        if (candidate.origin === 'constant' && candidate.subject) linkConstant(candidate.subject, occurrence, o);
         // 3.9.0: the arms of one COND or SWITCH.
         if (candidate.arm) link(`expression:${candidate.arm.expression}`, o);
-        if (candidate.viaConstant) link(`const:${candidate.viaConstant.name.toUpperCase()}`, o);
+        if (candidate.viaConstant) linkConstant(candidate.viaConstant.name, occurrence, o);
       }
       // 4. the same test written again.
-      if (occurrence.sameTestKey) link(`test:${occurrence.sameTestKey}`, o);
+      // From 3.9.1 the arms of one COND or SWITCH stay one rule without drawing the branches that test one arm's value into it.
+      const inExpression = valuesApart && occurrence.members.some((m) => this.candidates[m].arm);
+      if (occurrence.sameTestKey) link(`test:${inExpression ? 'arm|' : ''}${occurrence.sameTestKey}`, o);
     });
 
     const groups = new Map<number, Occurrence[]>();
@@ -989,7 +1045,8 @@ class RuleSetBuilder {
       text: sentences.out.map((s) => s.text).join(' '),
       classes: [...new Set(parameters.map((p) => p.ruleClass))],
       parameters,
-      sources: this.sourcesOf(group),
+      // From 3.9.1 the step of a rule is where it is tested, not where a constant it reads is declared.
+      sources: this.sourcesOf(this.valuesApart && conditions.length ? conditions : group),
       processElements,
       ...(processElements.length
         ? {}
@@ -1048,7 +1105,12 @@ class RuleSetBuilder {
   /** From engine 3.9.0: every condition of the rule asks which button was pressed or sets up a screen field. */
   private onlyScreen(group: Occurrence[]): boolean {
     const conditions = group.filter((o) => o.origin !== 'constant');
-    return conditions.length > 0 && conditions.every((o) => this.screenRows.has(o.lineStart));
+    if (!conditions.length || !conditions.every((o) => this.screenRows.has(o.lineStart))) return false;
+    // From 3.9.1 `screen-group1 = 'VAL' AND status <> gc_new` states a rule about the status.
+    return !this.valuesApart || !conditions.some((o) => /\bSCREEN-/i.test(o.conditionText) && o.members.some((m) => {
+      const subject = this.candidates[m].subject;
+      return !!subject && !/^SCREEN-/i.test(subject);
+    }));
   }
 
   /** The rows whose value is one of these declared constants. */
@@ -1322,6 +1384,7 @@ class RuleSetBuilder {
           ...where, text(`${RECORDS_VERB[occurrence.statement?.keyword.toUpperCase() ?? ''] ?? 'the code reads'} only the records for which `),
           condition, text(' holds.'),
         ], at);
+        this.writeRanges(sentences, occurrence);
         return;
       case 'expression': {
         const arm = this.candidates[occurrence.members[0]].arm;
@@ -1340,6 +1403,16 @@ class RuleSetBuilder {
     if (branch && armIndex !== undefined) {
       const body = this.bodyRange(branch, armIndex);
       if (body) sentences.add('branch-body', [text('If it holds, the code of this branch runs.')], [this.anchor(body)]);
+    }
+  }
+
+  /** From 3.9.1: the lines that write the fixed values of a range table into it. */
+  private writeRanges(sentences: SentenceWriter, occurrence: Occurrence): void {
+    for (const range of this.candidates[occurrence.members[0]].ranges ?? []) {
+      sentences.add('range-filled', [
+        text('The code writes these values into the range table '), code(range.name),
+        text(range.onlyUnder === null ? '.' : `, but only under the condition on line ${range.onlyUnder}; while the table is empty, it leaves no record out.`),
+      ], range.lines.map((l) => this.anchor(l)));
     }
   }
 

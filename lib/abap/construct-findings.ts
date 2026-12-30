@@ -44,7 +44,12 @@ export interface ConstructGroup {
 }
 
 /** A statement whose first word is none the table knows: in practice a macro this source does not define. */
-export interface OpenStatement { word: string; line: number }
+export interface OpenStatement {
+  word: string;
+  line: number;
+  /** The line of a `DEFINE` of this name that stands after the use: ABAP knows a macro only from its definition on. */
+  definedLater?: number;
+}
 
 export interface ConstructReading {
   groups: ConstructGroup[];
@@ -120,12 +125,18 @@ export function readConstructs(code: string, stateOf: (line: number) => string =
   const ownPrograms = new Set(list.filter((s) => s.kind === 'Report' || s.kind === 'Program').map((s) => unitsOf(s.tokens)[1] ?? ''));
   const hits: Hit[] = [];
   const open: OpenStatement[] = [];
+  const defines = new Map(tree.blocks.flatMap((b) => (b.kind === 'define' && b.name && b.opener !== null ? [[b.name, lineOf(list[b.opener])] as const] : [])).reverse());
   let names: ClosedNames | null = null;
 
   const refAt = new Map(refs.references.filter((r) => r.kind === 'transaction' && r.use === 'leaveToTransaction').map((r) => [r.statement, r.name]));
   for (const s of list) {
     if (s.context !== 'abap') continue;
-    if (s.kind === 'Unknown') { open.push({ word: s.tokens[0]?.text.toUpperCase() ?? '', line: lineOf(s) }); continue; }
+    if (s.kind === 'Unknown') {
+      const word = s.tokens[0]?.text.toUpperCase() ?? '';
+      const definedLater = defines.get(word);
+      open.push({ word, line: lineOf(s), ...(definedLater === undefined ? {} : { definedLater }) });
+      continue;
+    }
     for (const x of s.kind === 'MacroCall' ? expand(s) : [s]) {
       const u = unitsOf(x.tokens);
       const { subject, word: named } = verdictOf(x.kind, u);

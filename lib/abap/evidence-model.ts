@@ -24,6 +24,7 @@ import { engineReads358Apply } from './engine-reads-358-gate';
 import { engineReads359Apply } from './engine-reads-359-gate';
 import { engineReads380Apply } from './engine-reads-380-gate';
 import { engineReads390Apply } from './engine-reads-390-gate';
+import { engineReads391Apply } from './engine-reads-391-gate';
 import { closedNames, OPEN } from './closed-names';
 import { readReachability } from './reachability';
 import { reachedFindings } from './reached-findings';
@@ -2660,6 +2661,7 @@ function buildAbapEvidenceRead(
       constructs: {
         openMacros: constructs.openMacros,
         openStatements: constructs.open,
+        macroOrder: engineReads391Apply(engine),
         // A customer's module that was not uploaded stays open, whatever a finding says about the form of its call.
         answersModule: (name: string) => constructs.ownModules.has(name)
           || (gradeSapObject(name, catalogSnapshot, catalogOptions).provenance !== 'heuristic' && findings.some((f) => f.objectName === name)),

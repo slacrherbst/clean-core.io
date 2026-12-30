@@ -20,6 +20,7 @@ import {
 } from './german-terms';
 import { engineReads310Apply } from './engine-reads-310-gate';
 import { ENGINE_READS_390_FROM, engineReads390Apply } from './engine-reads-390-gate';
+import { engineReads391Apply } from './engine-reads-391-gate';
 import {
   authorizationWords, callOutcome, constantMeaning, exceptionWords, functionWords, limitWords, newTrace, readableDate, reportWords, routineWordsOf,
   tableWords, transactionWords, valueWords, variableWords, variableWordsOrUnknown, type SourceWords, type WordTrace,
@@ -119,6 +120,8 @@ export interface PlainContext {
   readonly reads310?: boolean;
   /** From 3.9.0: a subroutine or method call ends the search for what set `sy-subrc`. */
   readonly reads390?: boolean;
+  /** From 3.9.1: a constant named after its value has no meaning beside it, and every rule asks its own question. */
+  readonly reads391?: boolean;
   /**
    * Where an internal table's rows come from, by lower-case table name → lower-case database table: the table a
    * `SELECT … INTO TABLE` fills it from, or the row type of `TYPE [STANDARD] TABLE OF <dbtab>`. Read for 3.1.0.
@@ -296,6 +299,7 @@ export function plainContext(source: string, options: PlainOptions = {}): PlainC
     const flags = new Set<string>();
     const reads310 = engineReads310Apply(options.engineVersion === undefined ? APP_VERSION : options.engineVersion);
     const reads390 = engineReads390Apply(options.engineVersion === undefined ? APP_VERSION : options.engineVersion);
+    const reads391 = engineReads391Apply(options.engineVersion === undefined ? APP_VERSION : options.engineVersion);
     const sources = new Map<string, string>();
     const selected = new Set<string>();
     /** Tables whose `sources` entry is only their declared row type: a `SELECT` that fills them says more. */
@@ -350,7 +354,7 @@ export function plainContext(source: string, options: PlainOptions = {}): PlainC
     const words = wordingEngine(options.engineVersion)
       ? { words: sourceWords(lines, statements, { constants, types, flags, sources }) } : {};
     return reads310
-      ? { lines, statements, selections, constants, types, tables, flags, reads310, ...(reads390 ? { reads390 } : {}), sources, selected, stateMachine, ...words, ...(customer ? { customer, customerUsed: new Map<string, string>() } : {}) }
+      ? { lines, statements, selections, constants, types, tables, flags, reads310, ...(reads390 ? { reads390 } : {}), ...(reads391 ? { reads391 } : {}), sources, selected, stateMachine, ...words, ...(customer ? { customer, customerUsed: new Map<string, string>() } : {}) }
       : { lines, statements, selections, constants, types, tables, flags };
   } catch {
     return EMPTY_CONTEXT;
@@ -1943,7 +1947,9 @@ function atomText(c: Extract<Cond, { k: 'cmp' }>, env: Env): AtomText {
     const right = cleanIdentifier(c.right);
     const constant = env.ctx.constants.get(right);
     const raw = constant ?? unquote(c.right.trim());
-    const said = valueMeaning(left, raw, env.ctx) ?? (constant !== undefined && !/^\s*-?\d+[.,]?\d*\s*$/.test(constant) ? constantMeaning(right, subject, env.ctx.words) : null);
+    // 3.9.1: `gc_eur` VALUE 'EUR' says its value twice, not what the value means.
+    const itself = env.ctx.reads391 && right.replace(/^[a-z]{1,2}_/, '') === raw.trim().toLowerCase();
+    const said = valueMeaning(left, raw, env.ctx) ?? (!itself && constant !== undefined && !/^\s*-?\d+[.,]?\d*\s*$/.test(constant) ? constantMeaning(right, subject, env.ctx.words) : null);
     if (said) value.text = env.short && !env.rule ? said : `${said} (${raw})`;
   } else if (meaning) value.text = `${value.text} (${meaning})`;
   if (c.op === '=' && value.literal) {
@@ -1983,8 +1989,37 @@ function atomText(c: Extract<Cond, { k: 'cmp' }>, env: Env): AtomText {
   if (env.ctx.words && !value.literal && /[+*/]| - /.test(value.text) && value.text.toLowerCase().includes(subject.toLowerCase())) value.text = 'the calculated value';
   const pred = env.short && (c.op === 'CP' || c.op === 'NP') && value.literal
     ? `${c.op === 'NP' ? 'not ' : ''}${value.text}`
-    : opWords(c.op, value.text, value.literal);
+    : env.ctx.reads391 && value.literal && c.op === 'CP' ? patternPredicate(value.text)
+      : env.ctx.reads391 && value.literal && c.op === 'NP' ? patternPredicateNot(value.text)
+        : opWords(c.op, value.text, value.literal);
   return { key, subject, full: `${subject} ${pred}`, pred, arm: sentenceCase(pred) };
+}
+
+/**
+ * A `CP` pattern as a predicate, from 3.9.1: "starts with Z9", "is any one character followed by 1234". `*` stands for
+ * any text, `+` for one character, `#` takes the next character as it is.
+ */
+export function patternPredicate(pattern: string): string {
+  const parts: Array<{ any?: true; one?: number; text?: string }> = [];
+  for (const m of pattern.matchAll(/#([\s\S])|([\s\S])/g)) {
+    const last = parts[parts.length - 1];
+    if (m[2] === '*') { if (!last?.any) parts.push({ any: true }); }
+    else if (m[2] === '+') { if (last?.one) last.one += 1; else parts.push({ one: 1 }); }
+    else if (last?.text !== undefined) last.text += m[1] ?? m[2];
+    else parts.push({ text: m[1] ?? m[2] });
+  }
+  const [a, b, c] = parts;
+  if (parts.length === 1 && a.text !== undefined) return `is ${a.text}`;
+  if (parts.length === 2 && a.text !== undefined && b.any) return `starts with ${a.text}`;
+  if (parts.length === 2 && a.any && b.text !== undefined) return `ends with ${b.text}`;
+  if (parts.length === 3 && a.any && b.text !== undefined && c.any) return `contains ${b.text}`;
+  return `is ${parts.map((p) => p.text ?? (p.any ? 'any text' : p.one === 1 ? 'any one character' : `any ${p.one} characters`)).join(' followed by ')}`;
+}
+
+/** The same for `NP`: "does not start with Z9", "is not any one character followed by 1234". */
+export function patternPredicateNot(pattern: string): string {
+  const said = patternPredicate(pattern);
+  return said.startsWith('is ') ? `is not ${said.slice(3)}` : `does not ${said.replace(/^(\w+?)s /, '$1 ')}`;
 }
 
 function opWords(op: CmpOp, value: string, literal = true): string {

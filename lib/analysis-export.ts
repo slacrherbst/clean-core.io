@@ -21,6 +21,7 @@
  * picks is hoisted into a local constant and the attribute reads only that
  * constant. `tests/export-escaping-guard.spec.ts` reads this file for both.
  */
+import { findingsOfRecord, findingsOfWorklistItem, reachNote } from '@/lib/finding-reach';
 import type { Project, AnalysisData } from '@/lib/types';
 import type { ExtensibilityRouteReport } from '@/lib/abap/extensibility-router';
 import { escapeHtml } from '@/lib/export-safety';
@@ -454,9 +455,10 @@ export function buildAnalysisExportHtml(input: AnalysisExportInput): string | nu
                 const replSource = successorSource(f.sapReplacement?.confidence);
                 const confClass = replSource === 'sap' ? 'tag tone-success' : replSource === 'curated' ? 'tag tone-neutral' : f.sapReplacement?.confidence === 'Candidate' ? 'tag tone-warning' : 'tag tone-error';
                 const srcClass = toneClass('neutral');
+                const off = reachNote(evidenceForExport.filter((x) => x.kind === f.kind && (x.objectName || x.title) === (f.objectName || f.title)));
                 const srcLabel = f.source === 'static-parser' ? 'Parser' : f.source === 'catalog-match' ? 'Catalog' : 'LLM';
                 return `<tr>
-                  <td class="strong">${esc(f.title)}${lines.length > 1 ? ` (${lines.length}×)` : ''}<br/><small>${esc(f.kind)}</small></td>
+                  <td class="strong">${esc(f.title)}${lines.length > 1 ? ` (${lines.length}×)` : ''}<br/><small>${esc(f.kind)}${off ? ` · ${esc(off)}` : ''}</small></td>
                   <td class="mono">${esc(lines.join(', '))}</td>
                   <td><code>${esc(screenProgramText(snippets[0] || '—'))}</code></td>
                   <td><span class="${sevClass}">${esc(f.severity)}</span></td>
@@ -490,10 +492,12 @@ export function buildAnalysisExportHtml(input: AnalysisExportInput): string | nu
               if (wl.length === 0) return '';
               const sevOrd: Record<string, number> = { High: 0, Medium: 1, Low: 2 };
               const sorted = [...wl].sort((a, b) => (sevOrd[a.severity] ?? 9) - (sevOrd[b.severity] ?? 9));
+              const signedFindings = findingsOfRecord((project as { evidenceReport?: unknown } | null | undefined)?.evidenceReport);
               const wlRows = sorted.map(item => {
+                const off = reachNote(findingsOfWorklistItem(item, signedFindings));
                 const sevClass = severityClass(item.severity);
                 return `<tr>
-                  <td class="strong">${esc(item.title || '—')}</td>
+                  <td class="strong">${esc(item.title || '—')}${off ? `<br/><small>${esc(off)}</small>` : ''}</td>
                   <td><span class="${sevClass}">${esc(item.severity || '—')}</span></td>
                   <td class="muted">${esc(item.category || '—')}</td>
                   <td>${esc(item.location || '—')}</td>

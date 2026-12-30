@@ -1,4 +1,5 @@
-import { decidingReading, type DecidingCondition, type ValueFlow } from './deciding-conditions';
+import { decidingReading, type DecidingCondition, type RangeFill, type ValueFlow } from './deciding-conditions';
+import { engineReads391Apply } from './engine-reads-391-gate';
 import { engineReads380Apply } from './engine-reads-380-gate';
 import { engineReads390Apply } from './engine-reads-390-gate';
 import {
@@ -135,6 +136,8 @@ export interface RuleCandidate extends SourceRange {
   deciding?: true;
   /** For an `expression`: what the arm gives, and the expression it is an arm of. */
   arm?: { target: string | null; value: string | null; expression: string };
+  /** From engine 3.9.1: the range tables of a `WHERE` whose fixed values `conditionText` names. */
+  ranges?: RangeFill[];
 }
 
 export type RejectionReason =
@@ -467,6 +470,7 @@ interface Draft {
   /** Read by `deciding-conditions.ts` (3.9.0). */
   deciding?: true;
   arm?: RuleCandidate['arm'];
+  ranges?: RangeFill[];
 }
 
 function subjectKindOf(token: Token | null): SubjectKind {
@@ -1026,10 +1030,11 @@ export function readBusinessRulesFrom(
   // The engine 4 statements and the ones here are two views of one text; without that a line proves nothing.
   let more: Pick<BusinessRuleReport, 'flows' | 'screenRows'> = {};
   if (parsed && parsed.compat.length === statements.length && engineReads390Apply(engineVersion)) {
-    const reading = decidingReading(parsed);
+    const reads391 = engineReads391Apply(engineVersion);
+    const reading = decidingReading(parsed, reads391);
     more = { flows: reading.flows, screenRows: reading.screenRows };
     const known = new Set(reader.drafts.map((d) => placeKey(d.origin, d.lineStart, d.conditionText)));
-    candidates.push(...finish(readDeciding(reading.conditions, parsed, statements, structure, controlFlow, index, declared, known), candidates.length));
+    candidates.push(...finish(readDeciding(reading.conditions, parsed, statements, structure, controlFlow, index, declared, known, reads391), candidates.length));
   }
 
   return {
@@ -1055,6 +1060,7 @@ function readDeciding(
   constants: ConstantIndex,
   declared: readonly DeclaredConstant[],
   known: ReadonlySet<string>,
+  reads391: boolean,
 ): Draft[] {
   const indexOf = new Map<number, number>();
   parsed.compatToStatement.forEach((s, i) => { if (s >= 0 && !indexOf.has(s)) indexOf.set(s, i); });
@@ -1087,6 +1093,7 @@ function readDeciding(
         scope: `D-${arm?.expression ?? at}`,
         deciding: true as const,
         ...(arm ? { arm: { target: arm.target, value: arm.value, expression: arm.expression } } : {}),
+        ...(condition.ranges ? { ranges: condition.ranges } : {}),
       };
       const values = test.values.map(({ text: written, declaredAt }) => {
         // `gc_level-none` of a constant structure: the component declared on that line.
@@ -1096,7 +1103,7 @@ function readDeciding(
         const value = valued?.values[0] ?? written;
         return {
           literal: valued?.literal ?? written,
-          values: [test.operator === 'CP' || test.operator === 'NP' ? value.replace(/%/g, '*') : value],
+          values: [test.operator === 'CP' || test.operator === 'NP' ? patternOf(value, conditionText.slice(0, test.at), reads391) : value],
           viaConstant: valued?.technicalConstant ? undefined : valued?.viaConstant,
         };
       });
@@ -1107,6 +1114,12 @@ function readDeciding(
     }
   }
   return out;
+}
+
+/** A `LIKE` pattern as the `CP` pattern it is: `%` any text and — read from 3.9.1 — `_` one character; a `CP` stays as written. */
+function patternOf(value: string, before: string, reads391: boolean): string {
+  if (!reads391) return value.replace(/%/g, '*');
+  return /\bLIKE\s+$/i.test(before) ? value.replace(/[#*+]/g, '#$&').replace(/%/g, '*').replace(/_/g, '+') : value;
 }
 
 function byPlace(a: SourceRange, b: SourceRange): number {
@@ -1173,6 +1186,7 @@ function finish(drafts: Draft[], numberedBefore = 0): RuleCandidate[] {
       valueSetId: inValueSet ? setKey : undefined,
       ...(draft.deciding ? { deciding: true as const } : {}),
       ...(draft.arm ? { arm: draft.arm } : {}),
+      ...(draft.ranges ? { ranges: draft.ranges } : {}),
       lineStart: draft.lineStart,
       lineEnd: draft.lineEnd,
     });
