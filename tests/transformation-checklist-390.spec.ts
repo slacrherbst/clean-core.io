@@ -180,7 +180,9 @@ test.describe('every kind of effect has a method or is said at its place', () =>
     const p = prepared(LEFT_OUT);
     const omitted = rapOmissionsIn(p.scaffold.files).join('\n');
     const decisions = rapOpenDecisionsIn(p.scaffold.files).join('\n');
-    for (const w of [/BAPI_TRANSACTION_COMMIT \(L\d+\): RAP's save sequence owns/, /COMMIT WORK \(L\d+\)/, /ROLLBACK WORK \(L\d+\)/]) expect(omitted).toMatch(w);
+    // The program rolls back and goes on: both ends of the transaction are methods (transformation-rollback-390).
+    expect(methodsOf(p)).toEqual(expect.arrayContaining(['keep_writes', 'discard_writes']));
+    expect(omitted).not.toMatch(/(?:COMMIT|ROLLBACK)/);
     for (const w of [/GET PARAMETER ID 'WRK' \(L\d+\).*parameter of the run/, /SET PARAMETER ID 'VL' \(L\d+\)/, /EXPORT GT_SHIP TO MEMORY ID 'SHIP' \(L\d+\)/, /IMPORT GV_TEXT FROM MEMORY ID 'OTHER' \(L\d+\).*parameter of the run/, /AT LINE-SELECTION \(L\d+\)/]) expect(decisions).toMatch(w);
     const trace = withTrace(p.plan, p.scaffold, p.scaffold.files, []).files.find((f) => f.path === 'TRACE.md')!.content;
     for (const l of [...rapOmissionsIn(p.scaffold.files), ...rapOpenDecisionsIn(p.scaffold.files)]) expect(trace).toContain(`  - ${l}`);

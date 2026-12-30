@@ -53,7 +53,7 @@ export interface EffectPair {
   optional?: boolean;
 }
 
-export type EffectKind = 'post' | 'start' | 'call' | 'remote' | 'submit' | 'perform' | 'sql' | 'service' | 'job' | 'exit' | 'transform';
+export type EffectKind = 'post' | 'start' | 'call' | 'remote' | 'submit' | 'perform' | 'sql' | 'service' | 'job' | 'exit' | 'transform' | 'luw';
 
 export interface ExternalEffect {
   kind: EffectKind;
@@ -473,7 +473,16 @@ export function readExternalEffects(facts: EffectFacts, options: { notCarried?: 
     const call = m ? effects.find((e) => (e.kind === 'remote' || e.kind === 'call') && e.name === m[1].toUpperCase()) : undefined;
     if (call) call.pairs.push(...callPairs(s.text).filter((p) => !call.pairs.some((x) => x.formal === p.formal)).map((p) => ({ ...p, line: s.lineStart })));
   }
-  const { notes, kept } = notesOf(live, resolved, facts.statements);
+  // A ROLLBACK the run goes on after: what the run had written before it must not reach the save. The writes wait in
+  // the save buffer, so the body says where they are dropped, and a COMMIT before it says which are not.
+  const undoes = (databaseWrites.length > 0 || effects.some((e) => /^(?:post|call|remote|sql|perform)$/.test(e.kind))) && live.some((s) => transactionEndOf(s, resolved)?.kind === 'rollback');
+  if (undoes) {
+    for (const s of live) {
+      const end = transactionEndOf(s, resolved);
+      if (end) effects.push({ kind: 'luw', verb: end.kind === 'rollback' ? 'discard' : 'keep', name: 'writes', object: end.what, line: s.lineStart, pairs: [] });
+    }
+  }
+  const { notes, kept } = notesOf(live, resolved, facts.statements, undoes);
   notes.push(...emptyDriverNotes(queries, live, facts.statements));
   return { statements, live, databaseWrites, tableReads, queries, effects, notes, kept };
 }
@@ -494,6 +503,16 @@ function transformationPairs(tail: string, line: number): EffectPair[] {
 export const EMPTY_DRIVER = 'AN EMPTY';
 
 const OWNS_LUW = "RAP's save sequence owns the transaction";
+
+/** COMMIT WORK, ROLLBACK WORK and the two BAPI modules that stand for them. */
+function transactionEndOf(s: AbapStatement, resolved: ReadonlyMap<number, string>): { kind: 'commit' | 'rollback'; what: string } | null {
+  const plain = /^(COMMIT|ROLLBACK)\s+WORK\b/i.exec(s.text);
+  if (plain) return { kind: plain[1].toLowerCase() as 'commit' | 'rollback', what: `${plain[1].toUpperCase()} WORK` };
+  const called = /^CALL\s+FUNCTION\s+(?:'([^']+)'|`([^`]+)`|\S)/i.exec(s.text);
+  const fm = called ? (called[1] ?? called[2] ?? resolved.get(s.index) ?? '').toUpperCase() : '';
+  const bapi = /^BAPI_TRANSACTION_(COMMIT|ROLLBACK)$/.exec(fm);
+  return bapi ? { kind: bapi[1].toLowerCase() as 'commit' | 'rollback', what: fm } : null;
+}
 
 /** What is stored or taken back at one statement: a name of the ABAP memory (or a SET PARAMETER's ID) and its operand. */
 interface Slot {
@@ -523,7 +542,7 @@ function slotOf(s: AbapStatement): Slot | null {
 }
 
 /** The effects with no method: the end of the transaction, the state of the user's session, screens. In source order. */
-function notesOf(live: readonly AbapStatement[], resolved: ReadonlyMap<number, string>, all: readonly AbapStatement[]): { notes: EffectNote[]; kept: KeptValue[] } {
+function notesOf(live: readonly AbapStatement[], resolved: ReadonlyMap<number, string>, all: readonly AbapStatement[], undoes: boolean): { notes: EffectNote[]; kept: KeptValue[] } {
   const out: EffectNote[] = [];
   const kept: KeptValue[] = [];
   const { containers } = readBlocks([...all]);
@@ -543,6 +562,7 @@ function notesOf(live: readonly AbapStatement[], resolved: ReadonlyMap<number, s
     let m: RegExpExecArray | null;
     const called = /^CALL\s+FUNCTION\s+(?:'([^']+)'|`([^`]+)`|\S)/i.exec(t);
     const fm = called ? (called[1] ?? called[2] ?? resolved.get(s.index) ?? '').toUpperCase() : '';
+    if (undoes && transactionEndOf(s, resolved)) continue; // a method of the access layer: `discard_writes`, `keep_writes`
     if ((m = /^(?:COMMIT\s+WORK|SET\s+UPDATE\s+TASK\s+LOCAL)\b/i.exec(t)) || fm === 'BAPI_TRANSACTION_COMMIT') {
       add('omitted', m?.[0] ?? fm, /^SET/i.test(t) ? `${OWNS_LUW}: there is no update task to switch.` : `${OWNS_LUW}: it commits what the run wrote, once, after the run.`);
     } else if (/^ROLLBACK\s+WORK\b/i.test(t) || fm === 'BAPI_TRANSACTION_ROLLBACK') {

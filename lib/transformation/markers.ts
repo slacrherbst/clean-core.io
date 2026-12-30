@@ -614,6 +614,8 @@ function rapBodyGuards(body: string, ctx: BodyGuardContext): BodyRefusal[] {
   if (ctx.abap?.loadInput) out.push(...loadInputRefusals(statements, ctx.abap.loadInput));
   out.push(...accessInputRefusals(body, statements, blocks, ctx.abap));
   // Scaffold version 27: an effect of the original the body neither does nor marks would be gone without a word.
+  const cleared = [...new Set((ctx.abap?.neverCleared ?? []).filter((n) => statements.some((s) => /^CLEAR\b/i.test(s.text) && new RegExp(`(?<![\\w/>-])${escapeRe(n)}(?![\\w/-])`, 'i').test(s.text))))];
+  if (cleared.length > 0) out.push(refusal('added-clear', `CLEAR of ${cleared.slice(0, 6).join(', ')}: the original does not clear it here, and a value set before (a message, for one) would be lost — leave the CLEAR out`));
   const gone = ctx.abap?.checklist ? unaccounted(body, ctx.abap.checklist, statements) : [];
   if (gone.length > 0) {
     out.push(
@@ -804,7 +806,7 @@ function cloudRepair(statement: string, ctx: BodyGuardContext): string {
   if (/^(?:WRITE|ULINE|SKIP|NEW-LINE|NEW-PAGE|FORMAT|PRINT-CONTROL|TOP-OF-PAGE|END-OF-PAGE)\b/i.test(flat)) return `${flat.split(' ')[0].toUpperCase()}: a list is left out, its data is in the attributes`;
   if (/^DESCRIBE TABLE\b/i.test(flat)) return 'DESCRIBE TABLE t LINES n is n = lines( t )';
   if (/^REFRESH\b/i.test(flat)) return 'REFRESH t is CLEAR t';
-  if (/^(?:COMMIT|ROLLBACK|SET UPDATE)\b/i.test(flat)) return `${head}: leave it out, the save sequence of the business object owns the transaction`;
+  if (/^(?:COMMIT|ROLLBACK|SET UPDATE)\b/i.test(flat)) return `${head}: ${/^SET/i.test(flat) ? '' : 'call the access method the checklist names for it; without one '}leave it out, the save sequence of the business object owns the transaction`;
   if (/^(?:EXPORT|IMPORT|SET PARAMETER|GET PARAMETER)\b/i.test(flat)) return `${head}: a value the run reads back itself is kept in the mem_ attribute the checklist names; otherwise the frame says what becomes of it`;
   if (ABAP_NOT_CLOUD_DECL.test(flat)) return 'a header line or OCCURS: declare the table WITH EMPTY KEY and a work area of its own';
   return `${head}: screens belong to the app, leave it out`;

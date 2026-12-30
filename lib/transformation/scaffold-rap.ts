@@ -106,6 +106,20 @@ import { RAP_NO_INPUT_TAG, RAP_UNRESOLVED_TYPE_TAG, rapSaveHeader, rapSaveOf, ra
  * (authorization, the access layer's SAP calls, the job's parameters). Not a
  * fill marker: no region, no fill unit, part of the scaffold digest.
  */
+/** What the two methods for the end of the transaction do, in one sentence. */
+const LUW_WORDS = (p: AccessPoint) => (p.method.startsWith('discard') ? 'the writes that wait for the save are dropped, the run goes on.' : 'a later ROLLBACK leaves the writes before this alone.');
+
+/** The globals a unit's statements neither clear nor fill: they only read them or set them with `name = value`. */
+function neverClearedIn(live: readonly AbapStatement[], globals: readonly string[]): string[] {
+  if (live.some((s) => /^EXEC\b/i.test(s.text))) return [];
+  return globals.filter((g) => {
+    const name = `(?<![\\w/-])${escapeRe(g)}(?![\\w/])`;
+    const target = new RegExp(`\\b(?:CLEAR|REFRESH|FREE|INTO|TO|IMPORTING|CHANGING|TABLES|TABLE|RECEIVING|RESULT|RESULTS|APPENDING|FROM|LINES|FIELD|USING|MATCH|GET|MOVE)\\b[\\s\\S]*?${name}`, 'i');
+    const initial = new RegExp(`^${escapeRe(g)}(?:\\[\\])?\\s*=\\s*(?:'\\s*'|\`\\s*\`|space|0|abap_false|VALUE\\b[\\s\\S]*\\(\\s*\\))\\s*$`, 'i');
+    return !live.some((s) => target.test(s.text) || initial.test(s.text));
+  });
+}
+
 export const OPEN_MARKER = '@cc-open';
 
 export interface RapScaffoldOptions {
@@ -1198,7 +1212,7 @@ export function buildRapScaffold(plan: UnitPlan, facts: EngineFacts, options: Ra
   // What a call must hand in, by method: a read without the values of its condition is refused (scaffold version 28).
   const accessInputs = Object.fromEntries(accessMethods.filter((m) => m.point.query && m.point.query.pairs.length > 0).map((m) => [m.point.method, m.point.sites![0].pairs.map((p) => `${p.formal} = ${p.actual}`)]));
   // …and what a body may not call itself, with the method that does it: a refusal names it.
-  const effectMethods = Object.fromEntries(accessMethods.filter((m) => m.point.sites && !m.point.query).map((m) => [m.point.method.replace(/^[a-z]+_/, '').toUpperCase(), m.point.method]));
+  const effectMethods = Object.fromEntries(accessMethods.filter((m) => m.point.sites && !m.point.query && m.point.kind !== 'luw').map((m) => [m.point.method.replace(/^[a-z]+_/, '').toUpperCase(), m.point.method]));
   const tableNames = { tables: [table], customerReads: customerMethods('read'), customerWrites: customerMethods('write'), sapTypes, sapReads: readerOf, effectMethods, ...(Object.keys(accessInputs).length > 0 ? { accessInputs } : {}) };
 
   // Scaffold version 27: every effect of the original in a unit's lines, called or marked - none gone without a word.
@@ -1297,6 +1311,7 @@ export function buildRapScaffold(plan: UnitPlan, facts: EngineFacts, options: Ra
         access: accessNames,
         ...tableNames,
         checklist: checklists.get(u.id)?.items ?? [],
+        neverCleared: neverClearedIn(effects.live.filter((st) => u.abap.some((a) => st.lineStart >= a.lineStart && st.lineStart <= a.lineEnd)), contract.globals.map((g) => g.name)),
         ...(localComponentsOf.has(u.id) ? { localComponents: localComponentsOf.get(u.id)!, handedLocals: handedOf.get(u.id) ?? [] } : {}),
         // FI review D: the main path loads the run's input once; a part of a split main path is not judged alone.
         ...(inputs.length > 0 && !(u.part && unitById.get(u.part.parent)?.kind === 'orchestrator') ? { loadInput: u.kind === 'orchestrator' ? ('once' as const) : ('never' as const) } : {}),
@@ -1544,6 +1559,7 @@ export function buildRapScaffold(plan: UnitPlan, facts: EngineFacts, options: Ra
       const known = tables.map((t) => SAP_API_CATALOG[t]).find((x) => x?.type === 'OData API');
       return known ? `${known.view} (${known.type})` : null;
     };
+    const leaves = (p: AccessPoint) => facts.statements.some((st) => p.lines.includes(st.lineStart) && /^LEAVE\s+TO\s+TRANSACTION\b/i.test(st.text));
     const connect = (m: AccessMethod): string[] => {
       const p = m.point;
       const decide = (text: string) => [`    " ${RAP_DECISION_TAG} ${p.object} (${anchor(p)}): ${text}`];
@@ -1554,7 +1570,7 @@ export function buildRapScaffold(plan: UnitPlan, facts: EngineFacts, options: Ra
         case 'post':
           return decide('no released API is known for what this transaction changes - decide what posts it.');
         case 'start':
-          return decide('a transaction cannot be started from ABAP Cloud - decide whether the step stays, as navigation in the app.');
+          return decide(`a transaction cannot be started from ABAP Cloud - decide whether the step stays, as navigation in the app.${leaves(p) ? ' LEAVE TO TRANSACTION also ends the program: nothing after it runs in the original - decide whether the run ends here.' : ''}`);
         case 'write':
           return [...dynamicNote(p), ...decide("no released API is known that writes this table - SAP's tables take no direct write in ABAP Cloud; decide what changes the data.")];
         case 'remote':
@@ -1618,7 +1634,7 @@ export function buildRapScaffold(plan: UnitPlan, facts: EngineFacts, options: Ra
         ...accessMethods.flatMap((m) => [
           ...(m.point.kind === 'post' ? ['  "! The batch input rows are not built: the values of the screen fields are the parameters.'] : []),
           ...(m.point.query ? queryDoc(m.point) : []),
-          `  "! ${verb(m.point)} ${m.point.query?.tables.join(', ') ?? m.point.object}${m.point.customer ? ' (a customer table of the original system, not in this package)' : ''} where the original does, ${anchor(m.point)}; a failure raises ${accessCx} instead of a return code.`,
+          ...(m.point.kind === 'luw' ? [`  "! ${m.point.object} where the original does, ${anchor(m.point)}: ${LUW_WORDS(m.point)}`] : [`  "! ${verb(m.point)} ${m.point.query?.tables.join(', ') ?? m.point.object}${m.point.customer ? ' (a customer table of the original system, not in this package)' : ''} where the original does, ${anchor(m.point)}; a failure raises ${accessCx} instead of a return code.`]),
           ...accessSignature(m),
         ]),
         'ENDINTERFACE.',
@@ -1643,7 +1659,13 @@ export function buildRapScaffold(plan: UnitPlan, facts: EngineFacts, options: Ra
         '',
         ...accessMethods.flatMap((m) => {
           const counterpart = counterpartOf.get(m.point.method);
-          return counterpart ? [
+          return m.point.kind === 'luw' ? [
+            `  METHOD ${accessIf}~${m.point.method}.`,
+            `    " ${m.point.object} (${anchor(m.point)}): ${LUW_WORDS(m.point)}`,
+            '    " Nothing to connect: in a run of the business object lcl_save_buffer does it.',
+            '  ENDMETHOD.',
+            '',
+          ] : counterpart ? [
             `  METHOD ${accessIf}~${m.point.method}.`,
             `    " ${ENGINE_COUNTERPART_TAG} ${counterpart.functionModule} (the original calls it at ${anchor(m.point)}), in ABAP Cloud language`,
             '    " means only - no SAP call, nothing to connect.',

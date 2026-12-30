@@ -35,7 +35,7 @@ import { APP_VERSION } from '../version';
 import { engineReads390Apply } from '../abap/engine-reads-390-gate';
 import { readReachability, unreachedInRoutine } from '../abap/reachability';
 import { callsOfRun } from '../abap/run-reading';
-import { readCallGraphFrom, type CallGraphReport, type FormDefinition } from '../abap/call-graph';
+import { readCallGraphFrom, type CallGraphReport } from '../abap/call-graph';
 import { containerAt, readBlocks, type BlockStructure, type Container } from '../abap/block-structure';
 import { procedureLines, readOriginalContract, type OriginalContract } from '../abap/original-contract';
 import { readStatements, type AbapStatement } from '../abap/statement-reader';
