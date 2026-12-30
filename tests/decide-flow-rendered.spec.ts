@@ -397,8 +397,6 @@ test('Generate draft on the result starts the generation once, on the click, and
   await expect(kept).toContainText(`Rebuild, ${recordedCode === 'rap' ? 'On-stack, RAP' : 'Side-by-side, CAP'}`, { timeout: 120_000 });
   await expect(kept).not.toContainText(`Rebuild, ${other === 'rap' ? 'On-stack, RAP' : 'Side-by-side, CAP'}`);
 });
-  await expect(result).not.toContainText(`Decided: Rebuild, ${other === 'rap' ? 'On-stack, RAP' : 'Side-by-side, CAP'}`);
-});
 
 /**
  * A Rebuild for which neither the signed run nor the analysis names a route: the Decide page never records one by
