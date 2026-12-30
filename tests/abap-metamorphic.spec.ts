@@ -6,6 +6,7 @@ import { routeExtensibility, type ExtensibilityRouteReport } from '../lib/abap/e
 import { buildProcessFacts, type ProcessFacts } from '../lib/abap/process-facts';
 import type { DataCouplingEntry } from '../lib/types';
 import * as T from './helpers/abap-transforms';
+import { readReachability } from '../lib/abap/reachability';
 import { APP_VERSION } from '../lib/version';
 import { corpusFiles, examplePath } from './helpers/starter-example-files';
 
@@ -44,6 +45,7 @@ import { corpusFiles, examplePath } from './helpers/starter-example-files';
  */
 
 const FILES = corpusFiles();
+const ORDER_INTEGRITY = 'Z_ORDER_INTEGRITY_CHECK.txt';
 const source = (name: string) => readFileSync(examplePath(name), 'utf8');
 
 /**
@@ -785,6 +787,21 @@ test.describe('P4 — concatenation is union', () => {
           } else {
             merged.set(e.tableName, { reads: e.readCount ?? 0, writes: e.writeCount ?? 0, lines, isCustom: e.isCustom });
           }
+        }
+        // What a run reaches is a whole-file answer too (see above). The FORM of `Z_ORDER_INTEGRITY_CHECK` is called by
+        // nothing: alone the program has no event block, so the FORM is where a caller enters it and its SELECT counts;
+        // behind a program that starts, from 3.9.0, it is code no run reaches, and its three tables are read once less.
+        const wholeReach = readReachability(code);
+        const newlyDead = (n: number) =>
+          wholeReach.at(n) !== null && (n > offset ? readReachability(codeB).at(n - offset) : readReachability(codeA).at(n)) === null;
+        const lost = [...new Set(wholeReach.routines.filter((r) => newlyDead(r.lineStart)).map((r) => r.name.toUpperCase()))];
+        expect(lost, `${label}: routines only the joined file leaves unreached`).toEqual(
+          (first === ORDER_INTEGRITY) !== (second === ORDER_INTEGRITY) ? ['PERFORM_SALES_AUDIT'] : [],
+        );
+        for (const table of merged.values()) {
+          const gone = table.lines.filter(newlyDead).length;
+          table.reads -= gone;
+          table.lines = table.lines.filter((n) => !newlyDead(n));
         }
         // The access type is a function of the merged counts (the engine's rule
         // in code-assessment.ts), so it is compared too: a union that kept the
