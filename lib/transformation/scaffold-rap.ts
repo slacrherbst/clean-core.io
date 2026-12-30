@@ -2021,12 +2021,13 @@ export function buildRapScaffold(plan: UnitPlan, facts: EngineFacts, options: Ra
         '',
       ].join('\n'),
     });
+    const saved = hasAccess ? savedMethods(persistMethods, save, effects) : [];
     files.push({
       path: `src/${root}.bdef.asbdef`,
       owner: 'engine',
       content: [
         // The implementation type follows the original (scaffold version 18, `rap-save.ts`).
-        rapSaveHeader(save.kind, pool),
+        rapSaveHeader(save.kind, pool, saved.length > 0),
         'strict ( 2 );',
         rapSaveTagLine(save),
         '',
@@ -2060,7 +2061,6 @@ export function buildRapScaffold(plan: UnitPlan, facts: EngineFacts, options: Ra
     });
     const buffer = { table, accessIf, accessCl, accessCx };
     const bufferClass = hasAccess ? saveBufferClass(buffer, persistMethods, persisted, save, effects) : null;
-    const saved = hasAccess ? savedMethods(persistMethods, save, effects) : [];
     const direct = persistMethods.filter((m) => save.objects.includes(m.point.object) && m.point.kind !== 'read' && m.point.kind !== 'write' && !saved.includes(m) && !m.point.customer && answerIsRead(m, effects));
     const own = (sources: ReadonlyArray<PersistedField['source']>) => persisted.filter((f) => sources.includes(f.source));
     const poolDefs = [

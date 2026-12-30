@@ -122,6 +122,9 @@ test('a transaction the framework rolls back leaves nothing for the next save of
   const pool = ending(p, '.locals_imp.abap');
   const update = methodsOf(p).find((m) => m.startsWith('update_bseg'))!;
   expect(pool).toMatch(/CLASS lsc_rec DEFINITION INHERITING FROM cl_abap_behavior_saver\.\n {2}PROTECTED SECTION\.\n {4}METHODS save_modified REDEFINITION\.\n {4}METHODS cleanup REDEFINITION\./);
+  // A managed business object lets the saver redefine `cleanup` only with the addition `and cleanup`.
+  const bdef = ending(p, '_r.bdef.asbdef');
+  expect(bdef.split('\n')[0]).toMatch(/^managed with (?:unmanaged|additional) save and cleanup implementation in class \w+ unique;$/);
   expect(/CLASS lsc_rec IMPLEMENTATION[\s\S]*?METHOD cleanup\.([\s\S]*?)ENDMETHOD/.exec(pool)![1]).toContain('lcl_save_buffer=>forget( ).');
   const b = saveBuffer(pool);
   b.write(update, 'abandoned');

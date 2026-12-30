@@ -40,7 +40,7 @@ test.describe('the implementation type follows the original', () => {
     const p = prepared(read('Z_MM_PO_APPROVAL.abap'));
     const bdef = fileEnding(p, '.bdef.asbdef');
     // Before: `managed implementation in class … unique;` with `persistent table zmm_po_appro_rec`.
-    expect(bdef.split('\n')[0]).toBe('managed with unmanaged save implementation in class zbp_mm_po_approv_r unique;');
+    expect(bdef.split('\n')[0]).toBe('managed with unmanaged save and cleanup implementation in class zbp_mm_po_approv_r unique;');
     expect(bdef).not.toMatch(/\npersistent table /);
     const pool = fileEnding(p, '.clas.locals_imp.abap');
     expect(pool).toContain('CLASS lsc_rec DEFINITION INHERITING FROM cl_abap_behavior_saver.');
@@ -79,7 +79,7 @@ test.describe('the implementation type follows the original', () => {
     test.setTimeout(180_000);
     const p = prepared(read('ZLEGACY_ORDER_FULFILLMENT_AUDIT_1000LOC.abap'));
     const bdef = fileEnding(p, '.bdef.asbdef');
-    expect(bdef.split('\n')[0]).toBe('managed with unmanaged save implementation in class zbp_legacy_order_r unique;');
+    expect(bdef.split('\n')[0]).toBe('managed with unmanaged save and cleanup implementation in class zbp_legacy_order_r unique;');
     expect(bdef).not.toMatch(/\npersistent table /);
     expect(bdef).toContain('CALL TRANSACTION VA02 (L476)');
     expect(fileEnding(p, '.clas.locals_imp.abap')).toContain('METHOD save_modified.');
@@ -95,7 +95,7 @@ test.describe('the implementation type follows the original', () => {
       'FORM write_log.', '  gs_log-qmnum = p_qmnum.', '  INSERT zpm_log FROM gs_log.', "  CALL FUNCTION 'Z_PM_LOG_WRITE' IN UPDATE TASK EXPORTING iv_qmnum = p_qmnum.", 'ENDFORM.', '',
     ].join('\n'));
     const bdef = fileEnding(p, '.bdef.asbdef');
-    expect(bdef.split('\n')[0]).toMatch(/^managed with additional save implementation in class \w+ unique;$/);
+    expect(bdef.split('\n')[0]).toMatch(/^managed with additional save and cleanup implementation in class \w+ unique;$/);
     expect(bdef).toMatch(/\npersistent table \w+\n/);
     expect(bdef).toContain('Z_PM_LOG_WRITE IN UPDATE TASK (L9)');
     const pool = fileEnding(p, '.clas.locals_imp.abap');
