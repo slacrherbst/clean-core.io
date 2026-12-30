@@ -154,9 +154,9 @@ test.describe('delivery page — QA full review of v2.20.0', () => {
     await page.goto(`/project/${STALE_TESTS}/delivery`, { waitUntil: 'domcontentloaded' });
     await expect(page.locator('[data-stale-notice]')).toBeVisible({ timeout: 60000 });
 
-    // The nine links sit one level deeper, behind "The chain, link by link" (proposal A). Since 3.5.0 (ADR-132)
+    // The nine links sit one level deeper, behind "From the program to the decision" (3.9.3). Since 3.5.0 (ADR-132)
     // the page prints no coverage estimate at all; the stale suite's link says it was made for a previous source.
-    await page.locator('[data-chain-detail] [data-cc-disclosure-trigger]').click();
+    await page.locator('[data-chain-detail] > summary').click();
     const tests = page.locator('[data-chain-link="tests"]');
     await expect(tests).toBeVisible();
     await expect(tests).toHaveAttribute('data-chain-state', 'stale');
@@ -177,11 +177,10 @@ test.describe('delivery page — QA full review of v2.20.0', () => {
     await signInViaLanding(page, EMAIL, PASSWORD);
     await page.goto(`/project/${SOURCE_CHANGED}/delivery`, { waitUntil: 'domcontentloaded' });
     await expect(page.locator('[data-stale-notice]')).toBeVisible({ timeout: 60000 });
-    // Since 3.5.0 each part of the package is a row that opens; the deck's state line says it, the body says why.
-    const slides = page.locator('li[data-package-part="slides"]');
-    await expect(slides.locator('summary')).toContainText('Not available');
-    await slides.locator('summary').click();
-    await expect(slides.locator('[data-delivery-deck-blocked]')).toBeVisible();
+    // Since 3.9.3 each part of the package is a folder one picks; the slides' folder says why there are none.
+    await page.getByRole('button', { name: /^Slides/ }).click();
+    await expect(page.locator('[data-package-part="slides"] [data-delivery-deck-blocked]')).toContainText('Not available');
+    await expect(page.locator('[data-delivery-deck-blocked]')).toBeVisible();
     await expect(page.locator('#presentation-preview')).toHaveCount(0);
   });
 

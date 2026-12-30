@@ -34,11 +34,16 @@ async function openTesting(page: Page, projectId: string) {
   await expect(page.locator('[data-testing-flow]')).toBeVisible({ timeout: 90000 });
 }
 
-/** The scenario rows stand in "For developers", folded (ADR-131 S8): open it to read them. */
-async function openDevelopers(page: Page) {
-  const trigger = page.locator('#testing-developers [data-cc-disclosure-trigger]');
-  if ((await trigger.getAttribute('aria-expanded')) !== 'true') await trigger.click();
+/** Opens a folded line of Testing's part for developers (3.9.3), once. */
+async function openFold(page: Page, id: string) {
+  const fold = page.locator(`details#${id}`);
+  await expect(fold).toBeAttached({ timeout: 90000 });
+  if (!(await fold.evaluate((el) => (el as HTMLDetailsElement).open))) await fold.locator('> summary').click();
 }
+/** The scenario rows stand in the fold of the test code. */
+const openDevelopers = (page: Page) => openFold(page, 'testing-developers');
+/** The result file, and where a test can run, stand in the fold beside it. */
+const openResult = (page: Page) => openFold(page, 'testing-ran');
 
 async function openDelivery(page: Page, projectId: string) {
   await page.goto(`/project/${projectId}/delivery`, { waitUntil: 'domcontentloaded' });
@@ -97,6 +102,7 @@ test.describe('the result from your SAP system, on the ABAP Cloud route', () => 
     await expect(item.locator('a')).toHaveAttribute('href', `/project/${importId}/testing#testing-sap-result`);
 
     await openTesting(page, importId);
+    await openResult(page);
     const card = page.locator('[data-testing-sap-result]');
     await expect(card).toBeVisible();
     await expect(card.getByRole('button', { name: 'Upload the ABAP Unit result (JUnit XML)' })).toBeVisible();
@@ -143,14 +149,13 @@ test.describe('the result from your SAP system, on the ABAP Cloud route', () => 
     await openDelivery(page, importId);
     const link = page.locator('[data-chain-link="tests"]');
     await expect(link).toHaveAttribute('data-chain-state', 'on-record');
-    // Since 3.5.0 the chain is plain words (UX review Q6), and the Tests part of the package carries the chip and the
-    // integrity line: its state says where the result came from, its body says it did not run here.
-    await expect(link).toHaveText(/^Tests: on record — 2 of 2 scenarios passed in your SAP system/);
-    const part = page.locator('li[data-package-part="tests"]');
-    await expect(part.locator('[data-family-chip="engine"]')).toContainText('imported from your system');
-    await expect(part.locator('[data-delivery-testing]')).toHaveText('2 of 2 scenarios passed — ABAP Unit, imported from your SAP system');
-    await part.locator('summary').click();
-    await expect(part).toContainText('Not run here — the result was imported from your SAP system');
+    // Since 3.5.0 the chain is plain words (UX review Q6). The Tests folder of the package says where the result came
+    // from and that it did not run here, in words (3.9.3).
+    await expect(link).toHaveText(/^Tests: on record, 2 of 2 scenarios passed in your SAP system/);
+    const part = page.locator('[data-package-part="tests"]');
+    await expect(part.locator('[data-delivery-testing]')).toHaveText('2 of 2 scenarios passed: ABAP Unit, imported from your SAP system');
+    await page.getByRole('button', { name: /^Tests/ }).click();
+    await expect(part).toContainText('Not run here: the result was imported from your SAP system');
     for (const where of [link, part]) {
       await expect(where).not.toContainText('without a result');
       await expect(where).not.toContainText(/proven|verified/i);
@@ -164,6 +169,7 @@ test.describe('the result from your SAP system, on the ABAP Cloud route', () => 
     await page.setViewportSize({ width: 390, height: 844 });
     await signInThroughForm(page, account);
     await openTesting(page, confirmId);
+    await openResult(page);
     const card = page.locator('[data-testing-sap-result]');
     await card.getByRole('button', { name: 'Confirm without a file' }).click();
     const form = card.locator('[data-sap-result-confirm-form]');
@@ -190,11 +196,10 @@ test.describe('the result from your SAP system, on the ABAP Cloud route', () => 
     const link = page.locator('[data-chain-link="tests"]');
     await expect(link).toHaveAttribute('data-chain-state', 'on-record');
     await expect(link).toContainText('S4D / 100');
-    const part = page.locator('li[data-package-part="tests"]');
-    await expect(part.locator('[data-family-chip="yours"]')).toContainText('self-declaration');
+    const part = page.locator('[data-package-part="tests"]');
     await expect(part.locator('[data-delivery-testing]')).toContainText('confirmed by you');
-    await part.locator('summary').click();
-    await expect(part).toContainText('Not run here — your statement that it ran in your SAP system (S4D / 100, 2026-10-02)');
+    await page.getByRole('button', { name: /^Tests/ }).click();
+    await expect(part).toContainText('Not run here: your statement that it ran in your SAP system (S4D / 100, 2026-10-02)');
     for (const where of [link, part]) await expect(where).not.toContainText(/proven|verified/i);
     await expect(page.locator('[data-still-needed-item="tests"]')).toHaveCount(0);
   });
@@ -222,6 +227,7 @@ test.describe('the result from your SAP system, on the ABAP Cloud route', () => 
     await page.setViewportSize({ width: 1440, height: 1000 });
     await signInThroughForm(page, account);
     await openTesting(page, readId);
+    await openResult(page);
     const card = page.locator('[data-testing-sap-result]');
     const answered = page.waitForResponse((r) => r.url().includes('/test-results') && r.request().method() === 'POST');
     await card.locator('[data-sap-result-file]').setInputFiles({ name: 'aunit-result.xml', mimeType: 'application/xml', buffer: Buffer.from(JUNIT) });

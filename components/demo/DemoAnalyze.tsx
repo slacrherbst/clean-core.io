@@ -71,9 +71,6 @@ export default function DemoAnalyze({ data }: { data: DemoAnalyzeData }) {
         <FollowHash />
       </Suspense>
       <StageHeader opening stage="analyze" tools={{ steps: data.rail, base: DEMO_ROUTE }} projectName={data.title} />
-      <Suspense>
-        <FollowHash />
-      </Suspense>
       {view === 'it' ? <It data={data} /> : view === 'management' ? <Management data={data} /> : <Business data={data} />}
       <SourceDialog source={data.source} fileName={data.fileName} />
     </StageFrame>

@@ -58,7 +58,7 @@ async function regenerate(page: Page, account: SeededProject) {
   await signInThroughForm(page, account);
   await page.goto(`/project/${account.projectId}/testing`, { waitUntil: 'domcontentloaded' });
   // The suite's own actions stand in "For developers", folded (ADR-131 S8).
-  await page.locator('#testing-developers [data-cc-disclosure-trigger]').click();
+  await page.locator('#testing-developers > summary').click();
   const button = page.getByRole('button', { name: /^Write the scenarios again$/ });
   await expect(button).toBeEnabled({ timeout: 90_000 });
   await button.click();

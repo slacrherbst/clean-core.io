@@ -262,9 +262,9 @@ test.describe('on screen', () => {
     await signInThroughForm(page, acct);
     await page.goto(`/project/${acct.projectId}/delivery`, { waitUntil: 'domcontentloaded' });
     const chain = page.locator('[data-pack-chain]');
-    // The chain stands in the fold "The chain, link by link" under the proof table (UX review Q6, L3): open it first.
+    // The chain stands in the fold "From the program to the decision" for IT and auditors (UX review Q6, L3): open it first.
     await expect(chain).toBeAttached({ timeout: 90_000 });
-    await page.locator('[data-chain-detail] [data-cc-disclosure-trigger]').first().click();
+    await page.locator('[data-chain-detail] > summary').click();
     await expect(chain).toBeVisible({ timeout: 30_000 });
     await expect(page.locator('[data-confirmations]')).toContainText('Nobody has confirmed anything');
     await shoot(page, 'delivery-chain', page.locator('[data-signature-covers]'));
@@ -272,7 +272,7 @@ test.describe('on screen', () => {
     const decision = chain.locator('li', { hasText: 'Decision' });
     await expect(decision).toHaveCount(1);
     await expect(decision).not.toContainText('Confirmed');
-    await expect(page.locator('[data-facet="audit-pack"]')).toContainText('Not sealed yet');
+    await expect(page.locator('[data-handover-step="audit-pack"]')).toHaveAttribute('data-handover-step-mark', 'open');
     // The proof table never reads the decision as confirmed on a project nobody confirmed (UX-138).
     await expect(page.locator('[data-proof-row="decision"]')).toHaveAttribute('data-proof-status', 'not-yet');
     await expect(page.locator('[data-proof-row="target"]')).toHaveAttribute('data-proof-status', 'not-yet');

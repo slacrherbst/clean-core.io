@@ -171,6 +171,9 @@ test.describe('the lock holds when used', () => {
     // is against mocks.
     await page.goto(`/project/${PROJECT_ID}/testing`, { waitUntil: 'domcontentloaded' });
     await expect(page.locator('[data-test-place="tenant"]')).toContainText('Locked', { timeout: 30000 });
+    // Since 3.9.3 the places stand in the part for developers, folded until a reader or a run opens it.
+    const places = page.locator('details#testing-ran');
+    if (!(await places.evaluate((el) => (el as HTMLDetailsElement).open))) await places.locator('> summary').click();
     await expect(page.getByRole('tablist')).toHaveCount(0);
     const notice = page.locator('[data-live-test-lock]');
     await expect(notice).toHaveCount(1);
