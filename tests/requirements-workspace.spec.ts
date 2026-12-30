@@ -363,10 +363,12 @@ test('Delivery lists the specification among the artefacts — what it holds, ne
   const { context, page } = await signedInPage(browser, OWNER);
   await noModel(page);
   await page.goto(`/project/${PROJECT}/delivery`, { waitUntil: 'domcontentloaded' });
-  // Since 3.5.0 each part of the package is a row that opens (Delivery's object page): its line is one click deep.
+  // Since 3.9.3 the package is a set of folders: the reader opens the one that holds the specification.
   const card = page.locator('li[data-package-part="spec"]');
-  await expect(card).toBeVisible({ timeout: 120_000 });
-  await card.locator('summary').click();
+  await expect(card).toHaveCount(1, { timeout: 120_000 });
+  const folder = await card.evaluate((el) => el.closest('[data-folder-detail]')?.getAttribute('data-folder-detail'));
+  await page.locator(`[data-folder="${folder}"]`).click();
+  await expect(card).toBeVisible();
   const line = card.locator('[data-delivery-spec]');
   await expect(line).toBeVisible({ timeout: 30_000 });
   await expect(line).toContainText(/Requirements specification: \d+ requirements \(\d+ functional, \d+ non-functional\), \d+ open decisions?\./);

@@ -216,15 +216,6 @@ async function touchPinch(cdp: CDPSession, center: Pt, fromGap: number, toGap: n
   await new Promise((r) => setTimeout(r, 250));
 }
 
-async function doubleTap(cdp: CDPSession, at: Pt): Promise<void> {
-  for (let i = 0; i < 2; i += 1) {
-    await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: at.x, y: at.y, id: 1 }] });
-    await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
-    await new Promise((r) => setTimeout(r, 90));
-  }
-  await new Promise((r) => setTimeout(r, 300));
-}
-
 /** How far the page itself is scrolled — the document and any scrolling box outside the maps — and its zoom. */
 async function pageScroll(page: Page): Promise<{ x: number; y: number; scale: number }> {
   return page.evaluate(() => {
