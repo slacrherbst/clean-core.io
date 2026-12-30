@@ -1,8 +1,11 @@
 import { expect, test } from '@playwright/test';
+import { readFileSync } from 'fs';
+import { join } from 'path';
 import { isKnownField, tableTerm, termFor } from '../lib/abap/business-glossary';
+import { batchInputEffect } from '../lib/abap/evidence-model';
 import { plainLabels } from '../lib/abap/plain-language';
 import { buildProcessSkeleton } from '../lib/abap/process-skeleton';
-import { additionFor, textsOfArm, underHeading, withAddition } from '../lib/abap/step-context';
+import { additionFor, textsOfArm, withAddition } from '../lib/abap/step-context';
 import { glossaryGermanIn } from '../lib/business-language/glossary';
 import { phraseOfText } from '../lib/business-language/resolver';
 
@@ -21,9 +24,9 @@ function reader(source: string, engineVersion: string) {
       expect(line, text).toBeGreaterThan(0);
       return skeleton.nodes.filter((n) => n.anchor?.lineStart === line && n.kind !== 'start' && n.kind !== 'end').map((n) => labels.nodes.get(n.id));
     },
-    evidenceAt: (text: string) => {
+    commentAt: (text: string) => {
       const line = lines.findIndex((l) => l.includes(text)) + 1;
-      return skeleton.nodes.filter((n) => n.anchor?.lineStart === line).map((n) => labels.evidence?.(n.id));
+      return skeleton.nodes.filter((n) => n.anchor?.lineStart === line).map((n) => labels.comment?.(n.id)?.text);
     },
   };
 }
@@ -93,16 +96,21 @@ START-OF-SELECTION.
     expect(reader(DECISIONS, OLD).at('IF lv_days LT 31')).toEqual(['Days below 31?']);
   });
 
-  test("the author's comment is marked as a comment", () => {
-    const read = reader(DECISIONS, NEW);
-    expect(read.at("ls_kna1-kukla = '01'").join()).toMatch(/ \(key account\)\?$/);
-    expect(read.evidenceAt("ls_kna1-kukla = '01'")).toContain('comment');
-  });
-
-  test('the heading of a section says nothing about the one statement below it', () => {
-    expect(underHeading(['*--- 1. Embargo ---', 'IF a = b.'], 2)).toBe(true);
-    expect(underHeading(['* key account', 'IF a = b.'], 2)).toBe(false);
-    expect(underHeading(['*--- 1. Embargo ---', 'IF a = b.  " key account'], 2)).toBe(false);
+  test("the author's comment never enters the label; it stands beside it", () => {
+    for (const version of [NEW, OLD]) expect(reader(DECISIONS, version).at("ls_kna1-kukla = '01'").join()).not.toMatch(/key account/i);
+    expect(reader(DECISIONS, NEW).commentAt("ls_kna1-kukla = '01'")).toContain('key account');
+    // 3.9.1 named a check nothing explains by its comment; from 3.9.2 the label says that nothing explains it.
+    const unexplained = `REPORT zp.
+DATA: gv_qx TYPE c.
+START-OF-SELECTION.
+* frozen zone of the plan
+  IF gv_qx = 'X'.
+    CLEAR gv_qx.
+  ENDIF.
+`;
+    expect(reader(unexplained, OLD).at('IF gv_qx').join()).toMatch(/frozen zone/i);
+    expect(reader(unexplained, NEW).at('IF gv_qx').join()).not.toMatch(/frozen zone/i);
+    expect(reader(unexplained, NEW).commentAt('IF gv_qx')).toContain('frozen zone of the plan');
   });
 
   test('a text that is only listed is no reason', () => {
@@ -114,6 +122,8 @@ START-OF-SELECTION.
     expect(arm('IF a = b', "gv_reason = 'invoice not paid'", 'ENDIF', "gv_reason = 'too young'")).toEqual(['invoice not paid']);
     expect(arm('IF a = b', 'IF c = d', "gv_reason = 'invoice not paid'", 'ENDIF', 'ENDIF')).toEqual([]);
     expect(arm('IF a = b', "MESSAGE e398(00) WITH 'Land' gv_land 'steht unter Embargo'", 'ENDIF')).toEqual([]);
+    expect(arm('IF a = b', "MESSAGE e398 WITH 'Business year' p_gjahr 'is not finished yet' space", 'ENDIF')).toEqual([]);
+    expect(arm('IF a = b', "MESSAGE e398(00) WITH 'Kein Lieferant' '' '' ''", 'ENDIF')).toEqual(['Kein Lieferant']);
     expect(arm('IF a = b', "MESSAGE e398(00) WITH 'Datei nicht lesbar:' p_file", 'ENDIF')).toEqual(['Datei nicht lesbar:']);
     expect(arm('IF a = b', "gv_code = 'X1'", 'ELSE', "gv_reason = 'invoice not paid'")).toEqual([]);
   });
@@ -137,6 +147,8 @@ test.describe('Words', () => {
     expect(phraseOfText('Monat liegt in der Zukunft', now)).toBe('Month is in the future');
     expect(phraseOfText('Job konnte nicht angelegt werden', now)).toBe('Job could not be created');
     expect(phraseOfText('Frist läuft noch', now)).toBe('Deadline is still running');
+    expect(phraseOfText('Abrechnung läuft für', now)).toMatch(/is running$/);
+    expect(phraseOfText('Bitte USt-IdNr. erfassen, Land:', now) ?? '').not.toBe('Please VAT number');
     expect(phraseOfText('Bitte sofort anrufen', now)).toMatch(/immediately/i);
     expect(phraseOfText('Monat liegt in der Zukunft', before)).not.toBe('Month is in the future');
   });
@@ -159,5 +171,52 @@ test.describe('Words', () => {
     expect(tableTerm('constructor', true)).toBeNull();
     expect(termFor('constructor', true)).toEqual({ singular: 'constructor', plural: 'constructor' });
     expect(tableTerm('kna1', true)).not.toBeNull();
+  });
+});
+
+test.describe('Which document a table holds', () => {
+  const read = (where: string) => `REPORT zp.
+CONSTANTS gc_quot TYPE vbtyp VALUE 'B'.
+DATA: gt_docs TYPE TABLE OF vbak, gs_docs TYPE vbak.
+PARAMETERS p_vkorg TYPE vkorg.
+START-OF-SELECTION.
+  SELECT * FROM vbak INTO TABLE gt_docs WHERE ${where}.
+  LOOP AT gt_docs INTO gs_docs.
+    WRITE / gs_docs-vbeln.
+  ENDLOOP.
+`;
+  const names = (where: string, version: string) => {
+    const r = reader(read(where), version);
+    return [...r.at('SELECT * FROM vbak'), ...r.at('LOOP AT gt_docs')].join(' / ');
+  };
+
+  test('the category the WHERE fixes says it: quotations, contracts', () => {
+    expect(names('vbtyp = gc_quot AND vkorg = p_vkorg', NEW)).toMatch(/^Read quotations.* \/ For each quotation/);
+    expect(names("vkorg = p_vkorg AND vbtyp = 'G'", NEW)).toMatch(/^Read contracts.* \/ For each contract/);
+    expect(names('vbtyp = gc_quot AND vkorg = p_vkorg', OLD)).toMatch(/sales order/);
+  });
+
+  test('an order, several categories or none keep the word of the table', () => {
+    for (const where of ["vbtyp = 'C'", "vbtyp = 'B' OR vbtyp = 'G'", 'vkorg = p_vkorg', 'vbtyp = p_vkorg']) {
+      expect(names(where, NEW), where).toMatch(/^Read sales orders.* \/ For each sales order/);
+    }
+  });
+});
+
+test.describe('One run speaks one language', () => {
+  test('what a batch input changes is worded for the engine of the run', () => {
+    const write = { table: 'EKET', components: ['EINDT', 'TITLE'] } as unknown as Parameters<typeof batchInputEffect>[0];
+    expect(batchInputEffect(write)).toContain('list title');
+    expect(batchInputEffect(write, true)).not.toContain('list title');
+    expect(batchInputEffect(write, true)).toContain('(EKET-EINDT)');
+  });
+
+  test('every reader of the glossary passes the gate', () => {
+    for (const file of ['abap/evidence-model', 'first-look-plain', 'process-document-build', 'process-fact-charts', 'process-walk-guide']) {
+      const source = readFileSync(join(__dirname, '..', 'lib', `${file}.ts`), 'utf8');
+      const calls = source.match(/\b(?:termFor|tableTerm|isKnownField|nounPhrase)\((?:[^()]|\([^()]*\))*\)/g) ?? [];
+      expect(calls.length, file).toBeGreaterThan(0);
+      for (const call of calls) expect(call, file).toMatch(/reads392\)$/);
+    }
   });
 });

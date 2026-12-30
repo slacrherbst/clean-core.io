@@ -29,14 +29,15 @@ import {
 import {
   argumentDetail, callDetail, printedDetail, readDetail, screenEntryDetail, updatedFields, whereColumns, writtenFrom, type DetailWords,
 } from './step-detail';
-import { additionFor, isWeakName, textsOfArm, underHeading, withAddition, withoutNumbering } from './step-context';
+import { additionFor, isWeakName, textsOfArm, withAddition } from './step-context';
 import { tellApart } from '@/lib/abap/tell-apart';
 import { fieldSwitchOf } from '../business-language/activities';
 import { processAreaOf } from '../business-language/areas';
 import { glossaryGermanIn } from '../business-language/glossary';
 import {
-  germanSources, isThing, libraryFieldTerm, libraryTableTerm, phraseOfComment, phraseOfText, pluralPhrase, singularPhrase as singularWords, UNKNOWN_FLAG, UNKNOWN_VALUE, wordsOfVariable, type WordOrigin,
+  capital, germanSources, isThing, libraryFieldTerm, libraryTableTerm, phraseOfComment, phraseOfText, pluralPhrase, singularPhrase as singularWords, UNKNOWN_FLAG, UNKNOWN_VALUE, wordsOfVariable, type WordOrigin,
 } from '../business-language/resolver';
+import { businessValueOf } from '../business-language/fields';
 import { authorCommentsOf, type AuthorComment } from './author-comments';
 import { CUSTOMER_TEXT_LABEL, isCustomerTexts, type CustomerTexts } from './customer-texts';
 import {
@@ -135,6 +136,8 @@ export interface PlainContext {
   readonly reads391?: boolean;
   /** From 3.9.2: a step reads its own statement where several stand on one line, and says what it is about (`step-context.ts`). */
   readonly reads392?: boolean;
+  /** 3.9.2: what the rows of an internal table are, where the WHERE that fills it fixes the document category. */
+  readonly categories?: ReadonlyMap<string, PlainTerm>;
   /**
    * Where an internal table's rows come from, by lower-case table name → lower-case database table: the table a
    * `SELECT … INTO TABLE` fills it from, or the row type of `TYPE [STANDARD] TABLE OF <dbtab>`. Read for 3.1.0.
@@ -369,7 +372,7 @@ export function plainContext(source: string, options: PlainOptions = {}): PlainC
     const words = wordingEngine(options.engineVersion)
       ? { words: sourceWords(lines, statements, { constants, types, flags, sources }, reads391 ? [...selected] : null, reads392) } : {};
     return reads310
-      ? { lines, statements, selections, constants, types, tables, flags, reads310, ...(reads390 ? { reads390 } : {}), ...(reads391 ? { reads391 } : {}), ...(reads392 ? { reads392 } : {}), sources, selected, stateMachine, ...words, ...(customer ? { customer, customerUsed: new Map<string, string>() } : {}) }
+      ? { lines, statements, selections, constants, types, tables, flags, reads310, ...(reads390 ? { reads390 } : {}), ...(reads391 ? { reads391 } : {}), ...(reads392 ? { reads392, categories: readCategories(statements, constants) } : {}), sources, selected, stateMachine, ...words, ...(customer ? { customer, customerUsed: new Map<string, string>() } : {}) }
       : { lines, statements, selections, constants, types, tables, flags };
   } catch {
     return EMPTY_CONTEXT;
@@ -465,6 +468,38 @@ function readSelectSource(text: string, sources: Map<string, string>, selected: 
     sources.set(into, from);
     rowTyped.delete(into);
   }
+}
+
+/**
+ * From 3.9.2: which document a `SELECT` reads where SAP keeps several in one table: VBAK holds inquiries, quotations,
+ * orders and contracts, told apart by the document category (VBTYP), EKKO likewise by BSTYP. Only a category the WHERE
+ * fixes with one value, and only the words SAP's own value list gives it.
+ */
+const CATEGORY_FIELD: Readonly<Record<string, string>> = Object.freeze({ vbak: 'vbtyp', ekko: 'bstyp' });
+
+function documentCategoryOf(text: string, constants: ReadonlyMap<string, string>): PlainTerm | null {
+  const from = /\bFROM\s+([\w/]+)/i.exec(text)?.[1]?.toLowerCase() ?? '';
+  const field = Object.hasOwn(CATEGORY_FIELD, from) ? CATEGORY_FIELD[from] : null;
+  const where = /\bWHERE\s+([\s\S]+)$/i.exec(text)?.[1] ?? '';
+  if (!/^SELECT\b/i.test(text) || !field || /\bJOIN\b/i.test(text) || /\b(?:OR|NOT)\b/i.test(where)) return null;
+  const operand = new RegExp(`(?:^|[\\s~])${field}\\s*(?:=|EQ)\\s*('[^']*'|@?[\\w]+)`, 'i').exec(where)?.[1];
+  const value = !operand ? undefined : operand.startsWith("'") ? unquote(operand) : constants.get(operand.replace(/^@/, '').toLowerCase());
+  // The ordinary document of the table keeps the table's own word ("sales order", "purchase order").
+  const said = value && !(from === 'vbak' ? 'C' : 'F').includes(value.toUpperCase()) ? businessValueOf(field, value) : undefined;
+  return said ? { singular: capital(said), plural: capital(pluralPhrase(said)) } : null;
+}
+
+/** The internal tables every `SELECT` fills with one and the same category of document. */
+function readCategories(statements: readonly PlainStatement[], constants: ReadonlyMap<string, string>): Map<string, PlainTerm> {
+  const found = new Map<string, PlainTerm | null>();
+  for (const { text } of statements) {
+    if (!/^SELECT\b/i.test(text)) continue;
+    const into = /\b(?:INTO|APPENDING)\s+(?:CORRESPONDING\s+FIELDS\s+OF\s+)?TABLE\s+@?(?:DATA\(\s*)?([\w<>/]+)/i.exec(text)?.[1]?.toLowerCase();
+    if (!into) continue;
+    const term = documentCategoryOf(text, constants);
+    found.set(into, found.has(into) && found.get(into)?.singular !== term?.singular ? null : term);
+  }
+  return new Map([...found].filter((e): e is [string, PlainTerm] => e[1] !== null));
 }
 
 function contextOf(ctx?: PlainContext): PlainContext {
@@ -879,7 +914,7 @@ function sourceTermOf(identifier: string, ctx: PlainContext | undefined): PlainT
   const stem = stemOf(identifier);
   if (isReturnStem(identifier, ctx)) return SAP_MESSAGE;
   const source = ctx.sources?.get(base);
-  return tableTermOf(stem, ctx) ?? (source ? tableTermOf(source, ctx, true) : null);
+  return ctx.categories?.get(base) ?? tableTermOf(stem, ctx) ?? (source ? tableTermOf(source, ctx, true) : null);
 }
 
 /**
@@ -2734,6 +2769,8 @@ function readName(node: SkeletonNode, ctx?: PlainContext): string {
   if (!first && ctx?.words) return unknownTableDetail(node, 'Read', ctx) ?? `Read ${unknownTableWords(tables[0] ?? node.label)}`;
   if (!first) return `Read ${tables[0] ?? node.label}`;
   const word = (term: PlainTerm) => lcFirst(single ? term.singular : term.plural);
+  const category = ctx?.reads392 && tables.length === 1 ? documentCategoryOf(statementOf(ctx, node)?.text ?? '', ctx.constants) : null;
+  if (category) return `Read ${word(category)}`;
   // 3.1.0 (H5): a customer table said in the words of its own name keeps its code beside them.
   if (tables.length === 1 && isCustomTableWord(tables[0], ctx)) {
     return firstFitting([`Read ${word(first)} (${tables[0].toUpperCase()})`, `Read ${word(first)}`]);
@@ -3831,12 +3868,13 @@ export function plainLabels(skeleton: ProcessSkeleton, source?: string, options:
     try {
       if (isDecision(node)) {
         label = plans.get(node.id)?.question ?? 'Condition met?';
-        // 3.9.1: a check neither its names nor SAP explain is named by the author's comment on it, where that reads as a name.
-        if (ctx.reads391 && ctx.words && node.kind === 'gateway' && /^(?:Condition met|Which case applies|Unexplained (?:value|indicator)[^,]*)\?$/.test(label)) {
+        // 3.9.1 only: a check neither its names nor SAP explain is named by the author's comment on it, where that reads as
+        // a name. From 3.9.2 a comment never enters a label (owner decision E2); it stands beside it, marked as a comment.
+        if (ctx.reads391 && !ctx.reads392 && ctx.words && node.kind === 'gateway' && /^(?:Condition met|Which case applies|Unexplained (?:value|indicator)[^,]*)\?$/.test(label)) {
           const stmt = statementOf(ctx, node);
           const comment = stmt ? commentReader?.at(stmt.line, stmt.endLine) : null;
           const said = comment ? phraseOfComment(comment.text, ctx.words.wide) : null;
-          if (said && said.length <= (ctx.reads392 ? MAX_LABEL - 7 : 40) && !/unexplained/i.test(said)) label = `Check: ${lcFirst(said)}`;
+          if (said && said.length <= 40 && !/unexplained/i.test(said)) label = `Check: ${lcFirst(said)}`;
         }
         for (const [code, text] of planCustomer.get(node.id) ?? []) ctx.customerUsed?.set(code, text);
       } else if (node.kind === 'end-error' || (node.kind === 'end' && node.detail?.early === true)) {
@@ -3928,25 +3966,17 @@ export function plainLabels(skeleton: ProcessSkeleton, source?: string, options:
         if (/^(?:start|end|end-error|parallel-gateway|error-boundary)$/.test(node.kind) || !label || / \([^()]+\)\??$/.test(label)) continue;
         const stmt = statementOf(ctx, node);
         const room = Math.min(40, MAX_LABEL + ORIGINAL_NOTE_ROOM - label.length - 3);
-        const weak = isWeakName(label);
         let addition: string | null = null;
-        let origin: WordOrigin | null = null;
         if (node.kind === 'gateway' && stmt && /^IF\b/i.test(stmt.text) && conditionsOf(node).length <= 1) {
           const texts = textsOfArm(ctx.statements, ctx.statements.indexOf(stmt));
           const reason = texts.map((t) => additionFor(label, phraseOfText(t, wide), room - 6)).find((t) => t);
           // A question asked the positive way round has the reason on its other side.
           const turned = conditionToQuestion(stmt.text, ctx, stmt.line).trueBranch !== 'Yes';
-          if (reason) { addition = turned ? `else: ${inside(reason)}` : reason; origin = 'text'; }
-        }
-        if (!addition && stmt && (weak || node.kind === 'gateway')) {
-          const comment = underHeading(ctx.lines, stmt.line) ? null : commentReader?.at(stmt.line, stmt.endLine);
-          addition = comment ? additionFor(label, phraseOfComment(withoutNumbering(comment.text), wide), room) : null;
-          if (addition) origin = 'comment';
+          if (reason) { addition = turned ? `else: ${inside(reason)}` : reason; }
         }
         if (!addition) continue;
         added.set(node.id, addition);
         nodes.set(node.id, withAddition(label, inside(addition)));
-        if (origin === 'comment') evidence.set(node.id, 'comment');
       } catch { /* the name stays as it is */ }
     }
     // A stop its message does not explain is said by the check that leads to it.

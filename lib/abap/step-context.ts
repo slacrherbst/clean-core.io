@@ -3,8 +3,9 @@
  * asks for a number, the message behind it ("Sperrfrist Handel 31 Tage") says why. The addition stands in parentheses:
  * "Days below 31 (waiting period trade 31 days)?".
  *
- * It is taken from the program and nowhere else, best first: a text the program gives for the branch, then the author's
- * comment at the statement. Without either the name stays as it is.
+ * It is taken from the program and nowhere else, only from a text the program itself gives for the branch. Without
+ * one the name stays as it is. The author's comment is never read here: it can be old (owner decision E2) and stands beside the
+ * name, marked as a comment.
  *
  * Pure, no imports but types: `plain-language.ts` finds the texts in English and sets the label.
  */
@@ -61,8 +62,9 @@ export function textsOfArm(statements: readonly ContextStatement[], branch: numb
     if (/^MESSAGE\b/i.test(text)) {
       const whole = /^MESSAGE\s+('(?:[^']|'')*'|`[^`]*`)/i.exec(text)?.[1];
       const literal = whole ?? /\bWITH\s+('(?:[^']|'')*'|`[^`]*`)/i.exec(text)?.[1];
-      // One word of a message put together from pieces ('Land' … 'steht unter Embargo') is not its reason.
-      if (literal && (whole || isSentence(literal))) out.push(literal.slice(1, -1).replace(/''/g, "'"));
+      // A piece of a message that goes on after a value ('Land' … 'steht unter Embargo') is not its reason.
+      const goesOn = (/\bWITH\s+([\s\S]+)$/i.exec(text)?.[1].match(/'(?:[^']|'')*'|`[^`]*`/g) ?? []).slice(1).some((l) => /\w/.test(l));
+      if (literal && (whole || (isSentence(literal) && !goesOn))) out.push(literal.slice(1, -1).replace(/''/g, "'"));
       continue;
     }
     // A routine or a method that is handed a sentence notes it; a list output and a database change do not.
@@ -75,19 +77,6 @@ export function textsOfArm(statements: readonly ContextStatement[], branch: numb
   }
   return out;
 }
-
-/**
- * Is the comment right above a line a heading of a whole section ("*--- 1. Embargo ---")? It names everything that
- * follows and not the one statement below it.
- */
-export function underHeading(lines: readonly string[], line: number): boolean {
-  if (/(?:^|\s)"/.test((lines[line - 1] ?? '').replace(/'(?:[^']|'')*'/g, ''))) return false;
-  for (let i = line - 2; i >= 0 && /^\*|^\s*"/.test(lines[i]); i--) if (/[-=*#_]{3,}/.test(lines[i])) return true;
-  return false;
-}
-
-/** The author's comment without the number he gave it: "3. Feiertag" → "Feiertag". */
-export const withoutNumbering = (comment: string): string => comment.replace(/^(?:\(?\d+[a-z]?[.):]|[-–•*]+)\s*/i, '').trim();
 
 /** The addition as it may stand behind a name, or null: short, about something, not said already. */
 export function additionFor(name: string, phrase: string | null | undefined, room: number): string | null {

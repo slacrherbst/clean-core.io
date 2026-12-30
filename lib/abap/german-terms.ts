@@ -1093,7 +1093,7 @@ function clauseOf(tokens: Token[], raw: readonly string[]): string | null {
   });
   return sentenceCase(out.filter(Boolean).join(' ').replace(/\b(to|of|in|by|for) \1\b/g, '$1').replace(/\bin (future|past)\b/g, 'in the $1').replace(/\bcan not\b/g, 'cannot')
     // "läuft" of a run or a deadline: "Abrechnung läuft" is no "settlement runs".
-    .replace(/\bruns still\b/g, 'is still running').replace(/\bruns$/, 'is running')
+    .replace(/\bruns still\b/g, 'is still running').replace(/\bruns(?=$| for$)/, 'is running')
     // "noch nicht", "nicht mehr" and "sofort" at the end of a clause.
     .replace(/\bstill not\b/g, 'not yet').replace(/\bnot more\b(?! than\b)/g, 'no longer').replace(/\b(not .+) more$/, '$1 any more').replace(/ immediate$/, ' immediately')) || null;
 }
