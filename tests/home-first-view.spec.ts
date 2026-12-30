@@ -10,7 +10,7 @@ import { exampleTiers } from '../lib/example-catalog';
 import { countSourceLines } from '../lib/source-lines';
 import { PHASES } from '../lib/workflow-steps';
 import { leaveHomeStart, leaveRedesignAfterAnalysis, pastedFileName, takeHomeStart, takeRedesignAfterAnalysis } from '../lib/home-start-handoff';
-import { WORKSPACE_PAGE_MESSAGES } from '../lib/messages/workspace';
+import { WORKSPACE_PAGE_MESSAGES, homeAnalyseGets } from '../lib/messages/workspace';
 import { adminGetDoc, adminSetDoc } from './helpers/admin-seed';
 import { verifyRunIntegrity } from '../lib/run-signature';
 import { signInViaLanding } from './helpers/sign-in';
@@ -23,8 +23,7 @@ import { layoutCheck, layoutClean, PRODUCT_LAYOUT } from './helpers/overlap';
  * Server-free half: no map on the view and no slice of the demo map left in
  * the code (3.3.0, ADR-123 (5); removed 14.11.2026), the path's names are the tool bar's,
  * every shipped example is offered with the line count of its file, the page
- * claims no duration (H-O2), and the start's one filled button is "Start this
- * example" (H-O15).
+ * claims no duration (H-O2), and every card has one filled button (3.9.3).
  *
  * Rendered half (needs the app and the emulators): a fresh account lands on
  * the view and sees exactly that, at the six viewports of the mockup, with
@@ -38,7 +37,6 @@ const code = (rel: string) => read(rel).replace(/\/\*[\s\S]*?\*\//g, '').replace
 const HOME_FILES = [
   'components/workspace/HomeFirstView.tsx',
   'components/workspace/HomeStartParts.tsx',
-  'components/workspace/ToolPathStrip.tsx',
 ];
 
 /* --------------------------------------------------------------- server-free */
@@ -75,24 +73,22 @@ test.describe('no map on My workspace (ADR-123 (5))', () => {
 });
 
 test.describe('two equal products (ADR-123)', () => {
-  test('the six re-design tools: names and order are the tool bar\'s, never written twice, nothing "optional"', () => {
-    const strip = code('components/workspace/ToolPathStrip.tsx');
-    expect(strip).toContain("import { PHASES } from '@/lib/workflow-steps'");
-    expect(strip).toContain('PHASES.slice(1)');
+  test('the two steps: Analyze and Re-design by the product\'s own names, nothing "optional", and what each is counted as', () => {
     const home = Object.entries(WORKSPACE_PAGE_MESSAGES).filter(([k]) => k.startsWith('home.')).map(([, v]) => v).join('\n');
     expect(home).not.toMatch(/optional/i);
     expect(home).not.toMatch(/launchpad/i);
-    // Both products have a card and a cost line (W8).
+    // 3.9.3: the opening card names both steps in the products' order, each with what it is counted as.
     const view = code('components/workspace/HomeFirstView.tsx');
-    expect(view).toContain('data-home-product="analyse"');
-    expect(view).toContain('data-home-product="redesign"');
-    expect(WORKSPACE_PAGE_MESSAGES['home.analyse.cost']).toBe('1 analysis run per program');
-    expect(WORKSPACE_PAGE_MESSAGES['home.redesign.cost']).toBe('Not counted against your runs');
-    for (const p of PHASES) expect(strip, `"${p.label}" is written into the strip`).not.toContain(`'${p.label}'`);
-    for (const p of PHASES) expect(strip).not.toMatch(new RegExp(`>\\s*${p.label}\\s*<`));
-    // A purpose line for every tool, and none for a tool that does not exist.
+    expect(view).toContain("factsTitle={wt('home.steps')}");
+    expect(view.indexOf("wt('home.analyse.mark')")).toBeGreaterThan(0);
+    expect(view.indexOf("wt('home.redesign.mark')")).toBeGreaterThan(view.indexOf("wt('home.analyse.mark')"));
+    expect(WORKSPACE_PAGE_MESSAGES['home.analyse.mark']).toBe('Analyze');
+    expect(WORKSPACE_PAGE_MESSAGES['home.redesign.mark']).toBe('Re-design');
+    expect(homeAnalyseGets(5)).toMatch(/5/);
+    expect(WORKSPACE_PAGE_MESSAGES['home.redesign.gets']).toContain('Not counted against your runs');
+    // What each re-design tool gives is said on a program's row: a line for every tool, and none for a tool that does not exist.
     const keys = Object.keys(WORKSPACE_PAGE_MESSAGES).filter((k) => k.startsWith('home.path.'));
-    expect(keys.sort()).toEqual(PHASES.map((p) => `home.path.${p.key}`).sort());
+    expect(keys.sort()).toEqual(PHASES.slice(1).map((p) => `home.path.${p.key}`).sort());
   });
 });
 
@@ -108,19 +104,19 @@ test.describe('the start', () => {
     }
   });
 
-  test('one filled button: "Start this example" (H-O15); "Choose a file" is not filled', () => {
-    const examples = code('components/StarterExamples.tsx');
-    const home = examples.slice(examples.indexOf("if (variant === 'home')"), examples.indexOf("if (variant === 'home')") + 12_000);
-    const branch = home.slice(0, home.indexOf('\n  return ('));
-    expect(branch.match(/'primary'/g) ?? []).toHaveLength(1);
-    expect(branch).toMatch(/variant=\{homePrimary \? 'primary' : 'secondary'\}[\s\S]{0,400}home\.startExample/);
+  test('one filled button per card: the opening, the own program, the demo; an example row starts with a plain one (3.9.3)', () => {
     const view = code('components/workspace/HomeFirstView.tsx');
-    // The view's own primary is the banner's after the demo (W7), and the example's start is secondary exactly then.
-    expect(view.match(/variant="primary"/g) ?? []).toHaveLength(1);
-    expect(view).toMatch(/fromDemo \? \(\s*<div\s+data-home-from-demo/);
-    expect(view).toContain('homePrimary={!fromDemo}');
-    expect(view).toMatch(/variant="secondary"[\s\S]{0,200}data-home-redesign-example/);
-    expect(code('components/workspace/HomeStartParts.tsx')).toMatch(/variant="ghost"[\s\S]{0,200}data-home-choose-file/);
+    // The notice after the demo, the opening card and the closing card: one each.
+    expect(view.match(/variant="primary"/g) ?? []).toHaveLength(3);
+    expect(view).toMatch(/fromDemo \? \(\s*<Strip[\s\S]{0,400}data-home-from-demo/);
+    expect(view).toMatch(/variant="primary" href=\{ADD_PROGRAM_HREF\}/);
+    expect(view).toMatch(/variant="secondary" jump="examples"/);
+    const own = code('components/workspace/HomeStartParts.tsx');
+    expect(own.match(/variant="primary"/g) ?? []).toHaveLength(1);
+    expect(own).toMatch(/variant="primary"[\s\S]{0,120}data-home-choose-file/);
+    // The examples: three equal rows, so none of their starts is filled; the recommended one carries its word.
+    const examples = code('components/StarterExamples.tsx');
+    expect(examples).toMatch(/<UiButton\s+busy=\{busy === item\.key\}[\s\S]{0,400}data-home-start-example/);
     expect(WORKSPACE_PAGE_MESSAGES['home.startExample']).toBe('Start this example');
   });
 
@@ -217,7 +213,7 @@ test.describe('a fresh account lands on the first view', () => {
     });
   });
 
-  test('two equal products, one filled button, every example, the six tools, and no duration', async ({ page }) => {
+  test('two steps, one filled button per card, the examples, and no duration', async ({ page }) => {
     test.setTimeout(240 * 1000);
     await page.setViewportSize({ width: 1440, height: 900 });
     await signInViaLanding(page, EMAIL, PASSWORD);
@@ -225,30 +221,24 @@ test.describe('a fresh account lands on the first view', () => {
 
     await expect(view.getByRole('heading', { level: 1 })).toHaveText('What do you want to do with your Z program?');
     await expect(view).toContainText('Welcome, Mara.');
-    await expect(view.locator('[data-home-product]')).toHaveCount(2);
-    await expect(view.locator('#home-analyse-title')).toHaveText('Analyze it: understand what it does');
-    await expect(view.locator('#home-redesign-title')).toHaveText('Re-design it: build its clean core successor');
+    await expect(view).toContainText('Two steps');
 
-    // Exactly one filled button on the page, and it is the recommended example's.
-    const primaries = page.locator('[data-cc-button="primary"]:visible');
-    await expect(primaries).toHaveCount(1);
-    await expect(primaries).toHaveText(/Start this example/);
-    await expect(primaries).toHaveAttribute('data-example-start', 'Z_MM_PO_APPROVAL');
-    await expect(view.locator('[data-cc-button="ghost"][data-home-choose-file]')).toBeVisible();
-    await expect(view.locator('[data-cc-button="secondary"][data-home-redesign-example]')).toBeVisible();
+    // The recommended example is the first of three; the page's filled buttons are the opening's, the own card's and the demo's.
+    const primaries = view.locator('.u3-btn[data-variant="primary"]:visible');
+    await expect(primaries).toHaveCount(3);
+    await expect(view.locator('[data-home-start-example]')).toHaveAttribute('data-example-start', 'Z_MM_PO_APPROVAL');
+    await expect(view.locator('[data-home-start-example]')).toHaveText(/Start this example/);
+    await expect(view.locator('[data-home-choose-file]')).toBeVisible();
+    await expect(view.locator('[data-home-redesign-example]')).toBeVisible();
 
-    // All seven shipped examples, each with the line count of its file — six behind "6 more examples".
-    await view.locator('[data-home-more-examples]').click();
-    for (const e of STARTER_EXAMPLES) {
-      const card = view.locator(`[data-example-card="${e.name}"]`);
-      await expect(card, e.name).toBeVisible();
-      await expect(card.locator(`[data-example-lines="${countSourceLines(read(`public/starter-examples/${e.file}`))}"]`)).toBeVisible();
+    // Three examples with the line count of their files, and the way to all seven.
+    const names = await view.locator('[data-example-start]').evaluateAll((els) => els.map((e) => e.getAttribute('data-example-start')));
+    expect(names).toHaveLength(3);
+    for (const name of names) {
+      const e = STARTER_EXAMPLES.find((x) => x.name === name)!;
+      await expect(view.locator(`[data-example-lines="${countSourceLines(read(`public/starter-examples/${e.file}`))}"]`).first()).toBeVisible();
     }
-    await expect(view.locator('[data-example-card]')).toHaveCount(STARTER_EXAMPLES.length);
-
-    // The products in the tool bar's order: Analyze, then the six of Re-design.
-    const steps = await view.locator('[data-home-path-step]').evaluateAll((els) => els.map((e) => e.getAttribute('data-home-path-step')));
-    expect(steps).toEqual(PHASES.map((p) => p.key));
+    await expect(view.locator('[data-home-more-examples]')).toHaveText(new RegExp(`${STARTER_EXAMPLES.length}`));
 
     // No duration claim (H-O2), nothing optional, no map drawn.
     const text = await view.innerText();
@@ -278,28 +268,25 @@ test.describe('a fresh account lands on the first view', () => {
         failures.push(`${name}: ${JSON.stringify({ overlaps: report.overlaps, clipped: report.clipped, focusOut: report.focusOut, overflowX: report.overflowX })}`);
       }
       if (width > 600) {
-        // The pair: two cards side by side, starting and ending together (equal weight).
+        // The pair: two cards side by side, starting and ending together (equal weight), wherever they stand beside each other.
         const [a, b] = await page.evaluate(() =>
-          [...document.querySelectorAll('[data-home-product]')].map((c) => {
+          [...document.querySelectorAll('[data-home-way]')].map((c) => {
             const r = c.getBoundingClientRect();
-            return { top: r.top, bottom: r.bottom };
+            return { top: r.top, bottom: r.bottom, left: r.left };
           }),
         );
-        expect(Math.abs(a.top - b.top), `${name}: the products do not start together`).toBeLessThanOrEqual(1);
-        expect(Math.abs(a.bottom - b.bottom), `${name}: the products do not end together`).toBeLessThanOrEqual(1);
+        if (a.left !== b.left) {
+          expect(Math.abs(a.top - b.top), `${name}: the two ways do not start together`).toBeLessThanOrEqual(1);
+          expect(Math.abs(a.bottom - b.bottom), `${name}: the two ways do not end together`).toBeLessThanOrEqual(1);
+        }
       }
-      if (name === '1440x900') {
+      if (name === '1440x900' || name === 'phone') {
+        // Both ways in, the own program and an example, are buttons of the opening card: in the first screen.
         const tops = await page.evaluate(() =>
-          [...document.querySelectorAll('[data-home-way] h3')].map((h) => h.getBoundingClientRect().top + window.scrollY),
+          [...document.querySelectorAll('[data-home-first-view] h1 ~ * .u3-btn, [data-home-first-view] h1 ~ .u3-btn')].map((h) => h.getBoundingClientRect().bottom + window.scrollY),
         );
-        for (const top of tops) expect(top, 'a way of the start is below the first screen').toBeLessThan(height);
-      }
-      if (name === 'phone') {
-        const tops = await page.evaluate(() =>
-          [...document.querySelectorAll('[data-home-way] h3')].map((h) => h.getBoundingClientRect().top + window.scrollY),
-        );
-        expect(tops).toHaveLength(2);
-        for (const top of tops) expect(top, 'a way of the start is below the first screen').toBeLessThan(height);
+        expect(tops.length).toBeGreaterThanOrEqual(2);
+        for (const top of tops.slice(0, 2)) expect(top, 'a way of the start is below the first screen').toBeLessThan(height);
       }
     }
     expect(failures).toEqual([]);

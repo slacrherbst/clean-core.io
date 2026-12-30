@@ -142,7 +142,9 @@
     color: var(--cc-brand-deep);
   }
   .u3-btn:disabled,
-  .u3-btn[aria-disabled='true'] {
+  .u3-btn[data-variant]:disabled:hover,
+  .u3-btn[data-variant][aria-disabled='true'],
+  .u3-btn[data-variant][aria-disabled='true']:hover {
     background: var(--cc-surface-muted);
     border-color: var(--cc-line);
     color: var(--cc-ink-muted);

@@ -143,7 +143,7 @@ export default function PortfolioOverview({
           <CcProvenanceChip value="reconstructed" /> <span data-portfolio-note="">{PORTFOLIO_EXPORT_NOTE}</span>
         </Hint>
         {truncated ? <Strip tone="warning">{wt('portfolio.viewTruncated')}</Strip> : null}
-        <div className="print:hidden" role="group" aria-label={wt('portfolio.exportTitle')}>
+        <div className="mt-4 print:hidden" role="group" aria-label={wt('portfolio.exportTitle')}>
           <Actions>
             <ChipButton icon={<Download size={16} aria-hidden={true} />} onClick={() => void exportCsv()} data-portfolio-export="csv">
               {wt('portfolio.exportCsv')}

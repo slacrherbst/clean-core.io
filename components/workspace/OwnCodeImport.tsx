@@ -556,6 +556,7 @@ export default function OwnCodeImport({ intro }: {
                 !NAMING_ASKED_IN_THIS_BUILD ? NAMING_PAUSED_REASON : !namingAvailable ? wt('ownCode.namesNoKey') : namingOn ? addNamesWho(company) : wt('add.namesOff'),
                 wt('add.notCounted'),
               ],
+              none: !NAMING_ASKED_IN_THIS_BUILD || !namingOn,
             },
           ]}
         />

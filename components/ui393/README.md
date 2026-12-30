@@ -68,6 +68,25 @@ out and keeps the title block.
 | `Closing`, `FootNotes` | `title`, `text`, `actions` / `items` | end of every page |
 | `ViewSwitch`, `ViewGuide` | drawn by `StageHeader`; the guide by the page | the three views |
 
+### Lists, forms and account pages (`lists.css`)
+
+| Part | Main props | When |
+|---|---|---|
+| `Page`, `PageTop` | children; `title`, `sub`, `actions` | a page outside the tools; `PageTop` carries the `h1` when no `Opening` does |
+| `OpeningWith`, `MapFrame`, `Progress`, `Waiting` | `level`; `caption`; `steps`; `items` | an opening card with a map, a progress or what else waits at the right |
+| `Placeholder` | `heights` | the page while its data loads |
+| `Strip` | `tone`, `title`, `actions`, `announce` | one message; replaces the message strip on these pages |
+| `CountFilter`, `FilterRow`, `Segmented`, `SearchField`, `SelectField`, `NoneFits` | see `Filters.tsx` | counts that filter, search, order, one of two or three |
+| `ProgramCards`, `ProgramTable`, `AddCard`, `Stand` | `items` | programs as tiles or as a list |
+| `PlainRows` | `items[{key,name,text,side,action}]` | short rows with one action: invitations, sources |
+| `SplitCard`, `FormCard`, `CardTitle`, `Body`, `Hint`, `PlainText`, `FieldGap`, `FieldGrid`, `WideField` | children, `side` | a card with fields; its explanation at the right |
+| `TextField`, `TextArea`, `PlainSelect`, `PickCards`, `DropField`, `Tick`, `FieldError`, `SavedNote`, `Strength` | `label`, `hint`, `error` | fields with a visible label |
+| `Switch`, `SwitchLine`, `SwitchRows` | `checked`, `onChange`; `rows` | a setting saved when flipped |
+| `Counts`, `KeyValues`, `SourceList`, `StartRows`, `PointList`, `Numbered`, `WordList`, `LongList` | `items` | what will be read, facts, examples, points, steps |
+| `MeterList` | `items` | shares of a whole with their figure |
+| `AnchorChips` | `label`, `items[{target,label}]` | the sections of a long page, in reach while scrolling |
+| `NamedLines`, `LineMark`, `WordLink`, `SafeNote`, `MenuButton`, `MenuPanel`, `MenuItem` | see the files | small text parts and the menu of a program |
+
 ## Rules
 
 Accent indigo only; green for the main action and for what is proven; amber and red as a signal; selected is ink. Text

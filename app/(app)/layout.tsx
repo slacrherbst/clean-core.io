@@ -223,6 +223,7 @@ export default function AppLayout({children}: {children: React.ReactNode}) {
     const stage = /^\/project\/[^/]+\/([^/?#]+)/.exec(pathname ?? '')?.[1];
     if (stage) return PHASES.find((p) => p.key === stage)?.label ?? null;
     if (pathname?.startsWith('/settings')) return 'Profile settings';
+    if (pathname?.startsWith('/portfolio')) return 'Portfolio';
     // The 3.0 list report is "My workspace" itself, and a new project is a step
     // of it — neither is the Admin Console, whatever folder they live in.
     if (pathname?.startsWith('/admin/workspace')) return null;

@@ -177,7 +177,7 @@ export default function PortfolioPage() {
   return (
     <Page data-cc-portfolio="">
       <div className="print:hidden">
-        <PageTop title={wt('portfolio.title')} sub={wt('portfolio.lead')} actions={<UiButton href="/dashboard">{wt('portfolio.backToWorkspace')}</UiButton>} />
+        <PageTop title={wt('portfolio.title')} sub={wt('portfolio.lead')} />
       </div>
 
       {!authChecked || (user && !access && !accessError) ? <PlainText role="status">{wt('portfolio.loading')}</PlainText> : null}

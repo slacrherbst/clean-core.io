@@ -25,7 +25,15 @@
     line-height: 1.15;
     letter-spacing: -0.035em;
   }
+  .u3-top > div:first-child {
+    flex: 1 1 320px;
+    min-width: 0;
+  }
+  .u3-top + .u3-card {
+    margin-top: 24px;
+  }
   .u3-top p {
+    max-width: 72ch;
     margin: 2px 0 0;
     color: var(--cc-ink-muted);
   }
@@ -1151,9 +1159,16 @@
   .u3-field-gap + .u3-acts,
   .u3-fieldgrid + .u3-acts,
   .u3-tick + .u3-acts,
+  .u3-card > .u3-body + .u3-strip,
+  .u3-card > p + .u3-strip,
   .u3-strip + .u3-acts {
     margin-top: 16px;
   }
+  .u3-card > .u3-strip + p,
+  .u3-card > .u3-strip + .u3-body {
+    margin-top: 16px;
+  }
+  .u3-split h3 + .u3-body,
   .u3-split h3 + p {
     margin-top: 6px;
   }
