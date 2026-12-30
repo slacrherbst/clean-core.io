@@ -165,12 +165,12 @@ const row = (over: Partial<ItFindingRow>): ItFindingRow =>
 test.describe('Analyze, Management: its readings of the findings', () => {
   test('risk if nothing changes: critical and high only, grouped, worst first, three line anchors at most', () => {
     const r = managementRisks([
-      row({ kind: 'write', kindLabel: 'direct writes to SAP standard tables', severity: 'Critical', lineStart: 40 }),
-      row({ kind: 'write', severity: 'High', lineStart: 12 }),
-      row({ kind: 'read', kindLabel: 'reads of SAP standard tables', severity: 'High', lineStart: 5 }),
-      row({ kind: 'read', severity: 'High', lineStart: 6 }),
-      row({ kind: 'read', severity: 'High', lineStart: 7 }),
-      row({ kind: 'read', severity: 'High', lineStart: 8 }),
+      row({ kind: 'write', kindLabel: 'direct writes to SAP standard tables', severity: 'Critical', objectName: 'LFA1', lineStart: 40 }),
+      row({ kind: 'write', severity: 'High', objectName: 'LFB1', lineStart: 12 }),
+      row({ kind: 'read', kindLabel: 'reads of SAP standard tables', severity: 'High', objectName: 'VBAK', lineStart: 5 }),
+      row({ kind: 'read', severity: 'High', objectName: 'VBAP', lineStart: 6 }),
+      row({ kind: 'read', severity: 'High', objectName: 'LIKP', lineStart: 7 }),
+      row({ kind: 'read', severity: 'High', objectName: 'LIPS', lineStart: 8 }),
       row({ kind: 'screen', severity: 'Medium', lineStart: 9 }),
     ]);
     expect(r.total).toBe(6);
@@ -178,6 +178,11 @@ test.describe('Analyze, Management: its readings of the findings', () => {
     expect(r.groups.map((g) => g.kind)).toEqual(['write', 'read']);
     expect(r.groups[0].lines.map((l) => l.start)).toEqual([12, 40]);
     expect(r.groups[1].lines).toHaveLength(3);
+    // The figure the IT view shows: one per pattern and object, and nothing in code no run reaches (3.9.1).
+    expect(managementRisks([
+      row({ kind: 'write', objectName: 'LFA1' }), row({ kind: 'write', objectName: 'LFA1', lineStart: 9 }),
+      row({ kind: 'write', objectName: 'LFB1', lineStart: 20, notReached: true }),
+    ]).total).toBe(1);
     expect(managementRisks([row({ severity: 'Low' })])).toEqual({ total: 0, worst: null, groups: [] });
   });
 
