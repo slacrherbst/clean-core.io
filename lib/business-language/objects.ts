@@ -955,3 +955,90 @@ export function businessObjectOf(table: string): BusinessObjectTerm | undefined 
   const key = table.trim().toLowerCase();
   return Object.prototype.hasOwnProperty.call(BUSINESS_OBJECTS, key) ? BUSINESS_OBJECTS[key] : undefined;
 }
+
+const pluralOfObject = (words: string): string => {
+  const [, noun, rest] = /^(.+?)( (?:of|in|for|from|to) .+)?$/.exec(words) ?? [words, words];
+  return `${/[^aeiou]y$/.test(noun) ? `${noun.slice(0, -1)}ies` : /(?:x|ch|sh|s)$/.test(noun) ? `${noun}es` : `${noun}s`}${rest ?? ''}`;
+};
+
+/** Tables added for engine 3.9.1; an older engine calls them "further SAP data". Same format and provenance. */
+const ROWS_391 = `
+aenr|pp|engineering change
+aeoi|pp|object of an engineering change|objects of an engineering change
+bsim|md|stock value document
+bvbap|o2c|sales order item
+cooi|r2r|commitment
+csss|r2r|cost center rate
+ihpa|pm|partner of the maintenance object|partners of the maintenance object
+mdez|pp|stock or requirement|stocks and requirements
+mlnt|md|deletion flag text
+pkhd|pp|kanban control cycle
+pkps|pp|kanban bin
+pkpf|pp|kanban bin position
+qamb|qm|material document of the inspection lot|material documents of the inspection lot
+rfkk|r2r|contract posting run
+s033|md|stock movement statistics|=
+s039|md|stock statistics|=
+t049|r2r|invoice tolerance
+t077d|md|customer account group
+t243|x|system message control|=
+t246|x|weekday
+t352r|pm|maintenance revision
+t582s|hr|text of an absence|texts of an absence
+t706|hr|travel rate
+t173|o2c|shipping type
+tbsl|r2r|posting key
+tfacd|x|factory calendar
+tfait|x|factory calendar day
+thoci|x|public holiday
+vbfs|o2c|error log entry of the collective run|error log entries of the collective run
+viqmfe|qm|defect of the notification|defects of the notification
+viaufk|pm|maintenance order
+wbrk|o2c|agency document
+wbrp|o2c|agency document item
+vibpobjrel|x|partner of the property|partners of the property
+twew|md|external product group
+wrf1|md|store
+wlk2|md|sales data of the article|=
+walk|md|assortment
+wgh01|md|product hierarchy level
+dberchz1|o2c|billing line of the utility contract|billing lines of the utility contract
+egerh|x|meter installation
+etdz|x|register of the meter|registers of the meter
+erdk|o2c|utility invoice
+eger|x|meter
+euitrans|x|point of delivery|points of delivery
+fmavct|r2r|used budget total
+bbp_pdhgp|p2p|shopping cart
+bbp_pdigp|p2p|shopping cart item
+crmd_orderindex|o2c|service or sales transaction
+difin_deal|tr|loan contract
+tzb10|tr|flow of the loan|flows of the loan
+acdocu|r2r|group reporting entry|group reporting entries
+matdocoa|md|material document
+aufktx|r2r|order text
+t883t|r2r|cost element group text
+ce1|r2r|profitability line item
+ce4|r2r|profitability segment
+mlhd|r2r|material ledger document
+mlit|r2r|material ledger item
+fmoi|r2r|commitment of the budget|commitments of the budget
+bpdg|ps|budget value
+imtp|aa|investment program
+imaka|aa|investment request
+anlk|aa|origin of the asset|origins of the asset
+/scdl/db_prochdr_o|wm|outbound delivery order
+sosc|x|send request
+soost|x|send request
+swwlog|x|workflow step log|=
+`;
+
+export const BUSINESS_OBJECTS_391: Readonly<Record<string, BusinessObjectTerm>> = Object.freeze(Object.fromEntries(
+  parseRows(ROWS_391).map(([table, area, singular, plural]) => [table, { singular, plural: plural === '=' ? singular : plural || pluralOfObject(singular), area: SHORT[area] }]),
+));
+
+/** The object of a table for engine 3.9.1. */
+export function businessObjectOf391(table: string): BusinessObjectTerm | undefined {
+  const k = table.trim().toLowerCase();
+  return businessObjectOf(k) ?? (Object.prototype.hasOwnProperty.call(BUSINESS_OBJECTS_391, k) ? BUSINESS_OBJECTS_391[k] : undefined);
+}

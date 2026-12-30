@@ -8,7 +8,7 @@ import { SAP_AUTHORIZATION_OBJECTS } from '../abap/sap-dictionary';
 import { businessValueOf } from './fields';
 import {
   capital, libraryFieldTerm, libraryTableTerm, limitOfName, outcomeOfStep, phraseOfComment, startsWithVerb, UNKNOWN_FLAG, UNKNOWN_VALUE, withUnit,
-  wordsOfCustomerTable, wordsOfName, wordsOfRoutine, wordsOfVariable, type WordOrigin,
+  wordsOfCustomerTable, wordsOfName, wordsOfRoutine, wordsOfVariable, type Wide, type WordOrigin,
 } from './resolver';
 
 /**
@@ -24,6 +24,10 @@ export interface SourceWords {
   /** The author's comment at the declaration of a name or the definition of a routine (lower case), or null. */
   commentOf(name: string): AuthorComment | null;
   trace: WordTrace;
+  /** From 3.9.1: the wider vocabulary with the glossary (`Wide`). Absent for an older engine. */
+  wide?: Wide;
+  /** From 3.9.1: the field a variable holds, by what the program fills it with (`filledFrom`). */
+  filled?: ReadonlyMap<string, string>;
 }
 
 /** What the words of one label rest on; cleared before each label. */
@@ -45,7 +49,7 @@ function noted(words: string, origin: WordOrigin, ctx: SourceWords, name?: strin
 
 function fromComment(name: string, ctx: SourceWords): string | null {
   const comment = ctx.commentOf(name);
-  const phrase = comment ? phraseOfComment(comment.text) : null;
+  const phrase = comment ? phraseOfComment(comment.text, ctx.wide) : null;
   if (!comment || !phrase) return null;
   ctx.trace.comments.set(name.toUpperCase(), comment);
   return noted(phrase, 'comment', ctx);
@@ -64,19 +68,43 @@ export function variableWords(identifier: string, ctx: SourceWords): string | nu
   if (!name) return null;
   // A component is a field by its own name; `BUKRS`, `ZZBONUS`.
   if (parts.length > 1) {
-    const field = libraryFieldTerm(name);
+    const field = libraryFieldTerm(name, ctx.wide);
     if (field) return noted(field.singular, 'library', ctx);
   }
-  const said = wordsOfVariable(name);
+  const said = wordsOfVariable(name, 'field', ctx.wide);
+  // `lv_count`, `lv_sum` say that something was counted; what it was, the read that filled it says.
+  if (said && parts.length === 1 && /^(?:count|number|total|sum|value|result|found|record number)$/i.test(said)) {
+    const filled = filledWords(name, ctx);
+    if (filled) return noted(filled, 'library', ctx);
+  }
   if (said) return noted(said, libraryFieldTerm(name.replace(/^[a-z]{1,2}_/, '')) ? 'library' : 'name', ctx);
   if (parts.length === 1) {
     const typed = typedField(name, ctx);
-    const term = typed ? libraryFieldTerm(typed) : undefined;
+    const term = typed ? libraryFieldTerm(typed, ctx.wide) : undefined;
     if (term) return noted(term.singular, 'library', ctx);
+    const filled = filledWords(name, ctx);
+    if (filled) return noted(filled, 'library', ctx);
     const comment = fromComment(name, ctx);
     if (comment) return comment;
   }
   return null;
+}
+
+/** 3.9.1: a variable by the one field the program fills it with (`SourceWords.filled`), or null. */
+function filledWords(name: string, ctx: SourceWords): string | null {
+  const from = ctx.filled?.get(name);
+  if (!from) return null;
+  const [how, what] = from.includes(':') ? from.split(':') : ['', from];
+  if (how === 'count') {
+    const rows = libraryTableTerm(what, ctx.wide) ?? wordsOfCustomerTable(what, ctx.wide);
+    return rows ? `Number of ${rows.plural.charAt(0).toLowerCase()}${rows.plural.slice(1)}` : null;
+  }
+  const field = libraryFieldTerm(what, ctx.wide)?.singular ?? wordsOfName(what, 'field', ctx.wide);
+  if (!field) return null;
+  const lower = field.charAt(0).toLowerCase() + field.slice(1);
+  if (!how) return field;
+  const date = /\bdate\b/i.test(field);
+  return capital(`${how === 'sum' ? 'total' : how === 'avg' ? 'average' : how === 'max' ? (date ? 'latest' : 'highest') : date ? 'earliest' : 'lowest'} ${lower}`);
 }
 
 /** The same, said as unknown when nothing explains it. `owner`: the business object the component belongs to. */
@@ -91,12 +119,12 @@ export function variableWordsOrUnknown(identifier: string, ctx: SourceWords, own
 
 /** A database table's object: the library, the words of a customer table's own name, what the program reads it into. */
 export function tableWords(name: string, ctx: SourceWords | undefined): PlainTerm | null {
-  const known = libraryTableTerm(name);
+  const known = libraryTableTerm(name, ctx?.wide);
   if (known) {
     ctx?.trace.origins.add('library');
     return known;
   }
-  const own = wordsOfCustomerTable(name);
+  const own = wordsOfCustomerTable(name, ctx?.wide);
   if (own) {
     ctx?.trace.origins.add('name');
     return own;
@@ -104,7 +132,7 @@ export function tableWords(name: string, ctx: SourceWords | undefined): PlainTer
   if (!ctx) return null;
   for (const [table, source] of ctx.sources) {
     if (source !== name.toLowerCase()) continue;
-    const item = wordsOfVariable(table, 'item');
+    const item = wordsOfVariable(table, 'item', ctx.wide);
     if (item && !/^(?:data|result|table|list|record|entry|output|selection|line|item|key|header|text|log|value|name|number|total|status)s?$/i.test(item)) {
       ctx.trace.origins.add('name');
       const lower = item.charAt(0).toLowerCase() + item.slice(1);
@@ -139,7 +167,7 @@ export function functionWords(name: string, ctx: SourceWords | undefined): strin
     ctx?.trace.origins.add('library');
     return family[1];
   }
-  const own = wordsOfRoutine(bare.replace(/^BAPI_/, ''));
+  const own = wordsOfRoutine(bare.replace(/^BAPI_/, ''), ctx?.wide);
   if (own) {
     ctx?.trace.origins.add('name');
     return own;
@@ -151,9 +179,9 @@ export function functionWords(name: string, ctx: SourceWords | undefined): strin
 
 /** A routine by its name, else by the comment above it; null when neither says what it does. */
 export function routineWordsOf(name: string, ctx: SourceWords | undefined): string | null {
-  const said = wordsOfRoutine(name);
+  const said = wordsOfRoutine(name, ctx?.wide);
   // One word ("Check", "Output") says what is done but not to what: the author's comment may, when it starts with a verb.
-  const comment = ctx && said && !/ /.test(said) ? phraseOfComment(ctx.commentOf(name.toLowerCase().split(/->|=>|~/).pop() ?? name)?.text) : null;
+  const comment = ctx && said && !/ /.test(said) ? phraseOfComment(ctx.commentOf(name.toLowerCase().split(/->|=>|~/).pop() ?? name)?.text, ctx.wide) : null;
   if (said && !(comment && startsWithVerb(comment))) {
     ctx?.trace.origins.add('name');
     return said;
@@ -172,7 +200,7 @@ export function reportWords(name: string, ctx: SourceWords | undefined): string 
     ctx?.trace.origins.add('library');
     return known;
   }
-  const said = wordsOfRoutine(name.replace(/^([ZY])R_/i, '$1_'));
+  const said = wordsOfRoutine(name.replace(/^([ZY])R_/i, '$1_'), ctx?.wide);
   if (said) ctx?.trace.origins.add('name');
   return said;
 }
@@ -194,7 +222,7 @@ export function constantMeaning(constant: string, subject: string, ctx: SourceWo
   const comment = ctx.commentOf(name) ? fromComment(name, ctx) : null;
   if (comment) return comment.charAt(0).toLowerCase() + comment.slice(1);
   // `gc_lfart_ret`: one value of a type is a return, not a result.
-  const words = wordsOfVariable(name.replace(/_ret$/, '_returns'));
+  const words = wordsOfVariable(name.replace(/_ret$/, '_returns'), 'field', ctx.wide);
   const rest = words ? list(words) : '';
   if (!rest) return null;
   ctx.trace.origins.add('name');
@@ -209,7 +237,7 @@ export function limitWords(constant: string, value: string, ctx: SourceWords): {
   const name = constant.toLowerCase().split(/->|=>|-/).pop() ?? constant;
   const { unit, rest } = limitOfName(name.replace(/^[a-z]{1,2}_/, ''));
   ctx.trace.origins.add('value');
-  const words = rest ? wordsOfName(rest, 'field') : null;
+  const words = rest ? wordsOfName(rest, 'field', ctx.wide) : null;
   const meaningful = words && !GENERIC.has(words.toLowerCase()) ? words.toLowerCase() : null;
   return { value: withUnit(value, unit), name: meaningful };
 }

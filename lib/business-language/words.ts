@@ -909,3 +909,572 @@ export const MODULE_PREFIXES: ReadonlySet<string> = new Set((
   'sd mm fi co pp pm qm wm hr ps ca bc cs le im re tr fm ehs gts ewm tm crm srm bw if pa py pt om tv aa gl ap ar cm ml pi ecc cc fico hcm lo '
   + 'mon mdg fscm ess mss isu ish vim cux'
 ).split(' '));
+
+/** Stems added for engine 3.9.1, English and German. Same rule: one common meaning, or left out. */
+export const NAME_STEMS_391: Readonly<Record<string, string>> = parsePairs(`
+# English, shortened
+amts|amounts
+dmg|damage
+qtys|quantities
+vals|values
+dts|dates
+selct|selected
+avl|available
+consum|consumption
+emerg|emergency
+expd|expired
+hazmat|hazardous material
+incot|terms of delivery
+intgr|integration
+manuf|manufacturer
+mfr|manufacturer
+mfg|manufacturing
+outb|outbound
+inb|inbound
+pkg|package
+pkgs|packages
+ppl|people
+prepay|down payment
+promo|promotion
+promos|promotions
+reord|reorder
+rept|report
+rtn|return
+rtrn|return
+subscr|subscription
+surch|surcharge
+techn|technician
+trk|truck
+util|utilization
+whol|wholesale
+wrty|warranty
+xfer|transfer
+certif|certificate
+descript|description
+depr|depreciation
+deprec|depreciation
+nbv|net book value
+apc|acquisition cost
+impair|impairment
+assgn|assignment
+commit|commitment
+oblig|commitment
+advpay|down payment
+dpay|down payment
+instal|instalment
+instmt|instalment
+compt|component
+comps|components
+cmpnt|component
+forec|forecast
+gtin|trade item number
+gln|location number
+sscc|shipping unit number
+vin|vehicle identification number
+incoterm|terms of delivery
+cbm|cubic metres
+ltrs|litres
+temper|temperature
+humid|humidity
+# German, shortened
+abschl|closing
+abschr|depreciation
+absch|closing
+abteil|department
+abt|department
+abz|deduction
+aend|change
+aenddat|change date
+anf|request
+anford|request
+angeb|quotation
+ansch|acquisition
+anteil|share
+aussch|scrap
+ausschuss|scrap
+auslast|utilization
+bedarf|requirement
+beginn|start
+behaelt|container
+bestaet|confirmation
+bewert|valuation
+bruttogew|gross weight
+buchper|posting period
+charg|batch
+datum|date
+diffz|difference
+dispo|MRP controller
+eink|purchasing
+einkgr|purchasing group
+einst|setting
+empfg|recipient
+entn|withdrawal
+entsch|decision
+erled|completed
+ersatzt|spare part
+fak|billing document
+fakt|billing document
+fehlm|missing quantity
+fehlmg|missing quantity
+filial|branch
+fil|branch
+fracht|freight
+gebuehr|fee
+geb|fee
+gefahr|hazard
+gelief|delivered
+gesgew|total weight
+grenze|limit
+gueltig|valid
+guelt|valid
+gutsch|credit memo
+herst|manufacturer
+kalk|costing
+kapaz|capacity
+kategorie|category
+kateg|category
+kond|price condition
+kondit|price condition
+kontr|contract
+kost|costs
+kosten|costs
+kred|supplier
+kuend|termination
+kurs|exchange rate
+laufz|term
+leist|service
+lfdnr|consecutive number
+liefg|delivery
+lohn|wage
+losgr|lot size
+masch|machine
+mindest|minimum
+mwstb|VAT amount
+nachw|proof
+negat|negative
+netzpl|project network
+obergr|upper limit
+offen|open
+offene|open
+palett|pallet
+prior|priority
+prov|commission
+prueferg|inspection result
+pruefl|inspection lot
+quot|rate
+rechg|invoice
+rekl|complaint
+reklam|complaint
+reserv|reservation
+restm|remaining quantity
+restmg|remaining quantity
+restbetr|remaining amount
+restl|remaining shelf life
+retour|return
+richt|direction
+rueckl|returned direct debit
+rueckst|backlog
+ruest|setup time
+schad|damage
+schaden|damage
+schicht|shift
+schl|key
+seriennr|serial number
+sernum|serial number
+sonderpr|special price
+spart|division
+stdn|hours
+std|hours
+stund|hours
+stufe|level
+stuf|level
+teilm|partial quantity
+teil|part
+termin|deadline
+transp|transport
+ueberf|overdue
+ueberz|overtime
+umr|conversion
+umrechn|conversion
+umsatz|revenue
+unterschr|signature
+urlaubst|leave days
+ursach|cause
+valut|value date
+verf|expiry
+verfall|expiry
+verfdat|expiry date
+verk|sales
+verkf|sales
+verl|loss
+verp|packaging
+versd|shipping
+versand|shipping
+vertrnr|contract number
+vertret|sales representative
+verw|usage
+vorgaeng|predecessor
+vorl|template
+waehr|currency
+wert|value
+wbest|replenishment
+wertgr|value limit
+zahlw|payment method
+zahlweg|payment method
+zaehl|count
+zeitr|period
+ziel|target
+zins|interest
+zusch|surcharge
+zustd|condition
+altnr|old number
+neunr|new number
+oldnr|old number
+newnr|new number
+altbetr|old amount
+antragst|requester
+bearbtr|processor
+bearb|processor
+boss|manager
+vorges|manager
+echt|real run
+echtlauf|real run
+plz|postal code
+preisart|price type
+profil|profile
+kappung|cap
+einband|binding
+restwert|residual value
+zahltag|payment day
+fixtage|fixed days
+fehlt|missing quantity
+gutm|yield
+gutmenge|yield
+aussm|scrap quantity
+kuerz|abbreviation
+sperrgr|blocking reason
+bemerk|remark
+begr|reason
+grund|reason
+steig|increase
+steigerung|increase
+senk|reduction
+rueckg|return
+rueckgabe|return
+ausgabe|issue
+ausg|issue
+eing|receipt
+abgangsdat|issue date
+zugangsdat|receipt date
+teilnr|part number
+artnr|article number
+artikelnr|article number
+liefnr|supplier number
+lieferantennr|supplier number
+kundnr|customer number
+kundennr|customer number
+auftrnr|order number
+auftragsnr|order number
+bestnr|purchase order number
+bestellnr|purchase order number
+rechnr|invoice number
+rechnungsnr|invoice number
+vertragsnr|contract number
+belegnr|document number
+satznr|record number
+chargennr|batch number
+persnr|personnel number
+personalnr|personnel number
+kontonr|account number
+anlagennr|asset number
+postennr|item number
+zeilennr|line number
+fahrz|vehicle
+kfz|vehicle
+lkwnr|truck number
+sollm|target quantity
+istm|actual quantity
+sollmenge|target quantity
+istmenge|actual quantity
+planmenge|planned quantity
+sollbest|target stock
+istbest|actual stock
+mindestbest|minimum stock
+meldebest|reorder point
+sichbest|safety stock
+lagerbest|warehouse stock
+restwertdat|residual value date
+nutzd|useful life
+nutzdauer|useful life
+afa|depreciation
+abschreibung|depreciation
+buchwert|book value
+restbuchwert|net book value
+anschaff|acquisition
+rueckstell|provision
+abgrenz|accrual
+abgr|accrual
+umlage|allocation
+verrechn|settlement
+ergeb|result
+ueberschr|heading
+druckdat|print date
+versdat|shipping date
+lieftermin|delivery date
+wunschdat|requested date
+wunschtermin|requested date
+stichtag|key date
+letzt|last
+vorig|previous
+naechst|next
+gesamt|total
+durchschn|average
+mittelw|average
+hoechst|maximum
+kleinst|minimum
+zuviel|excess
+zuwenig|shortfall
+abweichg|deviation
+abw|deviation
+toler|tolerance
+genehm|approval
+freig|release
+ablehn|rejection
+abgelehnt|rejected
+storn|cancellation
+sperr|block
+gesperrt|blocked
+`);
+
+/** Parts of a routine's name added for engine 3.9.1. */
+export const ROUTINE_STEMS_391: Readonly<Record<string, string>> = parsePairs(`
+remember|remember
+rem|remind
+alloc|allocate
+recon|reconcile
+esc|escalate
+forw|forward
+inf|inform
+mig|migrate
+migr|migrate
+sim|simulate
+distr|distribute
+reval|revalue
+revers|reverse
+wrt|write
+berech|calculate
+druck|print
+erm|determine
+ermitt|determine
+schreib|write
+les|read
+loesch|delete
+sich|save
+`);
+
+const ENGLISH_391 = `
+abandon abandoned able abnormal above abrasive absent absolute accept accepted accepts access accident accidents according accrue accrued accuracy accurate
+achieve achieved acknowledge acknowledged acquire acquired activate active actively adapt adapted added adding additions adequate adjacent adjust adjusted
+adjusting adjustment adjustments admission admit advise aerosol affected after afternoon aftersales again against aged agency agent agents aggregate aggregated
+agree agreed ahead aircraft airline alert alerts align aligned alive allergen allocate allocated allocation allocations allot allow allowances allowed alloy
+alloys almost alone already alter altered alternate alternative ambulance amended amortization amortize analyse analysed analyze analyzed anchor animal animals
+announce annual annually anomaly answer answered anticipated anywhere apartment appeal applicable applicant applicants application applied applies apply
+appoint appointment appointments appraisal appraise approach approvals approve approved approver approvers approves aquifer area areas arrange arranged arrears
+arrival arrivals arrive arrived article articles artwork aside asked asleep assemble assembled assembly assert assess assessed assessment assets assign
+assigned assignee assist assortment assume assumed attach attached attempt attempts attend attendance attended attendee auction audit audited auditor audits
+aunt author authorise authorised authority authorize authorized authors autumn available average avoid award awarded aware away axle baby backlog backorder
+backwards badge badges baggage bags bake baker bakery balance balances bale bales ball bank banks banned barcode barcodes bare bargain barrel barrels barrier
+baseline basic basis basket batches battery bay bays beds beef behind below bench benchmark beneficiary benefit benefits berth best better between beverage
+beyond bidder bidders bids biggest bike bill billed biller bins bird birth birthday bisect bite blade blank bleed blend blending blends block blocked blocks
+blood blow blue board boat body boiler bolt bond bonded bonds bonus bonuses book booked booking bookings books boost border borders borrower boss bottle
+bottles bottom bought bound boxes bracket brake branch branches brand brands breach breached bread break breakdown breakdowns breaks brew brewery bridge bright
+bring brochure broke broken broker brokerage brokers brown brush bucket buckets budget budgeted budgets buffer build building buildings bulk bulky bump bundle
+bundles burden burn business busy buyer buyers buying cabin cabinet cable cables cage cake calendar calibrate calibrated calibration camera campaign campaigns
+cancel cancelled cancels candidate candidates capacities capacity capital capped caps caption captured carbon card cards care careful cargo carried carrier
+carriers carries carry cars cart carton cartons cash cast casting catalogue catch category cattle cause caused causes caution cease ceiling cell cells cement
+center centers central centre centres ceramic certificates certified certify chain chair change changed changes channel channels charge chargeable charged
+charges chart chase chassis cheap cheaper cheapest checker checkout cheese chemical chemicals chief child children chilled chip choice choose chosen church
+circle circuit citizen city civil claimant claimed claims clarified clarify class classes classified classify clean cleaned cleaner cleaning cleanup clear
+cleared clearing clerk click client clients climate clinic clinical clock clocked close closed closes closest closing closure cloth clothes clothing cloud club
+clutch coach coal coast coat coating coffee coil coils cold collateral colleague collect collected collecting collection collections collector college colour
+colours combination combine combined comfort coming command comment comments commercial commission commissioning commissions committed committee common
+communal communicate community companies company compare compared comparison compatible compensate compensated compensation compete competitor competitors
+complain complaint complaints complete completed completeness completes completing completion complex compliance compliant complicated comply component
+components compose composition compress compressed compute computed concession conclude concrete condition conditional conditions conduct cone conference
+confidential confirm confirmed confirming confirms conflict conflicts congestion connect connected connection consent consequence consider consign consigned
+consignee consignment consignments consignor consistent consolidate consolidated constraint construct construction consultant consultants consulting
+consumables consume consumed consumer consumers consuming contact contacts contain contained container containers contains contaminated contamination contents
+contest contingency continue continued continuous contract contracted contractor contractors contracts contribution contributions control controlled controller
+controls convenience convert converted converter convey conveyor cook cooked cool cooled cooler cooling cooperate copay copied copies copper copy cord core
+corn corner correct corrected correction corrections corrective correctly correspondence corridor corrosion cosmetics cost costing costly costs cotton could
+counterpart countries country county coupon coupons courier couriers course courses court cover coverage covered covering covers crane crate crates create
+created creates creating creation credit credited creditor credits crew crews crisis criteria critical crop crops cross crowd crude cruise cube cubic culture
+cured current currently curve custody custom customs cutoff cuts cutting cycle cycles daily dairy damage damaged damages danger dangerous dark dead deadline
+deadlines deadlock deal dealer dealers dealing deals dear death debit debited debt debtor debtors debts decide decided decides deciding decision decisions
+declaration declare declared decline declined decorate decrease decreased dedicated deduct deducted deductible deduction deductions deep default defaults
+defect defective defects defer deferred deficit define defined definite definition degree degrees delay delayed delays delegate delegated deliver delivered
+deliveries delivering delivers delivery demand demanded demands dental department departments departure departures depend dependent deposit deposited deposits
+depot depots depreciate depreciated depreciation depth deputy derive derived describe design designer desk despatch destination destroy destroyed detail
+detailed details detect detected detector detention determine determined detour develop development deviate deviating deviation deviations device devices
+diameter diesel diet differ difference differences different difficult digital dimension dimensions dinner direct direction directly director directors dirt
+dirty disabled discard discarded discharge discharged discontinue discontinued discount discounted discounts discrepancies discrepancy disease dispatch
+dispatched dispatcher dispense dispensed disposals disposed disposition dispute disputed disputes distance distances distribute distributed distribution
+distributor district divide divided dividend dividends division divisions dock docks doctor doctors document documented documents dollar domain domestic
+donated donation donations donor donors door doors dosage double doubled doubtful down downgrade downtime downtown dozen draft drafts drain draw drawing
+drawings drawn dress dried drill drink drive driven driver drivers drives driving drop dropped drug drugs drum drums dull dump dunned dunning duplicate
+duplicates durable duration during dust duties duty dwell dynamic eager earlier earliest early earn earned earnings earth easier east easy ebook ecological
+economic edge edition editions educate education effect effective effectivity efficiency effort eggs electric electrical electrician electricity electronic
+electronics elevator eligibility eligible eliminate embargo embargoed emergencies emergency emission emissions employ employed employee employees employer
+employment empties empty enable enabled encash enclosed encounter endowment energy enforce engine engineer engineers engines enough enquiry enrich enrol
+enrolled enrolment ensure enter entered enterprise entire entitled entitlement entitlements entity entrance envelope environment environmental equal equip
+equipment equipped equity erase escalate escalated escalation establish estate estimate estimated estimates evaluate evaluated evaluation evening everyone
+everything evidence exact examination examine examined excavator exceed exceeded exceeding exceeds excellent except exception exceptions excess excessive
+exchange exchanged exchanges excise exclude excluded excludes exclusion exclusions exclusive excuse execute executed exempt exempted exemption exemptions
+exercise exhaust exhibit exhibition exist existing exists expand expect expected expense expenses expensive experience expert expiration expire expired expires
+expiries expiring explain explosion explosive export exported exporter exports express extend extended extension extensions extent exterior external extra
+extract extracted extreme fabric fabrics face facilities facility fact factor factories factors factory fail failed failing fails failure failures fair fall
+fallback fallen family fare fares farm farmer farmers farming fast faster fatal fault faults faulty favour feasible feature feed feedback feeder fees feet
+female fence ferry fertilizer fetch fever fibre fifth fifty fight figure figures filed fill filled filler filling film filter filtered final finalize finalized
+finally finance financial financing fine fines finish finished finishing fire firm firmed firms fiscal fish fitted fitter fitting fittings five fixed fixes
+flammable flat flaw fleet flight flights float floating flood floor flour flow flower fluid flush flying foil fold follow followed following follows food foods
+foot forbid forbidden force forced forecast forecasted forecasts foreign foreman forest forfeit forge forget forklift formal former formula forward forwarded
+forwarder forwarding foundation four fourth fraction fragile frame framework franchise fraud free freed freelancer freeze freezer freezing freight frequency
+frequent fresh freshness friday friend front frost frozen fruit fuel fuels fulfil fulfill fulfilled fulfillment fulfilment full fully funded funding funds
+furnace furniture future gain gained gallon game gaps garage garden gate gates gather gauge gender general generate generated generates generator genuine gifts
+girl give given gives glass gloves glue goal goals going gold gone good goods goodwill govern governance government grace grade grades grain gram grams grant
+granted grants granular graph gravel great greater green greenhouse greeting grid gross ground grounded grounds group grouped grouping groups grow grower
+growing growth guarantee guaranteed guarantees guarantor guard guest guests guide guideline habit hair half halt halted hammer hand handed handing handle
+handled handler handles handling handover hang happen happened harbour hard harm harmful harness harvest harvested haul haulage haulier hazard hazardous
+hazards head headcount health healthy heap hear heat heated heater heating heavier heavy hedge hedged hedges hedging height held help hidden hide hierarchy
+high higher highest highly highway hire hired hires hiring history hits hold holder holders holding holds hole holiday holidays home homes honour hook hopper
+horizon horse hose hospital host hotel hotels hourly house household houses housing huge human humidity hundred hunt hurry hurt hybrid hygiene icing identical
+identification identified identify identity idle ignore ignored illegal illness image immediate immediately immunization impact impacted impaired impairment
+implant implants implausible import importance important imported importer imports impossible impound improve improved improvement inactive inbound incentive
+incentives inch incidence incident incidents include included includes including inclusive income incoming incomplete incorrect increase increased increases
+increment incur incurred indemnity independent indicate indication indirect individual industrial industries industry inform informed infrastructure ingredient
+ingredients inherit initial initiate injection injured injury inland inner inpatient inquiries inquiry inside inspected inspection inspections inspector
+inspectors install installation installations installed installer installment installments instalment instalments instant instead institute instruct
+instruction instructions instructor instrument instruments insufficient insulation insurance insure insured insurer intake intangible integrity intend intended
+interchange intercompany interest interests interim interior intermediate intern internal international interns interrupt interrupted interval intervals
+interview introduce invalid inventories inventory inverter invest invested investigate investigation investment investments investor invitation invite invited
+invoice invoiced invoices invoicing involve iron irregular irrigation island isolate isolated issue issued issuer issues issuing jar jars jewellery jobs join
+joined joiner joint journal journals journey judge juice jump junior keep keeper keeping kept kilo kilometer kilometers kilometre kitchen kitchens kits knife
+know known label labelled labels labor laboratories laboratory labour lack ladder lagging laid lake lamp land landed landing landlord lane lanes language
+laptop large larger largest laser late lateness latest launch launched laundry lawful lawyer layer layers layout layover lead leader leading leads leaf leaflet
+leak leakage leakages lean learn lease leased leases leasing least leather leave leaver leavers leaves leaving ledger ledgers left legal legally lend lender
+lending length less lessee lesson lessor letter letters level levels levy liabilities liability liable library licence licences license licensed licensee
+licenses lien liens life lift lifted lifting lifts light lighting like likely limit limited limiting limits linear liner link linked links liquid liquidate
+liquidation liquidity lite liter liters litre litres little live lives livestock load loaded loader loading loads loan loans local locate located location
+locations lock locked locker lodging logbook logistic logistics lone long longer longest look lookup loose lorry lose loss losses lost lots lower lowest loyal
+loyalty lubricant luck lumber lump lunch luxury machinery magazine magnetic mailbox mailing mainly maintain maintained maintaining maintenance major majority
+maker making male malfunction malfunctions manage managed management manager managers managing mandate mandates mandatory manifest manual manually manuals
+manufacture manufactured manufacturer manufacturers manufacturing mapped mapping maps margin margins marina marine mark markdown markdowns marked marker market
+marketing markets marking married mask mass master match matched matches matching material materials mature matured maturity maximum meal meals mean means
+measure measured measurement measurements measures measuring meat mechanic mechanical mechanics media medical medicine medicines medium meet meeting meetings
+meets melt member members membership memberships memo mention merchandise merchant merge merged merger metal metals meter metering meters metre metres metric
+middle midnight mild mile mileage mileages miles milestone milestones military milk mill milled milling mind mineral minibar minimum mining minor minority mins
+minus misc miscellaneous mismatch missed mission mistake mitigate mitigation mixed mixer mixing mixture mobile model models moderate modern modification moist
+moisture mold monday money monitor monitored monitoring monthly morning mortgage motion motor motors mould mount mounted mounting move moved movement movements
+mover moves moving multi multiple multiplier municipal museum must mutual narrow nation national native natural nature near nearest necessary need needed needs
+neglect negotiate negotiated neighbour nest network neutral never newer newest newly news night nights nine nitrogen noise nominal nominate nominated
+nomination normal normally north notable notary note noted notes nothing notice notices notification notifications notified notify nuclear nurse nursery nurses
+nutrition objection objections objective obligation obligations obligatory observation observe observed obsolescence obsolete obtain occasion occupancy
+occupant occupied occur occurred ocean offer offered offers office officer offices official offline offset offsetting often oldest once ongoing online only
+onset onsite open opened opener opening openings opens operate operated operating operation operational operations operator operators opinion opportunity
+opposite optimal option optional options orange orchard order ordered orderer ordering orders ordinary organic organise organization origin original originator
+orphan ought outage outages outbound outcome outdated outdoor outer outfit outgoing outlet outlets outline outlook outpatient outside outsourcing outstanding
+oven overage overall overdraft overdue overhaul overlap overlapping overload overpaid overpayment override overrun overrunning overseas oversize overtime
+overview overweight owned owner owners ownership oxygen pace pack package packaged packages packaging packed packer packing packs paid pain paint painted
+painting pair pairs pallet pallets panel panels paper papers paperwork parcel parcels parent parents park parked parking parliament part partial partially
+participant participate participation parties partition partly partner partners parts party pass passed passenger passengers passes passing passport past paste
+pasture patent path patient patients patrol pattern pause paused payable payables payback payer paying payment payments payout payouts payroll pays peak peaks
+peer pellet penalize penalties penalty pending pension pensions people percent percentage perfect performance performer period periodic periodically periods
+perishable permanent permission permissions permit permits permitted person personal personnel persons pesticide petrol petty pharmacist pharmacy phase phased
+phases phone photo physical pick picked picker pickers picking picks pickup picture piece pieces pile pilot pipe pipeline pipework pitch place placed placement
+places placing plain plan plane planes planned planner planners planning plans plant plantation planted plants plastic plate plated plates platform
+plausibility plausible play please pledge pledged plenty plot plug plumber plumbing plus point points poison pole police policies policy pollution pool pooled
+pooling poor popular port portable portal portfolio portion ports position positioned positions positive possible postage postal postbox posted posting
+postings postpone postponed potency potential poultry pound powder power practical practice precise predict predicted prediction prefer preference preferences
+preferred preliminary premises premium premiums prepaid preparation prepare prepared prepares prepay prepaying prepayment prescribed prescription prescriptions
+presence present presented presenting preserve press pressed pressing pressure prevail prevent prevented preventive preview previous price priced prices
+pricing primary prime principal printer printers printing prior priorities prioritize priority private privilege prize probable probation problem problems
+procedure procedures proceed proceeds processor procure procured procurement produce produced producer produces producing product production productive
+products profession professional profile profiles profit profitability profitable profits prognosis programme progress progressive prohibit prohibited project
+projected projection projects prolong promise promised promoted promotions prompt proof proper properties property proportion proportional proposal proposals
+propose proposed proration prospect prospects protect protected protection protocol prototype prove proven provide provided provider provides provision
+provisional provisions public publication publish published publisher pull pulled pulp pump pumps punch puncture purchase purchased purchaser purchases
+purchasing pure purge purity purpose push putaway qualified qualify qualities quality quantities quantity quarantine quarantined quarry quart quarter quarterly
+query question questions quick quickly quiet quit quota quotas quotation quotations quote quoted quotes race rack racks radiation radio radius rail railway
+rain raise raised raising ramp random range ranges rank ranked ranking rapid rare rate rated rates rating ratings ratio ration reach reached reaches reaction
+reactivate reactor readers ready reagent real realized reason reasonable reasons reassign reassigned rebate rebates recall recalled recalls receipt receipts
+receivable receivables receive received receiver receiving recent recently reception recipe recipes recipient recipients reclaim reclassified reclassify
+recognize recommend recommendation recommended reconcile reconciled reconciliation recorded recorder recording records recover recovered recovery recruit
+recruiting recruitment recurrent recurring recycle recycled recycling redeem redeemed redemption redirect redispatch reduce reduced reduces reducing reduction
+reductions reel reels refer reference references referral refill refresh refrigerated refund refunded refunds refurbish refurbished refusal refuse refused
+region regional regions register registered registers registration registry regular regulate regulation regulations regulatory reimburse reimbursed
+reimbursement reinspect reinspection reinsurance reinsurer reject rejected rejection rejections rejects relate related relation relationship release released
+releases relevant reliability reliable relief relocate relocation remain remainder remaining remains remark remarks remedy remember remind reminded reminder
+reminders reminding remittance remote removal remove removed renew renewable renewal renewals renewed renovate rent rental rentals rents reopen reopened
+reorder repack repackaging repaid repair repaired repairing repairs repay repayment repayments repeat repeated repetition replace replaced replacement
+replacements replacing replan replenish replenished replenishment reply report reported reporting reports represent representative reprint reprinted reproduce
+reputation request requested requester requesting requests require required requirement requirements requires requisition requisitions reroute resale
+reschedule rescheduled rescheduling rescue reseal research reseller reservations reserve reserved reserves reserving reset residence resident residual resign
+resigned resistance resolution resolve resolved resource resources respect respond responded response responses responsibility responsible restaurant restock
+restore restored restrict restricted restriction restrictions resume resumed retail retailer retailers retain retained retainer retention retire retired
+retirement retrieve retroactive retry return returnable returned returning returns reusable reuse revaluate revaluation revalue revenue revenues reversal
+reversals reverse reversed revert review reviewed reviewer reviewing reviews revise revised revision revoke revoked revolving reward rewards rework reworked
+rice right rights ring ringing rinse rise rising risk risks risky river road roads roaster robot role roles roll rolled roller rolling rolls roof room rooms
+root roster rotate rotating rotation rough round rounded rounding route routed router routes routing royalties royalty rubber rule ruled rules rush rust safe
+safely safety salaries salary sale saleable sales salesman salesperson salt sample sampled samples sampling sanction sanctioned sanctions sand satisfied
+satisfy saturday save saved saves saving savings scaffold scale scales scan scanned scanner scanning scans scarce scenario schedule scheduled scheduler
+schedules scheduling scheme school science scooter scope score scored scores scoring scrap scrapped scrapping scraps scratch screened screening screw scrubber
+seal sealed sealing season seasonal seasons seat seats secondary secret secretary section sections sector secure secured securities security seed seeds seek
+segment segments seize seized self sell seller sellers selling sells semi send sender sending sends senior sensitive sensor sent sentence separate separated
+separately sequence sequences sequential serial serialized serials series serious serve served serves service serviced services servicing serving setting
+settings settle settled settlement settlements settles settling setup seven several severe severity sewage shape share shared shareholder shares sharing sharp
+shed sheet sheets shelf shell shelter shelves shift shifted shifts ship shipment shipments shipped shipper shipping ships shoe shoes shop shopfloor shopping
+shops short shortage shortages shorten shorter shortest shortfall shorts shot shots showing showroom shred shredded shrinkage shut shutdown sick sickness side
+sides sight sign signal signals signature signatures signed signer significant signing silent silver similar simple simply simulate simulated simulation since
+single siren site sites sixth size sized sizes skill skilled skills skin skip skipped skipping skips slab slack sleep slice slide slip slips slot slots slow
+slowly small smaller smallest smart smell smelter smoke smooth snack snapshot snow social society soft soil solar sold sole solid solution solve solved solvent
+soon sought sound source sourced sources sourcing south space spaces spare spares speak special specialist specific specification specifications specified
+specimen speed spend spending spent spill spillage spinning split splits splitting spoilage spoiled sponsor sponsored spool spot spots spray spread spring
+sprinkler square stable stacked stacker stacking staff staffing stage staged stages staging stainless stamp stamped stamping standard standards standby
+standing standstill star startup stated statement statements station stationery stations statistical statistics statutory stay steady steam steel sterile
+sterilization sticker stickers still stock stocked stocking stocks stocktake stolen stone stopped stopping stops storage store stored stores storing storm
+stowage straight strategic strategy straw stream street strength strict strike strip strong structural student students studio study style subcontract
+subcontracted subcontracting subcontractor subcontractors subject submission submissions submitted subordinate subscribe subscribed subscriber subscribers
+subscription subscriptions subsequent subsidiaries subsidiary subsidies subsidized subsidy substance substances substitute substituted substitutes substitution
+subtotal subtract succeed success successful successfully successor sudden suffer sufficient sugar suggest suggested suggestion suit suitable suite suites
+summaries summarise summarised summarize summarized summary summer summons sunday sundry superior supervise supervision supervisor supervisors supplement
+supplemental supplementary supplements supplied supplier suppliers supplies supply supplying support supported supporting suppress suppressed surcharge
+surcharges sure surface surgeon surgery surplus survey surveyor suspect suspend suspended suspense suspension sustain swab swap swapped swaps swatch swift
+switch switched switches symptom tablet tablets tabs tachograph tagged tags takeover talk tall tank tanker tanks tape target targeted targets tariff tariffs
+task tasks taste taxable taxed taxes taxi teach team teams technical technician technicians technology telephone temperature temperatures template templates
+temporary tenancy tenant tenants tender tendered tenders term terminal terminals terminate terminated termination terms tester textile thank theatre theft
+theirs theoretical thermal thick thickness thin third thirty thousand thread threat three threshold thresholds through throughput thursday ticket tickets tier
+tiers tight tile tiles till timber time timed timely times timesheet timesheets timing tiny tire title titles tobacco together told tolerance tolerances
+tolerated toll tolls tomorrow tone tonnage tonne tonnes tons tool tooling tools topic torque touch tour tourist tours toward towards tower towing town toxic
+toxicity toy trace traceability traced track tracked tracking trade traded trader traders trades trading traffic trailer trailers train trained trainee
+trainees trainer training trainings trains tram transfer transferred transferring transfers transit transition translate translated translation transmission
+transmit transmitted transport transportation transported transporter transports trash travel traveler travelled traveller travellers travelling travels tray
+trays treasury treat treated treatment treatments tree trees trend trends trespass trial trials trim trimmed trip trips trolley trouble truck trucks trust
+trusted truth tube tuesday tuition tune turbine turn turned turning turnover turns twice twin tyre tyres ultimate unable unassigned unauthorized unblock
+unblocked unchanged unclear uncleared undelivered under undercharged underpaid underpayment understand understood underweight unfinished uniform uniforms unit
+units unknown unlimited unload unloaded unloading unlock unlocked unmatched unpack unpacked unpaid unplanned unprocessed unrestricted unscheduled unsettled
+unsold until unused unusual unverified upcoming upgrade upgraded upgrades upholstery upload uploaded upper uprate uptime urgency urgent usable usage useful
+usual usually utilities utility utilization vacancies vacancy vacant vacation vacations vaccination vaccine vacuum valid validate validated validation validity
+valuable valuation valuations valued valve valves vans variable variance variances variant variants variation variations variety various vault vegetable
+vehicle vehicles vending vendor vendors veneer ventilation venue verification verified verify version versions vessel vessels veterinary veto victim video view
+vineyard violated violation violations virtual visa visit visited visitor visitors visits vital voice void volt volume volumes voluntary volunteer vote voucher
+vouchers voyage wage wages wagon wagons wait waited waiting waive waived waiver waivers walk wall want ward wards warehouse warehouses warm warn warned warning
+warnings warrant warranties warranty wash washed washing waste wastewater watch watchlist water wave waves weak wealth weapon wear weather wedding wednesday
+weekday weekdays weekend weekends weekly weigh weighbridge weighed weighing weighs weight weighted weights weld welded welder welding well west wheel
+wheelchair wheels while whistle white whole wholesale wholesaler wide widow width wind windmill window windows wine winner winter wire wise wish withdraw
+withdrawal withdrawals withdrawn withheld withhold withholding within without witness woman women wood wooden wool work worker workers workflow workforce
+working workload works workshop workshops workwear world worn worse worst worth wrap wrapped wrapping wrong yard yards yarn yearly yeast yellow yesterday yield
+yields young younger youth zero zone zones zoning
+`;
+
+/** English words of names added for engine 3.9.1. */
+export const ENGLISH_NAME_WORDS_391: ReadonlySet<string> = new Set(ENGLISH_391.split(/\s+/).filter(Boolean));

@@ -353,6 +353,223 @@ const WORDS_310: Readonly<Record<string, Entry>> = Object.freeze({
   versendet: adj('sent', 'versendet'), bestaetigt: adj('confirmed', 'bestätigt'), ueberschritten: adj('exceeded', 'überschritten'),
 });
 
+/**
+ * Engine 3.9.1: more everyday German of customer names, comments and texts — verbs, general nouns, states and small words.
+ * Business nouns are not here: they stand once, in the glossary (`lib/business-language/glossary.data.ts`). Written by hand
+ * from general knowledge of the language; a word that is also English (`rate`, `limit`, `hall`) stays out.
+ */
+const WORDS_391: Readonly<Record<string, Entry>> = Object.freeze({
+  // verbs
+  merken: verb('remember', 'merken'), bilden: verb('build', 'bilden'), bauen: verb('build', 'bauen'), einstufen: verb('classify', 'einstufen'),
+  vergeben: verb('assign', 'vergeben'), rufen: verb('call', 'rufen'), abgeben: verb('submit', 'abgeben'), abgleichen: verb('reconcile', 'abgleichen'),
+  aufloesen: verb('resolve', 'auflösen'), begrenzen: verb('limit', 'begrenzen'), beurteilen: verb('assess', 'beurteilen'), bestaetigen: verb('confirm', 'bestätigen'),
+  beantragen: verb('request', 'beantragen'), einbuchen: verb('post', 'einbuchen'),
+  ausbuchen: verb('write off', 'ausbuchen'), einlagern: verb('put away', 'einlagern'), auslagern: verb('remove from storage', 'auslagern'),
+  entnehmen: verb('withdraw', 'entnehmen'), kommissionieren: verb('pick', 'kommissionieren'), verpacken: verb('pack', 'verpacken'), verladen: verb('load', 'verladen'),
+  abladen: verb('unload', 'abladen'), entladen: verb('unload', 'entladen'), verschrotten: verb('scrap', 'verschrotten'), umlagern: verb('transfer', 'umlagern'),
+  nachbestellen: verb('reorder', 'nachbestellen'), kuendigen: verb('terminate', 'kündigen'), verrechnen: verb('offset', 'verrechnen'),
+  umlegen: verb('allocate', 'umlegen'), abschreiben: verb('depreciate', 'abschreiben'), aktivieren: verb('activate', 'aktivieren'),
+  deaktivieren: verb('deactivate', 'deaktivieren'), bereinigen: verb('clean up', 'bereinigen'), normieren: verb('standardise', 'normieren'),
+  normalisieren: verb('normalise', 'normalisieren'), vereinheitlichen: verb('unify', 'vereinheitlichen'), ueberwachen: verb('monitor', 'überwachen'),
+  verfolgen: verb('track', 'verfolgen'), weiterleiten: verb('forward', 'weiterleiten'), weitergeben: verb('pass on', 'weitergeben'),
+  zustellen: verb('deliver', 'zustellen'), einreichen: verb('submit', 'einreichen'), vorlegen: verb('submit', 'vorlegen'), eskalieren: verb('escalate', 'eskalieren'),
+  festlegen: verb('define', 'festlegen'), feststellen: verb('determine', 'feststellen'), nachlesen: verb('look up', 'nachlesen'),
+  nachladen: verb('load again', 'nachladen'), nacharbeiten: verb('rework', 'nacharbeiten'), trennen: verb('separate', 'trennen'), gruppieren: verb('group', 'gruppieren'),
+  verdichten: verb('aggregate', 'verdichten'), hochrechnen: verb('project', 'hochrechnen'), schaetzen: verb('estimate', 'schätzen'), wechseln: verb('change', 'wechseln'),
+  tauschen: verb('swap', 'tauschen'), zurueckmelden: verb('confirm', 'zurückmelden'), zurueckgeben: verb('return', 'zurückgeben'),
+  zurueckbuchen: verb('reverse', 'zurückbuchen'), teilen: verb('split', 'teilen'), beschaffen: verb('procure', 'beschaffen'), beschriften: verb('label', 'beschriften'),
+  belegen: verb('document', 'belegen'), vorschlagen: verb('propose', 'vorschlagen'), ersetze: verb('replace', 'ersetze'), erinnern: verb('remind', 'erinnern'),
+  anmahnen: verb('dun', 'anmahnen'), nachfassen: verb('follow up on', 'nachfassen'), einholen: verb('obtain', 'einholen'), ausstellen: verb('issue', 'ausstellen'),
+  ausweisen: verb('show', 'ausweisen'), fortschreiben: verb('update', 'fortschreiben'), nachtragen: verb('add later', 'nachtragen'), abziehen: verb('deduct', 'abziehen'),
+  aufschlagen: verb('add', 'aufschlagen'), addieren: verb('add', 'addieren'), multiplizieren: verb('multiply', 'multiplizieren'),
+  durchlaufen: verb('go through', 'durchlaufen'), abarbeiten: verb('work through', 'abarbeiten'), zusammenstellen: verb('compile', 'zusammenstellen'),
+  zusammenfuehre: verb('merge', 'zusammenführe'), gegenlesen: verb('cross-check', 'gegenlesen'), gegenbuchen: verb('post the offset', 'gegenbuchen'),
+  plausibilisiere: verb('validate', 'plausibilisiere'), anonymisieren: verb('anonymise', 'anonymisieren'), ausschliessen: verb('exclude', 'ausschließen'),
+  einschliessen: verb('include', 'einschließen'), verwerfen: verb('discard', 'verwerfen'), verhindern: verb('prevent', 'verhindern'), erlauben: verb('allow', 'erlauben'),
+  verbieten: verb('forbid', 'verbieten'), zulassen: verb('permit', 'zulassen'), erhoehen: verb('increase', 'erhöhen'), reduzieren: verb('reduce', 'reduzieren'),
+  senken: verb('lower', 'senken'), anheben: verb('raise', 'anheben'), kuerzen: verb('cut', 'kürzen'), verschieben: verb('postpone', 'verschieben'),
+  vorziehen: verb('bring forward', 'vorziehen'), terminieren: verb('schedule', 'terminieren'), disponieren: verb('plan', 'disponieren'),
+  fertigmelden: verb('confirm', 'fertigmelden'), ablegen: verb('file', 'ablegen'), einziehen: verb('collect', 'einziehen'), ueberweisen: verb('transfer', 'überweisen'),
+  auszahlen: verb('pay out', 'auszahlen'), erstatten: verb('refund', 'erstatten'), gutschreiben: verb('credit', 'gutschreiben'), belasten: verb('debit', 'belasten'),
+  verzinsen: verb('charge interest on', 'verzinsen'), ausgleichen: verb('clear', 'ausgleichen'), valutieren: verb('value-date', 'valutieren'),
+  einstellen: verb('set', 'einstellen'), versetzen: verb('transfer', 'versetzen'), entlassen: verb('dismiss', 'entlassen'), anmelden: verb('register', 'anmelden'),
+  abmelden: verb('deregister', 'abmelden'), registrieren: verb('register', 'registrieren'), zertifizieren: verb('certify', 'zertifizieren'),
+  auszeichnen: verb('label', 'auszeichnen'), umetikettieren: verb('relabel', 'umetikettieren'), umpacken: verb('repack', 'umpacken'),
+  analysieren: verb('analyse', 'analysieren'), simulieren: verb('simulate', 'simulieren'), testen: verb('test', 'testen'), nachrechnen: verb('recalculate', 'nachrechnen'),
+  vorrechnen: verb('pre-calculate', 'vorrechnen'), aufrunden: verb('round up', 'aufrunden'), abrunden: verb('round down', 'abrunden'), kappen: verb('cap', 'kappen'),
+  nullen: verb('reset', 'nullen'), lesbar: adj('readable', 'lesbar'), abrufen: verb('call off', 'abrufen'), vereinbaren: verb('agree', 'vereinbaren'),
+  verhandeln: verb('negotiate', 'verhandeln'), kontieren: verb('assign accounts to', 'kontieren'), aufheben: verb('lift', 'aufheben'),
+  zurueckweisen: verb('reject', 'zurückweisen'), zurueckstellen: verb('defer', 'zurückstellen'), vorhalten: verb('keep available', 'vorhalten'),
+  verknuepfe: verb('link', 'verknüpfe'), waehle: verb('select', 'wähle'), suche: verb('search', 'suche'), finde: verb('find', 'finde'), starte: verb('start', 'starte'),
+  beende: verb('finish', 'beende'), trage: verb('enter', 'trage'), hinterlegen: verb('store', 'hinterlegen'), abspeichern: verb('save', 'abspeichern'),
+  ueberschreiben: verb('overwrite', 'überschreiben'), wandeln: verb('convert', 'wandeln'), umwandeln: verb('convert', 'umwandeln'),
+  uebersetzen: verb('translate', 'übersetzen'), zuruecksetze: verb('reset', 'zurücksetze'), nachbuchen: verb('post later', 'nachbuchen'),
+  vorerfassen: verb('park', 'vorerfassen'), abfertigen: verb('clear', 'abfertigen'), verzollen: verb('clear through customs', 'verzollen'),
+  // nouns
+  vorzeichen: noun('sign', 'Vorzeichen'), prioritaet: noun('priority', 'Priorität'), prioritaeten: noun('priorities', 'Prioritäten'),
+  kategorie: noun('category', 'Kategorie'), kategorien: noun('categories', 'Kategorien'), verfahren: noun('procedure', 'Verfahren'),
+  steuerung: noun('control', 'Steuerung'), archiv: noun('archive', 'Archiv'), transaktion: noun('transaction', 'Transaktion'), horizont: noun('horizon', 'Horizont'),
+  versandtag: noun('shipping day', 'Versandtag'), liefertag: noun('delivery day', 'Liefertag'), wochentag: noun('weekday', 'Wochentag'), woche: noun('week', 'Woche'),
+  wochen: noun('weeks', 'Wochen'), monate: noun('months', 'Monate'), jahre: noun('years', 'Jahre'), quartal: noun('quarter', 'Quartal'),
+  halbjahr: noun('half-year', 'Halbjahr'), uhr: noun('clock', 'Uhr'), stunde: noun('hour', 'Stunde'), minuten: noun('minutes', 'Minuten'),
+  morgen: noun('tomorrow', 'Morgen'), heute: noun('today', 'Heute'), gestern: noun('yesterday', 'Gestern'), anfangs: noun('start', 'Anfangs'),
+  beginn: noun('start', 'Beginn'), dauer: noun('duration', 'Dauer'), laufzeit: noun('term', 'Laufzeit'), restzeit: noun('remaining time', 'Restzeit'),
+  zeitstempel: noun('time stamp', 'Zeitstempel'), verspaetung: noun('delay', 'Verspätung'), vorlauf: noun('lead time', 'Vorlauf'),
+  vorlaufzeit: noun('lead time', 'Vorlaufzeit'), richtung: noun('direction', 'Richtung'), seite: noun('page', 'Seite'), seiten: noun('pages', 'Seiten'),
+  blatt: noun('sheet', 'Blatt'), ueberschriften: noun('headings', 'Überschriften'), spalten: noun('columns', 'Spalten'), kasten: noun('box', 'Kasten'),
+  fuss: noun('footer', 'Fuß'), fusszeile: noun('footer', 'Fußzeile'), trennlinie: noun('line', 'Trennlinie'), rahmen: noun('frame', 'Rahmen'),
+  farbe: noun('colour', 'Farbe'), farben: noun('colours', 'Farben'), uebersichten: noun('overviews', 'Übersichten'), auswertungen: noun('evaluations', 'Auswertungen'),
+  bericht: noun('report', 'Bericht'), berichte: noun('reports', 'Berichte'), zusammenstellung: noun('compilation', 'Zusammenstellung'),
+  aufstellung: noun('list', 'Aufstellung'), verteiler: noun('distribution list', 'Verteiler'), betreff: noun('subject', 'Betreff'), anhang: noun('attachment', 'Anhang'),
+  anlage: noun('asset', 'Anlage'), frage: noun('question', 'Frage'), bemerkung: noun('remark', 'Bemerkung'),
+  notiz: noun('note', 'Notiz'), begruendung: noun('justification', 'Begründung'), ursache: noun('cause', 'Ursache'), ursachen: noun('causes', 'Ursachen'),
+  folge: noun('sequence', 'Folge'), reihenfolge: noun('sequence', 'Reihenfolge'), massnahme: noun('measure', 'Maßnahme'), folgen: noun('consequences', 'Folgen'),
+  unterschied: noun('difference', 'Unterschied'), unterschiede: noun('differences', 'Unterschiede'), vergleich: noun('comparison', 'Vergleich'),
+  durchschnitt: noun('average', 'Durchschnitt'), obergrenze: noun('upper limit', 'Obergrenze'),
+  untergrenze: noun('lower limit', 'Untergrenze'), grenzen: noun('limits', 'Grenzen'), hoechstwert: noun('maximum', 'Höchstwert'),
+  wertgrenze: noun('value limit', 'Wertgrenze'), satzart: noun('record type', 'Satzart'),
+  istwert: noun('actual value', 'Istwert'), zielwert: noun('target value', 'Zielwert'), vorgabe: noun('target', 'Vorgabe'), planwert: noun('planned value', 'Planwert'),
+  vorjahr: noun('previous year', 'Vorjahr'), vormonat: noun('previous month', 'Vormonat'), vorperiode: noun('previous period', 'Vorperiode'),
+  folgemonat: noun('next month', 'Folgemonat'), folgetag: noun('next day', 'Folgetag'), monatsende: noun('month end', 'Monatsende'),
+  jahresende: noun('year end', 'Jahresende'), monatsanfang: noun('start of the month', 'Monatsanfang'), jahresanfang: noun('start of the year', 'Jahresanfang'),
+  monatsletzter: noun('last day of the month', 'Monatsletzter'), erste: noun('first', 'Erste'), erster: noun('first', 'Erster'), haelfte: noun('half', 'Hälfte'),
+  drittel: noun('third', 'Drittel'), zehntel: noun('tenth', 'Zehntel'), hundert: noun('hundred', 'Hundert'), tausend: noun('thousand', 'Tausend'),
+  millionen: noun('million', 'Millionen'), laenge: noun('length', 'Länge'), breite: noun('width', 'Breite'),
+  hoehe: noun('height', 'Höhe'), tiefe: noun('depth', 'Tiefe'), groesse: noun('size', 'Größe'), flaeche: noun('area', 'Fläche'), volumen: noun('volume', 'Volumen'),
+  temperatur: noun('temperature', 'Temperatur'), feuchte: noun('humidity', 'Feuchte'), raum: noun('room', 'Raum'), raeume: noun('rooms', 'Räume'),
+  gebaeude: noun('building', 'Gebäude'), halle: noun('hall', 'Halle'), tore: noun('gates', 'Tore'), rampe: noun('ramp', 'Rampe'),
+  regal: noun('rack', 'Regal'), regale: noun('racks', 'Regale'), fach: noun('compartment', 'Fach'), gang: noun('aisle', 'Gang'), zonen: noun('zones', 'Zonen'),
+  bereich: noun('area', 'Bereich'), bereiche: noun('areas', 'Bereiche'), gebiet: noun('area', 'Gebiet'),
+  laender: noun('countries', 'Länder'), stadt: noun('city', 'Stadt'), postleitzahl: noun('postal code', 'Postleitzahl'), telefon: noun('phone', 'Telefon'),
+  telefonnummer: noun('phone number', 'Telefonnummer'), anschrift: noun('address', 'Anschrift'), kontakt: noun('contact', 'Kontakt'),
+  kontakte: noun('contacts', 'Kontakte'), personen: noun('persons', 'Personen'), firma: noun('company', 'Firma'), firmen: noun('companies', 'Firmen'),
+  gesellschaft: noun('company', 'Gesellschaft'), konzern: noun('group', 'Konzern'), unternehmen: noun('company', 'Unternehmen'),
+  hersteller: noun('manufacturer', 'Hersteller'), haendler: noun('dealer', 'Händler'), verbraucher: noun('consumer', 'Verbraucher'),
+  leiter: noun('manager', 'Leiter'), chef: noun('manager', 'Chef'),
+  geschaeftsfuehrung: noun('management', 'Geschäftsführung'), geschaeftsleitung: noun('management', 'Geschäftsleitung'), vorstand: noun('board', 'Vorstand'),
+  schichten: noun('shifts', 'Schichten'), fahrer: noun('driver', 'Fahrer'), fahrzeug: noun('vehicle', 'Fahrzeug'), fahrzeuge: noun('vehicles', 'Fahrzeuge'),
+  lkw: noun('truck', 'Lkw'), anhaenger: noun('trailer', 'Anhänger'), kennzeichenliste: noun('list of indicators', 'Kennzeichenliste'), strecke: noun('route', 'Strecke'),
+  entfernung: noun('distance', 'Entfernung'), schluessel: noun('key', 'Schlüssel'), kuerzel: noun('abbreviation', 'Kürzel'), variante: noun('variant', 'Variante'),
+  varianten: noun('variants', 'Varianten'), muster: noun('sample', 'Muster'), beispiel: noun('example', 'Beispiel'), beispiele: noun('examples', 'Beispiele'),
+  eingang: noun('receipt', 'Eingang'), ausgang: noun('issue', 'Ausgang'), zugang: noun('receipt', 'Zugang'), zugaenge: noun('receipts', 'Zugänge'),
+  abgang: noun('issue', 'Abgang'), abgaenge: noun('issues', 'Abgänge'), reste: noun('remainders', 'Reste'), ueberschuss: noun('surplus', 'Überschuss'),
+  fehlbetrag: noun('shortfall', 'Fehlbetrag'), kategorisierung: noun('categorisation', 'Kategorisierung'), gruppierung: noun('grouping', 'Gruppierung'),
+  sortierung: noun('sorting', 'Sortierung'), filterung: noun('filtering', 'Filterung'), verdichtung: noun('aggregation', 'Verdichtung'),
+  aufteilung: noun('split', 'Aufteilung'), verteilung: noun('distribution', 'Verteilung'), zuteilung: noun('allocation', 'Zuteilung'),
+  umrechnung: noun('conversion', 'Umrechnung'), umwandlung: noun('conversion', 'Umwandlung'), rundung: noun('rounding', 'Rundung'),
+  glaettung: noun('smoothing', 'Glättung'), hochrechnung: noun('projection', 'Hochrechnung'), prognose: noun('forecast', 'Prognose'),
+  prognosen: noun('forecasts', 'Prognosen'), schaetzung: noun('estimate', 'Schätzung'), planung: noun('planning', 'Planung'), einplanung: noun('scheduling', 'Einplanung'),
+  terminierung: noun('scheduling', 'Terminierung'), uebergabe: noun('handover', 'Übergabe'), uebernahme: noun('takeover', 'Übernahme'),
+  weiterleitung: noun('forwarding', 'Weiterleitung'), bestaetigung: noun('confirmation', 'Bestätigung'), bestaetigungen: noun('confirmations', 'Bestätigungen'),
+  benachrichtigung: noun('notification', 'Benachrichtigung'), erinnerung: noun('reminder', 'Erinnerung'), anforderung: noun('request', 'Anforderung'),
+  anforderungen: noun('requests', 'Anforderungen'), antraege: noun('requests', 'Anträge'), vorschlaege: noun('proposals', 'Vorschläge'),
+  entscheidungen: noun('decisions', 'Entscheidungen'), entwurf: noun('draft', 'Entwurf'), vorgabewert: noun('default value', 'Vorgabewert'),
+  voreinstellung: noun('default', 'Voreinstellung'), einstellungen: noun('settings', 'Einstellungen'), einstellung: noun('setting', 'Einstellung'),
+  konfiguration: noun('configuration', 'Konfiguration'), umschluesselung: noun('mapping', 'Umschlüsselung'), umsetzung: noun('conversion', 'Umsetzung'),
+  zuordnungen: noun('assignments', 'Zuordnungen'), verknuepfung: noun('link', 'Verknüpfung'), pausen: noun('breaks', 'Pausen'), arbeit: noun('work', 'Arbeit'),
+  leistung: noun('service', 'Leistung'), leistungen: noun('services', 'Leistungen'), dienst: noun('service', 'Dienst'), dienste: noun('services', 'Dienste'),
+  dienstleistung: noun('service', 'Dienstleistung'), aufgabe: noun('task', 'Aufgabe'), aufgaben: noun('tasks', 'Aufgaben'), thema: noun('topic', 'Thema'),
+  themen: noun('topics', 'Themen'), aufwand: noun('effort', 'Aufwand'), aufwendungen: noun('expenses', 'Aufwendungen'), ertrag: noun('income', 'Ertrag'),
+  gewinn: noun('profit', 'Gewinn'), verlust: noun('loss', 'Verlust'), ergebnisrechnung: noun('profitability analysis', 'Ergebnisrechnung'),
+  kapital: noun('capital', 'Kapital'), vermoegen: noun('assets', 'Vermögen'), schulden: noun('debts', 'Schulden'), zahler: noun('payer', 'Zahler'),
+  aktion: noun('action', 'Aktion'), aktionen: noun('actions', 'Aktionen'), werbung: noun('advertising', 'Werbung'), kampagne: noun('campaign', 'Kampagne'),
+  neukunde: noun('new customer', 'Neukunde'), stammkunde: noun('regular customer', 'Stammkunde'), endkunde: noun('end customer', 'Endkunde'),
+  interessent: noun('prospect', 'Interessent'), ware: noun('goods', 'Ware'), produkt: noun('product', 'Produkt'), produkte: noun('products', 'Produkte'),
+  erzeugnis: noun('product', 'Erzeugnis'), erzeugnisse: noun('products', 'Erzeugnisse'), gut: noun('good', 'Gut'), sorte: noun('grade', 'Sorte'),
+  sorten: noun('grades', 'Sorten'), marke: noun('brand', 'Marke'), marken: noun('brands', 'Marken'), modell: noun('model', 'Modell'), familie: noun('family', 'Familie'),
+  saison: noun('season', 'Saison'), rolle: noun('reel', 'Rolle'), rollen: noun('reels', 'Rollen'), saecke: noun('sacks', 'Säcke'), fass: noun('drum', 'Fass'),
+  faesser: noun('drums', 'Fässer'), flasche: noun('bottle', 'Flasche'), flaschen: noun('bottles', 'Flaschen'), kuebel: noun('bucket', 'Kübel'),
+  gebinde: noun('container', 'Gebinde'), ordner: noun('folder', 'Ordner'), schnittstelle: noun('interface', 'Schnittstelle'),
+  schnittstellen: noun('interfaces', 'Schnittstellen'), zeichen: noun('characters', 'Zeichen'), buchstabe: noun('letter', 'Buchstabe'), ziffer: noun('digit', 'Ziffer'),
+  leerzeichen: noun('blank', 'Leerzeichen'), inhalt: noun('content', 'Inhalt'), inhalte: noun('contents', 'Inhalte'), bestandteil: noun('part', 'Bestandteil'),
+  sicherheit: noun('safety', 'Sicherheit'), risiko: noun('risk', 'Risiko'), risiken: noun('risks', 'Risiken'), gefahr: noun('hazard', 'Gefahr'),
+  schaden: noun('damage', 'Schaden'), schaeden: noun('damages', 'Schäden'), verletzung: noun('injury', 'Verletzung'), unfall: noun('accident', 'Unfall'),
+  unfaelle: noun('accidents', 'Unfälle'), notfall: noun('emergency', 'Notfall'), kontrollen: noun('checks', 'Kontrollen'), nachweis: noun('proof', 'Nachweis'),
+  nachweise: noun('proofs', 'Nachweise'), bescheinigung: noun('certificate', 'Bescheinigung'), zertifikat: noun('certificate', 'Zertifikat'),
+  zertifikate: noun('certificates', 'Zertifikate'), zeugnis: noun('certificate', 'Zeugnis'), unterschrift: noun('signature', 'Unterschrift'),
+  unterschriften: noun('signatures', 'Unterschriften'), vollmacht: noun('power of attorney', 'Vollmacht'), besitzer: noun('owner', 'Besitzer'),
+  eigentuemer: noun('owner', 'Eigentümer'), verantwortung: noun('responsibility', 'Verantwortung'), zustaendigkeit: noun('responsibility', 'Zuständigkeit'),
+  verantwortlicher: noun('person responsible', 'Verantwortlicher'), vertretung: noun('deputy', 'Vertretung'), stellvertreter: noun('deputy', 'Stellvertreter'),
+  ueberschreitung: noun('excess', 'Überschreitung'), unterschreitung: noun('shortfall', 'Unterschreitung'), verlaengerung: noun('extension', 'Verlängerung'),
+  verkuerzung: noun('shortening', 'Verkürzung'), beendigung: noun('end', 'Beendigung'), wiederholung: noun('repetition', 'Wiederholung'),
+  korrektur: noun('correction', 'Korrektur'), korrekturen: noun('corrections', 'Korrekturen'), abrechnungen: noun('settlements', 'Abrechnungen'),
+  gegenbuchung: noun('offsetting entry', 'Gegenbuchung'), nachbuchung: noun('subsequent posting', 'Nachbuchung'), fehlbuchung: noun('incorrect posting', 'Fehlbuchung'),
+  teilmenge: noun('partial quantity', 'Teilmenge'), restmenge: noun('remaining quantity', 'Restmenge'), gesamtmenge: noun('total quantity', 'Gesamtmenge'),
+  gesamtsumme: noun('grand total', 'Gesamtsumme'), gesamtbetrag: noun('total amount', 'Gesamtbetrag'), restbetrag: noun('remaining amount', 'Restbetrag'),
+  teilbetrag: noun('partial amount', 'Teilbetrag'), mindestbetrag: noun('minimum amount', 'Mindestbetrag'),
+  zwischensumme: noun('subtotal', 'Zwischensumme'), endsumme: noun('grand total', 'Endsumme'), einzelpreis: noun('unit price', 'Einzelpreis'),
+  mahnstufen: noun('dunning levels', 'Mahnstufen'), hausnummer: noun('house number', 'Hausnummer'), vorname: noun('first name', 'Vorname'),
+  nachname: noun('last name', 'Nachname'), geburtsdatum: noun('date of birth', 'Geburtsdatum'), alter: noun('age', 'Alter'), geschlecht: noun('gender', 'Geschlecht'),
+  familienstand: noun('marital status', 'Familienstand'), kinder: noun('children', 'Kinder'), ausbildung: noun('training', 'Ausbildung'),
+  auszubildender: noun('trainee', 'Auszubildender'), praktikant: noun('intern', 'Praktikant'), beruf: noun('occupation', 'Beruf'), stelle: noun('position', 'Stelle'),
+  stellen: noun('positions', 'Stellen'), besetzung: noun('staffing', 'Besetzung'), betrieb: noun('plant', 'Betrieb'), betriebe: noun('plants', 'Betriebe'),
+  bereichsleiter: noun('area manager', 'Bereichsleiter'), strom: noun('electricity', 'Strom'), wasser: noun('water', 'Wasser'), waerme: noun('heat', 'Wärme'),
+  heizung: noun('heating', 'Heizung'), oel: noun('oil', 'Öl'), abfall: noun('waste', 'Abfall'), umwelt: noun('environment', 'Umwelt'),
+  entsorgung: noun('disposal', 'Entsorgung'),
+  begruenden: verb('give reasons for', 'begründen'), stueckzahl: noun('number of pieces', 'Stückzahl'), hoechstbetrag: noun('maximum amount', 'Höchstbetrag'),
+  // states
+  puenktlich: adj('on time', 'pünktlich'), uebergeben: adj('handed over', 'übergeben'), gemaess: prep('according to', 'gemäß'),
+  fest: adj('fixed', 'fest'), variabel: adj('variable', 'variabel'), hoch: adj('high', 'hoch'), niedrig: adj('low', 'niedrig'), klein: adj('small', 'klein'),
+  breit: adj('wide', 'breit'), langsam: adj('slow', 'langsam'), frueh: adj('early', 'früh'), spaet: adj('late', 'spät'),
+  verspaetet: adj('late', 'verspätet'), naechster: adj('next', 'nächster'), naechste: adj('next', 'nächste'),
+  naechstes: adj('next', 'nächstes'), erstmalig: adj('first-time', 'erstmalig'), einmalig: adj('one-time', 'einmalig'), mehrfach: adj('multiple', 'mehrfach'),
+  einfach: adj('single', 'einfach'), zweite: adj('second', 'zweite'), zweiter: adj('second', 'zweiter'), dritte: adj('third', 'dritte'), dritter: adj('third', 'dritter'),
+  halb: adj('half', 'halb'), ganz: adj('whole', 'ganz'), voll: adj('full', 'voll'), schlecht: adj('bad', 'schlecht'), richtig: adj('right', 'richtig'),
+  wichtig: adj('important', 'wichtig'), notwendig: adj('necessary', 'notwendig'), moeglich: adj('possible', 'möglich'), unmoeglich: adj('impossible', 'unmöglich'),
+  erforderlich: adj('required', 'erforderlich'), noetig: adj('necessary', 'nötig'), erlaubt: adj('allowed', 'erlaubt'), verboten: adj('forbidden', 'verboten'),
+  auslaendisch: adj('foreign', 'ausländisch'), inlaendisch: adj('domestic', 'inländisch'), europaeisch: adj('European', 'europäisch'),
+  steuerfrei: adj('tax-free', 'steuerfrei'), steuerpflichtig: adj('taxable', 'steuerpflichtig'), kostenlos: adj('free', 'kostenlos'),
+  kostenpflichtig: adj('chargeable', 'kostenpflichtig'), gratis: adj('free', 'gratis'), gemeinsam: adj('joint', 'gemeinsam'), getrennt: adj('separate', 'getrennt'),
+  zusaetzlich: adj('additional', 'zusätzlich'), weitere: adj('further', 'weitere'), weiterer: adj('further', 'weiterer'), weiteren: adj('further', 'weiteren'),
+  andere: adj('other', 'andere'), anderer: adj('other', 'anderer'), anderes: adj('other', 'anderes'), gleich: adj('same', 'gleich'),
+  verschieden: adj('different', 'verschieden'), unterschiedlich: adj('different', 'unterschiedlich'), abgelaufen: adj('expired', 'abgelaufen'),
+  verfallen: adj('expired', 'verfallen'), beendet: adj('ended', 'beendet'), begonnen: adj('started', 'begonnen'), gestartet: adj('started', 'gestartet'),
+  abgebrochen: adj('cancelled', 'abgebrochen'), unterbrochen: adj('interrupted', 'unterbrochen'), eingestellt: adj('discontinued', 'eingestellt'),
+  ausgesetzt: adj('suspended', 'ausgesetzt'), verschoben: adj('postponed', 'verschoben'), bezahlt: adj('paid', 'bezahlt'), unbezahlt: adj('unpaid', 'unbezahlt'),
+  ausgeglichen: adj('cleared', 'ausgeglichen'), beglichen: adj('settled', 'beglichen'), fakturiert: adj('billed', 'fakturiert'),
+  abgerechnet: adj('settled', 'abgerechnet'), berechnet: adj('calculated', 'berechnet'), erstattet: adj('refunded', 'erstattet'),
+  gutgeschrieben: adj('credited', 'gutgeschrieben'), belastet: adj('debited', 'belastet'), bewertet: adj('valuated', 'bewertet'), bestellt: adj('ordered', 'bestellt'),
+  eingelagert: adj('put away', 'eingelagert'), ausgelagert: adj('removed from storage', 'ausgelagert'), kommissioniert: adj('picked', 'kommissioniert'),
+  verpackt: adj('packed', 'verpackt'), unterwegs: adj('in transit', 'unterwegs'), angekommen: adj('arrived', 'angekommen'), eingegangen: adj('received', 'eingegangen'),
+  ausgeliefert: adj('delivered', 'ausgeliefert'), retourniert: adj('returned', 'retourniert'), zugeordnet: adj('assigned', 'zugeordnet'),
+  zugewiesen: adj('assigned', 'zugewiesen'), hinterlegt: adj('stored', 'hinterlegt'), erfasst: adj('recorded', 'erfasst'), eingetragen: adj('entered', 'eingetragen'),
+  uebernommen: adj('transferred', 'übernommen'), verworfen: adj('discarded', 'verworfen'), entfernt: adj('removed', 'entfernt'),
+  ersetzt: adj('replaced', 'ersetzt'), ergaenzt: adj('added', 'ergänzt'), korrigiert: adj('corrected', 'korrigiert'), angepasst: adj('adjusted', 'angepasst'),
+  aktualisiert: adj('updated', 'aktualisiert'), verlaengert: adj('extended', 'verlängert'), gekuerzt: adj('cut', 'gekürzt'), erhoeht: adj('increased', 'erhöht'),
+  reduziert: adj('reduced', 'reduziert'), gekuendigt: adj('terminated', 'gekündigt'), ausgetreten: adj('left', 'ausgetreten'), eingetreten: adj('joined', 'eingetreten'),
+  krank: adj('sick', 'krank'), abwesend: adj('absent', 'abwesend'), anwesend: adj('present', 'anwesend'), beschaeftigt: adj('employed', 'beschäftigt'),
+  befristet: adj('fixed-term', 'befristet'), unbefristet: adj('permanent', 'unbefristet'), defekt: adj('defective', 'defekt'), beschaedigt: adj('damaged', 'beschädigt'),
+  kaputt: adj('broken', 'kaputt'), gefaehrlich: adj('hazardous', 'gefährlich'), brennbar: adj('flammable', 'brennbar'), giftig: adj('toxic', 'giftig'),
+  gekuehlt: adj('cooled', 'gekühlt'), tiefgekuehlt: adj('frozen', 'tiefgekühlt'), trocken: adj('dry', 'trocken'), fluessig: adj('liquid', 'flüssig'),
+  erreicht: adj('reached', 'erreicht'), unterschritten: adj('undershot', 'unterschritten'), eingehalten: adj('met', 'eingehalten'), verletzt: adj('violated', 'verletzt'),
+  ueberzogen: adj('overdrawn', 'überzogen'), gedeckt: adj('covered', 'gedeckt'), ungedeckt: adj('uncovered', 'ungedeckt'), knapp: adj('scarce', 'knapp'),
+  leerer: adj('empty', 'leerer'), restlich: adj('remaining', 'restlich'), verbleibend: adj('remaining', 'verbleibend'), oeffentlich: adj('public', 'öffentlich'),
+  privat: adj('private', 'privat'), geheim: adj('secret', 'geheim'), vertraulich: adj('confidential', 'vertraulich'), persoenlich: adj('personal', 'persönlich'),
+  telefonisch: adj('by phone', 'telefonisch'), schriftlich: adj('in writing', 'schriftlich'), elektronisch: adj('electronic', 'elektronisch'),
+  technisch: adj('technical', 'technisch'), kaufmaennisch: adj('commercial', 'kaufmännisch'), taeglich: adj('daily', 'täglich'),
+  woechentlich: adj('weekly', 'wöchentlich'), monatlich: adj('monthly', 'monatlich'), quartalsweise: adj('quarterly', 'quartalsweise'),
+  jaehrlich: adj('yearly', 'jährlich'), regelmaessig: adj('regular', 'regelmäßig'), abweichend: adj('different', 'abweichend'),
+  ueberlagert: adj('superseded', 'überlagert'), zentral: adj('central', 'zentral'), gepflegt: adj('maintained', 'gepflegt'), benoetigt: adj('needed', 'benötigt'),
+  gewuenscht: adj('requested', 'gewünscht'), vereinbart: adj('agreed', 'vereinbart'), zugesagt: adj('promised', 'zugesagt'), erwartet: adj('expected', 'erwartet'),
+  verursacht: adj('caused', 'verursacht'), betroffen: adj('affected', 'betroffen'), zustaendig: adj('responsible', 'zuständig'),
+  verantwortlich: adj('responsible', 'verantwortlich'), unbekannt: adj('unknown', 'unbekannt'), bekannt: adj('known', 'bekannt'), eindeutig: adj('unique', 'eindeutig'),
+  nachtraeglich: adj('subsequent', 'nachträglich'), vorzeitig: adj('early', 'vorzeitig'), sofort: adj('immediate', 'sofort'), dauerhaft: adj('permanent', 'dauerhaft'),
+  voruebergehend: adj('temporary', 'vorübergehend'), simuliert: adj('simulated', 'simuliert'), getestet: adj('tested', 'getestet'),
+  uebersprungen: adj('skipped', 'übersprungen'),
+  // small words
+  gegen: prep('against', 'gegen'), zwischen: prep('between', 'zwischen'), vor: prep('before', 'vor'), seit: prep('since', 'seit'), waehrend: prep('during', 'während'),
+  wegen: prep('because of', 'wegen'), trotz: prep('despite', 'trotz'), pro: prep('per', 'pro'), innerhalb: prep('within', 'innerhalb'),
+  ausserhalb: prep('outside', 'außerhalb'), unter: prep('below', 'unter'), laut: prep('according to', 'laut'), 
+  durch: prep('by', 'durch'), wenn: prep('if', 'wenn'), weil: prep('because', 'weil'), dass: prep('that', 'dass'), als: prep('than', 'als'),
+  sonst: prep('otherwise', 'sonst'), auch: prep('also', 'auch'), aber: prep('but', 'aber'), schon: prep('already', 'schon'), immer: prep('always', 'immer'),
+  nie: prep('never', 'nie'), mehr: prep('more', 'mehr'), weniger: prep('less', 'weniger'), zuviel: prep('too much', 'zuviel'), zuwenig: prep('too little', 'zuwenig'),
+  sowie: prep('and', 'sowie'), bzw: prep('or', 'bzw'), inkl: prep('including', 'inkl'), inklusive: prep('including', 'inklusive'), exkl: prep('excluding', 'exkl'),
+  muss: aux('must', 'muss'), muessen: aux('must', 'müssen'), darf: aux('may', 'darf'), duerfen: aux('may', 'dürfen'), sein: aux('be', 'sein'), gibt: aux('gives', 'gibt'),
+  liegt: aux('is', 'liegt'), steht: aux('is', 'steht'), bleibt: aux('stays', 'bleibt'), kommt: aux('comes', 'kommt'), geht: aux('goes', 'geht'),
+  gilt: aux('applies', 'gilt'), werde: aux('be', 'werde'), sollte: aux('should', 'sollte'), laeuft: aux('runs', 'läuft'), ablaeuft: aux('expires', 'abläuft'),
+  haben: aux('have', 'haben'), habe: aux('have', 'habe'),
+});
+
 /** 3.1.0: first parts of a compound the larger vocabulary reads (`Arbeits|zeit`, `Bar|betrag`). */
 const MODIFIERS_310: Readonly<Record<string, Entry>> = Object.freeze({
   arbeits: noun('working', 'Arbeits'), bar: noun('cash', 'Bar'), mindest: noun('minimum', 'Mindest'), hoechst: noun('maximum', 'Höchst'),
@@ -476,6 +693,11 @@ export interface WordSources {
    * too. An older engine reads the vocabulary it always read.
    */
   reads310?: boolean;
+  /**
+   * Read for engine 3.9.1: the business glossary (`lib/business-language/glossary.ts`) names a German business noun as
+   * a whole ("Rahmenvertrag" → "outline agreement") before a compound is taken apart, and `WORDS_391` is read too.
+   */
+  glossary?: (word: string) => { singular: string; plural: string; german: string; many: boolean } | null;
 }
 
 /** A key of one of the tables — never an inherited one (`constructor`, `toString`). */
@@ -483,26 +705,37 @@ function own<T>(table: Readonly<Record<string, T>> | undefined, key: string): T 
   return table && Object.prototype.hasOwnProperty.call(table, key) ? table[key] : undefined;
 }
 
-function lookup(word: string, wide = false): Entry | null {
-  const hit = own(WORDS, word) ?? (wide ? own(WORDS_310, word) : undefined);
+function lookup(word: string, wide = false, wider = false): Entry | null {
+  const hit = own(WORDS, word) ?? (wide ? own(WORDS_310, word) : undefined) ?? (wider ? own(WORDS_391, word) : undefined);
   if (hit) return hit;
   // An inflected adjective: offene, offenen, offener, letzte, erledigten …
   for (const ending of ['en', 'er', 'es', 'em', 'e']) {
     if (word.length > ending.length + 2 && word.endsWith(ending)) {
-      const stem = own(WORDS, word.slice(0, -ending.length)) ?? (wide ? own(WORDS_310, word.slice(0, -ending.length)) : undefined);
+      const stem = own(WORDS, word.slice(0, -ending.length)) ?? (wide ? own(WORDS_310, word.slice(0, -ending.length)) : undefined)
+        ?? (wider ? own(WORDS_391, word.slice(0, -ending.length)) : undefined);
       if (stem?.pos === 'adj') return { ...stem, de: stem.de + ending, inflected: true };
     }
   }
   return null;
 }
 
+/** Is a German word one of the listed ones — everyday German, no compound and no word of the glossary? */
+export const isListedGerman = (word: string): boolean => lookup(asciiGerman(word), true, true) !== null;
+
+/** A business noun of the glossary as one word of a name. */
+function glossaryNoun(word: string, glossary: NonNullable<WordSources['glossary']>): Entry | null {
+  const hit = word.length >= 2 ? glossary(word) : null;
+  return hit ? noun(hit.many ? hit.plural : hit.singular, hit.german, hit.singular) : null;
+}
+
 /** `lieferdatum` → Liefer|datum; `buchungskreis` → listed; `feldkatalog` → Feld|katalog. */
-function compound(word: string, depth = 0, wide = false): Entry | null {
+function compound(word: string, depth = 0, wide = false, glossary?: WordSources['glossary']): Entry | null {
   if (depth > 2 || word.length < 6) return null;
-  const words = (key: string) => own(WORDS, key) ?? (wide ? own(WORDS_310, key) : undefined);
+  const words = (key: string): Entry | undefined => own(WORDS, key) ?? (wide ? own(WORDS_310, key) : undefined)
+    ?? (glossary ? own(WORDS_391, key) ?? glossaryNoun(key, glossary) ?? undefined : undefined);
   for (let cut = word.length - 3; cut >= 3; cut--) {
     const head = word.slice(cut);
-    const headEntry = depth === 0 ? (words(head) ?? compound(head, depth + 1, wide)) : words(head) ?? null;
+    const headEntry = depth === 0 ? (words(head) ?? compound(head, depth + 1, wide, glossary)) : words(head) ?? null;
     if (!headEntry || (headEntry.pos !== 'noun' && headEntry.pos !== 'action')) continue;
     for (const first of [word.slice(0, cut), word.slice(0, cut).replace(/s$/, '')]) {
       const linkS = first.length < cut;
@@ -532,7 +765,7 @@ function classify(raw: string, sources: WordSources): Token | null {
   const word = asciiGerman(raw);
   if (!word) return null;
   if (/^\d+$/.test(word)) return { kind: 'abbr', entry: noun(word, word), upper: true };
-  const german = lookup(word, sources.reads310 === true);
+  const german = lookup(word, sources.reads310 === true, !!sources.glossary);
   if (german) return { kind: 'de', entry: german };
   const shared = own(SHARED, word);
   if (shared) return { kind: 'shared', entry: shared };
@@ -548,7 +781,9 @@ function classify(raw: string, sources: WordSources): Token | null {
   if (sources.acronyms?.has(word)) return { kind: 'abbr', entry: noun(word.toUpperCase(), word.toUpperCase()), upper: true };
   const known = sources.known?.(word);
   if (known) return { kind: 'abbr', entry: noun(known, word.toUpperCase()), upper: true };
-  const parts = compound(word, 0, sources.reads310 === true);
+  const business = sources.glossary ? glossaryNoun(word, sources.glossary) : null;
+  if (business) return { kind: 'de', entry: business };
+  const parts = compound(word, 0, sources.reads310 === true, sources.glossary);
   if (parts) return { kind: 'de', entry: parts };
   // A short token is an abbreviation (`FI`, `IC`, `VE`), written as it stands —
   // two letters, or a token with a digit. An unknown three-letter word may be

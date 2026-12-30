@@ -1,9 +1,12 @@
 import { hasGermanWord, isUntranslatable, translateGermanText, translateGermanWords, type WordSources } from '../abap/german-terms';
 import { ACRONYMS, FIELD_TERMS_EN, TABLE_TERMS_EN, type PlainTerm } from '../abap/plain-glossary';
 import { SAP_FIELDS, SAP_TABLES } from '../abap/sap-dictionary';
-import { BUSINESS_FIELDS, businessFieldOf } from './fields';
-import { BUSINESS_OBJECTS, businessObjectOf } from './objects';
-import { ENGLISH_NAME_WORDS, ENGLISH_VERBS, MODULE_PREFIXES, NAME_STEMS, ROUTINE_STEMS, TECHNICAL_PREFIXES } from './words';
+import { BUSINESS_FIELDS, businessFieldOf, businessFieldOf391 } from './fields';
+import { glossaryGerman, glossaryWords, type GermanTerm } from './glossary';
+import { BUSINESS_OBJECTS, businessObjectOf, businessObjectOf391 } from './objects';
+import {
+  ENGLISH_NAME_WORDS, ENGLISH_NAME_WORDS_391, ENGLISH_VERBS, MODULE_PREFIXES, NAME_STEMS, NAME_STEMS_391, ROUTINE_STEMS, ROUTINE_STEMS_391, TECHNICAL_PREFIXES,
+} from './words';
 
 /**
  * From a name in the code to business words — the naming resolver of engine 3.9.0 (ADR-151).
@@ -22,6 +25,12 @@ import { ENGLISH_NAME_WORDS, ENGLISH_VERBS, MODULE_PREFIXES, NAME_STEMS, ROUTINE
  */
 export type WordOrigin = 'text' | 'library' | 'value' | 'name' | 'comment' | 'unknown';
 
+/**
+ * Whether the vocabulary of engine 3.9.1 is read — the added stems, fields and tables and the business glossary. A
+ * function instead of `true` is the glossary read for one program's process area (`glossaryGermanIn`).
+ */
+export type Wide = boolean | ((word: string) => GermanTerm | null);
+
 const own = <T,>(table: Readonly<Record<string, T>>, key: string): T | undefined =>
   (Object.prototype.hasOwnProperty.call(table, key) ? table[key] : undefined);
 
@@ -30,18 +39,18 @@ export const UNKNOWN_VALUE = 'Unexplained value';
 export const UNKNOWN_FLAG = 'Unexplained indicator';
 
 /** A field's or data element's word: the glossaries every engine reads, then the library. */
-export function libraryFieldTerm(field: string): PlainTerm | undefined {
+export function libraryFieldTerm(field: string, wide: Wide = false): PlainTerm | undefined {
   const key = field.trim().toLowerCase();
   // The period columns of a totals table: `wkg001`, `meg012`.
   const period = /^(wkg|wog|wtg|meg)(0\d\d)$/.exec(key);
   if (period) return sentenceTerm({ singular: `${period[1] === 'meg' ? 'quantity' : 'value'} in period ${Number(period[2])}`, plural: `${period[1] === 'meg' ? 'quantities' : 'values'} in period ${Number(period[2])}` });
-  return own(FIELD_TERMS_EN, key) ?? own(SAP_FIELDS, key) ?? sentenceTerm(businessFieldOf(key));
+  return own(FIELD_TERMS_EN, key) ?? own(SAP_FIELDS, key) ?? sentenceTerm(businessFieldOf(key) ?? (wide ? businessFieldOf391(key) : undefined));
 }
 
 /** A database table's word: the glossaries every engine reads, then the library. */
-export function libraryTableTerm(table: string): PlainTerm | undefined {
+export function libraryTableTerm(table: string, wide: Wide = false): PlainTerm | undefined {
   const key = table.trim().toLowerCase();
-  return own(TABLE_TERMS_EN, key) ?? own(SAP_TABLES, key) ?? sentenceTerm(businessObjectOf(key));
+  return own(TABLE_TERMS_EN, key) ?? own(SAP_TABLES, key) ?? sentenceTerm(wide ? businessObjectOf391(key) : businessObjectOf(key));
 }
 
 function sentenceTerm(term: { singular: string; plural: string } | undefined): PlainTerm | undefined {
@@ -53,9 +62,11 @@ export function capital(text: string): string {
 }
 
 let words: Set<string> | null = null;
+let wideWords: Set<string> | null = null;
 
-/** Every English word a name may carry: the word list and the words of the library itself. */
-export function businessWords(): ReadonlySet<string> {
+/** Every English word a name may carry: the word list and the words of the library itself. `wide`: the glossary's too. */
+export function businessWords(wide: Wide = false): ReadonlySet<string> {
+  if (wide) return (wideWords ??= new Set([...businessWords(), ...ENGLISH_NAME_WORDS_391, ...glossaryWords()]));
   if (words) return words;
   const all = new Set<string>([...ENGLISH_NAME_WORDS, ...ENGLISH_VERBS]);
   const add = (text: string) => { for (const w of text.toLowerCase().match(/[a-z]{4,}/g) ?? []) all.add(w); };
@@ -65,24 +76,40 @@ export function businessWords(): ReadonlySet<string> {
   return all;
 }
 
+/** How a German word is read: with the vocabulary of 3.1.0, from 3.9.1 with the glossary behind it. */
+export const germanSources = (wide: Wide): Pick<WordSources, 'reads310' | 'glossary'> =>
+  (wide ? { reads310: true, glossary: typeof wide === 'function' ? wide : glossaryGerman } : { reads310: true });
+
+const abbreviations = new Map<string, Readonly<Record<string, string>>>();
+function abbreviationsOf(routine: boolean, wide: Wide): Readonly<Record<string, string>> {
+  const key = `${routine}${!!wide}`;
+  if (!abbreviations.has(key)) {
+    abbreviations.set(key, {
+      ...(wide ? NAME_STEMS_391 : {}), ...(wide && routine ? ROUTINE_STEMS_391 : {}), ...NAME_STEMS, ...(routine ? ROUTINE_STEMS : {}),
+    });
+  }
+  return abbreviations.get(key) as Readonly<Record<string, string>>;
+}
+
 /** SAP field names that are also everyday words in a name (`name`, `text`): read as the word. */
 const PLAIN_KEYS = new Set(['where', 'form', 'case', 'func', 'rows', 'keys', 'text', 'type', 'name', 'land', 'kind', 'mode', 'menu', 'data', 'direct']);
 
 /** One part of a name in English, or null. `routine`: the part stands in a routine's name. */
-function partWord(part: string, routine: boolean): string | null {
-  const stem = (routine ? own(ROUTINE_STEMS, part) : undefined) ?? own(NAME_STEMS, part);
+function partWord(part: string, routine: boolean, wide: Wide): string | null {
+  const stem = (routine ? own(ROUTINE_STEMS, part) : undefined) ?? own(NAME_STEMS, part)
+    ?? (wide ? (routine ? own(ROUTINE_STEMS_391, part) : undefined) ?? own(NAME_STEMS_391, part) : undefined);
   if (stem) return stem;
   if (ACRONYMS.has(part)) return part.toUpperCase();
-  if (part.length >= 4 && !PLAIN_KEYS.has(part) && !hasGermanWord(part, { reads310: true })) {
-    const term = libraryFieldTerm(part) ?? libraryTableTerm(part);
-    if (term && !isEnglish(part)) return lower(term.singular);
+  if (part.length >= 4 && !PLAIN_KEYS.has(part) && !hasGermanWord(part, germanSources(wide))) {
+    const term = libraryFieldTerm(part, wide) ?? libraryTableTerm(part, wide);
+    if (term && !isEnglish(part, wide)) return lower(term.singular);
   }
-  return isEnglish(part) ? part : null;
+  return isEnglish(part, wide) ? part : null;
 }
 
 /** An English word of the vocabulary, or a regular form of one (`heads`, `reminded`, `packing`). */
-export function isEnglish(word: string): boolean {
-  const all = businessWords();
+export function isEnglish(word: string, wide: Wide = false): boolean {
+  const all = businessWords(wide);
   if (all.has(word)) return true;
   if (word.length < 5) return false;
   const base = /ies$/.test(word) ? `${word.slice(0, -3)}y` : /[^s]s$/.test(word) ? word.slice(0, -1) : /ed$/.test(word) ? word.slice(0, -2) : /ing$/.test(word) ? word.slice(0, -3) : '';
@@ -94,9 +121,9 @@ function lower(text: string): string {
 }
 
 /** `maxqty` → max|qty: an unknown part made of exactly two known ones, each at least three letters. */
-function twoParts(part: string, routine: boolean): string[] | null {
+function twoParts(part: string, routine: boolean, wide: Wide): string[] | null {
   if (!/^[a-z]{6,}$/.test(part)) return null;
-  const known = (p: string) => !!(own(NAME_STEMS, p) ?? (routine ? own(ROUTINE_STEMS, p) : undefined)) || (p.length >= 4 && businessWords().has(p));
+  const known = (p: string) => !!(own(NAME_STEMS, p) ?? (routine ? own(ROUTINE_STEMS, p) : undefined)) || (wide && !!own(NAME_STEMS_391, p)) || (p.length >= 4 && businessWords(wide).has(p));
   for (let cut = part.length - 3; cut >= 3; cut--) {
     const [a, b] = [part.slice(0, cut), part.slice(cut)];
     if (known(a) && known(b)) return [a, b];
@@ -129,20 +156,20 @@ const standsForAction = (word: string): boolean => VERBS.has(word) && (ACTIONS.h
  * The words of a name (prefix already gone), or null when one part is not known. `field`: a variable; `item`: one row of
  * a table; `routine`: a routine, a method or a function module — its verb comes first.
  */
-export function wordsOfName(name: string, mode: 'field' | 'item' | 'routine'): string | null {
+export function wordsOfName(name: string, mode: 'field' | 'item' | 'routine', wide: Wide = false): string | null {
   const routine = mode === 'routine';
   const parts = name.toLowerCase().replace(/(^|_)write_(off|down|up)(?=_|$)/g, '$1write-$2').split(/[_\s]+|(?<!write)-/).filter(Boolean).flatMap((p) => {
     if (/^\d+$|^write-(?:off|down|up)$/.test(p)) return [p];
-    if (partWord(p, routine) !== null) return [p];
+    if (partWord(p, routine, wide) !== null) return [p];
     const numbered = /^([a-z]{3,}?)(\d{1,2})$/.exec(p);
-    if (numbered && partWord(numbered[1], routine) !== null) return [numbered[1], numbered[2]];
-    return twoParts(p, routine) ?? [p];
+    if (numbered && partWord(numbered[1], routine, wide) !== null) return [numbered[1], numbered[2]];
+    return twoParts(p, routine, wide) ?? [p];
   });
   if (!parts.length || parts.every((p) => /^\d+$/.test(p))) return null;
   // `url_sperre`: a leave or a web address — beside German words the three letters do not say which.
-  if (parts.includes('url') && parts.some((p) => p !== 'url' && hasGermanWord(p, { reads310: true }))) return null;
+  if (parts.includes('url') && parts.some((p) => p !== 'url' && hasGermanWord(p, germanSources(wide)))) return null;
   // `no_more_items` says there are none; `item_no` is a number.
-  const known = parts.map((p, i) => (/^\d+$/.test(p) ? p : p === 'no' && i === 0 && parts.length > 1 ? 'no' : /^write-/.test(p) ? p : partWord(p, routine)));
+  const known = parts.map((p, i) => (/^\d+$/.test(p) ? p : p === 'no' && i === 0 && parts.length > 1 ? 'no' : /^write-/.test(p) ? p : partWord(p, routine, wide)));
   // The head of a department, not the header of a document.
   known.forEach((w, i) => { if (w === 'header' && /^(?:department|unit|team|section|division|group|project|cost center)$/.test(known[i - 1] ?? '')) known[i] = 'head'; });
   // `chargeable_kg`: the weight in that unit, not a thing called "kg".
@@ -154,11 +181,11 @@ export function wordsOfName(name: string, mode: 'field' | 'item' | 'routine'): s
   if (known.every((w): w is string => w !== null)) return joinWords(known, routine);
   // One part is no English word and no stem: German, read as German — or not read at all.
   const sources: WordSources = {
-    abbreviations: { ...NAME_STEMS, ...(routine ? ROUTINE_STEMS : {}) }, acronyms: ACRONYMS, reads310: true,
-    known: (w) => partWord(w, routine),
+    abbreviations: abbreviationsOf(routine, wide), acronyms: ACRONYMS, ...germanSources(wide),
+    known: (w) => partWord(w, routine, wide),
   };
   // A two-letter token the German reading would pass through as an abbreviation is unknown here.
-  if (parts.some((p, i) => known[i] === null && p.length <= 3 && !hasGermanWord(p, { reads310: true }))) return null;
+  if (parts.some((p, i) => known[i] === null && p.length <= 3 && !hasGermanWord(p, germanSources(wide)))) return null;
   const german = translateGermanWords(parts, mode, sources);
   if (!german || isUntranslatable(german)) return null;
   // The words of a stem carry no part of speech for the German reading: a verb it left at the end is said first.
@@ -194,13 +221,13 @@ export function startsWithVerb(text: string): boolean {
  * A variable's name without what only says its technical kind: `lv_`, `gt_`, `w_`, `pv_`. A short unknown first part of a
  * longer name is a prefix as well when the rest is words. The words, or null.
  */
-export function wordsOfVariable(name: string, mode: 'field' | 'item' = 'field'): string | null {
+export function wordsOfVariable(name: string, mode: 'field' | 'item' = 'field', wide: Wide = false): string | null {
   let parts = name.toLowerCase().split('_').filter(Boolean);
   if (parts.length > 1 && (TECHNICAL_PREFIXES.has(parts[0]) || /^[zy]{1,2}$/.test(parts[0]))) parts = parts.slice(1);
   else if (parts.length === 1) parts = [parts[0].replace(/^zz(?=[a-z]{3})/, '')];
   // `lv_eur`: an amount in that currency.
   if (parts.length === 1 && CURRENCIES.has(parts[0]) && parts[0] !== 'try') return `Amount in ${parts[0].toUpperCase()}`;
-  const whole = libraryFieldTerm(parts.join('_'));
+  const whole = libraryFieldTerm(parts.join('_'), wide);
   if (whole && !PLAIN_KEYS.has(parts.join('_'))) return whole.singular;
   if (parts.length === 1 && parts[0] === 'kg') return 'Weight in kg';
   // `p_test`: a run for test.
@@ -214,10 +241,10 @@ export function wordsOfVariable(name: string, mode: 'field' | 'item' = 'field'):
   if (parts.length === 2 && /^(?:max|min)$/.test(parts[0]) && /^hrs?$/.test(parts[1])) return `${parts[0] === 'max' ? 'Maximum' : 'Minimum'} hours`;
   // `lv_to`, `gv_from`: a preposition names nothing.
   if (parts.length === 1 && /^(?:to|from|on|by|in|at|of|for|with|and|or|up|is|has|von|bis|zu|an|ab|mit|und|oder)$/.test(parts[0])) return null;
-  const said = wordsOfName(parts.join('_'), mode);
+  const said = wordsOfName(parts.join('_'), mode, wide);
   if (said) return said;
-  if (parts.length > 1 && parts[0].length <= 3 && partWord(parts[0], false) === null && !hasGermanWord(parts[0], { reads310: true })) {
-    return wordsOfName(parts.slice(1).join('_'), mode);
+  if (parts.length > 1 && parts[0].length <= 3 && partWord(parts[0], false, wide) === null && !hasGermanWord(parts[0], germanSources(wide))) {
+    return wordsOfName(parts.slice(1).join('_'), mode, wide);
   }
   return null;
 }
@@ -226,38 +253,38 @@ export function wordsOfVariable(name: string, mode: 'field' | 'item' = 'field'):
  * A routine's name in words. The customer's namespace and an application prefix (`ZFI_`, `Z_SD_`) say where it belongs
  * and are dropped, and so are short unknown tokens at the end (`_V2`, `_01`). Null when a part in between is unknown.
  */
-export function wordsOfRoutine(name: string): string | null {
+export function wordsOfRoutine(name: string, wide: Wide = false): string | null {
   let parts = name.trim().toLowerCase().replace(/^\/\w+\//, '').split(/[_\s-]+/).filter(Boolean);
   if (parts.length > 1 && /^[zy]{1,2}$/.test(parts[0])) parts = parts.slice(1);
-  else if (parts.length > 1 && /^[zy][a-z]{1,4}$/.test(parts[0]) && (MODULE_PREFIXES.has(parts[0].slice(1)) || partWord(parts[0], true) === null)) parts = parts.slice(1);
+  else if (parts.length > 1 && /^[zy][a-z]{1,4}$/.test(parts[0]) && (MODULE_PREFIXES.has(parts[0].slice(1)) || partWord(parts[0], true, wide) === null)) parts = parts.slice(1);
   if (parts.length > 1 && (MODULE_PREFIXES.has(parts[0]) || /^(?:f|frm|sub|lcl|lif|zcl|zif|cl|if|do|execute|run|perform|sr|fm)$/.test(parts[0]))) {
     // `execute_bapi_creation`: without another verb behind it, it is the verb.
     const rest = parts.slice(1);
     const verb = /^(?:execute|run|perform)$/.test(parts[0]);
-    const acts = (part: string) => VERBS.has((partWord(part, true) ?? part).split(' ')[0]);
+    const acts = (part: string) => VERBS.has((partWord(part, true, wide) ?? part).split(' ')[0]);
     if (!verb || acts(rest[0]) || acts(rest[rest.length - 1])) parts = rest;
   }
   // `F02_CHECK_POLICY`: a numbered module or function group.
   if (parts.length > 1 && /^[a-z]{1,3}\d{2,3}$/.test(parts[0])) parts = parts.slice(1);
   while (parts.length > 1 && /^(?:v?\d+|new|neu|old|alt|durchfuehren|ausfuehren)$/.test(parts[parts.length - 1])) parts = parts.slice(0, -1);
   // `A`, `P1`: a letter is no name.
-  return parts.join('').replace(/\d/g, '').length < 2 ? null : wordsOfName(parts.join('_'), 'routine');
+  return parts.join('').replace(/\d/g, '').length < 2 ? null : wordsOfName(parts.join('_'), 'routine', wide);
 }
 
 /** A customer table (`ZFI_ABGRENZ`, `ZMM_INV_HEAD`) by the words of its own name, or null. */
-export function wordsOfCustomerTable(name: string): PlainTerm | null {
+export function wordsOfCustomerTable(name: string, wide: Wide = false): PlainTerm | null {
   let parts = name.trim().toLowerCase().replace(/^\/\w+\//, '').split('_').filter(Boolean);
   if (!parts.length || !/^[zy]/.test(name.trim().toLowerCase())) return null;
   const head = parts[0].replace(/^[zy]/, '');
   // `ZLOG` is a log, not the module LO with a letter behind it: a name of one part keeps it.
   if (parts.length === 1) parts[0] = head;
-  else if (!head || MODULE_PREFIXES.has(head) || MODULE_PREFIXES.has(head.slice(0, -1)) || (parts.length > 1 && head.length <= 4 && partWord(head, false) === null)) parts = parts.slice(1);
+  else if (!head || MODULE_PREFIXES.has(head) || MODULE_PREFIXES.has(head.slice(0, -1)) || (parts.length > 1 && head.length <= 4 && partWord(head, false, wide) === null)) parts = parts.slice(1);
   else parts[0] = head;
   parts = parts.filter((p, i) => !(i > 0 && /^\d+$/.test(p)));
   if (parts.length > 1 && /^t|tab|tbl|tabelle$/.test(parts[0]) && parts[0].length <= 3) parts = parts.slice(1);
   if (!parts.length) return null;
   // `T001_EXT`, `EKKO_ADD`: the standard table's object, said as the company's own addition to it.
-  const said = wordsOfName(parts.join('_'), 'item');
+  const said = wordsOfName(parts.join('_'), 'item', wide);
   if (!said) return null;
   const singular = singularPhrase(lower(said));
   return { singular: capital(singular), plural: capital(pluralPhrase(singular)) };
@@ -295,19 +322,36 @@ export function pluralPhrase(phrase: string): string {
  * The author's comment as a short name, or null: only a real phrase — one to eight words, no code, no name of a variable,
  * English or German this vocabulary reads in full. It names; it never says what the code does (the caller marks it).
  */
-export function phraseOfComment(comment: string | null | undefined): string | null {
+export function phraseOfComment(comment: string | null | undefined, wide: Wide = false): string | null {
   const text = String(comment ?? '').replace(/\s+/g, ' ').trim().replace(/[.:;,!]+$/, '');
   if (!text || text.length > 60 || /[_=<>{}[\]|&@#$%]|->|\*|'|"|\bsy-|\b(?:abap|bapi|hardcoded|hard-coded|obsolete|legacy|old|wrong|bug|fix|test|temp|dummy|local|global|variable|structure|internal table|work ?area|flag|type|counter)\b/i.test(text)) return null;
   const list = text.split(' ');
   if (list.length > 8 || /\b[A-Z][A-Z0-9]{3,}\b/.test(text) || /[?]/.test(text)) return null;
-  const sources: WordSources = { abbreviations: NAME_STEMS, acronyms: ACRONYMS, reads310: true };
+  const sources: WordSources = { abbreviations: abbreviationsOf(false, wide), acronyms: ACRONYMS, ...germanSources(wide) };
   if (hasGermanWord(text, sources) || /[äöüß]/i.test(text)) return translateGermanText(text, sources)?.english ?? null;
   const known = list.filter((w) => {
     const bare = w.toLowerCase().replace(/[^a-z]/g, '');
-    return !bare || isEnglish(bare);
+    return !bare || isEnglish(bare, wide);
   }).length;
   // Every word but one: a comment may carry a name ("Contoso rebate limit"); more unknown words are no English.
   return known >= list.length - (list.length > 3 ? 1 : 0) ? capital(text.replace(/^(?:the|a|an) /i, '')) : null;
+}
+
+/** The start of a text a program shows, in English, or null: German the vocabulary reads in full, or English words. */
+export function phraseOfText(text: string, wide: Wide = false): string | null {
+  const bare = text.replace(/&\d?/g, ' ').replace(/\s+/g, ' ').trim().replace(/^[\s*:;.,!=>-]+|[\s*:;.,!=>-]+$/g, '');
+  if (!bare || bare.length > 90 || /[_<>{}[\]|]/.test(bare)) return null;
+  const sources: WordSources = { abbreviations: abbreviationsOf(false, wide), acronyms: ACRONYMS, ...germanSources(wide) };
+  if (/[äöüß]/i.test(bare) || hasGermanWord(bare, sources)) {
+    const said = translateGermanText(bare, sources)?.english ?? null;
+    if (said || !wide) return said;
+    // "Palette ist leer: kein Etikett": the first sentence may be read where the whole is not.
+    const first = bare.split(/[:;.!(]\s/)[0].trim();
+    return first !== bare && first.includes(' ') ? translateGermanText(first, sources)?.english ?? null : null;
+  }
+  const list = bare.split(' ');
+  const known = list.filter((w) => { const letters = w.toLowerCase().replace(/[^a-z]/g, ''); return letters.length < 3 || isEnglish(letters, wide); }).length;
+  return known >= list.length - (list.length > 3 ? 1 : 0) ? capital(bare) : null;
 }
 
 /** Verb → participle, for "Purchase order created?". */
