@@ -802,7 +802,7 @@ export function decidingReading(parsed: ParsedSource, engineVersion: string | nu
       }
       const around = new Set(headersAround(parsed, s.index));
       const under = made.rows.filter((r) => r.sign === 'I').map((r) => headersAround(parsed, r.at).find((h) => !around.has(h)) ?? null);
-      ranges.push({ name: range.name, lines: placesOf(made.rows.map((r) => r.lines)), onlyUnder: under.length && under.every((h) => h !== null) ? under[0] : null });
+      ranges.push({ name: range.name, lines: placesOf(made.rows.map((r) => r.lines)), onlyUnder: under.length && under.every((h) => h === under[0]) ? under[0] : null });
     }
     out.push({ statement: s.index, origin: 'where', text, tests: read, ranges });
   };

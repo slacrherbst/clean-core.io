@@ -61,7 +61,7 @@ const rows: string[] = [];
 const names: string[] = [];
 let words = 0;
 for (const c of terms) {
-  const term = known.get(key(c.term)) ?? c.term;
+  const term = known.get(key(c.term)) ?? clean(c.term);
   const ambiguous = new Set((c.ambiguousWords ?? (c.ambiguous ? c.german : [])).map(key));
   const german = [...new Map(c.german.map(clean).map((g) => [key(g), g])).entries()].flatMap(([k, g]) => {
     if (k.length < 2 || /[\s.+/&()0-9]/.test(g) || NOT_IMPORTED.german.has(k) || readElsewhere(k, c.term, c.plural)) return [];
@@ -76,11 +76,13 @@ for (const c of terms) {
   if (isKnown && !german.length) continue;
   const synonyms = isKnown ? [] : c.synonyms.map(clean).filter((s) => !known.has(key(s)) && !collected.some((o) => key(o.term) === key(s)));
   const regular = /(?:s|x|ch|sh)$/.test(term) ? `${term}es` : /[^aeiou]y$/.test(term) ? `${term.slice(0, -1)}ies` : `${term}s`;
-  const plural = isKnown || c.plural === regular ? '' : c.plural === c.term ? '=' : c.plural;
+  const plural = isKnown || c.plural === regular ? '' : c.plural === c.term ? '=' : clean(c.plural);
   rows.push([isKnown ? `+${term}` : term, plural, AREA[c.area] ?? 'x', german.join('; ')].join('|'));
   if (!isKnown) names.push([term, KIND[c.kind] ?? c.kind, synonyms.join('; ')].join('|'));
 }
 
+/** Rows as the text of a template literal: nothing in them ends the literal or is evaluated. */
+const literal = (lines: readonly string[]) => lines.join('\n').replace(/[\\`]|\$\{/g, '\\$&');
 const write = (name: string, content: string) => fs.writeFileSync(path.join(process.cwd(), 'lib/business-language', name), content);
 write('glossary-public.data.ts', `/**
  * Business terms from public sources, written by \`scripts/glossary/import-terms.ts\` — do not edit; what the review left
@@ -89,7 +91,7 @@ write('glossary-public.data.ts', `/**
  * taken, no sentence; sources and licences: THIRD-PARTY-NOTICES.md.
  */
 export const GLOSSARY_PUBLIC_ROWS = \`
-${rows.join('\n')}
+${literal(rows)}
 \`;
 `);
 write('glossary-names.data.ts', `/**
@@ -97,7 +99,7 @@ write('glossary-names.data.ts', `/**
  * One row per term: \`term | kind | other English names\`. Read by \`glossary-full.ts\` only; no label needs it.
  */
 export const GLOSSARY_NAME_ROWS = \`
-${names.join('\n')}
+${literal(names)}
 \`;
 `);
 console.log(`${collected.length} collected, ${rows.filter((r) => !r.startsWith('+')).length} new terms, ${rows.filter((r) => r.startsWith('+')).length} known terms with new words, ${words} German words`);

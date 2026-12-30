@@ -7,7 +7,7 @@ import { engineReadsApply } from './abap/engine-reads-gate';
  *
  * The signed findings carry it (`unreachable`, `uncalled`) and the score lets such code go free from engine 3.8.0, but
  * the lists named the finding as High or Critical without a word. Nothing is recomputed here: a run signed before the
- * engine read this says "Not recorded".
+ * engine read this (3.0.18) says "Not recorded".
  *
  * "Yes" means that nothing in the source keeps a run away from the line, not that a run was observed there.
  */

@@ -956,8 +956,12 @@ class RuleSetBuilder {
     return groups.filter((entry) => {
       if (entry.group.some((o) => o.origin !== 'constant')) return true;
       const flows = this.flows.filter((f) => entry.group.some((o) => this.declares(o, f)));
-      const row = [...flows.flatMap((f) => f.readers), ...flows.flatMap((f) => f.under)].find((r) => at.has(r));
-      if (row !== undefined) at.get(row)!.reached.push(...entry.group);
+      const rowOf = (of: ValueFlow[]) => [...of.flatMap((f) => f.readers), ...of.flatMap((f) => f.under)].find((r) => at.has(r));
+      const row = rowOf(flows);
+      // From 3.9.1 constants of one name in several routines each go to the rule their own value reaches.
+      if (row !== undefined && this.valuesApart) {
+        for (const o of entry.group) at.get(rowOf(flows.filter((f) => this.declares(o, f))) ?? row)!.reached.push(o);
+      } else if (row !== undefined) at.get(row)!.reached.push(...entry.group);
       // Named by a call or an output alone: neither a rule nor "declared, not used".
       return row === undefined && (!flows.length || flows.some((f) => f.target !== null));
     });
