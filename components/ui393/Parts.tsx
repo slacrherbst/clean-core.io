@@ -37,6 +37,7 @@ export interface Fact {
   title: string;
   text?: string;
   lines?: Lines;
+  /** Names the fact in the document (`data-facet`, a figure's own mark). */
   data?: Record<`data-${string}`, string>;
 }
 
@@ -73,10 +74,10 @@ export function Opening({
         <h2>{factsTitle}</h2>
         <ul>
           {facts.map((f) => (
-            <li key={f.title}>
+            <li key={f.title} {...f.data}>
               <span className="u3-round">{f.icon}</span>
               <span>
-                <b {...f.data}>{f.text || !f.lines ? f.title : <WithLines text={f.title} lines={f.lines} />}</b>
+                <b>{f.text || !f.lines ? f.title : <WithLines text={f.title} lines={f.lines} />}</b>
                 {f.text ? (
                   <small>
                     <WithLines text={f.text} lines={f.lines} />

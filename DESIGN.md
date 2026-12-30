@@ -1307,7 +1307,7 @@ and a process owner or manager does not know it for certain:
 
 Since 3.9.3 the page is "Add a program" (§2.13), and an example is one of its three sources: file, paste, example. What
 the introduction said (ADR-038, ADR-040) stays one click away in the fold "New to clean core?": what clean core means,
-the four levels, where the evidence comes from, and one fact through the three views. Its rules hold there unchanged:
+the four levels, where the evidence comes from, and one fact through the three views, Business, IT and Management. Its rules hold there unchanged:
 every statement with its source, the date of the last sync read from the catalog and never fixed in the text, no
 staged picture, nothing moves with reduced motion.
 

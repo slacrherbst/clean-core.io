@@ -1,3 +1,4 @@
+import { openFold } from './helpers/folds';
 import { test, expect } from './helpers/test';
 import fs from 'fs';
 import path from 'path';
@@ -402,7 +403,7 @@ test.describe('the IT view on a real project', () => {
     // The old workspace address lands on the IT page (AB-11).
     await page.goto(`/project/${acct.projectId}?view=it`, { waitUntil: 'domcontentloaded' });
     await expect(page).toHaveURL(new RegExp(`/project/${acct.projectId}/analyze\\?view=it$`), { timeout: 60000 });
-    const answer = page.locator('[data-analysis-answer] [data-answer-card]');
+    const answer = page.locator('[data-analysis-answer] [data-u3-opening]');
     await expect(answer, 'the IT answers never arrived').toBeVisible({ timeout: 90000 });
 
     // The answer stands above everything else, the open questions included.
@@ -412,18 +413,18 @@ test.describe('the IT view on a real project', () => {
     // IT shows only its own content (ADR-086): no layer bar, no first look, no map.
     await expect(page.locator('[data-workspace-layers]')).toHaveCount(0);
     await expect(page.locator('[data-first-look], [data-around-the-map]')).toHaveCount(0);
-    // Four figures under the answer (ADR-140, 3.9.1): risk, coverage, levels, route.
-    for (const id of ['risk', 'coverage', 'levels', 'route']) {
+    // Four facts beside the answer (ADR-153): effort, risk, coverage, route.
+    for (const id of ['effort', 'risk', 'coverage', 'route']) {
       await expect(answer.locator(`[data-facet="${id}"]`)).toHaveCount(1);
     }
-    // The anchor bar under the answer; findings before the objects the code touches.
-    const bar = await page.locator('[data-analyze-anchors]').boundingBox();
-    expect(answerTop && bar && answerTop.y < bar.y, 'the IT answer does not stand above its anchor bar').toBe(true);
+    // Findings before the objects the code touches; no anchor bar since 3.9.3.
+    await expect(page.locator('[data-analyze-anchors]')).toHaveCount(0);
     const findingsBox = await page.locator('#analyze-kinds').boundingBox();
     const objectsBox = await page.locator('#analyze-touch').boundingBox();
     expect(findingsBox && objectsBox && findingsBox.y < objectsBox.y).toBe(true);
 
     // The filter bar of the findings: a severity filter opens what it matches.
+    await openFold(page, '[data-analysis-findings]');
     const list = page.locator('[data-analysis-findings]');
     await list.getByLabel('Severity', { exact: true }).selectOption('Medium');
     const open = await list.locator('[data-findings-group]').evaluateAll((els) => els.map((e) => e.getAttribute('data-findings-group-open')));
@@ -431,9 +432,7 @@ test.describe('the IT view on a real project', () => {
     expect(open.every((o) => o === 'true')).toBe(true);
 
     // The target profile with the PCE snapshot, the routes and the imports: in the technical detail since 3.5.0.
-    const detail = page.locator('#analyze-technical-detail [data-cc-disclosure-trigger]').first();
-    await detail.click();
-    await expect(detail).toHaveAttribute('aria-expanded', 'true');
+    await openFold(page, '#analyze-technical-detail [data-it-profile-catalog]');
     // Inside it the rail is a titled part (an h3), open with the section.
     await expect(page.locator('#analyze-technical-detail').getByRole('heading', { level: 3, name: 'Target, route contract and signed run' })).toBeVisible();
     await expect(page.locator('[data-it-profile-catalog]')).toContainText('SAP Cloud ERP Private', { timeout: 60000 });
@@ -447,7 +446,7 @@ test.describe('the IT view on a real project', () => {
     await signInThroughForm(page, acct);
     await page.setViewportSize({ width: 390, height: 844 });
     await page.goto(`/project/${acct.projectId}/analyze?view=it`, { waitUntil: 'domcontentloaded' });
-    await expect(page.locator('[data-analysis-answer] [data-answer-card]')).toBeVisible({ timeout: 90000 });
+    await expect(page.locator('[data-analysis-answer] [data-u3-opening]')).toBeVisible({ timeout: 90000 });
     await expect(page.locator('#analyze-kinds')).toBeVisible({ timeout: 60000 });
     const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
     expect(overflow).toBeLessThanOrEqual(0);

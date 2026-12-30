@@ -1,3 +1,4 @@
+import { openFold } from './helpers/folds';
 import { test, expect, type Page } from './helpers/test';
 import fs from 'fs';
 import path from 'path';
@@ -29,9 +30,9 @@ const TCO = 'app/(app)/project/[projectId]/tco/page.tsx';
 
 test.describe('the stage, read', () => {
   test('no worklist, no gaps matrix, no business value fold on Analyze — real page or demo', () => {
-    // Since 3.5.0 (AB-9) the real page draws its IT page through `AnalyzeIt`, which holds the side card and the folds.
+    // Both draw the one `ItView` (3.9.3, ADR-153): the page through `AnalyzeIt`, the demo with the example's reading.
     for (const rel of [PAGE, DEMO]) {
-      const src = rel === PAGE ? `${read(rel)}\n${read('components/analyze/AnalyzeIt.tsx')}` : read(rel);
+      const src = `${read(rel)}\n${rel === PAGE ? read('components/analyze/AnalyzeIt.tsx') : ''}\n${read('components/analyze/view/ItView.tsx')}`;
       expect(src, rel).not.toMatch(/<GapsWorklist\b|import GapsWorklist/);
       expect(src, rel).not.toMatch(/BusinessValueAudit|PlainEnglishGuide|economicsPlanOf/);
       expect(src, rel).not.toContain('data-stage-output="worklist"');
@@ -39,8 +40,8 @@ test.describe('the stage, read', () => {
       // One side card for not determined, one fold each for the summary and the detail.
       expect(src, rel).toMatch(/<NotDeterminedSide\s+items=\{openItems\}[\s\S]*?\/>/);
       expect(src.match(/<NotDeterminedSide\b/g)?.length, rel).toBe(1);
-      expect(src, rel).toMatch(/title="Technical detail"/);
-      expect(src, rel).toMatch(/title="Model summary"/);
+      expect(src.match(/title="Technical detail: target, signed run, standard, rules"/g)?.length, rel).toBe(1);
+      expect(src.match(/title="Summary written by the model"/g)?.length, rel).toBe(1);
       // The big upload panels are gone.
       expect(src, rel).not.toMatch(/>Add Usage Data<|>Add ATC Results</);
     }
@@ -56,13 +57,12 @@ test.describe('the stage, read', () => {
     // n of m" is a column of Findings by kind, per kind. Nothing of it is lost.
     for (const rel of [PAGE, DEMO]) {
       expect([...read(rel).matchAll(/\{ key: '(\w+)', label: '\w+', value:/g)], rel).toHaveLength(0);
-      expect(read(rel), rel).toMatch(/provenance[=:]\s*\{/);
     }
-    const hero = read('components/analyze/CleanCoreScoreSection.tsx');
-    expect(hero).toContain('no model involved');
-    expect(hero).toContain('Demo — never signed');
-    expect(hero).toContain('provenance.target');
-    expect(read(DEMO)).toMatch(/run: null,\s*demo: true,/);
+    // The page's stands under the score, in the fold "How the score is computed"; the demo says there that it is never signed.
+    expect(read(PAGE)).toMatch(/provenance[=:]\s*\{/);
+    expect(read('components/analyze/AnalyzeIt.tsx')).toMatch(/data-score-run="">\s*\{runLine\}\. No model was involved\./);
+    expect(read(DEMO)).toContain('No signed run: a demo is never signed.');
+    expect(read(DEMO)).toContain('No model was involved.');
     expect(read('components/analyze/EvidenceFindingsTable.tsx')).toContain('with successor');
   });
 
@@ -92,7 +92,8 @@ test.describe('the stage, read', () => {
 });
 
 /** The four answers, each once; the two folds closed. */
-async function expectOnePlaceEach(page: Page, objects: RegExp) {
+async function expectOnePlaceEach(page: Page) {
+  for (const held of ['[data-analysis-findings]', '#analyze-route [data-route-why]', '[data-analysis-not-determined]']) await openFold(page, held);
   await expect(page.locator('[data-analysis-answer]')).toHaveCount(1);
   await expect(page.locator('[data-analyze-score]').first()).toBeVisible();
   await expect(page.locator('[data-analysis-findings]')).toHaveCount(1);
@@ -107,29 +108,20 @@ async function expectOnePlaceEach(page: Page, objects: RegExp) {
   await expect(page.locator('[data-business-value-plan], [data-action-plan-origin]')).toHaveCount(0);
 
   for (const id of ['analyze-summary', 'analyze-technical-detail']) {
-    const section = page.locator(`#${id}`);
-    await expect(section, id).toHaveCount(1);
-    const trigger = section.locator('[data-cc-disclosure-trigger]').first();
-    await expect(trigger, `${id} is folded by default`).toHaveAttribute('aria-expanded', 'false');
-    await expect(section.locator('[data-cc-disclosure-region]').first()).toBeHidden();
+    const fold = page.locator(`#${id}`);
+    await expect(fold, id).toHaveCount(1);
+    await expect(fold, `${id} is folded by default`).not.toHaveAttribute('open', /.*/);
   }
-  await expect(page.locator('#analyze-summary [data-cc-disclosure-trigger]').first()).toContainText('Model summary');
-  await expect(page.locator('#analyze-technical-detail [data-cc-disclosure-trigger]').first()).toContainText('Technical detail');
+  await expect(page.locator('#analyze-summary > summary')).toContainText('Summary written by the model');
+  await expect(page.locator('#analyze-technical-detail > summary')).toContainText('Technical detail');
 
   // Opened, the technical detail holds the parts it gathered.
-  // Clicked until it says it is open: the demo renders before it hydrates.
-  const detailTrigger = page.locator('#analyze-technical-detail [data-cc-disclosure-trigger]').first();
-  await expect(async () => {
-    await detailTrigger.click();
-    await expect(detailTrigger).toHaveAttribute('aria-expanded', 'true', { timeout: 2000 });
-  }).toPass({ timeout: 30000 });
+  await openFold(page, '#analyze-technical-detail [data-analysis-constructs]');
   const detail = page.locator('#analyze-technical-detail');
   await expect(detail.getByRole('heading', { level: 3, name: 'Language constructs the engine resolved' })).toBeVisible();
-  // The meters left Analyze (ADR-093, owner decision Q3); the inventory and the
-  // data coupling are said once and linked from here (Q4) — since 3.5.0 (AB-9) on the same IT page, "What it touches
-  // in SAP"; the demo still links its workspace's IT view.
+  // The meters left Analyze (ADR-093, owner decision Q3); the inventory is said once, under "What it uses" on this page.
   await expect(detail.getByRole('heading', { level: 3, name: 'Complexity and criticality' })).toHaveCount(0);
-  await expect(detail.locator('[data-analyze-objects-link] a')).toHaveAttribute('href', objects);
+  await expect(page.locator('#analyze-touch')).toHaveCount(1);
 }
 
 test.describe('the stage, rendered', () => {
@@ -143,7 +135,8 @@ test.describe('the stage, rendered', () => {
     await page.goto(`/project/${acct.projectId}/analyze?view=it&from=workspace-tools`, { waitUntil: 'domcontentloaded' });
     await expect(page.locator('[data-analysis-answer]')).toBeVisible({ timeout: 90000 });
 
-    await expectOnePlaceEach(page, /^#analyze-touch$/);
+    await expectOnePlaceEach(page);
+    await expect(page.locator('#analyze-technical-detail [data-analyze-objects-link] a')).toHaveAttribute('href', '#analyze-touch');
     await expect(page.locator('#analyze-touch'), 'the link lands on nothing').toHaveCount(1);
     // The model's summary says whose it is while it is closed.
     await expect(page.locator('#analyze-summary')).toContainText('AI-generated');
@@ -157,11 +150,10 @@ test.describe('the stage, rendered', () => {
     const next = page.locator('[data-route-next] a');
     await expect(next).toHaveText(/^\s*Decide\s*$/);
     await expect(next).toHaveAttribute('href', new RegExp(`/project/${acct.projectId}/redesign#decide$`));
-    // The side column (3.5.0, IT view): the route and what is open, each once, and the route only there.
-    const side = page.locator('aside[data-analyze-it-side]');
-    await expect(side).toHaveCount(1);
-    await expect(side.locator(':scope > #analyze-route')).toHaveCount(1);
-    await expect(side.locator(':scope > #not-determined')).toHaveCount(1);
+    // One column since 3.9.3: the route and what is open each have one place, and the route's reasons only there.
+    await expect(page.locator('aside[data-analyze-it-side]')).toHaveCount(0);
+    await expect(page.locator('#analyze-route')).toHaveCount(1);
+    await expect(page.locator('#not-determined')).toHaveCount(1);
     await expect(page.locator('[data-route-why]')).toHaveCount(1);
 
     // The two optional imports: one "Add evidence" menu (ADR-093, owner decision
@@ -202,6 +194,6 @@ test.describe('the stage, rendered', () => {
     // The score page is the demo's Analyze in IT since v3.1.0 (its Business view is the map page, AB-2, O10).
     await page.goto('/demo/analyze?view=it', { waitUntil: 'domcontentloaded' });
     await expect(page.locator('[data-demo-analyze]')).toBeVisible({ timeout: 120000 });
-    await expectOnePlaceEach(page, /view=it#it-objects$/);
+    await expectOnePlaceEach(page);
   });
 });

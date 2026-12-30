@@ -123,7 +123,7 @@ test('(2, 3) the quota reads "runs left" everywhere, and the limit notice leads 
   await expect(link).toHaveAttribute('href', '/settings#own-key');
   await link.click();
   await page.waitForURL('**/settings#own-key', { timeout: 60000 });
-  await expect(page.locator('[data-settings-quota]')).toHaveText('0 of 5 runs left', { timeout: 60000 });
+  await expect(page.locator('[data-settings-quota] b')).toHaveText('0 of 5 runs left', { timeout: 60000 });
   await expect(page.getByRole('heading', { name: 'Analysis runs', exact: true })).toBeVisible();
   await expect(page.getByText('Plan and usage')).toHaveCount(0);
   const card = page.locator('#own-key');

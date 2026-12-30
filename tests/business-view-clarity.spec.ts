@@ -1,3 +1,4 @@
+import { openFold } from './helpers/folds';
 import { expect, test, type Page } from './helpers/test';
 import fs from 'fs';
 import path from 'path';
@@ -265,7 +266,8 @@ test.describe('the Business view on screen', () => {
     await page.goto(`/project/${id}/analyze?view=business`, { waitUntil: 'domcontentloaded' });
     await expect(page.locator('[data-analyze-business="ready"]')).toBeVisible({ timeout: 90_000 });
     await expect(page.locator('[data-around-the-map="ready"]')).toBeVisible({ timeout: 90_000 });
-    await expect(page.locator('[data-analyze-invitation]')).toBeVisible({ timeout: 60_000 });
+    // The invitation is the opening card's first button since 3.9.3 (ADR-153).
+    await expect(page.locator('[data-analyze-summary] [data-analyze-walk]')).toBeVisible({ timeout: 60_000 });
     await expect(page.locator('[data-next-step]')).toHaveCount(0);
   }
 
@@ -310,13 +312,14 @@ test.describe('the Business view on screen', () => {
     await open(page, ids.confirmed);
 
     // The Business view says the rules in one sentence, with the way into Design.
+    await openFold(page, '[data-around-questions] [data-rule-basket-line]');
     const line = page.locator('[data-around-questions] [data-rule-basket-line]');
     await expect(line).toHaveAttribute('data-questions', '2', { timeout: 60_000 });
     await expect(line).toContainText('2 questions for the business');
     await noRuleDecisionInBusiness(page);
-    // One primary on the page: the invitation. Since 3.2.0 (AB-4) the "Next step" bar is gone; the two endings that
-    // replaced it are both secondary.
-    await expect(page.locator('[data-analyze-business] [data-cc-button="primary"]:visible')).toHaveCount(1);
+    // Two primaries on the page, a screen apart: the invitation at its top, the way on in its closing card (ADR-153).
+    await expect(page.locator('[data-analyze-business] [data-cc-button="primary"]:visible')).toHaveCount(2);
+    await expect(page.locator('[data-analyze-endings] [data-cc-button="primary"]:visible')).toHaveCount(1);
     // The First insights' strip of figures ("rules confirmed n of m") left with them in v3.2.0 (AB-6, plan §1.1);
     // the answers on record are read where they are given and shown — the register in IT and Design, below.
 
@@ -344,17 +347,19 @@ test.describe('the Business view on screen', () => {
     await open(page, ids.open);
 
     // One sentence and one quiet way into Design — never a decision in the first insights.
+    await openFold(page, '[data-around-questions] [data-rule-basket-line]');
     const line = page.locator('[data-around-questions] [data-rule-basket-line]');
     await expect(line).toHaveAttribute('data-questions', '2', { timeout: 60_000 });
     await expect(line).toContainText('2 questions for the business');
-    const toDesign = line.locator('[data-rule-basket-design]');
+    const toDesign = page.locator('[data-around-questions] [data-rule-basket-design]');
     await expect(toDesign).toHaveText(/Answer them in Design/);
     await expect(toDesign).toHaveAttribute('href', `/project/${encodeURIComponent(ids.open)}/design#rule-questions`);
     await noRuleDecisionInBusiness(page);
     // The one primary is not a rule action (AB-2: the page keeps one primary).
     await expect(page.locator('[data-next-step-rules]')).toHaveCount(0);
-    // One primary on the page: the invitation (AB-4: the endings that replaced "Next step" are secondary).
-    await expect(page.locator('[data-analyze-business] [data-cc-button="primary"]:visible')).toHaveCount(1);
+    // Two primaries, a screen apart: the invitation and the closing card's way on (ADR-153).
+    await expect(page.locator('[data-analyze-business] [data-cc-button="primary"]:visible')).toHaveCount(2);
+    await expect(page.locator('[data-analyze-endings] [data-cc-button="primary"]:visible')).toHaveCount(1);
 
     // The First insights' strip of figures left with them in v3.2.0 (AB-6); Design below says what is open.
     // Need & process is not a section of Business (ADR-080): the map is the
@@ -413,6 +418,7 @@ test.describe('the Business view on screen', () => {
     await open(page, ids.po);
     // "How it runs" (v3.2.0, AB-6): every sentence with its line; the First insights' "How this was read" fold
     // with its figures left with them (plan §1.1) — the map's own traceability sentence stands under the map.
+    await openFold(page, '[data-around-runs]');
     const opening = page.locator('[data-around-runs]');
     const steps = opening.locator('[data-around-sentence]');
     expect(await steps.count()).toBeGreaterThanOrEqual(5);
@@ -450,11 +456,8 @@ test.describe('the Business view on screen', () => {
     await page.goto(`/project/${ids.po}?view=business#standard`, { waitUntil: 'domcontentloaded' });
     await expect(page).toHaveURL((url) => url.searchParams.get('view') === 'it' && url.hash === '#standard', { timeout: 60_000 });
     await expect(page.locator('#standard[data-it-standard]')).toBeVisible({ timeout: 90_000 });
-    // Analyze IT's bar (3.5.0) has no entry of its own for Standard fit: the section stands in Technical detail,
-    // and that entry is the one the bar marks as the reader's place.
-    const detail = page.locator('[data-analyze-anchor="detail"]');
-    await expect(detail).toBeVisible();
-    await expect(detail).toHaveAttribute('data-analyze-anchor-state', 'on');
+    // It stands in Technical detail, whose fold the address opened (no "On this page" bar on Analyze since 3.9.3).
+    await expect(page.locator('#analyze-technical-detail')).toHaveAttribute('open', /.*/);
 
     // A link into a section Business no longer shows lands where it lives now.
     await page.goto(`/project/${ids.po}?view=business#costs`, { waitUntil: 'domcontentloaded' });
@@ -538,6 +541,7 @@ test.describe('the Business view on screen', () => {
       namedAt: new Date(),
     });
     await open(page, po);
+    await openFold(page, '[data-around-run="1"]');
     const step = page.locator('[data-around-run="1"]');
     await expect(step).toBeVisible({ timeout: 60_000 });
     await expect(page.locator('[data-workspace-process="ready"]')).toBeVisible({ timeout: 120_000 });
@@ -616,7 +620,7 @@ test.describe('the Business view on screen', () => {
     // Analyze, Business since 3.1.0 (AB-2): the summary with the invitation, then the map, then the text around it
     // (AB-6). Since 3.2.0 (AB-4) no "Next step" stands under it: the endings follow the walk-through.
     const tops = await page.evaluate(() =>
-      ['[data-analyze-summary]', '[data-analyze-map]', '[data-around-the-map]'].map(
+      ['[data-analyze-summary]', '[data-analyze-map]', '#worth-talking-about'].map(
         (sel) => document.querySelector(sel)?.getBoundingClientRect().top ?? -1,
       ),
     );
@@ -637,6 +641,7 @@ test.describe('the Business view on screen', () => {
     expect(edges.card, 'the map card runs past the screen').toBeLessThanOrEqual(edges.screen + 0.5);
     // The rules are answered in Design now (owner decision 21.10.2026): the
     // opening's way in leads there, and the question flow fits a phone too.
+    await openFold(page, '[data-rule-basket-design]');
     await page.locator('[data-rule-basket-design]').click();
     await expect(page.locator('#rule-questions[data-rule-questions] [data-question]').first()).toBeVisible({ timeout: 90_000 });
     const overflowAnswering = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
