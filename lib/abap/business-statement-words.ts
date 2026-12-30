@@ -265,6 +265,7 @@ class StatementWords {
       .replace(re(String.raw`\b[Tt]he function module (ID) is called`), (_, name: string) => `${said(this.called(name))} runs`)
       .replace(re(String.raw`\bThe function module (ID) is registered for the update task`), (_, name: string) => `${said(this.called(name))} runs when the data is saved`)
       .replace(re(String.raw`\bThe function module (ID) is started asynchronously in a separate task`), (_, name: string) => `${said(this.called(name))} runs in parallel`)
+      .replace(re(String.raw`\bThe function module (ID) is registered in a background unit and runs( in another system)? after the next COMMIT WORK`), (_, name: string, remote = '') => `${said(this.called(name))} runs in the background${remote} once the data is saved`)
       .replace(re(String.raw`\b(ID) is called in a remote system via (?:the destination(?: from)? )?(\S+?)(?=[.;,])`), (_, name: string) => `${said(this.called(name))} runs in another system`)
       .replace(re(String.raw`\bThe code passes .+? to (ID) and takes its output into ID`), (_, name: string) => `${said(this.called(name))} runs`)
       .replace(re(String.raw`\bThe (?:child )?program (ID) is started`), (_, name: string) => `${said(this.report(name))} is started`)

@@ -5,6 +5,8 @@ import { engineReads390Apply } from './engine-reads-390-gate';
 import { engineReads391Apply } from './engine-reads-391-gate';
 import { sourceForEngine } from './input-hygiene';
 import { readReachability } from './reachability';
+import { engineReads394Apply } from './engine-reads-394-gate';
+import { entityStatementOf } from './entity-statements';
 
 /**
  * What a program writes, read from what a run reaches (roadmap 3.0.21, external code audit of 22.10.2026).
@@ -18,7 +20,8 @@ import { readReachability } from './reachability';
  *   - `posting-call` — a BAPI that is not a read or a transaction step (the reading list of `rap-save.ts`), and any
  *     function module called `IN UPDATE TASK`;
  *   - `batch-input` — `CALL TRANSACTION … USING`, and the batch input session modules (`BDC_INSERT`);
- *   - `entity-modify` — `MODIFY ENTITIES OF …` (EML).
+ *   - `entity-modify` — `MODIFY ENTITIES OF …` (EML); from 3.9.4 its short form `MODIFY ENTITY …` and a table of
+ *     operations named at run time as well.
  *
  * A write is left out where no run reaches it: in a FORM no entry point reaches (only where reachability is certain
  * — no `PERFORM (name)` — and the source is a program with an entry of its own, as `evidence-model.ts` reads it), or
@@ -40,7 +43,7 @@ const READING_BAPI = /^BAPI_TRANSACTION_|_(?:GET\w*|GETDETAIL\w*|GETLIST|LIST\w*
 const BDC_MODULE = /^BDC_(?:INSERT|OPEN_GROUP)$/;
 
 /** Every write of the program, reached or not, in source order. */
-export function programWrites(facts: { statements: readonly AbapStatement[]; graph: Pick<CallGraphReport, 'databaseWrites' | 'functionModules' | 'transactions'> }): ProgramWrite[] {
+export function programWrites(facts: { statements: readonly AbapStatement[]; graph: Pick<CallGraphReport, 'databaseWrites' | 'functionModules' | 'transactions'>; engineVersion?: string | null }): ProgramWrite[] {
   const out: ProgramWrite[] = [];
   const at = (s: SourceRange & { text: string }) => ({ lineStart: s.lineStart, lineEnd: s.lineEnd, text: s.text });
   for (const w of facts.graph.databaseWrites) {
@@ -57,7 +60,13 @@ export function programWrites(facts: { statements: readonly AbapStatement[]; gra
   for (const t of facts.graph.transactions) {
     if (t.batchInput) out.push({ ...at(t), kind: 'batch-input', object: (t.code ?? t.codeExpression).toUpperCase() });
   }
+  const reads394 = engineReads394Apply(facts.engineVersion);
   for (const s of facts.statements) {
+    if (reads394) {
+      const entity = entityStatementOf(s.text);
+      if (entity?.op === 'modify') out.push({ ...at(s), kind: 'entity-modify', object: (entity.object ?? 'BUSINESS OBJECT NAMED AT RUN TIME').toUpperCase() });
+      continue;
+    }
     const bo = /^MODIFY\s+ENTITIES\s+OF\s+([\w/]+)/i.exec(s.text);
     if (bo) out.push({ ...at(s), kind: 'entity-modify', object: bo[1].toUpperCase() });
   }

@@ -19,6 +19,8 @@ import { engineReads3020Apply } from '@/lib/abap/engine-reads-3020-gate';
 import { engineReads3021Apply } from '@/lib/abap/engine-reads-3021-gate';
 import { engineReads310Apply } from '@/lib/abap/engine-reads-310-gate';
 import { engineReads390Apply } from '@/lib/abap/engine-reads-390-gate';
+import { engineReads394Apply } from '@/lib/abap/engine-reads-394-gate';
+import { entityObjectWords, entityStatementOf, entityStepName } from '@/lib/abap/entity-statements';
 import { engineReads391Apply } from '@/lib/abap/engine-reads-391-gate';
 import { sourceForEngine } from '@/lib/abap/input-hygiene';
 import { reachedSource, readReachability } from '@/lib/abap/reachability';
@@ -207,7 +209,7 @@ function wordedChanges(changes: ReturnType<typeof reachedChangesOf>, engineVersi
   if (!wordingEngine(engineVersion)) return changes;
   return {
     ...changes,
-    unworded: changes.unworded.map((u) => ({ ...u, word: /^BDC_/.test(u.object) ? null : businessCallWord(u.object, u.kind === 'batch-input' ? 'transaction' : 'function', { engineVersion }) })),
+    unworded: changes.unworded.map((u) => ({ ...u, word: 'word' in u && typeof u.word === 'string' ? u.word : /^BDC_/.test(u.object) ? null : businessCallWord(u.object, u.kind === 'batch-input' ? 'transaction' : 'function', { engineVersion }) })),
   };
 }
 
@@ -595,6 +597,12 @@ function headerRuleFacts(ruleSet: Pick<BusinessRuleSet, 'headerRules'> | null): 
   };
 }
 
+/** From 3.9.4: a change to a business object in the words of its own name, and as that alone where the name says none. */
+function entityWord(write: { kind: string; text: string }, engineVersion: string | null): { word?: string } {
+  const entity = write.kind === 'entity-modify' && engineReads394Apply(engineVersion) ? entityStatementOf(write.text) : null;
+  return entity ? { word: entity.object && entityObjectWords(entity.object) ? entityStepName(entity).split(':')[0] : 'Change business object' } : {};
+}
+
 /**
  * 3.1.0: the changes a run reaches that the capability reading has no business word for — batch input, a posting
  * call, `MODIFY ENTITIES` (`reachableWrites`) — and the reports it starts (`SUBMIT`), outside lines a constant gate
@@ -605,7 +613,7 @@ function reachedChangesOf(text: string, calls: CallGraphReport, engineVersion: s
     const statements = readStatements(text);
     const unworded = reachableWrites({ source: text, statements, graph: calls, engineVersion })
       .filter((w): w is typeof w & { kind: 'batch-input' | 'posting-call' | 'entity-modify' } => w.kind !== 'table-write')
-      .map((w) => ({ kind: w.kind, object: w.object, line: w.lineStart }));
+      .map((w) => ({ kind: w.kind, object: w.object, line: w.lineStart, ...entityWord(w, engineVersion) }));
     const gates = readConstantGates(text, { engineReads: true });
     const submits = statements
       .filter((s) => /^SUBMIT\s+[\w/]+/i.test(s.text) && !isUnreachableLine(gates, s.lineStart))

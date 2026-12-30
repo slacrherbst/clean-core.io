@@ -55,6 +55,10 @@ export function readLaneEvidence(
     recordEvidence(w, 'system', 'UPDATE TASK',
       anchorOf(statement, tokenIndexOf(statement, /^UPDATE$/i)), statement);
   }
+  if (w.readings.reads394 && /\bIN\s+BACKGROUND\s+UNIT\b/i.test(text)) {
+    recordEvidence(w, 'system', 'BACKGROUND UNIT',
+      anchorOf(statement, tokenIndexOf(statement, /^BACKGROUND$/i)), statement);
+  }
   if (/\bIN\s+BACKGROUND\s+TASK\b/i.test(text)) {
     recordEvidence(w, 'system', 'BACKGROUND TASK',
       anchorOf(statement, tokenIndexOf(statement, /^BACKGROUND$/i)), statement);

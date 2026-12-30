@@ -63,11 +63,14 @@ import { engineReads390Apply } from './engine-reads-390-gate';
 import { engineReads391Apply } from './engine-reads-391-gate';
 import { engineReads392Apply } from './engine-reads-392-gate';
 import { plainContext } from './plain-language';
-import { readStatements, withParsedSource, type AbapStatement, type SourceRange } from './statement-reader';
+import { maskLiterals, readStatements, withParsedSource, type AbapStatement, type SourceRange } from './statement-reader';
 import * as glossary from './business-glossary';
 import { genitivePhrase, type BusinessTerm } from './business-glossary';
 import { buildProcessFacts } from './process-facts';
 import { readLuwStates, type LuwModel } from './luw-states';
+import { outboundUnitCalls } from './background-units';
+import { engineReads394Apply } from './engine-reads-394-gate';
+import { entityStatementOf, entityStatementSentence, entityTransactionOf } from './entity-statements';
 import { engineReads352FixesApply } from './engine-reads-352-fixes-gate';
 import { readReferenceTypes, resolveMethodTarget, type ClassModel, type MethodTarget } from './method-resolution';
 import { readBatchInputFrom, type BatchInputCall } from './batch-input';
@@ -151,6 +154,8 @@ function escapeForRegExp(text: string): string {
 let reads391 = false;
 /** Engine 3.9.2, set the same way: the glossary is read without the stems that name anything (`GENERIC_STEMS`). */
 let reads392 = false;
+/** Engine 6b, 3.9.4, set the same way: a statement on a business object has a sentence of its own. */
+let reads394 = false;
 const termFor = (identifier: string): BusinessTerm => glossary.termFor(identifier, reads392);
 const tableTerm = (name: string): BusinessTerm | null => glossary.tableTerm(name, reads392);
 const isKnownField = (identifier: string): boolean => glossary.isKnownField(identifier, reads392);
@@ -2315,6 +2320,32 @@ function sentenceFor(
     return notes;
   };
 
+  const entity = reads394 ? entityStatementOf(text) : null;
+  if (entity) {
+    const program = statements.some((other) => /^(?:REPORT|PROGRAM)$/i.test(other.keyword));
+    const committed = statements.some((other) => entityTransactionOf(other.text) === 'commit');
+    const opaque = statements.slice(statement.index + 1).some((other) => callsOut(other) && !definedInSource(other, statements));
+    return {
+      anchors,
+      core: entityStatementSentence(entity),
+      notes: entity.op === 'read' ? [] : [
+        ...(program && !committed && !opaque ? ['Announced, not persisted: the change sits in the transactional buffer; the supplied code contains no COMMIT ENTITIES.'] : []),
+        ...(/\bFAILED\b/i.test(maskLiterals(text)) ? [] : ['The statement does not ask which records failed (no FAILED).']),
+      ],
+      tag: 'entities',
+    };
+  }
+  const entityEnd = reads394 ? entityTransactionOf(text) : null;
+  if (entityEnd) {
+    return {
+      anchors,
+      core: entityEnd === 'commit'
+        ? 'COMMIT ENTITIES saves the changes made to business objects and ends the transaction.'
+        : 'ROLLBACK ENTITIES discards the changes made to business objects that are not yet saved.',
+      tag: entityEnd,
+    };
+  }
+
   if (keyword === 'UPDATE') {
     const target = /^UPDATE\s+(\([^)]+\)|[A-Za-z0-9_/]+)/i.exec(text);
     const raw = target ? plain(target[1]) : null;
@@ -2509,6 +2540,10 @@ function sentenceFor(
       } else if (/\bSTARTING\s+NEW\s+TASK\b/i.test(text)) {
         core = `The function module ${name} is started asynchronously in a separate task.`;
         notes.push('No result is available at this point.');
+      } else if (reads394 && /\bIN\s+BACKGROUND\s+UNIT\b/i.test(text)) {
+        const remote = outboundUnitCalls(statements).some((c) => c.lineStart === statement.lineStart);
+        core = `The function module ${name} is registered in a background unit and runs${remote ? ' in another system' : ''} after the next COMMIT WORK.`;
+        notes.push('Neither its result nor an error in it is available at this point.');
       } else if (/\bDESTINATION\b/i.test(text)) {
         // F10: „benachrichtigt" and „eingegebene" were fixed in the sentence. What
         // the code supports: the function module runs in a remote system, via
@@ -2900,6 +2935,7 @@ function bodyFragment(statement: AbapStatement, origins: Map<string, ValueOrigin
   if (keyword === 'CONTINUE') return 'the loop pass is skipped';
   if (keyword === 'LEAVE') return leavePhrase(statement) ?? 'the current processing is exited';
   if (keyword === 'MESSAGE') return messageFragment(text);
+  if (reads394 && entityStatementOf(text)?.op === 'modify') return 'a business object is changed';
   if (keyword === 'MODIFY') return 'a row is inserted or overwritten';
   if (keyword === 'APPEND') return 'a row is added';
   if (keyword === 'UPDATE') return reads391 ? 'a matching row is changed' : 'a row is changed';
@@ -3285,12 +3321,14 @@ export function buildBusinessStatements(source: string, options: { engineVersion
   const reads390 = options.engineVersion !== undefined && engineReads390Apply(options.engineVersion);
   reads391 = options.engineVersion !== undefined && engineReads391Apply(options.engineVersion);
   reads392 = options.engineVersion !== undefined && engineReads392Apply(options.engineVersion);
+  reads394 = options.engineVersion !== undefined && engineReads394Apply(options.engineVersion);
   let built: BusinessStatement[];
   try {
     built = withParsedSource(() => buildBusinessStatementsRead(read, reads352Fixes, reads390));
   } finally {
     reads391 = false;
     reads392 = false;
+    reads394 = false;
   }
   // Engine 3.9.0 (ADR-151): the same statements in business words. Only for a run that names its engine.
   if (!reads390) return built;
@@ -3317,7 +3355,7 @@ function buildBusinessStatementsRead(source: string, reads352Fixes: boolean, rea
   const statements = reads391 ? withoutMacroBodies(readStatements(source)) : readStatements(source);
   // The same reading as in the skeleton: the sentence condenses the model's
   // effect status (2.12); it does not form one of its own.
-  const luw = readLuwStates(buildProcessFacts(source), { reads352Fixes, reads391 });
+  const luw = readLuwStates(buildProcessFacts(source), { reads352Fixes, reads391, reads394 });
   const loops = selectLoops(statements);
   const stacks = blockStacks(statements, loops);
   const origins = originMap(statements);

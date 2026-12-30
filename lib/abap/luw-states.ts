@@ -1,3 +1,4 @@
+import { entityTransactionOf } from './entity-statements';
 import { createLiteralScanner, maskLiterals, type AbapStatement, type SourceRange } from './statement-reader';
 import { type Block } from './block-structure';
 import { type Branch } from './control-flow';
@@ -134,8 +135,10 @@ const ARM_OR_CLOSER = new Set([
 /** The end of a processing block: a closer, the next definition, or the next event. */
 const CONTAINER_END = /^(ENDFORM|ENDMETHOD|ENDMODULE|ENDFUNCTION|FORM|METHOD|MODULE|FUNCTION|CLASS|INTERFACE|ENDCLASS|START-OF-SELECTION|END-OF-SELECTION|INITIALIZATION|LOAD-OF-PROGRAM|TOP-OF-PAGE|END-OF-PAGE|GET)\b|^AT\s+(SELECTION-SCREEN|LINE-SELECTION|USER-COMMAND|PF\d)/i;
 
-function luwKind(statement: AbapStatement): LuwEventKind | null {
+function luwKind(statement: AbapStatement, reads394 = false): LuwEventKind | null {
   const text = statement.text;
+  const entities = reads394 ? entityTransactionOf(text) : null;
+  if (entities) return entities;
   if (/^COMMIT\s+WORK\b/i.test(text)) return 'commit';
   if (/^ROLLBACK\s+WORK\b/i.test(text)) return 'rollback';
   // The two BAPIs issue COMMIT WORK / ROLLBACK WORK themselves — unless they
@@ -158,6 +161,8 @@ function isRegistration(statement: AbapStatement): boolean {
 function andWaitOf(statement: AbapStatement, kind: LuwEventKind, reads391: boolean): boolean | null {
   if (kind === 'rollback') return null;
   if (/^COMMIT\s+WORK\s+AND\s+WAIT\b/i.test(statement.text)) return true;
+  // The statement does not say whether the save waits for the update task.
+  if (entityTransactionOf(statement.text)) return null;
   if (/^CALL\s+FUNCTION\b/i.test(statement.text)) {
     // A literal or constant decides; a variable does not, and is reported as
     // undetermined rather than as "does not wait".
@@ -176,6 +181,7 @@ function andWaitOf(statement: AbapStatement, kind: LuwEventKind, reads391: boole
 function tokenOf(statement: AbapStatement, kind: LuwEventKind): string {
   const bapi = /^CALL\s+FUNCTION\s+'(BAPI_TRANSACTION_\w+)'/i.exec(statement.text);
   if (bapi) return `CALL FUNCTION ${bapi[1].toUpperCase()}`;
+  if (entityTransactionOf(statement.text)) return kind === 'commit' ? 'COMMIT ENTITIES' : 'ROLLBACK ENTITIES';
   const words = kind === 'commit' && /^COMMIT\s+WORK\s+AND\s+WAIT\b/i.test(statement.text)
     ? 'COMMIT WORK AND WAIT'
     : kind === 'commit' ? 'COMMIT WORK' : 'ROLLBACK WORK';
@@ -261,7 +267,7 @@ class LuwReader {
     const events: LuwEvent[] = [];
     for (const statement of statements) {
       if (statement.nativeSql) continue;
-      const kind = luwKind(statement);
+      const kind = luwKind(statement, this.options.reads394);
       if (!kind) continue;
       const andWait = andWaitOf(statement, kind, this.options.reads391 === true);
       events.push({
@@ -416,7 +422,7 @@ class LuwReader {
       if (ARM_OR_CLOSER.has(statement.keyword)) return { outcomes, covered: false, left, end: 'arm', at: i };
       if (CONTAINER_END.test(statement.text)) return { outcomes, covered: false, left, end: 'container', at: i };
 
-      const kind = luwKind(statement);
+      const kind = luwKind(statement, this.options.reads394);
       if (kind) {
         outcomes.push({
           state: kind === 'commit' ? 'dispatched' : 'discarded',
@@ -505,9 +511,9 @@ class LuwReader {
       return notDetermined('The routine is not called from this source, so the path after it is not here.');
     }
     const hit = new Set(outcomes.map((o) => o.eventIndex));
-    const elsewhere = statements.find((s) => !s.nativeSql && luwKind(s) && !hit.has(s.index));
+    const elsewhere = statements.find((s) => !s.nativeSql && luwKind(s, this.options.reads394) && !hit.has(s.index));
     if (elsewhere) {
-      return notDetermined(`${tokenOf(elsewhere, luwKind(elsewhere)!)} at line ${elsewhere.lineStart} is not on a path read from the registration; whether it runs after it is not determined.`);
+      return notDetermined(`${tokenOf(elsewhere, luwKind(elsewhere, this.options.reads394)!)} at line ${elsewhere.lineStart} is not on a path read from the registration; whether it runs after it is not determined.`);
     }
     const opaque = statements.find((s) => s.index !== registration.index && !s.nativeSql && isOpaqueCall(s, this.localForms));
     if (opaque) {
@@ -547,7 +553,7 @@ class LuwReader {
     const before = sets
       .filter((s) => s.index < registration.index && container(s.index) === container(registration.index))
       .filter((s) => unconditional(s.index))
-      .filter((s) => !statements.some((x) => x.index > s.index && x.index < registration.index && luwKind(x)))
+      .filter((s) => !statements.some((x) => x.index > s.index && x.index < registration.index && luwKind(x, this.options.reads394)))
       .pop();
     if (before) {
       return {
@@ -603,6 +609,8 @@ export interface LuwReadOptions {
   reads352Fixes?: boolean;
   /** Engine 3.9.1: clauses and names are read outside literals, and an EXIT or CONTINUE ends the round of its loop. */
   reads391?: boolean;
+  /** Engine 6b, 3.9.4: `COMMIT ENTITIES` and `ROLLBACK ENTITIES` end the unit of work: they run COMMIT WORK and ROLLBACK WORK. */
+  reads394?: boolean;
 }
 
 /** The statement without the text of its literals; what a string template embeds (`|{ sy-subrc }|`) stays, it is read. */

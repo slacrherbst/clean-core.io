@@ -43,6 +43,8 @@ export interface SkeletonReadings {
   reads390: boolean;
   /** Engine 3.9.1 (`ENGINE_READS_391_FROM`): a routine that grades a case by a limit is a step, not a technical helper. */
   reads391: boolean;
+  /** Engine 6b, 3.9.4 (`ENGINE_READS_394_FROM`): business-object statements and background units as the effects they are. */
+  reads394: boolean;
 }
 
 /** A way out of what the walk drew last, not yet connected to what comes next. */

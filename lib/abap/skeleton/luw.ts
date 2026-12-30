@@ -22,6 +22,8 @@ export interface LuwInput {
   reads352Fixes?: boolean;
   /** Engine 3.9.1 (`LuwReadOptions.reads391`). */
   reads391?: boolean;
+  /** Engine 6b, 3.9.4 (`LuwReadOptions.reads394`). */
+  reads394?: boolean;
 }
 
 /**
@@ -36,7 +38,7 @@ export function attachLuwStates(graph: SkeletonGraph, input: LuwInput): Skeleton
     structure: input.structure,
     control: input.control,
     calls: input.calls,
-  }, { reads352Fixes: input.reads352Fixes === true, reads391: input.reads391 === true });
+  }, { reads352Fixes: input.reads352Fixes === true, reads391: input.reads391 === true, reads394: input.reads394 === true });
   const registrations = model.registrations.map((registration) => {
     const node = graph.nodes.find((n) => n.anchor?.statementIndex === registration.statementIndex
       && n.kind !== 'error-boundary');

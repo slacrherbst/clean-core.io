@@ -3,6 +3,7 @@ import { readBlocks, containerAt, type BlockStructure, type Container } from './
 import { databaseWriteIn, writesDatabaseOnly } from './open-sql-discrimination';
 import { localDataObjectsOf } from './table-dependencies';
 import { formCallbacksOf, programNameOf } from './callback-registrations';
+import { outboundUnitCalls } from './background-units';
 
 /**
  * What the program calls, and what it writes — roadmap 2.2.
@@ -495,6 +496,8 @@ export interface CallGraphOptions {
   programRead?: boolean;
   /** From engine 3.9.1: a callback program is read past macro bodies and past branches the call does not stand in. */
   reads391?: boolean;
+  /** From engine 6b (3.9.4): a call registered in a background unit carries the outbound destination the unit was created for. */
+  reads394?: boolean;
 }
 
 /**
@@ -622,6 +625,12 @@ export function readCallGraphFrom(
   }
 
   if (options.programRead) for (const p of performs) readProgramOf(p, programName);
+  if (options.reads394) {
+    for (const c of outboundUnitCalls(statements)) {
+      const call = functionModules.find((f) => f.lineStart === c.lineStart && f.inBackgroundTask && (f.name ?? null) === c.module);
+      if (call && !call.destination && c.destination) call.destination = c.destination;
+    }
+  }
   const edges: CallEdge[] = performs
     .filter((p) => p.target && !p.program && defined.has(p.target))
     .map((p) => ({

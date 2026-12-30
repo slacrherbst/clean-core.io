@@ -13,6 +13,8 @@ import { engineReads360Apply } from './engine-reads-360-gate';
 import { engineReads390Apply } from './engine-reads-390-gate';
 import { engineReads391Apply } from './engine-reads-391-gate';
 import { readReachability } from './reachability';
+import { entityStatementOf } from './entity-statements';
+import { engineReads394Apply } from './engine-reads-394-gate';
 import { CANDIDATES_READ, engine4ProcessSkeleton, type Engine4Contracts } from './engine4-process';
 import { macroExpansionEnds } from './skeleton/macro-budget';
 import { engineReads352FixesApply } from './engine-reads-352-fixes-gate';
@@ -518,7 +520,7 @@ export function buildProcessSkeletonFrom(facts: ProcessFacts, options: SkeletonB
     const text = sourceOfFacts(facts);
     if (text === undefined) throw new Error('buildProcessSkeletonFrom: engine 3.6.0 needs facts built by buildProcessFacts (they carry their source).');
     if (reads.reads390) {
-      const drawn = reachedSkeleton(text, facts, options.engine4Contracts, reads.reads391);
+      const drawn = reachedSkeleton(text, facts, options.engine4Contracts, reads.reads391, reads.reads394);
       readFor.set(drawn, reads);
       return drawn;
     }
@@ -554,7 +556,7 @@ export function buildProcessSkeletonFrom(facts: ProcessFacts, options: SkeletonB
  * sub-process; its routines are listed under `notDrawn.unreached`. The statements keep their numbers, so every node still
  * points into `facts.statements`.
  */
-function reachedSkeleton(text: string, facts: ProcessFacts, contracts: SkeletonBuildOptions['engine4Contracts'], reads391: boolean): ProcessSkeleton {
+function reachedSkeleton(text: string, facts: ProcessFacts, contracts: SkeletonBuildOptions['engine4Contracts'], reads391: boolean, reads394: boolean): ProcessSkeleton {
   const reached = readReachability(text);
   const statements = reached.statements.size
     // The frame of a FORM stays: it ends the event block before it.
@@ -563,10 +565,12 @@ function reachedSkeleton(text: string, facts: ProcessFacts, contracts: SkeletonB
   const drawn = withParsedSource(() => {
     const structure = reached.statements.size ? readBlocks(statements) : facts.structure;
     const control = reached.statements.size ? readControlFlowFrom(statements, structure) : facts.control;
-    const calls = readCallGraphFrom(statements, structure, { programRead: true, reads391 });
-    const labels = new SkeletonBuilder(statements, structure, control, calls, true, true, true, true, true, reads391).build();
+    const calls = readCallGraphFrom(statements, structure, { programRead: true, reads391, reads394 });
+    const labels = new SkeletonBuilder(statements, structure, control, calls, true, true, true, true, true, reads391, reads394).build();
     const limits = { macrosEndAt: macroExpansionEnds(statements, structure), candidates: CANDIDATES_READ };
-    return engine4ProcessSkeleton(reached.reached, statements, labels, contracts, limits, true, reads391);
+    const map = engine4ProcessSkeleton(reached.reached, statements, labels, contracts, limits, true, reads391, reads394);
+    if (reads394) nameEntitySteps(map, statements);
+    return map;
   });
   // A FORM something the source leaves open may perform is not said to be unreached, but noted: it is not drawn, and why.
   // A screen module keeps its own rule.
@@ -602,6 +606,25 @@ function reachedSkeleton(text: string, facts: ProcessFacts, contracts: SkeletonB
   return drawn;
 }
 
+/** From 3.9.4: a step on `READ|MODIFY ENTITIES` is named after its business object and says what it does (`entity-statements.ts`). */
+function nameEntitySteps(map: ProcessSkeleton, statements: readonly AbapStatement[]): void {
+  const textOf = new Map(statements.map((s) => [s.index, s.text]));
+  for (const node of map.nodes) {
+    if ((node.kind !== 'read' && node.kind !== 'write') || node.expandsTo || !node.anchor) continue;
+    const entity = entityStatementOf(textOf.get(node.anchor.statementIndex) ?? '');
+    if (!entity) continue;
+    if (entity.object) node.label = entity.object;
+    const { tables: _tables, ...detail } = node.detail ?? {};
+    node.detail = {
+      ...detail,
+      ...(node.kind === 'write' ? { operation: entity.operations.length === 1 && entity.operations[0] !== 'EXECUTE' ? entity.operations[0] : 'MODIFY' } : {}),
+      businessObject: entity.object ?? '',
+      entityOperations: entity.operations,
+      entityActions: entity.actions,
+    };
+  }
+}
+
 /** Which gated readings a build for `engineVersion` carries; absent, this release's. */
 function readsOf(engineVersion: string | null | undefined): SkeletonReadings {
   const version = engineVersion === undefined ? APP_VERSION : engineVersion;
@@ -613,11 +636,12 @@ function readsOf(engineVersion: string | null | undefined): SkeletonReadings {
     reads352Fixes: engineReads352FixesApply(version),
     reads390: engineReads390Apply(version),
     reads391: engineReads391Apply(version),
+    reads394: engineReads394Apply(version),
   };
 }
 
 function sameReadings(a: SkeletonReadings, b: SkeletonReadings): boolean {
-  return a.reads310 === b.reads310 && a.reads320 === b.reads320 && a.reads350 === b.reads350 && a.reads352Fixes === b.reads352Fixes && a.reads360 === b.reads360 && a.reads390 === b.reads390 && a.reads391 === b.reads391;
+  return a.reads310 === b.reads310 && a.reads320 === b.reads320 && a.reads350 === b.reads350 && a.reads352Fixes === b.reads352Fixes && a.reads360 === b.reads360 && a.reads390 === b.reads390 && a.reads391 === b.reads391 && a.reads394 === b.reads394;
 }
 
 /** The readings each skeleton built here was drawn with — kept beside it, so the skeleton's own shape is unchanged. */
@@ -751,12 +775,14 @@ class SkeletonBuilder {
     private reads390 = false,
     /** Engine 3.9.1 (`ENGINE_READS_391_FROM`): a routine that grades a case by a limit is a step (`gradesByLimit`). False for a run of an older engine. */
     private reads391 = false,
+    /** Engine 6b, 3.9.4 (`ENGINE_READS_394_FROM`): `COMMIT ENTITIES` ends the unit of work (`luw-states.ts`). False for a run of an older engine. */
+    private reads394 = false,
   ) {}
 
   /** The gated readings of this build, as the passes take them. */
   private readings(): SkeletonReadings {
     // This builder draws engines before 3.6.0 only; from 3.6.0 engine 4 draws the map (`buildProcessSkeletonFrom`).
-    return { reads310: this.reads310, reads320: this.reads320, reads350: this.reads350, reads352Fixes: this.reads352Fixes, reads360: false, reads390: false, reads391: this.reads391 };
+    return { reads310: this.reads310, reads320: this.reads320, reads350: this.reads350, reads352Fixes: this.reads352Fixes, reads360: false, reads390: false, reads391: this.reads391, reads394: this.reads394 };
   }
 
   build(): ProcessSkeleton {
@@ -888,7 +914,7 @@ class SkeletonBuilder {
     // Roadmap 2.12, after every pass that can still drop a node.
     const luw = attachLuwStates(this.graph, {
       statements: this.statements, structure: this.structure, control: this.control, calls: this.calls,
-      reads352Fixes: this.reads352Fixes, reads391: this.reads391,
+      reads352Fixes: this.reads352Fixes, reads391: this.reads391, reads394: this.reads394,
     });
 
     return {

@@ -8,6 +8,7 @@ import type {
 import { ncName } from './xml';
 import type { PlainLabels, WorkflowLabels } from '../abap/plain-language';
 import { TABLE_TERMS_EN } from '../abap/plain-glossary';
+import { entityStatementName } from '../abap/entity-statements';
 import { quotedComment } from '../abap/author-comments';
 import { isConstructorName, isTechnicalMethodName } from '../abap/technical-methods';
 
@@ -371,6 +372,7 @@ function nameOf(node: SkeletonNode): string {
   if (node.kind === 'loop' && node.detail?.loopKind === 'multi-instance' && node.detail?.over) {
     return `LOOP AT ${node.label}`;
   }
+  if (!node.expandsTo && typeof node.detail?.businessObject === 'string') return entityStatementName(node.kind === 'read' ? 'read' : 'modify', node.detail.businessObject);
   if (!node.expandsTo && node.kind === 'read') return `SELECT ${node.label}`;
   if (!node.expandsTo && node.kind === 'write' && typeof node.detail?.operation === 'string') {
     return `${node.detail.operation} ${node.label}`;

@@ -5,11 +5,13 @@ import { programUnits, RISKS, riskSeverity, runtimeRisks } from '../engine4/runt
 import { matchRow, unitsOf } from '../engine4/statement-kinds';
 import { SUBJECTS, verdictOf, type SubjectText } from '../engine4/statement-verdicts';
 import type { Statement } from '../engine4/statements';
+import { outboundUnitCalls, type OutboundCall } from './background-units';
 import { isCustomerLockModule } from './abcd-classification';
 import { closedNames, OPEN, type ClosedNames } from './closed-names';
 import { engineReads392Apply } from './engine-reads-392-gate';
+import { engineReads394Apply } from './engine-reads-394-gate';
 import type { EvidenceFinding, EvidenceNote } from './evidence-model';
-import { parsedSourceOf } from './statement-reader';
+import { parsedSourceOf, readStatements } from './statement-reader';
 
 /**
  * Engine 5 (release 3.9.0): every statement of a source, answered — no construct passes in silence.
@@ -64,6 +66,8 @@ export interface ConstructReading {
   typeServices: { names: string[]; lines: number[] };
   /** Macros whose body calls something a placeholder names (`CALL FUNCTION &1`), upper-cased: what runs stays open. */
   openMacros: ReadonlySet<string>;
+  /** From 3.9.4: calls registered in a background unit whose destination is another system. */
+  outbound?: OutboundCall[];
 }
 
 /** What each way of steering the transaction does; the subject's own sentence is about all of them. */
@@ -119,6 +123,7 @@ function macroBodies(list: readonly Statement[], blocks: readonly Block[]) {
  */
 export function readConstructs(code: string, stateOf: (line: number) => string = () => '', engineVersion: string | null = null): ConstructReading {
   const reads392 = engineReads392Apply(engineVersion);
+  const reads394 = engineReads394Apply(engineVersion);
   const { statements: list, tree } = parsedSourceOf(code);
   const limit = { candidates: CANDIDATES_READ, cut: new Set<number>() };
   const refs = references(list, tree, limit);
@@ -150,6 +155,10 @@ export function readConstructs(code: string, stateOf: (line: number) => string =
       if (target === 'this') continue;
       if (target === 'open') {
         hits.push({ subject: 'external-perform-open', text: OPEN_PROGRAM, severity: OPEN_PROGRAM.severity, word: named ?? wordsOf(x, u), statement: s.index, line: lineOf(s) });
+        continue;
+      }
+      if (reads394 && subject === 'transactional-rfc' && u[u.indexOf('BACKGROUND') + 1] === 'UNIT') {
+        hits.push({ subject: 'background-unit', text: BACKGROUND_UNIT, severity: BACKGROUND_UNIT.severity, word: named ?? wordsOf(x, u), statement: s.index, line: lineOf(s) });
         continue;
       }
       const text = SUBJECTS[subject];
@@ -184,6 +193,7 @@ export function readConstructs(code: string, stateOf: (line: number) => string =
     open,
     ownModules: new Set(tree.blocks.filter((b) => b.kind === 'function' && b.name).map((b) => b.name!)),
     moduleCalls: groupCalls(calls, placeOf),
+    ...(reads394 ? { outbound: outboundUnitCalls(readStatements(code)) } : {}),
     openMacros: new Set([...bodies].filter(([, body]) => body.some(callsPlaceholder)).map(([name]) => name)),
   };
 }
@@ -226,6 +236,13 @@ function subjectOf392(s: Statement, u: readonly string[], textsOf: (name: string
   const texts = textsOf(name);
   return texts.length === 0 || texts.some((t) => t.includes(OPEN)) ? 'chosen-table' : null;
 }
+
+/** From 3.9.4: bgRFC is not the transactional RFC it replaced; its errors stand elsewhere and it is not obsolete. */
+const BACKGROUND_UNIT: SubjectText = {
+  ...SUBJECTS['transactional-rfc'],
+  title: 'Background RFC (IN BACKGROUND UNIT)',
+  why: 'The call is only registered here. It runs after a COMMIT WORK, in its own session, and an error stands in the monitor SBGRFCMON, not in this program. ABAP for Cloud Development does not have the statement.',
+};
 
 const OPEN_PROGRAM: SubjectText = {
   ...SUBJECTS['external-perform'],
@@ -310,7 +327,7 @@ export interface ConstructContext {
 const RISK_IMPACT = 'Not a clean core level question: a risk at run time, in any edition. It changes neither the score nor the route.';
 const KIND_OF_SAY = { statement: 'classic-statement', screen: 'dynpro', risk: 'runtime-risk', transaction: 'commit-work', navigation: 'dynpro' } as const;
 const KEY_USER_SUBJECTS = new Set(['list', 'selection-screen']);
-const INTEGRATION_SUBJECTS = new Set(['transactional-rfc', 'idoc-direct', 'dynamic-destination']);
+const INTEGRATION_SUBJECTS = new Set(['transactional-rfc', 'background-unit', 'idoc-direct', 'dynamic-destination']);
 
 const linesText = (lines: readonly number[]) => (lines.length === 1 ? `line ${lines[0]}` : `lines ${lines.join(', ')}`);
 
@@ -356,6 +373,21 @@ export function constructFindings(reading: ConstructReading, context: ConstructC
         ...(KEY_USER_SUBJECTS.has(g.subject) ? ['Key User Extensibility' as const] : []),
         ...(INTEGRATION_SUBJECTS.has(g.subject) ? ['Integration Suite' as const] : []),
       ],
+    });
+  }
+  for (const c of reading.outbound ?? []) {
+    out.push({
+      kind: 'rfc-call',
+      title: `Remote Function Call (RFC) to FM ${c.module ?? 'chosen at run time'}`,
+      severity: 'High',
+      confidence: 'High',
+      ...(c.module ? { objectName: c.module, objectType: 'Function Module' as const } : {}),
+      lineStart: c.lineStart,
+      snippet: context.snippetAt(c.lineStart),
+      technicalDetail: `CALL FUNCTION … IN BACKGROUND UNIT with an outbound destination${c.destination ? ` (${c.destination})` : ''}: the function runs in another system.`,
+      cleanCoreImpact: 'The other system has to offer the function module by RFC, and the two systems are tied together through its interface. ABAP for Cloud Development does not have the statement.',
+      recommendation: 'Move the integration to a released API or an event, for example through SAP Integration Suite.',
+      targetOptions: ['Integration Suite', 'Event Mesh', 'Side-by-Side CAP'],
     });
   }
   for (const c of reading.moduleCalls) {

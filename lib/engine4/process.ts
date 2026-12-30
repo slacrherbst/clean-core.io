@@ -196,6 +196,7 @@ class ProcessBuilder {
   /** `L6Options.todaysSteps` / `flagDecisions`: also draw what only today's map shows, for the product to keep where today does. */
   private readonly todaysSteps: boolean;
   private readonly reads391: boolean;
+  private readonly reads394: boolean;
   private readonly flagDecisions: boolean;
   private readonly todaysEntries: boolean;
   private readonly ids: NodeIds;
@@ -214,6 +215,7 @@ class ProcessBuilder {
     this.macroBodies = new MacroBodies(list, tree);
     this.todaysSteps = options.todaysSteps ?? false;
     this.reads391 = options.reads391 ?? false;
+    this.reads394 = options.reads394 ?? false;
     this.flagDecisions = options.flagDecisions ?? false;
     this.todaysEntries = options.todaysEntries ?? false;
     this.limit = options.limit ?? null;
@@ -1034,7 +1036,7 @@ class ProcessBuilder {
     return !this.graph.edges.some((e) => e.to === route.routine && e.from !== route.routine);
   }
 
-  /** `PERFORM … ON COMMIT|ROLLBACK`, `CALL FUNCTION … IN UPDATE TASK|IN BACKGROUND TASK`: when the routine runs, or null. */
+  /** `PERFORM … ON COMMIT|ROLLBACK`, `CALL FUNCTION … IN UPDATE TASK|IN BACKGROUND TASK|IN BACKGROUND UNIT` (3.9.4): when the routine runs, or null. */
   private deferredCall(s: Statement): string | null {
     const u = unitsOf(s.tokens);
     if (s.kind === 'Perform') {
@@ -1042,6 +1044,8 @@ class ProcessBuilder {
       return on > 0 && (u[on + 1] === 'COMMIT' || u[on + 1] === 'ROLLBACK') ? `on-${u[on + 1].toLowerCase()}` : null;
     }
     if (s.kind === 'CallFunction') {
+      const unit = this.reads394 ? u.indexOf('BACKGROUND') : -1;
+      if (unit > 1 && u[unit - 1] === 'IN' && u[unit + 1] === 'UNIT') return 'background-unit';
       const k = u.indexOf('TASK');
       return k > 1 && u[k - 2] === 'IN' && (u[k - 1] === 'UPDATE' || u[k - 1] === 'BACKGROUND') ? `${u[k - 1].toLowerCase()}-task` : null;
     }
@@ -1429,9 +1433,10 @@ class ProcessBuilder {
  * (CR-07), `todaysEntries` (B1) a function module the source also calls as an entry of its own, `flagDecisions` (B8) a
  * decision whose arms only set fields (owner 25.11.2026: not drawn in L6's reading). `reads391`: a routine
  * that sets a field where an amount lies above or below a limit is a business rule too (`classifiers`), and a `SELECT`
- * loop with nothing in it is drawn as the read it is.
+ * loop with nothing in it is drawn as the read it is. `reads394`: `CALL FUNCTION … IN BACKGROUND UNIT` registers the
+ * module for later, as `IN BACKGROUND TASK` does.
  */
-export interface L6Options { prefix?: string; graph?: CallGraph; elsewhere?: ReadonlySet<string>; todaysSteps?: boolean; flagDecisions?: boolean; todaysEntries?: boolean; chains?: boolean; reads391?: boolean; limit?: CandidateLimit | null; expandsMacro?: (row: number) => boolean }
+export interface L6Options { prefix?: string; graph?: CallGraph; elsewhere?: ReadonlySet<string>; todaysSteps?: boolean; flagDecisions?: boolean; todaysEntries?: boolean; chains?: boolean; reads391?: boolean; reads394?: boolean; limit?: CandidateLimit | null; expandsMacro?: (row: number) => boolean }
 
 /** The process skeleton of a read source or object. */
 export function processSkeleton(
@@ -1448,14 +1453,14 @@ export function processSkeleton(
  * report calling a function module of an uploaded group) linked as a flat reading does inside one object: the call
  * flows into the callee's start, and every end the callee returns from flows on where the call does.
  */
-export function processUpload(objects: ReadonlyArray<{ object: string; statements: Statement[]; tree: BlockTree }>, options: Pick<L6Options, 'todaysSteps' | 'flagDecisions' | 'todaysEntries' | 'chains' | 'reads391'> & { candidates?: number; expandsMacro?: (object: string, row: number) => boolean } = {}): { skeletons: Array<{ object: string; skeleton: L6Skeleton }>; edges: L6Edge[] } {
+export function processUpload(objects: ReadonlyArray<{ object: string; statements: Statement[]; tree: BlockTree }>, options: Pick<L6Options, 'todaysSteps' | 'flagDecisions' | 'todaysEntries' | 'chains' | 'reads391' | 'reads394'> & { candidates?: number; expandsMacro?: (object: string, row: number) => boolean } = {}): { skeletons: Array<{ object: string; skeleton: L6Skeleton }>; edges: L6Edge[] } {
   const limits = objects.map(() => (options.candidates === undefined ? null : { candidates: options.candidates, cut: new Set<number>() }));
   const graphs = objects.map((o, i) => callGraph(o.statements, o.tree, { chains: options.chains, limit: limits[i] }));
   const owner = new Map<string, number>();
   graphs.forEach((g, i) => { for (const r of g.routines) if (r.kind !== 'program' && r.kind !== 'event' && !owner.has(r.key)) owner.set(r.key, i); });
   const skeletons = objects.map((o, i) => {
     const elsewhere = new Set([...owner].filter(([, j]) => j !== i).map(([k]) => k));
-    return { object: o.object, skeleton: processSkeleton(o.statements, o.tree, { prefix: `${o.object}:`, graph: graphs[i], elsewhere, todaysSteps: options.todaysSteps, flagDecisions: options.flagDecisions, todaysEntries: options.todaysEntries, reads391: options.reads391, limit: limits[i], ...(options.expandsMacro ? { expandsMacro: (row: number) => options.expandsMacro!(o.object, row) } : {}) }) };
+    return { object: o.object, skeleton: processSkeleton(o.statements, o.tree, { prefix: `${o.object}:`, graph: graphs[i], elsewhere, todaysSteps: options.todaysSteps, flagDecisions: options.flagDecisions, todaysEntries: options.todaysEntries, reads391: options.reads391, reads394: options.reads394, limit: limits[i], ...(options.expandsMacro ? { expandsMacro: (row: number) => options.expandsMacro!(o.object, row) } : {}) }) };
   });
   const regionOf = new Map<string, L6Region>();
   for (const { skeleton } of skeletons) for (const r of skeleton.regions) if (!regionOf.has(r.routine)) regionOf.set(r.routine, r);

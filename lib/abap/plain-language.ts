@@ -52,6 +52,7 @@ import {
 } from './sap-dictionary';
 import { APP_VERSION } from '../version';
 import { parsedSource, parseOnceFallback, periodStatements, PARSE_ONCE_READER, type ParsedSource } from './statement-reader';
+import { entityStatementName, entityStepName } from './entity-statements';
 import { readStateMachine, stateWords, transitionsIn, type CommandArm, type ScenarioDriver, type StateMachine, type StateTransition } from './state-machine';
 import { interfaceOfMethod, isConstructorName, isTechnicalMethodName, ownMethodName } from './technical-methods';
 
@@ -2772,7 +2773,17 @@ export function unknownTableWords(table: string): string {
   return /^[zy]/i.test(table) ? 'company-specific data' : 'further SAP data';
 }
 
+/** From 3.9.4 a step on a business object (`READ|MODIFY ENTITIES`) carries it in its detail (`process-skeleton.ts`): its words, else null. */
+function entityStep(node: SkeletonNode): string | null {
+  const d = node.detail;
+  if (typeof d?.businessObject !== 'string') return null;
+  const list = (v: unknown) => (Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string') : []);
+  return entityStepName({ op: node.kind === 'read' ? 'read' : 'modify', object: d.businessObject || null, operations: list(d.entityOperations), actions: list(d.entityActions) });
+}
+
 function readName(node: SkeletonNode, ctx?: PlainContext): string {
+  const entity = entityStep(node);
+  if (entity) return entity;
   const tables = Array.isArray(node.detail?.tables) ? (node.detail?.tables as string[]) : [node.label];
   const single = node.detail?.single === true;
   const first = tableTermOf(tables[0] ?? '', ctx, true);
@@ -2810,6 +2821,8 @@ function switchedByUpdate(text: string, table: string, ctx: PlainContext): strin
 }
 
 function writeName(node: SkeletonNode, ctx: PlainContext): string {
+  const entity = entityStep(node);
+  if (entity) return entity;
   const operation = detailString(node, 'operation').toUpperCase();
   const verb = ({ INSERT: 'Create', UPDATE: 'Update', MODIFY: 'Save', DELETE: 'Delete' } as Record<string, string>)[operation]
     ?? 'Save';
@@ -3538,6 +3551,7 @@ interface DecisionPlan {
 }
 
 function technicalOf(node: SkeletonNode): string {
+  if (typeof node.detail?.businessObject === 'string') return entityStatementName(node.kind === 'read' ? 'read' : 'modify', node.detail.businessObject);
   if (node.kind === 'read' && !isCallSite(node)) {
     const tables = Array.isArray(node.detail?.tables) ? (node.detail?.tables as string[]) : [node.label];
     return `SELECT ${tables.join(', ')}`;

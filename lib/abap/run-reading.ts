@@ -1,6 +1,7 @@
 import { readCallGraph, type CallGraphReport } from './call-graph';
 import { closedNames, OPEN } from './closed-names';
 import { engineReads390Apply } from './engine-reads-390-gate';
+import { engineReads394Apply } from './engine-reads-394-gate';
 import { engineReads391Apply } from './engine-reads-391-gate';
 import { nativeSchemas, sourceForEngine } from './input-hygiene';
 import { readReachability } from './reachability';
@@ -51,7 +52,7 @@ export function callsOfRun(source: string, engineVersion: string | null | undefi
   if (!engineReads390Apply(engineVersion)) return readCallGraph(source);
   const clean = sourceForEngine(source, engineVersion ?? null);
   return withParsedSource(() => {
-    const read = readCallGraph(clean, { programRead: true, reads391: engineReads391Apply(engineVersion) });
+    const read = readCallGraph(clean, { programRead: true, reads391: engineReads391Apply(engineVersion), reads394: engineReads394Apply(engineVersion) });
     const reach = readReachability(clean);
     const names = closedNames(clean);
     const reached = <T extends { lineStart: number; text?: string }>(items: T[]) => options.unreachedToo ? items : items.filter((c) => reach.at(c.lineStart, c.text) === null);
