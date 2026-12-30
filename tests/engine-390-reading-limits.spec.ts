@@ -23,7 +23,8 @@ test.describe('macro bodies', () => {
   test('a macro called from macros is read once, however often it is called', () => {
     const nested = (levels: number, width: number) => {
       const src = ['REPORT z.'];
-      for (let l = 0; l < levels; l++) src.push(...macro(`m${l}`, l === levels - 1 ? ['UPDATE vbak SET a = 1.'] : Array.from({ length: width }, () => `m${l + 1}.`)));
+      // The innermost first: a macro is defined before the body that calls it.
+      for (let l = levels - 1; l >= 0; l--) src.push(...macro(`m${l}`, l === levels - 1 ? ['UPDATE vbak SET a = 1.'] : Array.from({ length: width }, () => `m${l + 1}.`)));
       return [...src, 'START-OF-SELECTION.', 'm0.', 'PERFORM f.', 'FORM f.', 'm0.', 'ENDFORM.'].join('\n');
     };
     const read = readSource(nested(4, 60));
