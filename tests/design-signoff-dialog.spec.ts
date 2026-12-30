@@ -87,13 +87,11 @@ test('the Decide page names the contract’s route for a Rebuild, not a route sw
   await signInThroughForm(page, seeded);
   await page.goto(`/project/${seeded.projectId}/redesign`, { waitUntil: 'domcontentloaded' });
   await expect(page.locator('[data-decide-state="choosing"]')).toBeVisible({ timeout: 120_000 });
-  await page.locator('[data-decide-option="rebuild"]').click();
+  await page.locator('[data-u3-way="rebuild"]').click();
   const route = page.locator('[data-decide-route]');
   await expect(route).toHaveAttribute('data-decide-route', 'rap', { timeout: 60_000 });
   await expect(route).toContainText('On-stack, RAP');
-  // The chip says whose route it is; the quieter tool head hides engine chips inside blocks by CSS, so it is attached,
-  // not drawn (feat/3.5.4-head).
-  await expect(route.locator('[data-family-chip="engine"]')).toBeAttached();
+  await expect(route).toContainText('The analysis names this place, from what the program uses.');
   // Following the contract's route asks for no reason.
   await expect(page.locator('[data-decide-reason]')).toHaveCount(0);
 });

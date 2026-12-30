@@ -68,8 +68,10 @@ test.describe('D.31 in the source', () => {
     expect(css).toMatch(/@utility cc-text-figure \{[^}]*font-size:\s*22px;[^}]*font-weight:\s*800;[^}]*tabular-nums/);
     const tco = read('app/(app)/project/[projectId]/tco/page.tsx');
     expect(tco).not.toMatch(/text-\[22px\] font-extrabold/);
-    // Economics' key figures stand in the family answer card's facets (ADR-128), which draw them in that role.
-    expect(read('components/tco/EconomicsObjectPage.tsx')).toContain('<AnswerCard');
+    // Economics draws its amounts through the screen kit since 3.9.3, never with sizes of its own; the family's answer card
+    // keeps the role for the tools that show one.
+    expect(read('components/economics/EconomicsView.tsx')).toContain('<YearCards');
+    expect(read('components/economics/EconomicsView.tsx')).not.toMatch(/text-\[\d+px\]/);
     expect(read('components/family/AnswerCard.tsx')).toContain('cc-text-figure');
   });
 

@@ -203,9 +203,9 @@ test('Economics says where it goes by the decision, never "Design, for every opt
   expect(economicsWhereNext({ option: 'rebuild', confirmed: true })).toContain('Design writes its design');
   expect(economicsWhereNext({ option: 'retire', confirmed: true })).toContain('builds nothing: no tool follows');
   expect(economicsWhereNext({ option: 'keep', confirmed: false })).toContain('record it in Decide');
-  const page = shipped('components/tco/EconomicsObjectPage.tsx');
+  const page = shipped('components/economics/EconomicsView.tsx');
   expect(page).not.toContain('Next tool: Design');
-  expect(page).toContain('{props.whereNext}');
+  expect(page).toContain('{p.whereNext}');
 });
 
 test('one source for the bar, the tool row and the pages: the header works it out once and hands it to both', () => {

@@ -107,8 +107,8 @@ test.describe('every choice has one address', () => {
     expect(read('components/design/DesignCanvasStage.tsx')).toContain('id="architect-sign-off"');
     expect(read('components/workspace/DecisionOptions.tsx')).toContain('id="decision-options"');
     expect(read('components/workspace/BusinessRulesEditor.tsx')).toContain("BUSINESS_RULES_ID = 'business-rules'");
-    const tco = read('components/tco/EconomicsObjectPage.tsx');
-    for (const id of ['economics-assumptions', 'economics-effort', 'economics-answer', 'economics-compare']) {
+    const tco = read('components/economics/EconomicsView.tsx');
+    for (const id of ['economics-assumptions', 'economics-effort', 'economics-cadence', 'economics-answer', 'economics-compare']) {
       expect(tco, id).toContain(id);
     }
     expect(read('components/requirements/SpecDocument.tsx')).toContain('id={`req-${r.id}`}');

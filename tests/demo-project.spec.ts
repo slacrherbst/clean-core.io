@@ -187,6 +187,8 @@ test.describe('the demo can never be mistaken for a signed run', () => {
     walk('components/demo');
     walk('app/(app)/demo');
     walk('app/demo');
+    // The demo pages that draw a tool's own view stand beside that view (3.9.3).
+    owned.push('components/decide/DemoDecide.tsx', 'components/decide/DecideView.tsx', 'components/economics/DemoEconomics.tsx', 'components/economics/EconomicsView.tsx');
 
     const offenders: string[] = [];
     for (const rel of owned) {
@@ -249,22 +251,20 @@ test.describe('every demo screen says what it is', () => {
 });
 
 test.describe('the demo is operable, and its state never leaves the browser', () => {
-  test('a value survives a reload and "Reset demo" throws it away', async ({ page }) => {
-    // The demo's own state is the reader's assumptions and decisions; Analyze
-    // is the real object page now and keeps nothing of its own.
-    // Economics in the demo is the product's own page since ADR-128 (`DemoEconomics`), with the product's fields.
+  test('a figure moved in Economics stays in this page and is gone with it', async ({ page }) => {
+    // Economics in the demo is the product's own page (3.9.3, `DemoEconomics`); it writes nothing, not even to the
+    // browser's storage.
+    const writes: string[] = [];
+    page.on('request', (r) => { if (r.method() !== 'GET') writes.push(r.url()); });
     await openStage(page, 'tco');
+    const before = await page.evaluate((key) => window.localStorage.getItem(key), DEMO_STORAGE_KEY);
     await fillEconomics(page, '[data-cost-field="dev-day-rate"]', '900');
-    const stored = () => page.evaluate((key) => window.localStorage.getItem(key), DEMO_STORAGE_KEY);
-    // It lives in this browser — and only there.
-    await expect.poll(stored, { message: 'the demo did not keep its state in the browser' }).toContain('"devDayRate":900');
+    await expect(page.locator('[data-economics-figure="devDayRate"]')).toHaveAttribute('data-economics-figure-state', 'stated');
+    expect(await page.evaluate((key) => window.localStorage.getItem(key), DEMO_STORAGE_KEY)).toBe(before);
+    expect(writes.filter((u) => u.includes('/api/projects/'))).toEqual([]);
 
     await page.reload({ waitUntil: 'domcontentloaded' });
-    await expect(page.locator('[data-demo-ready="true"]')).toBeAttached({ timeout: 60000 });
-    expect(await stored()).toContain('"devDayRate":900');
-
-    await page.getByTestId('demo-reset').click();
-    await expect.poll(stored).not.toContain('"devDayRate":900');
+    await expect(page.locator('[data-economics-figure="devDayRate"]')).toHaveAttribute('data-economics-figure-state', 'typical');
   });
 
   test('Analyze is the object page of a real run, fed by the engine', async ({ page }) => {
@@ -332,27 +332,17 @@ test.describe('the demo is operable, and its state never leaves the browser', ()
     await expect(page.locator('[data-analyze-source-panel]')).toContainText(demo.sourceFile);
   });
 
-  test('Economics shows no output until the assumptions are the reader’s', async ({ page }) => {
-    // The product's Economics page (ADR-128): before the reader's figures it says what it needs and shows no amount.
+  test('Economics opens with an answer on typical figures and says so', async ({ page }) => {
+    // The product's Economics page: four amounts at once, none of them passed off as the reader's.
     await openStage(page, 'tco');
     const economics = page.locator('[data-demo-economics] [data-economics-page]');
-    await expect(economics).toHaveAttribute('data-economics-page', 'first-visit');
-    await expect(page.locator('[data-demo-economics] [data-economics-answer]')).toContainText('Not determined yet');
-    await expect(page.locator('[data-demo-economics] [data-economics-answer]')).not.toContainText(/\d/);
-
-    await fillEconomics(page, '[data-cost-field="currency"]', 'EUR');
-    await fillEconomics(page, '[data-cost-field="dev-day-rate"]', '900');
-    await fillEconomics(page, '[data-cost-field="test-day-rate"]', '600');
-    await fillEconomics(page, '[data-cost-field="horizon-years"]', '5');
-    await fillEconomics(page, '[data-cost-field="release-cadence"]', '2');
-    await page.check('[data-cost-field="release-cadence-confirmed"] input[type="checkbox"]');
-    // Still no amount: the effort per option is a proposal until the reader takes it over.
-    await expect(economics).not.toHaveAttribute('data-economics-page', 'priced');
-    await page.locator('[data-answer-next] [data-economics-take-over-all]').first().click();
-    await fillEconomics(page, '[data-cost-field="do-nothing-upgrade-delay"]', '2');
-
     await expect(economics).toHaveAttribute('data-economics-page', 'priced');
-    await expect(page.locator('[data-demo-economics] [data-economics-answer]')).toContainText(/EUR/);
+    await expect(economics).toHaveAttribute('data-economics-typical', 'all');
+    await expect(economics).toContainText('All figures are typical ones');
+    await expect(page.locator('[data-economics-cost]')).toHaveCount(4);
+    await expect(page.locator('[data-economics-cost="rebuild"]')).toContainText(/EUR/);
+    await fillEconomics(page, '[data-cost-field="test-day-rate"]', '610');
+    await expect(economics).toHaveAttribute('data-economics-typical', 'some');
   });
 });
 

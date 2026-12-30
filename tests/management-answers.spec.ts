@@ -392,8 +392,8 @@ test.describe('a project with no runs, in the Management view', () => {
     // The Decide page (ADR-145) says it and leads to Analyze; nothing can be chosen without a signed run.
     await page.goto(`/project/${BARE_ID}/redesign`, { waitUntil: 'domcontentloaded' });
     const state = page.locator('[data-decide-state="no-run"]');
-    await expect(state).toContainText('The decision opens once the program is analyzed and the run is signed.', { timeout: 90000 });
+    await expect(state).toContainText('This version of the program has none yet, so nothing can be weighed or chosen.', { timeout: 90000 });
     await expect(state.getByRole('link', { name: 'Open Analyze' })).toHaveAttribute('href', `/project/${BARE_ID}/analyze`);
-    await expect(page.locator('[data-decide-option], [data-decide-record]')).toHaveCount(0);
+    await expect(page.locator('[data-u3-way], [data-decide-record]')).toHaveCount(0);
   });
 });

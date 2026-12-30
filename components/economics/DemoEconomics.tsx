@@ -6,6 +6,7 @@ import StageHeader from '@/components/StageHeader';
 import DemoStrip from '@/components/demo/DemoStrip';
 import EconomicsView from '@/components/economics/EconomicsView';
 import { SourceDialog } from '@/components/ui393';
+import { useBrowserReady } from '@/hooks/useBrowserReady';
 import { initialCostAssumptions } from '@/lib/cost-options';
 import { proposeEffort, proposeMaintenanceBaseline, type CostAssumptions } from '@/lib/cost-assumptions';
 import { economicsPlanOf } from '@/lib/economics-plan';
@@ -20,10 +21,11 @@ import type { RailStep } from '@/lib/workflow-steps';
  */
 export default function DemoEconomics({ title, programName, rail, source, loc, score, route, missingFiles }: { title: string; programName: string; rail: RailStep[]; source: string; loc: number; score: number | null; route: string | null; missingFiles: { count: number; lines: number[] } }) {
   const [assumptions, setAssumptions] = useState<CostAssumptions>(initialCostAssumptions);
+  const ready = useBrowserReady();
   const [modelLoc, setModelLoc] = useState<number | null>(null);
   const proposalsFor = useCallback((lines: number | null) => ({ effort: proposeEffort(lines), baseline: proposeMaintenanceBaseline(lines, score) }), [score]);
   return (
-    <StageFrame stage="tco" className="cc pb-12" data-demo-economics="">
+    <StageFrame stage="tco" className="cc pb-12" data-demo-economics="" data-demo-ready={ready ? 'true' : 'false'} data-testid="demo-stage-tco">
       <DemoStrip />
       <StageHeader opening stage="tco" tools={{ steps: rail, base: DEMO_ROUTE }} projectName={title} />
       <EconomicsView

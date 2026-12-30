@@ -645,7 +645,7 @@
           {
             "field": "analysis",
             "from": "run",
-            "why": "the model's business value assessment and action plan, folded and marked as a proposal (components/tco/BusinessValuePlan.tsx) — moved here from Analyze on 02.10.2026; read through readStoredAnalysis, which masks every amount"
+            "why": "the model's business value assessment and action plan, folded and marked as a proposal (lib/economics-plan.ts) — moved here from Analyze on 02.10.2026; read through readStoredAnalysis, which masks every amount"
           }
         ]
       },

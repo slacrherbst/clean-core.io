@@ -81,9 +81,12 @@ test.describe('the demo strip: short on top, complete underneath', () => {
     expect(about).toContain('DEMO_QUOTA_NOTICE');
     expect(DEMO_UNSIGNED_WHY).toContain('named account analyzed a named source');
     expect(DEMO_QUOTA_NOTICE).toContain('five free analysis runs');
-    for (const f of ['DemoWorkspace', 'DemoAnalyzeBusiness', 'DemoWorkspaceShell', 'DemoRedesign']) {
-      expect(read(`components/demo/${f}.tsx`), f).toContain('<DemoAbout />');
+    for (const f of ['DemoWorkspace', 'DemoAnalyzeBusiness', 'DemoWorkspaceShell']) {
+      expect(read(`components/demo/${f}.tsx`), f).toMatch(/<DemoAbout \/>|<DemoStrip\b/);
     }
+    // Decide and Economics carry the shared strip, which holds it.
+    expect(read('components/demo/DemoStrip.tsx')).toContain('<DemoAbout />');
+    for (const f of ['decide/DemoDecide', 'economics/DemoEconomics']) expect(read(`components/${f}.tsx`), f).toContain('<DemoStrip />');
   });
 });
 

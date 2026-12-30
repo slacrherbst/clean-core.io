@@ -211,7 +211,10 @@ test.describe('the Economics page does not invent a business case', () => {
   });
 
   test('the outputs are labelled as a simulation', () => {
-    expect(read('components/tco/EconomicsObjectPage.tsx')).toContain('<FamilyChip kind="simulation"');
+    // Said in words where the amounts stand and again at the foot, on paper too (3.9.3).
+    const view = read('components/economics/EconomicsView.tsx');
+    expect(view).toContain('No figure here was measured.');
+    expect(view).toContain('A simulation, not a quote.');
   });
 });
 
