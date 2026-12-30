@@ -80,13 +80,14 @@ const CLASS_NAME = /^(?:\/\w+\/)?(?:CL|CX|IF|CE|CI|CB|CA|CO|II|I|C|BI|CNTL)_|^(?
  */
 function dataReferences(code: string): (ref: Reference) => boolean {
   const { statements } = parsedSourceOf(code);
+  const created = new Set(statements.filter((s) => s.kind === 'CreateObject').map((s) => s.index));
   const types = new Set(statements.flatMap((s) => {
     if (s.kind !== 'Types') return [];
     const own = s.tokens.slice(s.headCount).map((t) => t.text.toUpperCase()).filter((t) => t !== 'TYPES' && t !== ':');
     return own[0] === 'BEGIN' ? [own[2]] : own[0] === 'END' ? [] : [own[0]];
   }));
   return (ref) => {
-    if (!REFERENCE_USES.has(ref.use) || statements.find((s) => s.index === ref.statement)?.kind === 'CreateObject') return false;
+    if (!REFERENCE_USES.has(ref.use) || created.has(ref.statement)) return false;
     const name = ref.name!;
     if (types.has(name)) return true;
     const listed = sapObjectTypeOf(name);
