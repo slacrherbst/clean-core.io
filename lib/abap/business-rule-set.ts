@@ -7,6 +7,8 @@ import { isDemoSubject, readDemoSwitches, type DemoSwitches } from './demo-switc
 import { APP_VERSION } from '../version';
 import { engineReads390Apply } from './engine-reads-390-gate';
 import { engineReads391Apply } from './engine-reads-391-gate';
+import { engineReads392Apply } from './engine-reads-392-gate';
+import { onlyPassedOn, runFactsOf, type RunFacts } from './constant-uses';
 import { sourceForEngine } from './input-hygiene';
 import { readReachability, type Unreached } from './reachability';
 import { readHeaderRules, type HeaderRuleCandidate } from './header-rules';
@@ -373,7 +375,8 @@ export function deriveBusinessRulesFrom(
   engineVersion: string | null = APP_VERSION,
 ): BusinessRuleSet {
   const demo = readDemoSwitches(source, engineVersion);
-  const before = engineReads391Apply(engineVersion) ? new RuleSetBuilder(source, facts, skeleton, demo, '3.9.0').numbers() : null;
+  let before = engineReads391Apply(engineVersion) ? new RuleSetBuilder(source, facts, skeleton, demo, '3.9.0').numbers() : null;
+  if (engineReads392Apply(engineVersion)) before = new RuleSetBuilder(source, facts, skeleton, demo, '3.9.1', before).numbers();
   return new RuleSetBuilder(source, facts, skeleton, demo, engineVersion, before).build();
 }
 
@@ -633,6 +636,9 @@ class RuleSetBuilder {
   private helpers: Set<string>;
   /** From engine 3.9.1: a condition that tests other fixed values is a rule of its own. */
   private valuesApart: boolean;
+  /** From engine 3.9.2 (`engine-reads-392-gate.ts`). */
+  private reads392: boolean;
+  private runFacts: RunFacts | null = null;
   private cloneOf = new Map<string, number>();
   private index: RuleSetIndex;
 
@@ -642,8 +648,8 @@ class RuleSetBuilder {
     private skeleton: ProcessSkeleton,
     /** The demo switches of `source`, read for the engine of the derivation. */
     private demo: DemoSwitches | null,
-    engineVersion: string | null,
-    /** From engine 3.9.1: the numbers of 3.9.0, which its rules keep. */
+    private engineVersion: string | null,
+    /** From engine 3.9.1: the numbers of the engine before (3.9.0, then 3.9.1), which its rules keep. */
     private earlier: EarlierNumbers | null = null,
   ) {
     this.lines = source.split(/\r?\n/);
@@ -659,6 +665,7 @@ class RuleSetBuilder {
     this.unreached = new Set(skeleton.notDrawn.unreached.map((u) => u.name));
     this.unreachedAt = engineReads390Apply(engineVersion) ? readReachability(sourceForEngine(source, engineVersion)).at : null;
     this.valuesApart = engineReads391Apply(engineVersion);
+    this.reads392 = engineReads392Apply(engineVersion);
     this.helpers = new Set(skeleton.notDrawn.technicalHelpers.map((h) => h.name));
     skeleton.notDrawn.clones.forEach((group, i) => {
       for (const name of group.names) this.cloneOf.set(name, i);
@@ -697,7 +704,7 @@ class RuleSetBuilder {
       this.tables.flatMap(({ table }) => table.rows.flatMap((r) => (r.constant ? [r.constant.toUpperCase()] : []))),
     );
     const numberedRules = groups.flatMap(({ number, group, reached }) =>
-      this.onlyTableValues(group, tableValues) || this.onlyScreen(group) ? [] : [this.rule(`BR-${String(number).padStart(3, '0')}`, group, reached)],
+      this.onlyTableValues(group, tableValues) || this.onlyScreen(group) || this.onlyPassedOn(group) ? [] : [this.rule(`BR-${String(number).padStart(3, '0')}`, group, reached)],
     );
     // Roadmap 3.0.13 (SD review CR-A3): the arms of a demo-case switch and the
     // checks on the demo parameters are test data, not rules a business keeps
@@ -1106,7 +1113,7 @@ class RuleSetBuilder {
     const declared = new Map(this.constants.map((c) => [c.written.toUpperCase(), c.written]));
     const branches = [...this.facts.control.branches].sort((a, b) => a.openIndex - b.openIndex);
     for (const branch of branches) {
-      const reading = readDecisionTable(branch, this.facts.statements);
+      const reading = readDecisionTable(branch, this.facts.statements, this.reads392);
       if (!reading) continue;
       const opener = this.facts.statements[branch.openIndex];
       const closer = this.facts.statements[Math.min(branch.closeIndex, this.facts.statements.length - 1)];
@@ -1142,6 +1149,16 @@ class RuleSetBuilder {
     return group.every((o) => {
       const name = this.candidates[o.members[0]]?.subject?.toUpperCase();
       return !!name && tableValues.has(name);
+    });
+  }
+
+  /** From engine 3.9.2: constants alone, none of them used for a decision, a filter, a change or a calculation. */
+  private onlyPassedOn(group: Occurrence[]): boolean {
+    if (!this.reads392 || group.some((o) => o.origin !== 'constant')) return false;
+    const run = (this.runFacts ??= runFactsOf(this.source, this.engineVersion));
+    return !!run && group.every((o) => {
+      const constant = this.candidates[o.members[0]];
+      return !!constant?.subject && onlyPassedOn(this.facts.statements, constant.subject, constant.lineStart, run);
     });
   }
 
