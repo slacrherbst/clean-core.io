@@ -11,7 +11,6 @@ import { readBusinessRules, readBusinessRulesFrom } from '../lib/abap/business-r
 import { buildProcessFacts } from '../lib/abap/process-facts';
 import { parsedSourceOf } from '../lib/abap/statement-reader';
 import { buildProcessSkeleton } from '../lib/abap/process-skeleton';
-import { APP_VERSION } from '../lib/version';
 import { corpusFiles, examplePath, pinnedExamplePath } from './helpers/starter-example-files';
 
 /**
@@ -115,6 +114,12 @@ const PINNED: Pinned[] = PINNED_391.map((row): Pinned => {
   return row;
 });
 
+// Engine 3.9.5 (ADR-157): a read and the question directly behind it are one rule. In the rate card (L247, L252) the period of
+// the entry and "no valid entry" were two; the rule has the element of the read and the number of
+// the question, and the number of the period, the last one, is not used.
+const PINNED_395: Pinned[] = PINNED.map((row): Pinned =>
+  row[0] === 'Z_SD_FREIGHT_RATE_CHECK.abap' ? [row[0], 42, 21, { rule: 18, control: 3 }, 21, {}, row[6]] : row);
+
 // Engine 3.9.0 (ADR-151): a condition without a fixed number is a rule too (`lv_total > p_limit`), and so is a WHERE
 // that says which records are processed. The rules of 3.8.0 are pinned beside it, in PINNED_380.
 const PINNED_390: Pinned[] = [
@@ -169,16 +174,17 @@ function candidatesSince390(source: string, engine: string) {
 test.describe('the programs this product ships', () => {
   test('the pinned table covers every shipped program', () => {
     expect(PINNED.map(([file]) => file).sort()).toEqual(FILES);
+    expect(PINNED_395.map(([file]) => file).sort()).toEqual(FILES);
     expect(PINNED_391.map(([file]) => file).sort()).toEqual(FILES);
     expect(PINNED_390.map(([file]) => file).sort()).toEqual(FILES);
     expect(PINNED_380.map(([file]) => file).sort()).toEqual(FILES);
   });
 
-  for (const [engine, table] of [[undefined, PINNED], ['3.9.1', PINNED_391], ['3.9.0', PINNED_390], ['3.8.0', PINNED_380]] as const) {
+  for (const [engine, table] of [['3.9.5', PINNED_395], ['3.9.4', PINNED], ['3.9.1', PINNED_391], ['3.9.0', PINNED_390], ['3.8.0', PINNED_380]] as const) {
     for (const [file, candidates, rules, byType, withElement, without, folded] of table) {
-      test(`${file} — ${candidates} candidates become ${rules} rules${engine ? ` (engine ${engine})` : ''}`, () => {
+      test(`${file} — ${candidates} candidates become ${rules} rules (engine ${engine})`, () => {
         const set = deriveBusinessRules(read(file), engine);
-        const read28 = engine === '3.8.0' ? readBusinessRules(read(file)).candidates : candidatesSince390(read(file), engine ?? APP_VERSION);
+        const read28 = engine === '3.8.0' ? readBusinessRules(read(file)).candidates : candidatesSince390(read(file), engine);
         expect(read28, '2.8 moved underneath').toHaveLength(candidates);
         expect(set.counts.candidates).toBe(candidates);
         expect(set.counts.rules).toBe(rules);
@@ -209,14 +215,16 @@ test.describe('the programs this product ships', () => {
   // 3.9.0 adds the conditions without a fixed number: 60 candidates and 41 rules, 14 controls in all.
   // 3.9.1 adds the tests in front of a fixed value (9 candidates) and one rule per arm: 11 rules more, one no longer.
   // 3.9.2 adds three records the PO demo asks its own tables for and the period of the rate card.
-  test('all ten together: 246 candidates, 106 rules, 18 controls', () => {
+  // 3.9.5 tells that period and its missing entry in one rule.
+  test('all ten together: 246 candidates, 105 rules, 18 controls', () => {
     const sumOf = (engine: string | undefined, pick: (s: BusinessRuleSet) => number) =>
       FILES.map((file) => deriveBusinessRules(read(file), engine)).reduce((n, s) => n + pick(s), 0);
     const totals = (engine?: string) => [
       sumOf(engine, (s) => s.counts.candidates), sumOf(engine, (s) => s.counts.rules),
       sumOf(engine, (s) => s.counts.byType.control), sumOf(engine, (s) => s.counts.withProcessElement),
     ];
-    expect(totals()).toEqual([246, 106, 18, 70]);
+    expect(totals('3.9.5')).toEqual([246, 105, 18, 70]);
+    expect(totals('3.9.4')).toEqual([246, 106, 18, 70]);
     expect(totals('3.9.1')).toEqual([242, 102, 16, 69]);
     expect(totals('3.9.0')).toEqual([233, 91, 14, 65]);
     expect(totals('3.8.0')).toEqual([173, 49, 2, 31]);
@@ -224,20 +232,22 @@ test.describe('the programs this product ships', () => {
 
   // An answer is stored against `BR-nnn`. The rules 3.9.1 set apart (one per arm) had drawn their numbers last, and 3.9.2
   // gave the first of those numbers to its new rules until 30.12.2026.
-  test('a rule of 3.9.1 keeps its number in 3.9.2, also one it set apart; the new rules come after all of them', () => {
+  for (const engine of ['3.9.4', '3.9.5']) test(`a rule of 3.9.1 keeps its number in ${engine}, also one it set apart; the new rules come after all of them`, () => {
     const conditionsOf = (r: BusinessRule) => r.parameters.filter((p) => p.origin !== 'constant').map((p) => `${p.lineStart} ${p.conditionText}`);
     let apart = 0;
     for (const file of FILES) {
       const source = readFileSync(examplePath(file), 'utf8');
       const before = new Map(deriveBusinessRules(source, '3.9.1').rules.map((r) => [r.id, r]));
       const last = [...before.keys()].sort().at(-1) ?? 'BR-000';
-      for (const rule of deriveBusinessRules(source).rules) {
+      for (const rule of deriveBusinessRules(source, engine).rules) {
         const held = before.get(rule.id);
         if (!held) { expect(rule.id > last, `${file} ${rule.id} ${rule.label}`).toBe(true); apart += 1; continue; }
-        expect(conditionsOf(rule), `${file} ${rule.id} was ${held.label}`).toEqual(conditionsOf(held));
+        // 3.9.5: the question of a rule can have its read beside it now; what the rule asked it still asks.
+        const joined = engine === '3.9.5' && held.parameters.every((p) => p.origin === 'if') && rule.parameters.some((p) => p.origin === 'where');
+        expect(conditionsOf(joined ? { ...rule, parameters: rule.parameters.filter((p) => p.origin !== 'where') } : rule), `${file} ${rule.id} was ${held.label}`).toEqual(conditionsOf(held));
       }
     }
-    expect(apart, 'no program has a new rule: the test would hold nothing').toBeGreaterThan(3);
+    expect(apart, 'no program has a new rule: the test would hold nothing').toBeGreaterThan(engine === '3.9.5' ? 2 : 3); // 3.9.5: the fourth, the period of the rate card, stands with its question
   });
 
   test('every sentence has an anchor, and every anchor quotes its lines verbatim', () => {

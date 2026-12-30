@@ -78,6 +78,16 @@ test.describe('rules', () => {
     expect(rulesAt(apart, NEW).length).toBe(rulesAt(apart, OLD).length);
   });
 
+  test('a rule about several reads does not take the answer of one of them', () => {
+    const several = report(`  SELECT SINGLE * FROM zsd_ctl INTO gs_ctl WHERE zzart = 'A'.
+  gv_days = 5.
+  SELECT SINGLE * FROM zsd_log INTO gs_log WHERE zzart = 'A'.
+  IF sy-subrc <> 0.
+    MESSAGE 'No log' TYPE 'E'.
+  ENDIF.`);
+    expect(quotes(several, NEW)).toEqual(quotes(several, OLD));
+  });
+
   for (const [what, source, line] of [
     ['a row asked for in a table of the run', report("  IF line_exists( gt_o[ vbeln = gs_o-vbeln ] ).\n    MESSAGE 'Return' TYPE 'E'.\n  ENDIF."), 'line_exists'],
     ['a lock somebody else holds', report("  CALL FUNCTION 'ENQUEUE_EVVBAKE' EXPORTING vbeln = gs_o-vbeln EXCEPTIONS foreign_lock = 1 OTHERS = 2.\n  IF sy-subrc = 1.\n    MESSAGE 'Order is locked' TYPE 'E'.\n  ENDIF."), 'sy-subrc = 1'],

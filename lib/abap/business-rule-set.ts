@@ -955,18 +955,25 @@ class RuleSetBuilder {
    * From engine 3.9.5: a read with a condition and the question directly behind it whether it found something
    * (`SELECT SINGLE … WHERE …. IF sy-subrc <> 0.`) are one rule: which record counts, and what follows from it. They were
    * two entries that told a reader half of it each. The rule keeps the lower number, the other number stays unused. A
-   * question that asks more than the return code, or stands behind different reads, is a rule of its own.
+   * question that asks more than the return code is a rule of its own, and so is one behind a read whose rule covers other
+   * reads nobody asks about: one organisation read at four places does not stop where one of them finds nothing.
    */
   private readWithItsAnswer(groups: NumberedGroup[]): NumberedGroup[] {
     const statements = this.facts.statements;
     const filterAt = new Map<number, NumberedGroup>();
     for (const entry of groups) for (const o of entry.group) if (o.origin === 'where' && o.statement && !this.candidates[o.members[0]].row) filterAt.set(o.statement.index, entry);
-    const readBefore = (o: Occurrence): NumberedGroup | null => {
+    const readAt = (o: Occurrence): number | null => {
       const at = o.branch && o.armIndex === 0 ? o.branch.arms[0].headerIndex : o.origin === 'check' ? o.statement?.index : undefined;
       if (at === undefined || !/^(?:NOT\s+)?sy-subrc\s*(?:=|<>|EQ|NE)\s*0$/i.test(o.conditionText.trim())) return null;
       let from = at - 1;
       if (statements[from]?.keyword === 'ENDSELECT') while (from >= 0 && statements[from].keyword !== 'SELECT') from -= 1;
-      return statements[from]?.keyword === 'SELECT' ? filterAt.get(from) ?? null : null;
+      return statements[from]?.keyword === 'SELECT' && filterAt.has(from) ? from : null;
+    };
+    const asked = new Set(groups.flatMap(({ group }) => group.flatMap((o) => readAt(o) ?? [])));
+    const readBefore = (o: Occurrence): NumberedGroup | null => {
+      const at = readAt(o);
+      const read = at === null ? null : filterAt.get(at)!;
+      return read?.group.every((x) => x.origin === 'constant' || (x.origin === 'where' && !!x.statement && asked.has(x.statement.index))) ? read : null;
     };
     // One wording of the question can stand behind several reads: each read takes its own.
     const answers = new Map<NumberedGroup, Array<{ number: number; o: Occurrence }>>();

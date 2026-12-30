@@ -313,7 +313,9 @@ test.describe('the business rules of a large source', () => {
       'Z_MM_PO_APPROVAL.abap': '3bd77ceffef369e822735d4d7858f003b5e5e414789a681fa92ddadbc184aadb',
     };
     for (const [name, digest] of Object.entries(pinned392)) {
-      expect(sha(deriveBusinessRules(read(name))), `${name} reads differently now (engine 3.9.2)`).toBe(digest);
+      // Neither 3.9.4 nor 3.9.5 moves one of these eight: the one read with its question right behind it (PO, L298)
+      // shares its rule with three other reads, so the question stays a rule of its own.
+      for (const engine of ['3.9.2', '3.9.4', '3.9.5']) expect(sha(deriveBusinessRules(read(name), engine)), `${name} reads differently now (engine ${engine})`).toBe(digest);
     }
   });
 
