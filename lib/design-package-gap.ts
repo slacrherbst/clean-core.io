@@ -116,8 +116,11 @@ function tableOf(files: readonly PackageFile[]): { name: string; fields: string[
   };
 }
 
-/** The comparison, or null when there is nothing to compare: no design, a CAP design, or no ABAP package. */
-export function readDesignAgainstPackage(design: string | null | undefined, files: readonly PackageFile[] | null, code?: string | null): DesignPackageReading | null {
+/**
+ * The comparison, or null when there is nothing to compare: no design, a CAP design, or no ABAP package.
+ * `engineVersion`: the engine of the project's run; it decides what is derived from the source where the files name no object.
+ */
+export function readDesignAgainstPackage(design: string | null | undefined, files: readonly PackageFile[] | null, code?: string | null, engineVersion?: string | null): DesignPackageReading | null {
   if (typeof design !== 'string' || !design.trim() || !files || !files.some((f) => /\.(?:abap|asddls)$/i.test(f.path))) return null;
   let parsed: unknown;
   try {
@@ -126,7 +129,7 @@ export function readDesignAgainstPackage(design: string | null | undefined, file
     return null;
   }
   if (!isObj(parsed)) return null;
-  const post = postCheckDesign(parsed, code ?? null, files.map((f) => f.path));
+  const post = postCheckDesign(parsed, code ?? null, files.map((f) => f.path), engineVersion);
   if (post.route !== 'rap') return null;
 
   const gaps: DesignPackageGap[] = [];

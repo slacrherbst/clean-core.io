@@ -81,6 +81,17 @@ export default function StandardNoteBox({
                       </code>
                     ))}
                     {f.check.length > 0 ? <span className="block text-cc-ink-muted">To check: {f.check.join(' ')}</span> : null}
+                    {f.sources.length > 0 ? (
+                      <span data-standard-note-source="" className="block text-cc-ink-muted">
+                        Known from:{' '}
+                        {f.sources.map((s, i) => (
+                          <React.Fragment key={`${s.label}${s.url}`}>
+                            {i > 0 ? ', ' : ''}
+                            {s.url ? <a href={s.url} target="_blank" rel="noopener noreferrer" className="text-cc-ink underline underline-offset-2">{s.label}</a> : s.label}
+                          </React.Fragment>
+                        ))}
+                      </span>
+                    ) : null}
                   </li>
                 ))}
               </ul>

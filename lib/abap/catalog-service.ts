@@ -525,6 +525,12 @@ export function isSapDatabaseTable(objectName: string): boolean {
   return tadir === 'TABL';
 }
 
+/** The repository type SAP's release or classification file lists the object with (`CLAS`, `TABL`, `DTEL`), or undefined. */
+export function sapObjectTypeOf(objectName: string): string | undefined {
+  const key = (objectName || '').toUpperCase().trim();
+  return CR.entries?.[key]?.tadir ?? CR_CLASS.entries?.[key]?.tadir;
+}
+
 /**
  * Clean core level for a single object, derived from SAP data where it exists.
  *
