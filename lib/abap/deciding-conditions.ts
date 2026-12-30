@@ -58,6 +58,8 @@ export interface DecidingCondition {
   text: string;
   /** For a condition its first deciding test, for a `WHERE` every one of them. Never empty. */
   tests: DecidingTest[];
+  /** The arm of a `CASE` that compares with data: `CASE a. WHEN b.` asks what `IF a = b.` asks, and `text` says it so. */
+  when?: true;
   /** For one arm of a `COND`, `SWITCH`, `xsdbool` or `boolc`: where the arm stands and what it gives. */
   arm?: {
     row: number;
@@ -435,7 +437,7 @@ function valueFlows(parsed: ParsedSource, known: Known): ValueFlow[] {
       const key = keyOf(u.up, s.index);
       carried.set(key, [...(carried.get(key) ?? []), { name: assigned!.target.up, at: s.index }]);
     }
-    const condition = /^(?:If|ElseIf|Check|While)$/.test(s.kind) ? units.slice(1) : whereUnits(units);
+    const condition = /^(?:If|ElseIf|Check|While|When)$/.test(s.kind) ? units.slice(1) : whereUnits(units);
     for (const u of condition ?? []) {
       if (u.kind !== 'name') continue;
       const key = keyOf(u.up, s.index);
@@ -598,6 +600,17 @@ export function decidingReading(parsed: ParsedSource): DecidingReading {
     const first = testsOf(arm.condition).find((t) => decides(known, t, s.index, divided));
     if (first) out.push({ statement: s.index, origin: 'expression', text: textOf(arm.condition, parsed.source), tests: [testOf(first, arm.condition, s.index)], arm: place });
   };
+  /** The operands of a `WHEN` that are data of the program; `business-rules.ts` reads the fixed ones. */
+  const addWhen = (s: Statement, selector: readonly Unit[], units: readonly Unit[]) => {
+    const subject = only(selector);
+    if (subject?.kind !== 'name') return;
+    const equals: Unit = { ...subject, text: '=', up: '=', kind: 'other' };
+    const data = units.filter((u, i) => u.kind === 'name' && !/^(?:OR|OTHERS)$/.test(u.up) && !TRUTH.test(u.up) && constantOf(known, u.up, s.index) === null
+      && (i === 0 || units[i - 1].up === 'OR') && (i === units.length - 1 || units[i + 1].up === 'OR'));
+    if (!data.some((u) => decides(known, { units: [subject, equals, u], negated: false }, s.index, new Set()))) return;
+    const text = data.map((u) => `${subject.text} = ${u.text}`).join(' OR ');
+    out.push({ statement: s.index, origin: 'if', text, tests: [{ subject: subject.text, operator: '=', values: [], at: 0 }], when: true });
+  };
   for (const s of list) {
     if (s.context !== 'abap') continue;
     const units = unitsOf(s.tokens);
@@ -606,6 +619,7 @@ export function decidingReading(parsed: ParsedSource): DecidingReading {
       const head = s.kind === 'When' ? parsed.tree.blocks[parsed.tree.owner[s.index]]?.opener : null;
       const read = head !== null && head !== undefined ? unitsOf(list[head].tokens) : units;
       if (read.some((u) => u.kind === 'name' && isScreenField(known, u.up, s.index))) screenRows.add(s.start.row);
+      if (s.kind === 'When' && read !== units) addWhen(s, read.slice(1), units.slice(1));
     }
     if (s.kind === 'If' || s.kind === 'ElseIf' || s.kind === 'Check') {
       const divided = divisorsAfter(parsed, s);

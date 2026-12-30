@@ -4,7 +4,7 @@ import { clusterAccessIn, databaseOnlyWriteForm, databaseWriteIn, isDatasetDelet
 import { readConstantDeclarations } from './business-rules';
 import { containerAt, type Container } from './block-structure';
 import { closedNames, type ClosedNames } from './closed-names';
-import { foreignSchema } from './input-hygiene';
+import { foreignSchema, type NativeSchemas } from './input-hygiene';
 
 /**
  * Which tables a program depends on, and how — read once, for both engines.
@@ -409,7 +409,9 @@ interface Context {
   declaringDefinition: boolean;
   /** From engine 3.9.0 (`builtNames`): the texts a name can hold, read where a dynamic target asks. */
   closedNames: ClosedNames | null;
-  schemas: ReadonlyMap<string, string> | null;
+  /** From engine 3.9.0 (`builtNames`), per statement: the parameters of the FORM it stands in, or null. */
+  formParameters: Array<ReadonlySet<string> | null>;
+  schemas: NativeSchemas | null;
   /** The class and interface definitions of the source, read once when `declaringDefinition` asks (`definitionsOf`). */
   definitions?: Map<string, TypeDefinition>;
 }
@@ -450,12 +452,12 @@ export interface TableDependencyOptions extends TokenizeOptions {
    *     whose table is written out names it although a comparison value behind it is open.
    *   - `EXPORT … TO DATABASE dbtab(ar)` writes a data cluster into dbtab, `IMPORT … FROM DATABASE` reads one,
    *     `DELETE FROM DATABASE` deletes one; the MEMORY and SHARED forms touch no table.
-   *   - Every parameter of a FORM is a local data object, `TABLES` parameters included: `MODIFY pt_item.` changes the
-   *     internal table.
+   *   - Every parameter of a FORM is a local data object of that FORM, `TABLES` parameters included: `MODIFY pt_item.`
+   *     changes the internal table. The value of a dynamic target and a name in SQL text are never a local data object.
    */
   builtNames?: boolean;
-  /** From engine 3.9.0: table → schema of the `EXEC SQL` blocks (`nativeSchemas`), read before the schemas are blanked. */
-  schemas?: ReadonlyMap<string, string>;
+  /** From engine 3.9.0: the schemas the `EXEC SQL` blocks write (`nativeSchemas`), read before they are blanked. */
+  schemas?: NativeSchemas;
 }
 
 /**
@@ -552,7 +554,6 @@ function buildContext(source: string, options: TableDependencyOptions): Context 
   });
 
   const local = collectLocalDataObjects(source);
-  if (options.builtNames) for (const name of formParameterNames(code)) local.add(name);
   // A TABLES or NODES name is a table with a work area of the same name, not a
   // variable — `SELECT * FROM kna1 INTO kna1` reads KNA1.
   for (const name of tablesNames) local.delete(name);
@@ -577,16 +578,30 @@ function buildContext(source: string, options: TableDependencyOptions): Context 
     databaseWriteForms: options.databaseWriteForms === true,
     declaringDefinition: options.declaringDefinition === true,
     closedNames: options.builtNames ? closedNames(source) : null,
+    formParameters: options.builtNames ? formParametersPerStatement(code, tablesNames) : [],
     schemas: options.schemas ?? null,
   };
 }
 
-/** The parameters of every `FORM` statement: the names after TABLES, USING and CHANGING, without their types. */
-function formParameterNames(code: readonly string[]): Set<string> {
+/** Per statement the parameters of the FORM around it; a `TABLES` name of the program stays a table. */
+function formParametersPerStatement(code: readonly string[], tablesNames: ReadonlySet<string>): Array<ReadonlySet<string> | null> {
+  let open: Set<string> | null = null;
+  return code.map((statement) => {
+    if (/^\s*FORM\s/i.test(statement)) {
+      open = formParameterNames(statement);
+      for (const name of tablesNames) open.delete(name);
+    }
+    const here = open;
+    if (/^\s*ENDFORM\b/i.test(statement)) open = null;
+    return here;
+  });
+}
+
+/** The parameters of a `FORM` statement: the names after TABLES, USING and CHANGING, without their types. */
+function formParameterNames(statement: string): Set<string> {
   const names = new Set<string>();
-  for (const statement of code) {
-    const signature = /^\s*FORM\s+[\w/-]+\s+([\s\S]*)$/i.exec(statement)?.[1];
-    if (!signature) continue;
+  const signature = /^\s*FORM\s+[\w/-]+\s+([\s\S]*)$/i.exec(statement)?.[1];
+  if (signature) {
     let skip = false;
     for (const word of signature.replace(/\bVALUE\(\s*([\w/]+)\s*\)/gi, '$1').split(/\s+/).filter(Boolean)) {
       const w = word.toUpperCase();
@@ -925,8 +940,9 @@ class Sink {
     const table = raw.toUpperCase().trim();
     if (!table || table.length < 2 || FAKE_TABLES.has(table) || /^\d/.test(table)) return;
     // A name declared in this source is a variable, not a database table.
-    if (!bareSqlSource && this.ctx.local.has(table)) return;
-    const schema = extra.schema ?? this.ctx.schemas?.get(table);
+    if (!bareSqlSource && (this.ctx.local.has(table) || this.ctx.formParameters[at.statement]?.has(table))) return;
+    // Native SQL inside a macro is read statement by statement at the call; elsewhere the block says the schema itself.
+    const schema = extra.schema ?? (at.macro ? this.ctx.schemas?.only(table) : undefined);
     this.buckets[at.statement].push({
       table,
       access,
@@ -942,18 +958,20 @@ class Sink {
 
   /** A dynamic target: a table when the source closes it, a statement plus possible targets when it does not. */
   target(at: Anchor, expression: string, access: DependencyAccess, route: DependencyRoute): void {
+    // From 3.9.0: what a dynamic target of ABAP SQL holds names a table, whatever a data object of the source is called.
+    const database = this.ctx.closedNames !== null && route === 'open-sql';
     const resolution = resolveValue(expression, this.ctx, at.line);
     if (!resolution.closed && access !== 'reference' && this.ctx.closedNames && /^[\w/]+$/.test(expression.trim())) {
       const texts = this.ctx.closedNames.textsOf(expression.trim(), at.line);
       const tables = texts.map(sourceListTables);
       if (tables.length && tables.every((t) => t.length > 0)) {
-        for (const name of new Set(tables.flat())) this.table(at, name, access, route === 'open-sql' ? 'dynamic-sql' : route);
+        for (const name of new Set(tables.flat())) this.table(at, name, access, route === 'open-sql' ? 'dynamic-sql' : route, {}, database);
         return;
       }
     }
     const names = [...new Set(resolution.values.map(nameIn).filter((n): n is string => n !== null))];
     if (resolution.closed && names.length > 0) {
-      for (const name of names) this.table(at, name, access, route === 'open-sql' ? 'dynamic-sql' : route);
+      for (const name of names) this.table(at, name, access, route === 'open-sql' ? 'dynamic-sql' : route, {}, database);
       return;
     }
     this.unresolved.push({
@@ -968,7 +986,7 @@ class Sink {
     for (const name of names) {
       this.table(at, name, access, route === 'open-sql' ? 'dynamic-sql' : route, {
         possibleTargetOf: expression.trim().toUpperCase(),
-      });
+      }, database);
     }
   }
 }
@@ -1058,11 +1076,13 @@ function sqlCteNames(bare: string): Set<string> {
 }
 
 /** The SQL text an ADBC call executes, read for the tables it names (R13b a). */
-function readSqlText(sql: string, at: Anchor, sink: Sink, possibleTargetOf?: string, route: DependencyRoute = 'adbc'): void {
+function readSqlText(sql: string, at: Anchor, sink: Sink, possibleTargetOf?: string, route: DependencyRoute = 'adbc', written?: ReadonlyMap<string, ReadonlyArray<string | null>>): void {
+  /** How often a table was read so far, for the schema its place in the block wrote (`written`). */
+  const seen = new Map<string, number>();
   const s = sql.replace(/\s+/g, ' ').trim();
   const bare = maskSqlLiterals(s);
   const cte = sqlCteNames(bare);
-  const found: Array<{ raw: string; access: DependencyAccess }> = [];
+  const found: Array<{ raw: string; access: DependencyAccess; listed?: boolean }> = [];
   const write = /^(?:UPDATE|INSERT\s+INTO|DELETE\s+FROM|DELETE|UPSERT|REPLACE|MERGE\s+INTO)\s+([^\s(]+)/i.exec(bare);
   if (write) found.push({ raw: write[1], access: 'write' });
   // A data-modifying statement reads as well as writes: `INSERT INTO ZCACHE
@@ -1077,10 +1097,10 @@ function readSqlText(sql: string, at: Anchor, sink: Sink, possibleTargetOf?: str
   // `FROM MSEG M, MKPF K`: the join written as a list (from 3.9.0).
   if (sink.readsSchemas) {
     for (const list of sources.matchAll(/\bFROM\s+[^\s,()]+(?:\s+(?:AS\s+)?\w+)?((?:\s*,\s*[^\s,()]+(?:\s+(?:AS\s+)?\w+)?)+)/gi)) {
-      for (const m of list[1].matchAll(/,\s*([^\s,()]+)/g)) found.push({ raw: m[1], access: 'read' });
+      for (const m of list[1].matchAll(/,\s*([^\s,()]+)/g)) found.push({ raw: m[1], access: 'read', listed: true });
     }
   }
-  for (const { raw, access } of found) {
+  for (const { raw, access, listed } of found) {
     if (cte.has(raw.replace(/["';]/g, '').toUpperCase())) continue;
     const name = raw.replace(/["';]/g, '').split('.').pop() ?? '';
     if (name.includes(EMBEDDED) || !/^[A-Z_/][A-Z0-9_/]+$/i.test(name)) {
@@ -1095,8 +1115,14 @@ function readSqlText(sql: string, at: Anchor, sink: Sink, possibleTargetOf?: str
       });
       continue;
     }
-    const schema = sink.readsSchemas ? foreignSchema(raw) : null;
-    sink.table(at, name, access, route, { ...(possibleTargetOf ? { possibleTargetOf } : {}), ...(schema ? { schema } : {}) });
+    let schema = sink.readsSchemas ? foreignSchema(raw) : null;
+    if (written && !listed && !raw.includes('.')) {
+      const nth = seen.get(name.toUpperCase()) ?? 0;
+      seen.set(name.toUpperCase(), nth + 1);
+      schema = written.get(name.toUpperCase())?.[nth] ?? null;
+    }
+    // From 3.9.0: a name in SQL text is a table; the program's variables stand there as `:x`.
+    sink.table(at, name, access, route, { ...(possibleTargetOf ? { possibleTargetOf } : {}), ...(schema ? { schema } : {}) }, sink.readsSchemas);
   }
 }
 
@@ -1118,7 +1144,7 @@ function readNativeBlock(ctx: Context, head: number, native: Set<number>, sink: 
   const first = ctx.statements[head + 1];
   // A cursor: `OPEN c FOR SELECT …`, `DECLARE c CURSOR FOR SELECT …`.
   const sql = parts.join('.').replace(/^\s*(?:OPEN|DECLARE)\s+\w+\s+(?:CURSOR\s+)?FOR\s+/i, '');
-  readSqlText(sql, { statement: head + 1, line: first.line, snippet: parts.join('.') }, sink, undefined, 'open-sql');
+  readSqlText(sql, { statement: head + 1, line: first.line, snippet: parts.join('.') }, sink, undefined, 'open-sql', ctx.schemas?.at(ctx.statements[head].line));
 }
 
 function readAdbc(text: string, code: string, at: Anchor, sink: Sink, ctx: Context): void {

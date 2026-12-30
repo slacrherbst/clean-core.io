@@ -8,10 +8,13 @@
  *
  * Where the source cannot settle a risk, the reading says nothing rather than something wrong: a check found
  * anywhere it could count silences the finding, and the text says "in this source" where a check may stand outside.
+ * Only an `IF` that provably lets the empty table through to the read does not count (`letsEmptyThrough`). A lock counts
+ * for the whole program: which tables a lock object covers stands in the dictionary, not in the source, and the lock on
+ * a document's header is how its items are protected.
  *
  * Pure: imports only within `lib/engine4/`. On the product path from engine 3.9.0 (`lib/abap/construct-findings.ts`).
  */
-import { enclosingBlocks, type BlockTree } from './blocks';
+import { enclosingBlocks, type Block, type BlockTree } from './blocks';
 import type { CallEdge } from './calls';
 import { isCustomerName } from './conventions';
 import type { Effect, EffectSummary } from './effects';
@@ -32,7 +35,7 @@ export const RISKS: Readonly<Record<RiskSubject, SubjectText>> = {
     'The read runs once for every pass of the loop, here or in the routine the loop calls, so the run time grows with the number of rows.',
     'Read all rows once before the loop — with a join, or with the keys of the table — and take them from an internal table inside it.'),
   'all-entries': risk('High', 'FOR ALL ENTRIES without a check for an empty table',
-    'When the driver table is empty, the database ignores every condition that uses it and can return the whole table. No check for that was found in this source.',
+    'When the driver table is empty, the database ignores every condition that uses it and can return the whole table. No check that keeps an empty table from this read was found in this source.',
     'Run the read only when the driver table is not empty (IF … IS NOT INITIAL), or replace it with a join.'),
   'any-rows': risk('Low', 'UP TO n ROWS without ORDER BY',
     'Which rows come back is not defined without ORDER BY: the same data can give another result after an upgrade, a new index or a move of the database.',
@@ -110,6 +113,8 @@ class Reading {
   readonly routineOf = new Map<number, string>();
   readonly edgesAt = new Map<number, CallEdge[]>();
   readonly callersOf = new Map<string, CallEdge[]>();
+  /** The `IF` block a statement opens. */
+  readonly ifAt = new Map<number, Block>();
 
   constructor(readonly s: RiskSource) {
     this.units = s.list.map((x) => (x.context === 'native' ? [] : unitsOf(x.tokens)));
@@ -119,6 +124,7 @@ class Reading {
       const routine = [...enclosingBlocks(s.tree, x.index)].reverse().find((b) => keyOfBlock.has(b.id));
       this.routineOf.set(x.index, routine ? keyOfBlock.get(routine.id)! : 'PROGRAM');
     }
+    for (const b of s.tree.blocks) if (b.kind === 'if' && b.opener !== null) this.ifAt.set(b.opener, b);
     for (const e of s.effects.graph.edges) {
       push(this.edgesAt, e.statement, e);
       if (e.to) push(this.callersOf, e.to, e);
@@ -165,15 +171,68 @@ function testsRows(r: Reading, i: number, name: string): boolean {
   return !!count && r.s.list.some((x) => x.index > i && CONDITIONS.has(x.kind) && r.u(x.index).includes(count));
 }
 
-/** `SELECT … INTO TABLE t`, `READ TABLE t` followed by a condition on SY-SUBRC: the program knows whether rows came. */
-function resultTested(r: Reading, i: number, name: string): boolean {
+/**
+ * `SELECT … INTO TABLE t`, `READ TABLE t` followed by a condition on SY-SUBRC: the program knows whether rows came to
+ * the read at `at`. A read that only takes `t` as its own driver table says nothing about the rows of `t`.
+ */
+function resultTested(r: Reading, i: number, name: string, at: number): boolean {
   const s = r.s.list[i];
-  if (!(s.kind === 'Select' || s.kind === 'ReadTable') || !r.u(i).includes(name)) return false;
+  if (!(s.kind === 'Select' || s.kind === 'ReadTable') || !r.u(i).some((x, k, u) => x === name && !(u[k - 1] === 'IN' && u[k - 2] === 'ENTRIES') && !(u[k - 1] === '@' && u[k - 2] === 'IN'))) return false;
   for (let k = i + 1; k < r.s.list.length && r.routineOf.get(k) === r.routineOf.get(i); k++) {
-    if (CONDITIONS.has(r.s.list[k].kind) && r.u(k).some((x) => x === 'SY-SUBRC' || x === 'SY-DBCNT')) return true;
+    if (CONDITIONS.has(r.s.list[k].kind) && r.u(k).some((x) => x === 'SY-SUBRC' || x === 'SY-DBCNT') && !letsEmptyThrough(r, k, name, at, true)) return true;
     if (READS.has(r.s.list[k].kind) || r.s.list[k].kind === 'ReadTable') return false;
   }
   return false;
+}
+
+/** What one comparison is when `name` has no rows: `never` true, `always` true, or open. `afterRead`: SY-SUBRC and SY-DBCNT tell it too. */
+function whenEmpty(test: string, name: string, afterRead: boolean): 'never' | 'always' | null {
+  const rows = [`${name} IS NOT INITIAL`, `NOT ${name} IS INITIAL`, ...(afterRead ? ['SY-SUBRC = 0', 'SY-SUBRC EQ 0', 'SY-SUBRC IS INITIAL'] : [])];
+  const none = [`${name} IS INITIAL`, ...(afterRead ? ['SY-SUBRC <> 0', 'SY-SUBRC NE 0', 'SY-SUBRC IS NOT INITIAL'] : [])];
+  for (const count of [`LINES ( ${name} )`, ...(afterRead ? ['SY-DBCNT'] : [])]) {
+    rows.push(...['> 0', 'GT 0', '<> 0', 'NE 0', '>= 1', 'GE 1'].map((x) => `${count} ${x}`));
+    none.push(...['= 0', 'EQ 0', '< 1', 'LT 1'].map((x) => `${count} ${x}`));
+  }
+  return rows.includes(test) ? 'never' : none.includes(test) ? 'always' : null;
+}
+
+const LIST_OUTPUT = new Set<StatementKind>(['Write', 'Uline', 'Skip', 'NewLine', 'NewPage', 'Format', 'Position']);
+
+/** A statement that neither leaves, nor calls anything, nor can put a row into `name`: output and plain values. */
+function changesNothing(r: Reading, i: number, name: string): boolean {
+  const u = r.u(i);
+  const kind = r.s.list[i].kind;
+  if (r.s.list[i].context !== 'abap') return false;
+  if (u.includes(name)) return LIST_OUTPUT.has(kind);
+  if (LIST_OUTPUT.has(kind)) return !u.includes('(');
+  if (kind === 'Message') return !u.includes('RAISING') && (/^[SI]\d{3}$/.test(u[1] ?? '') || /^'[SI]'$/.test(u[u.indexOf('TYPE') + 1] ?? ''));
+  return (kind === 'Assignment' || kind === 'Clear') && !u.some((x) => x === '(' || /^<|->|=>/.test(x));
+}
+
+/**
+ * Does the read at `at` run with an empty table although the `IF` at `test` asks for its rows? Said only where the
+ * source settles it: the `IF` is closed before the read, on the read's own path; the branch an empty table takes — or
+ * none — leaves nothing, calls nothing and fills nothing; and no other condition stands between the two that could
+ * repeat what the `IF` found out. `IF t IS NOT INITIAL. SORT t. ENDIF. SELECT … FOR ALL ENTRIES IN t` is the case.
+ */
+function letsEmptyThrough(r: Reading, test: number, name: string, at: number, afterRead: boolean): boolean {
+  const b = r.ifAt.get(test);
+  if (!b || b.closer === null || b.last >= at || r.routineOf.get(test) !== r.routineOf.get(at)) return false;
+  const around = new Set(enclosingBlocks(r.s.tree, test).map((x) => x.id));
+  if (enclosingBlocks(r.s.tree, at).some((x) => x.id === b.id || !around.has(x.id))) return false;
+  for (let i = b.last + 1; i < at; i++) if (CONDITIONS.has(r.s.list[i].kind)) return false;
+  for (let k = 0; k < b.branches.length; k++) {
+    const head = b.branches[k].head;
+    if (head === null) return false;
+    const condition = r.s.list[head].kind === 'Else' ? '' : r.u(head).slice(1).filter((x) => x !== '[' && x !== ']' && x !== '@').join(' ');
+    const joined = !/ (?:OR|EQUIV|BETWEEN) |\(/.test(condition.split(`LINES ( ${name} )`).join(''));
+    const tests = condition.split(' AND ');
+    if (joined && tests.some((x) => whenEmpty(x, name, afterRead) === 'never')) continue;
+    const end = b.branches[k + 1]?.head ?? b.closer;
+    for (let i = head + 1; i < end; i++) if (!changesNothing(r, i, name)) return false;
+    if (tests.length === 1 && whenEmpty(condition, name, afterRead) === 'always') break;
+  }
+  return true;
 }
 
 /** Is the driver table known to have rows where statement `at` runs — checked before it, looped over, or just filled? */
@@ -186,7 +245,7 @@ function rowsKnown(r: Reading, name: string, at: number, depth = 0): boolean {
   for (const x of r.s.list) {
     if (r.unitOf[x.index] !== r.unitOf[at]) continue;
     if (local && (r.routineOf.get(x.index) !== routine || x.index >= at)) continue;
-    if (testsRows(r, x.index, name) || resultTested(r, x.index, name)) return true;
+    if ((testsRows(r, x.index, name) && !letsEmptyThrough(r, x.index, name, at, false)) || (x.index !== at && resultTested(r, x.index, name, at))) return true;
     // A row appended on every path to the read.
     if (x.index < at && r.routineOf.get(x.index) === routine && (x.kind === 'Append' || x.kind === 'Insert') && r.u(x.index).includes(name)
       && enclosingBlocks(r.s.tree, x.index).every((b) => around.has(b.id))) return true;

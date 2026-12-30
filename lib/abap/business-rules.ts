@@ -1067,7 +1067,8 @@ function readDeciding(
     const place = arms.get(at);
     const branched = condition.origin === 'if' || condition.origin === 'elseif';
     if (branched && !place) continue;
-    const conditionText = place ? place.arm.condition : condition.origin === 'check' ? afterKeyword(statement) : condition.text;
+    if (condition.when && place && known.has(placeKey('when', statement.lineStart, place.arm.condition))) continue;
+    const conditionText = place && !condition.when ? place.arm.condition : condition.origin === 'check' ? afterKeyword(statement) : condition.text;
     if (known.has(placeKey(condition.origin, statement.lineStart, conditionText))) continue;
     const arm = condition.arm;
     for (const test of condition.tests) {

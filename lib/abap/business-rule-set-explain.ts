@@ -962,7 +962,9 @@ function protectsOf(rc: RuleContext, sidesHolds: string[], sidesOtherwise: strin
     };
   }
   const holdsEnd = endingOf(sidesHolds) ?? (rc.control && sidesHolds.length + sidesOtherwise.length === 0 ? 'stop' : null);
-  const otherwiseEnd = endingOf(sidesOtherwise);
+  // 3.9.0: an arm of a CASE that compares with data. Another arm lets its own cases through as well, so WHEN OTHERS is not "every other case".
+  const among = rc.place?.arm.kind === 'when' && t?.p.origin === 'if' && rc.place.branch.arms.filter((a) => a.kind === 'when').length > 1;
+  const otherwiseEnd = among ? null : endingOf(sidesOtherwise);
   const what = (end: 'stop' | 'skip') => (end === 'stop' ? 'the program stops here' : 'the program skips the entry and takes the next');
   if (holdsEnd) {
     if (t && !t.mixed && t.op === '<>' && t.values.length > 0) {

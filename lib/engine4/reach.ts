@@ -103,6 +103,8 @@ function written(token: Token): Constant | null {
 class Conditions {
   private readonly componentNames = new Set<string>();
   private readonly count = new Map<string, number>();
+  /** The answers so far, by statement: a routine is walked again when a FORM it performs turns out not to come back. */
+  private readonly decided = new Map<number, { always: boolean; constants: string[] } | null>();
 
   constructor(private readonly list: readonly Statement[], private readonly table: SymbolTable) {
     for (const [path, names] of table.components) for (const n of names.keys()) this.componentNames.add(`${path.split('|')[0]}|${n}`);
@@ -176,8 +178,13 @@ class Conditions {
     return out;
   }
 
-  /** What the condition written in `t` always gives; the constants that decide it go to `names`. */
+  /** What the condition of statement `at`, written in `t`, always gives. */
   decide(t: readonly Token[], at: number): { always: boolean; constants: string[] } | null {
+    if (!this.decided.has(at)) this.decided.set(at, this.read(t, at));
+    return this.decided.get(at)!;
+  }
+
+  private read(t: readonly Token[], at: number): { always: boolean; constants: string[] } | null {
     let i = 0;
     type Part = { truth: Truth; names: Set<string> };
     const word = () => t[i]?.kind === 'word' ? t[i].text.toUpperCase() : '';
@@ -238,6 +245,11 @@ class Conditions {
 
   /** `CASE gc. WHEN 'A' OR 'B'.`: whether the arm runs. */
   decideWhen(selector: readonly Token[], when: readonly Token[], at: number): { always: boolean; constants: string[] } | null {
+    if (!this.decided.has(at)) this.decided.set(at, this.readWhen(selector, when, at));
+    return this.decided.get(at)!;
+  }
+
+  private readWhen(selector: readonly Token[], when: readonly Token[], at: number): { always: boolean; constants: string[] } | null {
     const a = this.operand(selector, at);
     if (!a?.name) return null;
     const names = new Set([a.name]);
@@ -293,23 +305,29 @@ function leavingOf(s: Statement, inLoop: boolean): Leaving {
 
 class Flow {
   readonly dead: Array<DeadCause | null>;
-  /** Routines (block ids) that never give control back to their caller. */
-  readonly noReturn = new Set<number>();
 
   constructor(
     private readonly list: readonly Statement[],
     private readonly tree: BlockTree,
     private readonly conditions: Conditions,
     private readonly performed: ReadonlyMap<number, number>,
-    private readonly knownNoReturn: ReadonlySet<number>,
+    /** Routines (block ids) that never give control back to their caller. */
+    private readonly noReturn: ReadonlySet<number>,
   ) {
     this.dead = new Array(list.length).fill(null);
-    for (const b of tree.blocks) {
-      if (!['form', 'method', 'function', 'module', 'event', 'program', 'enhancement'].includes(b.kind)) continue;
-      const ctx = { returns: false, loop: false };
-      const ends = this.walk(b.branches[0]?.children ?? [], ctx, b.kind === 'program');
-      if (b.kind === 'form' && ends && !ctx.returns) this.noReturn.add(b.id);
-    }
+  }
+
+  /** Every routine, once `noReturn` is complete. */
+  readAll(): this {
+    for (const b of this.tree.blocks) if (['form', 'method', 'function', 'module', 'event', 'program', 'enhancement'].includes(b.kind)) this.neverReturns(b);
+    return this;
+  }
+
+  /** Walks a routine; true when no way through it gives control back to its caller. */
+  neverReturns(b: Block): boolean {
+    const ctx = { returns: false, loop: false };
+    const ends = this.walk(b.branches[0]?.children ?? [], ctx, b.kind === 'program');
+    return !!ends && !ctx.returns;
   }
 
   private kill(node: BlockNode, cause: DeadCause): void {
@@ -348,7 +366,7 @@ class Flow {
       return d && !d.always ? { kind: 'gate', statement: i, row: s.start.row, ...d } : null;
     }
     const callee = this.performed.get(i);
-    if (callee !== undefined && this.knownNoReturn.has(callee)) return this.after(i);
+    if (callee !== undefined && this.noReturn.has(callee)) return this.after(i);
     const leaving = leavingOf(s, ctx.loop);
     if (leaving === 'routine') ctx.returns = true;
     return leaving ? this.after(i) : null;
@@ -397,6 +415,33 @@ class Flow {
     // Every arm the flow can take leaves; the message names the gate where a constant decided it.
     return taken.constants?.length ? taken : ends;
   }
+}
+
+/**
+ * The FORMs (block ids) that never give control back, through any number of FORMs that perform them: a FORM is read
+ * again whenever one it performs joins the set.
+ */
+function formsWithoutReturn(list: readonly Statement[], tree: BlockTree, conditions: Conditions, performed: ReadonlyMap<number, number>): Set<number> {
+  const out = new Set<number>();
+  const flow = new Flow(list, tree, conditions, performed, out);
+  const callers = new Map<number, Set<Block>>();
+  for (const [statement, callee] of performed) {
+    let b: Block | null = tree.blocks[tree.owner[statement]] ?? null;
+    while (b && b.kind !== 'form') b = b.parent;
+    if (b) (callers.get(callee) ?? callers.set(callee, new Set()).get(callee)!).add(b);
+  }
+  let waiting = new Set(tree.blocks.filter((b) => b.kind === 'form').reverse());
+  while (waiting.size) {
+    const next = new Set<Block>();
+    for (const b of waiting) {
+      waiting.delete(b);
+      if (out.has(b.id) || !flow.neverReturns(b)) continue;
+      out.add(b.id);
+      for (const caller of callers.get(b.id) ?? []) if (!out.has(caller.id) && !waiting.has(caller)) next.add(caller);
+    }
+    waiting = next;
+  }
+  return out;
 }
 
 /* ------------------------------------------------------------------ *
@@ -532,13 +577,7 @@ export function reach(list: readonly Statement[], tree: BlockTree, options: Reac
   const blockOf = new Map(graph.routines.map((r) => [r.key, r.block]));
   const performed = new Map<number, number>();
   for (const e of graph.edges) if (e.kind === 'perform' && e.how === 'static' && e.to) performed.set(e.statement, blockOf.get(e.to)!);
-  let flow = new Flow(list, tree, conditions, performed, new Set());
-  for (let round = 0; round < 8; round++) {
-    const next = new Flow(list, tree, conditions, performed, flow.noReturn);
-    const same = next.noReturn.size === flow.noReturn.size;
-    flow = next;
-    if (same) break;
-  }
+  const flow = new Flow(list, tree, conditions, performed, formsWithoutReturn(list, tree, conditions, performed)).readAll();
   const { unreached, openPerform } = routinesUnreached(list, tree, graph, flow.dead, options);
   return { dead: flow.dead, unreached, openPerform };
 }
