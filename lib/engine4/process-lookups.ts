@@ -1,10 +1,11 @@
 /**
  * What the process builder (`process.ts`) looks up again and again, each answered without walking the source anew: a
- * free node id, a macro's body.
+ * free node id, a macro's body, a message's type, whether an arm grades by a limit.
  *
  * Pure: imports only `./`.
  */
 import type { BlockTree } from './blocks';
+import { unitsOf } from './statement-kinds';
 import type { Statement } from './statements';
 
 /** Node ids `nd-<prefix><statement>-<slot>`: the first free slot from the one asked for. */
@@ -49,4 +50,26 @@ export class MacroBodies {
     }
     return body;
   }
+}
+
+/** The message type of a `MESSAGE` statement (`E`, `S`, …), or null. */
+export function messageType(s: Statement): string | null {
+  const u = unitsOf(s.tokens);
+  const short = /^([AEISWX])\d{3}/.exec(u[1] ?? '');
+  if (short) return short[1];
+  const ti = u.indexOf('TYPE');
+  // Only a literal says the type: `TYPE lv_type` is decided at run time (review F19).
+  if (ti > 0 && u[ti + 1]) return /^'[A-Za-z]'$/.test(u[ti + 1]) ? u[ti + 1].charAt(1).toUpperCase() : null;
+  const m = /^([AEISWX])\d{3}/.exec(u[1] ?? '');
+  return m ? m[1] : null;
+}
+
+/** A test for more or less than a limit (zero is none: it asks whether there is any), and the run's own counters. */
+const ORDERS = / (?:<=?|>=?|LT|LE|GT|GE) (?!0 )/;
+const COUNTS_THE_RUN = /\bSY-(?:TABIX|INDEX|DBCNT|SUBRC)\b|\b(?:LINES|STRLEN) ?\(/;
+const SETS_KINDS = new Set(['Assignment', 'Move', 'Add', 'Subtract', 'Perform']);
+
+/** An `IF` that asks for more or less than a limit and whose arm sets a field or performs a routine (engine 3.9.1). */
+export function gradesByLimit(condition: string, arm: readonly Statement[]): boolean {
+  return ORDERS.test(` ${condition} `) && !COUNTS_THE_RUN.test(condition) && arm.some((s) => SETS_KINDS.has(s.kind));
 }

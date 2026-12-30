@@ -10,7 +10,7 @@ import { engineReads391Apply } from './engine-reads-391-gate';
 import { sourceForEngine } from './input-hygiene';
 import { readReachability, type Unreached } from './reachability';
 import { readHeaderRules, type HeaderRuleCandidate } from './header-rules';
-import type { ValueFlow } from './deciding-conditions';
+import { meaningKey, type ValueFlow } from './deciding-conditions';
 import {
   buildProcessSkeletonFrom,
   type ProcessSkeleton,
@@ -93,7 +93,7 @@ import {
  * above another renumbers it. Across engine versions they are stable where the
  * rule is: 3.9.0 finds more rules and numbers them after those of 3.8.0, and a
  * number whose rule was folded into another stays unused, because answers are
- * recorded against `BR-nnn`.
+ * recorded against `BR-nnn`. 3.9.1 does the same with the numbers of 3.9.0.
  *
  * **One name collision, on purpose not resolved here.** 2.1 numbers *branches*
  * `BR-001…` (`control-flow.ts`), and 2.8 and the skeleton carry that number as
@@ -372,7 +372,9 @@ export function deriveBusinessRulesFrom(
   /** The engine the demo switches are read for (`readDemoSwitches`, 3.0.20 shapes 4 and 5). */
   engineVersion: string | null = APP_VERSION,
 ): BusinessRuleSet {
-  return new RuleSetBuilder(source, facts, skeleton, readDemoSwitches(source, engineVersion), engineVersion).build();
+  const demo = readDemoSwitches(source, engineVersion);
+  const before = engineReads391Apply(engineVersion) ? new RuleSetBuilder(source, facts, skeleton, demo, '3.9.0').numbers() : null;
+  return new RuleSetBuilder(source, facts, skeleton, demo, engineVersion, before).build();
 }
 
 /**
@@ -518,10 +520,18 @@ interface Occurrence extends SourceRange {
   statement?: AbapStatement;
   /** Set for condition occurrences: the text-identity key (join rule 4). */
   sameTestKey?: string;
+  /** From engine 3.9.1: the same test in other words (`a = b`, `b EQ a`) has the same key; it stands in for `sameTestKey` once the rules are numbered. */
+  meaningKey?: string;
 }
 
 /** A rule before it is written: its number, its places, and the constants whose value reaches it through a field. */
 interface NumberedGroup { number: number; group: Occurrence[]; reached: Occurrence[] }
+
+/** The numbers an earlier engine gave: the last one, and the number at each place (`placeOf`). */
+interface EarlierNumbers { last: number; at: ReadonlyMap<string, number> }
+
+const placeOf = (o: Occurrence, candidate: RuleCandidate): string =>
+  [o.origin, o.lineStart, o.origin === 'when' || o.origin === 'constant' ? candidate.subject : '', o.conditionText.replace(/\s+/g, '')].join('|').toUpperCase();
 
 interface TypeReading {
   basis: TypeBasisKind;
@@ -614,6 +624,8 @@ class RuleSetBuilder {
   /** The fixed values that reach a condition through a field (3.9.0; empty for an earlier engine). */
   private flows: ValueFlow[];
   private screenRows: ReadonlySet<number>;
+  /** From engine 3.9.1: what a condition asks, in one wording; empty before. */
+  private meanings: ReadonlyMap<string, string>;
   private program: string | null;
   private unreached: Set<string>;
   /** From engine 3.9.0: why no run reaches a line (`reachability.ts`); null before. */
@@ -631,6 +643,8 @@ class RuleSetBuilder {
     /** The demo switches of `source`, read for the engine of the derivation. */
     private demo: DemoSwitches | null,
     engineVersion: string | null,
+    /** From engine 3.9.1: the numbers of 3.9.0, which its rules keep. */
+    private earlier: EarlierNumbers | null = null,
   ) {
     this.lines = source.split(/\r?\n/);
     const text = engineReads390Apply(engineVersion) ? sourceOfFacts(facts) : undefined;
@@ -639,6 +653,7 @@ class RuleSetBuilder {
     this.constants = report.constants;
     this.flows = report.flows ?? [];
     this.screenRows = report.screenRows ?? new Set();
+    this.meanings = report.meanings ?? new Map();
     this.program = this.readProgram();
     this.index = buildIndex(facts, skeleton);
     this.unreached = new Set(skeleton.notDrawn.unreached.map((u) => u.name));
@@ -648,6 +663,19 @@ class RuleSetBuilder {
     skeleton.notDrawn.clones.forEach((group, i) => {
       for (const name of group.names) this.cloneOf.set(name, i);
     });
+  }
+
+  /** The numbers this engine gives, for a later one to keep. */
+  numbers(): EarlierNumbers {
+    const groups = this.numberedGroups(this.readOccurrences());
+    const at = new Map<string, number>();
+    for (const { number, group } of groups) {
+      for (const o of group) {
+        const place = placeOf(o, this.candidates[o.members[0]]);
+        if (!at.has(place)) at.set(place, number);
+      }
+    }
+    return { last: Math.max(0, ...groups.map((g) => g.number)), at };
   }
 
   build(): BusinessRuleSet {
@@ -813,6 +841,13 @@ class RuleSetBuilder {
           ? `when:${conditionKey(candidate.subject ?? '', renumbered)}:${conditionKey(candidate.conditionText, renumbered)}`
           : `cond:${conditionKey(candidate.conditionText, renumbered)}`;
         occurrence.sameTestKey = `${scope}|${body}`;
+        // `CASE x. WHEN 'A'.` asks what `IF x = 'A'` asks.
+        const oneValue = this.meanings.size > 0 && candidate.origin === 'when' && candidate.subject && /^'[^']*'$/.test(candidate.conditionText.trim());
+        const meaning = oneValue
+          ? `${candidate.subject!.toUpperCase()} = ${candidate.conditionText.trim()}`
+          : this.meanings.get(meaningKey(candidate.lineStart, candidate.conditionText));
+        // An entry an earlier engine numbered is never split: `sy-subrc` keeps its place in the text there.
+        if (meaning && !renumbered && (candidate.deciding || !/\bsy-subrc\b/i.test(candidate.conditionText))) occurrence.meaningKey = `any|${meaning}`;
       }
 
       byPlace.set(key, occurrence);
@@ -887,14 +922,22 @@ class RuleSetBuilder {
     const isNew = (o: Occurrence) => o.members.every((m) => this.candidates[m].deciding);
     const before = occurrences.filter((o) => !isNew(o));
     const numbered = this.numbered(this.join(before, true), this.join(before, false));
-    if (before.length === occurrences.length && !this.flows.length) return numbered.map((group, i) => ({ number: i + 1, group, reached: [] }));
-    const numberOf = new Map(numbered.flatMap((group, i) => group.flatMap((o) => o.members.map((m) => [m, i + 1] as const))));
-    let next = numbered.length;
+    if (before.length === occurrences.length && !this.flows.length && !this.earlier) return numbered.map((group, i) => ({ number: i + 1, group, reached: [] }));
+    const earlier = this.earlier;
+    const numberOf = new Map(earlier
+      ? occurrences.flatMap((o) => o.members.map((m) => [m, earlier.at.get(placeOf(o, this.candidates[o.members[0]]))] as const))
+      : numbered.flatMap((group, i) => group.flatMap((o) => o.members.map((m) => [m, i + 1] as const))));
+    let next = earlier?.last ?? numbered.length;
+    const given = new Set<number>();
+    // The numbers were given over the texts, so they do not move; the rules are joined over what the texts mean.
+    for (const o of occurrences) o.sameTestKey = o.meaningKey ?? o.sameTestKey;
     const groups = this.join(occurrences, true).map((group): NumberedGroup => {
       const numbersOf = (of: Occurrence[]) => of.flatMap((o) => o.members.flatMap((m) => numberOf.get(m) ?? []));
       const tested = numbersOf(group.filter((o) => o.origin !== 'constant'));
-      const known = tested.length ? tested : numbersOf(group);
-      return { number: known.length ? Math.min(...known) : (next += 1), group, reached: [] };
+      const known = (tested.length ? tested : numbersOf(group)).filter((n) => !given.has(n));
+      const number = known.length ? Math.min(...known) : (next += 1);
+      if (earlier) given.add(number);
+      return { number, group, reached: [] };
     });
     return groups;
   }

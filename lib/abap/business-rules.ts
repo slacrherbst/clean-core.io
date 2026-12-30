@@ -179,6 +179,8 @@ export interface BusinessRuleReport {
   flows?: ValueFlow[];
   /** From engine 3.9.0: the lines of the conditions on a screen command or a screen field — no rule about a case. */
   screenRows?: Set<number>;
+  /** From engine 3.9.1: the conditions in one wording (`meaningOf` there). */
+  meanings?: Map<string, string>;
 }
 
 /* ------------------------------------------------------------------ names */
@@ -1028,11 +1030,11 @@ export function readBusinessRulesFrom(
 
   const candidates = finish(reader.drafts);
   // The engine 4 statements and the ones here are two views of one text; without that a line proves nothing.
-  let more: Pick<BusinessRuleReport, 'flows' | 'screenRows'> = {};
+  let more: Pick<BusinessRuleReport, 'flows' | 'screenRows' | 'meanings'> = {};
   if (parsed && parsed.compat.length === statements.length && engineReads390Apply(engineVersion)) {
     const reads391 = engineReads391Apply(engineVersion);
-    const reading = decidingReading(parsed, reads391);
-    more = { flows: reading.flows, screenRows: reading.screenRows };
+    const reading = decidingReading(parsed, engineVersion);
+    more = { flows: reading.flows, screenRows: reading.screenRows, meanings: reading.meanings };
     const known = new Set(reader.drafts.map((d) => placeKey(d.origin, d.lineStart, d.conditionText)));
     candidates.push(...finish(readDeciding(reading.conditions, parsed, statements, structure, controlFlow, index, declared, known, reads391), candidates.length));
   }
@@ -1097,7 +1099,7 @@ function readDeciding(
       };
       const values = test.values.map(({ text: written, declaredAt }) => {
         // `gc_level-none` of a constant structure: the component declared on that line.
-        const component = declaredAt === null ? undefined : declared.find((c) => c.lineStart === declaredAt && written.toUpperCase().endsWith(`-${c.name}`));
+        const component = declaredAt === null ? undefined : declared.find((c) => c.lineStart === declaredAt && (written.toUpperCase().endsWith(`-${c.name}`) || written.toUpperCase().endsWith(`=>${c.name}`)));
         const valued = valueOf(classifyToken(component?.written ?? written, 0, /^['`|]/.test(written)), constants)
           ?? (component ? { literal: component.literal, values: [component.value] } : null);
         const value = valued?.values[0] ?? written;
