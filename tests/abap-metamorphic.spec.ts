@@ -791,13 +791,15 @@ test.describe('P4 — concatenation is union', () => {
         // What a run reaches is a whole-file answer too (see above). The FORM of `Z_ORDER_INTEGRITY_CHECK` is called by
         // nothing: alone the program has no event block, so the FORM is where a caller enters it and its SELECT counts;
         // behind a program that starts, from 3.9.0, it is code no run reaches, and its three tables are read once less.
+        // Not behind one that reads an include this upload lacks (the PO example): the include may perform it.
         const wholeReach = readReachability(code);
         const newlyDead = (n: number) =>
           wholeReach.at(n) !== null && (n > offset ? readReachability(codeB).at(n - offset) : readReachability(codeA).at(n)) === null;
         const lost = [...new Set(wholeReach.routines.filter((r) => newlyDead(r.lineStart)).map((r) => r.name.toUpperCase()))];
         expect(lost, `${label}: routines only the joined file leaves unreached`).toEqual(
-          (first === ORDER_INTEGRITY) !== (second === ORDER_INTEGRITY) ? ['PERFORM_SALES_AUDIT'] : [],
+          (first === ORDER_INTEGRITY) !== (second === ORDER_INTEGRITY) && !wholeReach.includeMissing ? ['PERFORM_SALES_AUDIT'] : [],
         );
+        expect(wholeReach.includeMissing, label).toBe([first, second].includes('Z_MM_PO_APPROVAL.abap'));
         for (const table of merged.values()) {
           const gone = table.lines.filter(newlyDead).length;
           table.reads -= gone;
