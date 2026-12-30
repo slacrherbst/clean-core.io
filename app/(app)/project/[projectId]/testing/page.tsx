@@ -623,6 +623,7 @@ export default function TestingSandboxPage() {
     projectId: String(projectId ?? ''),
     demo: false,
     loaded: Boolean(project),
+    runId: project?.activeRunId ?? '',
     hasSource: typeof project?.legacyCode === 'string' && project.legacyCode.trim().length > 0,
     exportedAt: typeof project?.auditMetadata?.auditPackExportedAt === 'string' ? project.auditMetadata.auditPackExportedAt : null,
   });

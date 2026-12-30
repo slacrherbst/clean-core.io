@@ -94,7 +94,9 @@ test('the tour map catches a viewer that does not load, not only a file it canno
 test('the plain wording asks once per project, scope and digest in the session, across unmounts', () => {
   const hook = read('hooks/usePlainWording.ts');
   const body = hook.slice(hook.indexOf('export function usePlainWording'));
-  expect(body).not.toMatch(/useRef/);
+  // The one ref holds what is on screen now; what was asked is never kept in one.
+  expect(body.match(/useRef\b/g)).toHaveLength(1);
+  expect(body).toContain("const latest = useRef('');");
   expect(hook.slice(0, hook.indexOf('export function usePlainWording'))).toMatch(/^const askedThisSession = new Set<string>\(\);$/m);
   expect(body).toContain('takeFirstAsk(askedThisSession, projectId, scope, digest)');
 });

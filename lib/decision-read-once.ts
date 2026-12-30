@@ -17,8 +17,10 @@ export function readDecisionOnce(
   uid: string,
   token: string,
   fetchImpl: typeof fetch = fetch,
+  /** The project's active run: a read started before a new analysis is not joined by one started after it. */
+  runId = '',
 ): Promise<DecisionReadAnswer> {
-  const key = `${uid}\u0000${projectId}`;
+  const key = `${uid}\u0000${projectId}\u0000${runId}`;
   const held = READS.get(key);
   if (held) return held;
   const read = fetchImpl(`/api/projects/${encodeURIComponent(projectId)}/decision`, { headers: { Authorization: `Bearer ${token}` } })
@@ -35,12 +37,12 @@ export function readDecisionOnce(
 }
 
 /** A decision read as the hook holds it: made for one project and one account (`uid`, `null` when none was signed in). */
-export type HeldDecisionRead = { projectId: string; uid: string | null; state: 'ready' | 'failed'; value: DecisionRead | null };
+export type HeldDecisionRead = { projectId: string; runId?: string; uid: string | null; state: 'ready' | 'failed'; value: DecisionRead | null };
 
 /**
  * The held read, only when it was made for this project and the account signed in now: a read of the previous project,
- * or one made for another account in this tab (its `canDecide` is that account's), never names this one's step.
+ * for the run before a new analysis, or one made for another account in this tab (its `canDecide` is that account's), never names this one's step.
  */
-export function ownDecisionRead(read: HeldDecisionRead | null, projectId: string, uid: string | null): HeldDecisionRead | null {
-  return read && read.projectId === projectId && read.uid === uid ? read : null;
+export function ownDecisionRead(read: HeldDecisionRead | null, projectId: string, uid: string | null, runId = ''): HeldDecisionRead | null {
+  return read && read.projectId === projectId && read.uid === uid && (read.runId ?? '') === runId ? read : null;
 }

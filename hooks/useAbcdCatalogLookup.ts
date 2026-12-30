@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { getAuthIfStarted } from '@/lib/firebase';
 import type { GradedObject, ObjectUse } from '@/lib/abap/abcd-classification';
-import { abcdClassifyObjectsKey, abcdClassifyRequestBody } from '@/lib/abcd-classify-request';
+import { abcdClassifyBatches, abcdClassifyObjectsKey, abcdClassifyRequestBody } from '@/lib/abcd-classify-request';
 import type { CatalogLookupTarget } from '@/lib/assessment-target';
 
 /**
@@ -109,7 +109,8 @@ export function useAbcdCatalogLookup(
       if (cancelled) return;
       // Without starting Auth: the demo workspace runs this before it knows
       // whether anyone is signed in (privacy policy section 7, lib/firebase-app.ts).
-      const token = await getAuthIfStarted()?.currentUser?.getIdToken();
+      // A token that could not be refreshed is retried like a missing one, and ends as 'error', never as 'loading'.
+      const token = await getAuthIfStarted()?.currentUser?.getIdToken().catch(() => undefined);
       if (!token) {
         // The auth listener elsewhere may still be initializing; that is not
         // the same as "not signed in", so this retries briefly before giving up.
@@ -121,18 +122,25 @@ export function useAbcdCatalogLookup(
         return;
       }
       try {
-        const res = await fetch('/api/abcd-classify', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
-          body: JSON.stringify(body),
-        });
+        const answers = await Promise.all(
+          abcdClassifyBatches(body).map(async (batch) => {
+            const res = await fetch('/api/abcd-classify', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+              body: JSON.stringify(batch),
+            });
+            // One refused batch is a failed lookup: a partial answer would read as a complete one.
+            if (!res.ok) throw new Error(`abcd-classify answered ${res.status}`);
+            return (await res.json()) as { grades?: Record<string, GradedObject>; noPath?: Record<string, boolean> };
+          }),
+        );
         if (cancelled) return;
-        if (!res.ok) {
-          setSettled({ key: requestKey, status: 'error', ...EMPTY });
-          return;
-        }
-        const json = (await res.json()) as { grades?: Record<string, GradedObject>; noPath?: Record<string, boolean> };
-        setSettled({ key: requestKey, status: 'ready', grades: json.grades ?? {}, noPath: json.noPath ?? {} });
+        setSettled({
+          key: requestKey,
+          status: 'ready',
+          grades: Object.assign({}, ...answers.map((a) => a.grades)),
+          noPath: Object.assign({}, ...answers.map((a) => a.noPath)),
+        });
       } catch {
         if (!cancelled) setSettled({ key: requestKey, status: 'error', ...EMPTY });
       }

@@ -75,6 +75,12 @@ export function useWorkspaceRowFacts(wanted: ReadonlyMap<string, string>): Recor
           .then((value) => {
             if (alive.current && asked.current.get(id) === key) setFacts((prev) => ({ ...prev, [id]: value }));
           })
+          .catch(() => {
+            // No token (a refresh that failed): said as not read, and asked again when the list next changes.
+            if (!alive.current || asked.current.get(id) !== key) return;
+            asked.current.delete(id);
+            setFacts((prev) => ({ ...prev, [id]: { levels: levelsOf(null), rules: rulesOf(null, null, null) } }));
+          })
           .finally(() => {
             running.current -= 1;
             if (alive.current) pump();

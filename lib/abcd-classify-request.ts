@@ -30,3 +30,15 @@ export function abcdClassifyRequestBody(objectsKey: string, edition: string | nu
     ...(engine ? { engineVersion: engine } : {}),
   };
 }
+
+/** How many objects `/api/abcd-classify` grades in one request (its MAX_OBJECTS). */
+export const ABCD_CLASSIFY_BATCH = 500;
+
+/** The body as the requests that carry it: every object is asked for, no request above the route's limit. */
+export function abcdClassifyBatches<T extends { objects: unknown[] }>(body: T): T[] {
+  const out: T[] = [];
+  for (let at = 0; at < body.objects.length; at += ABCD_CLASSIFY_BATCH) {
+    out.push({ ...body, objects: body.objects.slice(at, at + ABCD_CLASSIFY_BATCH) });
+  }
+  return out;
+}
