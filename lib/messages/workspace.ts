@@ -255,35 +255,63 @@ export const WORKSPACE_PAGE_MESSAGES = {
   // My workspace — a returning account's programs as tiles (ADR-123, mock-up direction A)
   'ws.tile.mapAfterRun': 'Map after the next run',
   'ws.analyseAnother': 'Analyze another Z program',
-  'ws.analyseAnotherShort': 'Analyze a program',
   'ws.redesignProgram': 'Re-design a program',
-  'ws.redesignPanel': 'Programs to re-design',
-  'ws.redesignPanel.lead': 'Choose a program. Re-design opens on its analysis.',
+  'ws.redesignPanel': 'Which program do you want to re-design?',
+  'ws.redesignPanel.lead': 'Re-design opens on the analysis of the program.',
   'ws.redesignPanel.none': 'Re-design starts from an analysis. Analyze a program first; it then waits here.',
   'ws.redesignPanel.notStarted': 'Not started',
   'ws.redesignPanel.open': 'Open Re-design',
-  'ws.startPanel': 'Start an analysis',
   'ws.continue': 'Continue where you left off',
-  'ws.inShort': 'In short',
   'ws.openMap': 'Open the process map',
   'ws.alsoWaiting': 'Also waiting',
-  'ws.atAGlance': 'At a glance',
-  'ws.yourPrograms': 'Your programs',
-  'ws.showAll': 'Show all',
+  'ws.yourPrograms': 'All programs',
+  'ws.showOnly': 'Show only',
+  'ws.showAll': 'Show all programs',
+  'ws.find': 'Find a program',
+  'ws.scoreAny': 'Any clean core score',
+  'ws.scoreLow': 'Below 50',
+  'ws.scoreHigh': '50 and more',
+  'ws.scoreFilter': 'Clean core score',
+  'ws.sortBy': 'Sort',
+  'ws.sortChanged': 'Last changed first',
+  'ws.sortName': 'By name',
+  'ws.noneFits': 'No program fits this choice.',
+  'ws.colProgram': 'Program',
+  'ws.colScore': 'Clean core',
+  'ws.colDecision': 'Decision',
+  'ws.colStands': 'Where it stands',
+  'ws.colChanged': 'Last change',
+  'ws.scorePending': 'Not measured yet',
+  'ws.add.title': 'Add a program',
+  'ws.add.do': 'Add a program',
+  'ws.closing.title': 'Bring the next program nobody can explain',
+  'ws.closing.key': 'With your own model key there is no limit.',
+  'ws.closing.demo': 'Look at the demo',
+  'ws.foot.private': 'Only you see your programs, and people you invite.',
+  'ws.foot.privacy': 'Privacy Policy',
+  'ws.foot.terms': 'Terms of Service',
+  'ws.foot.legal': 'Legal Notice',
+  'ws.share.lead': 'An invitation goes to one e-mail address. That person can read the program and its code until you withdraw it.',
+  'ws.run.eyebrow': 'Analysis is running',
+  'ws.run.title': 'Reading every line',
+  'ws.run.stay': 'Stay on this page until it is done: leaving it stops the analysis.',
+  'ws.run.cancel': 'Cancel the analysis',
+  'ws.run.where': 'Where it is',
+  'ws.run.here': 'Being analyzed now',
+  'ws.run.stopped': 'The analysis stopped',
+  'ws.run.retry': 'Try again',
+  'ws.run.noModel': 'Run without a model',
+  'ws.unreadable.title': 'Your projects could not be read just now.',
+  'ws.unreadable.body': 'Nothing is lost. Reload the page to try again.',
+  'ws.unreadable.reload': 'Reload',
   'ws.showAs': 'Show as',
   'ws.tiles': 'Tiles',
   'ws.list': 'List',
   'ws.kpi.all': 'Programs',
-  'ws.kpi.allNote': 'in your workspace',
   'ws.kpi.analysed': 'Analyzed',
-  'ws.kpi.analysedNote': 'all current',
   'ws.kpi.redesign': 'In re-design',
-  'ws.kpi.redesignNone': 'none under way',
   'ws.kpi.delivered': 'Signed deliveries',
-  'ws.kpi.deliveredNone': 'none yet',
-  'ws.kpi.attention': 'Needs attention',
-  'ws.kpi.attentionNote': 'code changed or not analyzed',
-  'ws.kpi.attentionNone': 'nothing waiting',
+  'ws.kpi.attention': 'Need attention',
   'ws.tile.more': 'More',
   'ws.tile.example': 'Example',
   'ws.tile.analyse': 'Analyze',
@@ -291,9 +319,7 @@ export const WORKSPACE_PAGE_MESSAGES = {
   'ws.fact.steps': 'Process map',
   'ws.fact.score': 'Clean core',
   'ws.fact.confirmed': 'Confirmed decision',
-  'ws.fact.confirmedShort': 'Confirmed',
   'ws.fact.proposed': 'Proposed decision',
-  'ws.fact.proposedShort': 'Proposed',
   'ws.fact.pending': 'Pending',
   'ws.fact.noDecision': 'Not decided',
   'ws.an.stale': 'Code changed since the analysis',
@@ -312,13 +338,10 @@ export const WORKSPACE_PAGE_MESSAGES = {
   'ws.rd.nothingBuilt': 'Nothing is built',
   'ws.rd.openDecision': 'Open the decision',
   'ws.rd.openDelivery': 'Open the delivery',
-  'ws.newTile': 'Analyze another Z program',
-  'ws.moreExamples': 'More examples',
   'ws.sharing': 'Sharing',
   'ws.portfolio': 'Many programs at once?',
   'ws.loading': 'Loading your programs…',
-  'ws.noMatch': 'No program matches this count.',
-  // My workspace — the 3.0 list (mockup s7), its sharing section and row menu
+    // My workspace — the 3.0 list (mockup s7), its sharing section and row menu
   'myWorkspace.limitReached': 'Limit reached.',
   'myWorkspace.colLevels': 'Levels',
   'myWorkspace.colRules': 'Rules confirmed',
@@ -444,46 +467,32 @@ export function withdrawSentence(email: string): string {
 /** My workspace, returning: the greeting. */
 export function wsWelcomeBack(firstName: string | null | undefined): string {
   const name = (firstName ?? '').trim();
-  return name ? `Welcome back, ${name}.` : 'Welcome back.';
+  return name ? `Welcome back, ${name}` : 'Welcome back';
 }
 
-/** "Analysed · signed 6 Nov" — the Analyse line of a tile with a signed run. */
+/** "Analyzed, signed 6 Nov 2026": the Analyse line of a tile with a signed run. */
 export function wsAnalysedOn(on: string | null): string {
-  return on ? `Analyzed · signed ${on}` : 'Analyzed · signed';
+  return on ? `Analyzed, signed ${on}` : 'Analyzed, signed';
 }
 
-/** "Design · step 1 of 6". */
+/** "Design, step 1 of 6". */
 export function wsRedesignStep(tool: string, n: number): string {
-  return `${tool} · step ${n} of 6`;
+  return `${tool}, step ${n} of 6`;
 }
 
-/** "Signed delivery · 10 Nov". */
+/** "Signed delivery, 10 Nov 2026". */
 export function wsDeliveredOn(on: string | null): string {
-  return on ? `Signed delivery · ${on}` : 'Signed delivery';
+  return on ? `Signed delivery, ${on}` : 'Signed delivery';
 }
 
 /** W5: a decision that builds nothing. */
 export function wsNotNeeded(option: string, confirmed: boolean): string {
-  return `Not needed — ${confirmed ? 'decided' : 'proposed'}: ${option}`;
+  return `Not needed, ${confirmed ? 'decided' : 'proposed'}: ${option}`;
 }
 
 /** "Continue: Testing". */
 export function wsContinue(tool: string): string {
   return `Continue: ${tool}`;
-}
-
-/** The Next step card's title. */
-export function wsNextTitle(title: string, kind: 'continue' | 'start-redesign' | 'rerun' | 'analyse', tool: string): string {
-  switch (kind) {
-    case 'continue':
-      return `${title} — Re-design at ${tool}`;
-    case 'start-redesign':
-      return `${title} — ready for Re-design`;
-    case 'rerun':
-      return `${title} — the code changed since the analysis`;
-    default:
-      return `${title} — not analyzed yet`;
-  }
 }
 
 /** The Next step card's sentence: what is done, and what comes next, in the tools' own purpose lines. */
@@ -505,45 +514,58 @@ export function wsNextBodyAnalyse(): string {
   return 'The code is uploaded. One run reads it and draws its process map.';
 }
 
-/** The Continue card's date line: "Changed 6 Nov 2026" (H-O10's list format). */
-export function wsChangedOn(date: string): string {
-  return `Changed ${date}`;
+/** The line under "All programs". */
+export function wsAllSub(changed: number): string {
+  return `Each one says where it stands and what comes next.${changed > 0 ? ` ${changed} changed in the last 7 days.` : ''}`;
 }
 
-/** The caption under the Continue card's map: "Process map · 29 steps". */
+/** Under the map of the opening card. */
 export function wsMapCaption(steps: number | null): string {
-  return steps === null ? 'Process map' : `Process map · ${wsSteps(steps)}`;
+  return steps === null ? 'The process as it stands in the code' : `The process as it stands in the code, ${wsSteps(steps)}`;
 }
 
-/** "Order fulfilment audit report — the code changed since the analysis." */
-export function wsAlsoWaiting(title: string, stale: boolean): string {
-  return stale ? `${title} — the code changed since the analysis.` : `${title} — not analyzed yet.`;
+/** Why a program stands under "Also waiting". */
+export function wsWaitingWhy(why: 'code-changed' | 'not-analysed' | { tool: string }): string {
+  if (why === 'code-changed') return 'code changed, analyze again';
+  if (why === 'not-analysed') return 'not analyzed yet';
+  return `goes on in ${why.tool}`;
 }
 
-/** "3 changed in the last 7 days". */
-export function wsChangedThisWeek(n: number): string {
-  return `${n} changed in the last 7 days`;
+/** The size of a program: "552 lines, 11 steps". */
+export function wsSize(lines: string | null, steps: number | null): string {
+  return [lines === null ? null : `${lines} lines`, steps === null ? null : wsSteps(steps)].filter(Boolean).join(', ') || 'No code yet';
 }
 
-/** The count beside "Your programs", with the filter. */
-export function wsProgramsCount(shown: number, all: number): string {
-  return shown === all ? String(all) : `${shown} of ${all}`;
+/** "38 of 100". */
+export function wsScore(score: number): string {
+  return `${score} of 100`;
 }
 
-/** "1 out of date". */
-export function wsOutOfDate(n: number): string {
-  return `${n} out of date`;
+/** "Confirmed: rebuild". */
+export function wsDecision(option: string, confirmed: boolean): string {
+  return `${confirmed ? 'Confirmed' : 'Proposed'}: ${option.charAt(0).toLowerCase()}${option.slice(1)}`;
 }
 
-/** The tools the programs in re-design stand at: "Design and Testing". */
-export function wsToolsAt(tools: readonly string[]): string {
-  return tools.length <= 1 ? (tools[0] ?? '') : `${tools.slice(0, -1).join(', ')} and ${tools[tools.length - 1]}`;
+/** The dashed card at the end of the programs. */
+export function wsAddText(examples: number, runsLeft: string): string {
+  return `Your own code or one of ${examples} examples. ${runsLeft}, the same code again is free.`;
 }
 
-/** The line under the programs: what is shared, both ways. */
-export function wsSharedLine(sharedWithYou: number, openInvitations: number | null): string {
-  const a = `Shared with you: ${sharedWithYou} ${sharedWithYou === 1 ? 'program' : 'programs'}`;
-  return openInvitations === null ? `${a}.` : `${a} · Invitations you sent: ${openInvitations} open.`;
+/** The opening card while an analysis runs. */
+export function wsRunLead(title: string, lines: string | null): string {
+  return lines ? `${title}, ${lines} lines.` : `${title}.`;
+}
+
+export function wsRunStopped(title: string): string {
+  return `The analysis of ${title} stopped.`;
+}
+
+/** The headings of the two folded lists under Sharing. */
+export function wsSharedWithMe(n: number): string {
+  return `Shared with me, ${n} ${n === 1 ? 'program' : 'programs'}`;
+}
+export function wsInvitationsSent(open: number | null): string {
+  return open === null ? 'Invitations you sent' : `Invitations you sent, ${open} open`;
 }
 
 /** The facts cell of a tile: "94 steps". */
@@ -554,12 +576,6 @@ export function wsSteps(n: number): string {
 /** The Analyse card and the start tile: what is left. */
 export function wsQuotaLine(runsLeft: string): string {
   return `${runsLeft} · the same code again is free`;
-}
-
-/** Shown only from three programs on (W10). */
-export function wsKpiLabel(kind: 'all' | 'analysed' | 'redesign' | 'delivered' | 'attention', n: number): string {
-  const name = { all: 'Programs', analysed: 'Analyzed', redesign: 'In re-design', delivered: 'Signed deliveries', attention: 'Needs attention' }[kind];
-  return `${name}: ${n}`;
 }
 
 /** What a screen reader hears for a program's map thumbnail. */

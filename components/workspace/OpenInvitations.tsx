@@ -1,10 +1,8 @@
 'use client';
 
 import React, { useCallback, useEffect, useId, useState } from 'react';
-import Link from 'next/link';
-import CcButton from '@/components/cc/Button';
 import CcMessageBox from '@/components/cc/MessageBox';
-import CcMessageStrip from '@/components/cc/MessageStrip';
+import { PlainRows, Strip, UiButton, WordLink } from '@/components/ui393';
 import { formatTextDate } from '@/lib/format';
 import {
   loadAccountOpenInvitations,
@@ -110,64 +108,43 @@ export default function OpenInvitations({
 
   return (
     <section data-open-invitations={projectId ? 'project' : 'account'} aria-labelledby={titleId}>
-      <h3
-        id={titleId}
-        className="m-0 text-[11px] font-semibold tracking-[0.08em] text-cc-ink-muted uppercase"
-      >
+      <h3 id={titleId} className={projectId ? 'm-0 text-[15px] font-bold text-cc-ink' : 'sr-only'}>
         {wt('invites.waitingTitle')}
       </h3>
       {entries.length === 0 ? (
-        <p data-open-invitations-empty="" className="mt-2 mb-0 text-[13px] font-medium text-cc-ink-muted">
-          {emptyText}
-        </p>
+        <p data-open-invitations-empty="">{emptyText}</p>
       ) : (
-        <ul className="mt-2 mb-0 flex list-none flex-col gap-2 p-0">
-          {entries.map((entry) => (
-            <li
-              key={entry.id}
-              data-open-invitation={entry.id}
-              className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-cc-row border border-cc-line bg-cc-surface px-3 py-2"
-            >
-              <span className="min-w-0 flex-1 basis-56">
-                <span data-open-invitation-email="" className="block truncate text-[13px] font-semibold text-cc-ink">
-                  {entry.email}
-                </span>
-                <span className="block text-[12px] font-medium text-cc-ink-muted">
-                  {entry.projectId && !projectId ? (
-                    <>
-                      <Link
-                        href={`/project/${entry.projectId}`}
-                        className="font-semibold text-cc-ink underline underline-offset-2"
-                      >
-                        {entry.projectName || entry.projectId}
-                      </Link>
-                      {' · '}
-                    </>
-                  ) : null}
-                  <span data-open-invitation-expires="">
-                    {wt('invites.expiresOn')} {formatTextDate(entry.expiresAt) ?? entry.expiresAt}
-                  </span>
-                </span>
+        <PlainRows
+          items={entries.map((entry) => ({
+            key: entry.id,
+            data: { 'data-open-invitation': entry.id },
+            name:
+              entry.projectId && !projectId ? (
+                <WordLink href={`/project/${encodeURIComponent(entry.projectId)}`}>{entry.projectName || entry.projectId}</WordLink>
+              ) : (
+                <span data-open-invitation-email="">{entry.email}</span>
+              ),
+            text: entry.projectId && !projectId ? <span data-open-invitation-email="">{entry.email}</span> : undefined,
+            side: (
+              <span data-open-invitation-expires="">
+                {wt('invites.expiresOn')} {formatTextDate(entry.expiresAt) ?? entry.expiresAt}
               </span>
-              <CcButton
-                variant="ghost"
-                tone="danger"
+            ),
+            action: (
+              <UiButton
+                variant="danger"
                 busy={busy === entry.id}
                 disabled={busy !== null}
                 onClick={() => setAsking(entry)}
                 data-open-invitation-withdraw={entry.id}
               >
                 {wt('invites.withdraw')}
-              </CcButton>
-            </li>
-          ))}
-        </ul>
+              </UiButton>
+            ),
+          }))}
+        />
       )}
-      {complete ? null : (
-        <p data-open-invitations-partial="" className="mt-2 mb-0 text-[13px] font-medium text-cc-ink-muted">
-          {wt('invites.partial')}
-        </p>
-      )}
+      {complete ? null : <p data-open-invitations-partial="">{wt('invites.partial')}</p>}
       <CcMessageBox
         open={asking !== null}
         title={wt('invites.withdrawTitle')}
@@ -184,11 +161,9 @@ export default function OpenInvitations({
         </p>
       </CcMessageBox>
       {error ? (
-        <div className="mt-2">
-          <CcMessageStrip state="error" announce>
-            {error}
-          </CcMessageStrip>
-        </div>
+        <Strip tone="error" announce>
+          {error}
+        </Strip>
       ) : null}
     </section>
   );

@@ -9,8 +9,9 @@ import { SIGN_IN_EVENT } from './lines';
 type Data = { [data: `data-${string}`]: string | undefined };
 
 export interface UiButtonProps extends Data {
-  /** `primary`: the one main action of a card. `secondary`: the way beside it. `ghost`: cancel and side actions. */
-  variant?: 'primary' | 'secondary' | 'ghost';
+  /** `primary`: the one main action of a card. `secondary`: the way beside it. `ghost`: cancel and side actions.
+   *  `danger`: it cannot be undone. */
+  variant?: 'primary' | 'secondary' | 'ghost' | 'danger';
   icon?: React.ReactNode;
   iconEnd?: React.ReactNode;
   /** With it the control is a link. */

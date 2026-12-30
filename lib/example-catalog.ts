@@ -60,6 +60,9 @@ export interface ExampleTiers {
   more: StarterExample[];
 }
 
+/** How many shipped examples there are, for the sentences that name the number. */
+export const exampleCount = (): number => STARTER_EXAMPLES.length;
+
 export function exampleTiers(): ExampleTiers {
   const startHere = byFile(START_HERE_FILE);
   const next = NEXT_EXAMPLES.map(({ file, goal }) => ({ example: byFile(file), goal }));
