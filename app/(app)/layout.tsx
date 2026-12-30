@@ -1,6 +1,7 @@
 'use client';
 
 import { User, RotateCw, LogOut, Settings, Shield, HelpCircle, ChevronDown, ChevronRight, Search } from 'lucide-react';
+import dynamic from 'next/dynamic';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import { getAuth } from '@/lib/firebase';
@@ -20,7 +21,6 @@ import { cn } from '@/lib/utils';
 import { PHASES } from '@/lib/workflow-steps';
 import { useUserProfile } from '@/hooks/useUserProfile';
 import { useAccountPage, useAuthWanted } from '@/hooks/useAuthWanted';
-import GlossaryChatbot from '@/components/GlossaryChatbot';
 import SapTrademarkNotice from '@/components/SapTrademarkNotice';
 import SiteFooter from '@/components/SiteFooter';
 import { LIST_WIDTH_CLASS, SHELL_WIDTH_CLASS, TOOL_WIDTH_CLASS } from '@/lib/family-frame';
@@ -39,6 +39,9 @@ import { workspaceBackHref } from '@/lib/workspace-back-href';
 import { nav } from '@/lib/messages/navigation';
 import { wt } from '@/lib/workspace-messages';
 import { useLocationSearch } from '@/lib/location-search';
+
+// The assistant brings the glossary and the engine readings: its own chunk, loaded after the page stands.
+const GlossaryChatbot = dynamic(() => import('@/components/GlossaryChatbot'), { ssr: false });
 
 
 export default function AppLayout({children}: {children: React.ReactNode}) {

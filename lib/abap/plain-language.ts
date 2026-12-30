@@ -25,7 +25,6 @@ import {
   authorizationWords, callOutcome, constantMeaning, exceptionWords, functionWords, limitWords, newTrace, readableDate, reportWords, routineWordsOf,
   tableWords, transactionWords, valueWords, variableWords, variableWordsOrUnknown, type SourceWords, type WordTrace,
 } from '../business-language/context-words';
-import { engineReads391Apply } from './engine-reads-391-gate';
 import {
   argumentDetail, callDetail, printedDetail, readDetail, screenEntryDetail, updatedFields, whereColumns, writtenFrom, type DetailWords,
 } from './step-detail';
