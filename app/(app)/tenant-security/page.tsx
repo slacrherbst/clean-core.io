@@ -30,9 +30,9 @@ export default function TenantSecurityPage() {
       </div>
 
       {/* Hero Banner */}
-      <div className="bg-cc-surface rounded-3xl p-8 sm:p-12 border border-cc-line">
+      <div className="bg-cc-surface rounded-cc-card p-8 sm:p-12 border border-cc-line">
         <div className="max-w-4xl space-y-6">
-          <div className="inline-flex items-center gap-2 bg-cc-brand-surface border border-cc-brand px-4 py-1 rounded-full text-xs font-bold text-cc-brand-strong tracking-wide uppercase">
+          <div className="inline-flex items-center gap-2 text-[13px] font-bold text-cc-accent">
             <Shield size={14} aria-hidden="true" /> Tenant Security
           </div>
           <h1 className="text-4xl sm:text-6xl font-extrabold tracking-tight leading-none text-cc-ink">
@@ -47,7 +47,7 @@ export default function TenantSecurityPage() {
       {/* Section 1: Read-Only Scope */}
       <section id="read-only-scope" className="scroll-mt-24 space-y-6">
         <div className="flex items-start gap-4">
-          <div className="w-14 h-14 rounded-2xl bg-cc-brand-surface flex items-center justify-center border border-cc-brand shrink-0">
+          <div className="w-14 h-14 rounded-cc-card bg-cc-brand-surface flex items-center justify-center border border-cc-brand shrink-0">
             <Shield className="w-7 h-7 text-cc-brand-strong" aria-hidden="true" />
           </div>
           <div>
@@ -56,7 +56,7 @@ export default function TenantSecurityPage() {
           </div>
         </div>
 
-        <div className="bg-cc-surface border border-cc-line rounded-3xl p-6 sm:p-8 space-y-5">
+        <div className="bg-cc-surface border border-cc-line rounded-cc-card p-6 sm:p-8 space-y-5">
           <p className="text-cc-ink leading-relaxed font-medium">
             Every tenant connection is strictly limited to a <strong>connection check and read-only OData metadata requests</strong>, each one started by you: only structural information is read — a service&apos;s $metadata — never a record, a field value or a count. Generated code is never run against your system: running generated tests against a tenant is a locked path, and they run only against mocks in the isolated test runner. Clean-Core.io never writes, modifies, or deletes any data on your S/4HANA system.
           </p>
@@ -93,7 +93,7 @@ export default function TenantSecurityPage() {
       {/* Section 2: Stateless Processing */}
       <section id="stateless-processing" className="scroll-mt-24 space-y-6">
         <div className="flex items-start gap-4">
-          <div className="w-14 h-14 rounded-2xl bg-cc-brand-surface flex items-center justify-center border border-cc-brand shrink-0">
+          <div className="w-14 h-14 rounded-cc-card bg-cc-brand-surface flex items-center justify-center border border-cc-brand shrink-0">
             <ShieldCheck className="w-7 h-7 text-cc-brand-strong" aria-hidden="true" />
           </div>
           <div>
@@ -102,7 +102,7 @@ export default function TenantSecurityPage() {
           </div>
         </div>
 
-        <div className="bg-cc-surface border border-cc-line rounded-3xl p-6 sm:p-8 space-y-5">
+        <div className="bg-cc-surface border border-cc-line rounded-cc-card p-6 sm:p-8 space-y-5">
           <p className="text-cc-ink leading-relaxed font-medium">
             Your connection credentials are encrypted using AES-256-GCM and stored securely on Google Cloud Platform in Europe (completely blocked from direct client SDK access). No business data is retrieved from your S/4HANA tenant; the service metadata that is read is processed transiently and never persisted, cached, or logged on our servers. Uploaded code files are stored in your encrypted, user-isolated project workspace, which you can permanently delete at any time.
           </p>
@@ -140,7 +140,7 @@ export default function TenantSecurityPage() {
       {/* Section 3: Admin Onboarding Gate */}
       <section id="admin-onboarding-gate" className="scroll-mt-24 space-y-6">
         <div className="flex items-start gap-4">
-          <div className="w-14 h-14 rounded-2xl bg-cc-brand-surface flex items-center justify-center border border-cc-brand shrink-0">
+          <div className="w-14 h-14 rounded-cc-card bg-cc-brand-surface flex items-center justify-center border border-cc-brand shrink-0">
             <Users className="w-7 h-7 text-cc-brand-strong" aria-hidden="true" />
           </div>
           <div>
@@ -149,7 +149,7 @@ export default function TenantSecurityPage() {
           </div>
         </div>
 
-        <div className="bg-cc-surface border border-cc-line rounded-3xl p-6 sm:p-8 space-y-5">
+        <div className="bg-cc-surface border border-cc-line rounded-cc-card p-6 sm:p-8 space-y-5">
           <p className="text-cc-ink leading-relaxed font-medium">
             To prevent misuse during the Free Community Edition, <strong>every tenant connection request is manually reviewed and approved</strong> by our admin team before activation. There is no self-service provisioning — this is by design.
           </p>

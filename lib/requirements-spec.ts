@@ -272,6 +272,9 @@ export interface SpecSummary {
   derivedFrom: string;
 }
 
+/** Where the requirements workspace stands, as the Design page says it. */
+export type SpecCardState = { kind: 'not-started' } | { kind: 'draft' | 'ready'; summary: SpecSummary; stale: boolean };
+
 /* ------------------------------------------------------------------ plain text */
 
 /**

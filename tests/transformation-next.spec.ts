@@ -19,7 +19,6 @@ import { traceOfFiles } from '../lib/transformation/trace-view';
 import { prepareEngineLed, assembleEngineLed } from '../lib/transformation/engine-led';
 import { generationRecordOf, type GenerationRecord } from '../lib/transformation/generation-record';
 import type { GenerationRunResult } from '../lib/transformation/orchestrator';
-import { transformationAnchors } from '../lib/page-anchors';
 
 /**
  * ROADMAP 3.5.0 (6d), ADR-129 — Transformation, next (`docs/roadmap/transformation-next-mockup.html`). Server-free:
@@ -122,7 +121,7 @@ test.describe('TF-N3 · the package by object, the code in a drawer with every l
 test.describe('TF-N4 · one table of checks; strips only for what stops the page', () => {
   const record = (activatable: boolean) =>
     ({
-      ...(generationRecordOf({ path: 'engine-led', engine: { ...storedPackage().summary, notWritten: [], empty: [] }, basis: [] }) as GenerationRecord),
+      ...(generationRecordOf({ path: 'engine-led', engine: { ...storedPackage().summary, notWritten: [], empty: [], written: storedPackage().summary.units }, basis: [] }) as GenerationRecord),
       activation: { v: 1, abaplint: '2.120.54', config: 'shipped', files: 3, paths: [], failedFiles: activatable ? 0 : 1, parserErrors: 0, syntaxErrors: activatable ? 0 : 3, unresolved: 0, unresolvedNames: [], lint: 0, activatable, stubs: [], findings: [] },
     }) as GenerationRecord;
 
@@ -160,15 +159,18 @@ test.describe('TF-N4 · one table of checks; strips only for what stops the page
 });
 
 test.describe('TF-N5 · one page for every reader, the family frame, no dead ends', () => {
-  test('no view switch, the answer card, the anchor bar, family chips only', () => {
+  test('no view switch, one opening card with the title, the sections in order, the kit only', () => {
     const page = code(PAGE);
-    expect(page).toMatch(/<StageHeader[^>]*\n?[\s\S]{0,200}view="one-page"/);
+    expect(page).toMatch(/<StageHeader opening stage="transformation"/);
+    expect(page).not.toMatch(/<StageHeader[^>]*\bview=/);
     expect(page).not.toContain('if (generating) return (');
     expect(page).toContain('<GenerationChain');
     const obj = code(OBJECT_PAGE);
-    expect(obj).toContain('<AnswerCard');
-    expect(obj).toContain('<PageAnchorBar');
-    for (const id of ['tf-flow', 'tf-open', 'tf-package', 'tf-checks', 'tf-trace']) expect(obj).toContain(`id="${id}"`);
+    expect(obj.match(/<Opening\b/g)?.length).toBe(1);
+    for (const old of ['<AnswerCard', '<PageAnchorBar', 'className="u3-']) expect(obj, old).not.toContain(old);
+    const order = ['tf-parts', 'tf-compare', 'tf-different', 'tf-checks', 'tf-open', 'tf-developers', 'tf-flow', 'tf-trace', 'tf-package', 'tf-made', 'tf-not-carried'].map((id) => obj.indexOf(`id="${id}"`));
+    expect(order.every((at) => at > 0), order.join()).toBe(true);
+    expect(order).toEqual([...order].sort((a, b) => a - b));
     for (const f of fs.readdirSync(path.join(ROOT, 'components/transformation'))) {
       expect(code(`components/transformation/${f}`), f).not.toContain('CcProvenanceChip');
     }
@@ -183,11 +185,5 @@ test.describe('TF-N5 · one page for every reader, the family frame, no dead end
     expect(page).not.toMatch(/>\s*Copy Code\s*</);
     const at = page.indexOf('onClick={handleCopy}');
     expect(page.slice(at - 200, at)).toContain('transformedCode.trim()');
-  });
-
-  test('the bar: Findings · Open · Package · Checks · Trace', () => {
-    const a = transformationAnchors({ findings: 19, open: 5, objects: 11, checksFailed: 0 });
-    expect(a.map((x) => x.label)).toEqual(['Findings', 'Open', 'Package', 'Checks', 'Trace']);
-    expect(a.map((x) => x.count)).toEqual(['19', '5', '11', null, '19']);
   });
 });

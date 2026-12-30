@@ -41,18 +41,22 @@ test.describe('one section header, defined once', () => {
     expect(src).not.toContain('md:text-6xl font-black');
   });
 
-  test('the eyebrow pill is defined once', () => {
+  test('the eyebrow is defined once, and it is the line the tools use', () => {
     const src = read('app/page.tsx');
-    // Roadmap 3.0.6 / DESIGN.md §1.7: 12px, weight 700, no longer 10px black.
-    const pills = (src.match(/rounded-full text-xs font-bold uppercase/g) || []).length;
-    expect(pills, 'eyebrow pill classes copied into app/page.tsx').toBe(0);
-    expect(read('components/SectionHeader.tsx')).toMatch(/rounded-full text-xs font-bold uppercase/);
+    // ADR-155 (3.9.3): a line of 13 px / 700 in the accent, as over every opening card; the uppercase pill is gone.
+    expect((src.match(/rounded-full text-xs font-bold uppercase/g) || []).length, 'an eyebrow pill is back in app/page.tsx').toBe(0);
+    expect(src, 'app/page.tsx writes an eyebrow of its own').not.toContain('data-section-eyebrow');
+    const header = read('components/SectionHeader.tsx');
+    expect((header.match(/data-section-eyebrow/g) || []).length).toBe(1);
+    expect(header).not.toMatch(/rounded-full|\buppercase\b/);
+    // One look, no knobs that make it another one.
+    expect(header).not.toMatch(/\b(align|tone)\??:/);
   });
 
   test('nothing on the landing page is heavier than 800 — DESIGN.md §1.2, §1.7', () => {
     // 900 flattens the hierarchy; with 3.0 the public pages follow the product
     // scale. Checked in the page and in the header component it owns.
-    for (const rel of ['app/page.tsx', 'components/SectionHeader.tsx', 'components/HeaderAuthButton.tsx', 'components/landing/landing-35.css']) {
+    for (const rel of ['app/page.tsx', 'components/SectionHeader.tsx', 'components/HeaderAuthButton.tsx', 'components/landing/landing-393.css', 'components/ui393/Public.tsx']) {
       expect(read(rel), `${rel} uses font-black`).not.toMatch(/\bfont-black\b/);
     }
   });
@@ -128,9 +132,9 @@ test.describe('every section heading renders identically', () => {
     expect(german, 'German on the English landing page').toEqual([]);
   });
 
-  // 01.10.2026: the leads hung at the left edge under centred titles — an unlayered
-  // `.lp3 p { margin: 0 }` beat Tailwind's layered `mx-auto`. Same centre, measured.
-  test('each lead sits centred under its heading', async ({ page }) => {
+  // 01.10.2026: the leads hung at the left edge under centred titles. Since 3.9.3 (ADR-155) heading and lead both
+  // start at the left edge of the one content width: same edge, measured, for every section and every row of cards.
+  test('eyebrow, heading, lead and content share one left edge', async ({ page }) => {
     await page.setViewportSize({ width: 1440, height: 1000 });
     await page.goto('/');
     await page.waitForLoadState('domcontentloaded');
@@ -139,11 +143,22 @@ test.describe('every section heading renders identically', () => {
       els.map((lead) => {
         const h = lead.previousElementSibling!.getBoundingClientRect();
         const l = lead.getBoundingClientRect();
-        return { title: lead.previousElementSibling!.textContent?.slice(0, 40), off: Math.round(Math.abs((h.left + h.right) / 2 - (l.left + l.right) / 2)) };
+        return { title: lead.previousElementSibling!.textContent?.slice(0, 40), off: Math.round(Math.abs(h.left - l.left)) };
       }),
     );
     expect(offsets.length, 'no leads found').toBeGreaterThan(3);
-    expect(offsets.filter((o) => o.off > 2), 'leads off the heading centre').toEqual([]);
+    expect(offsets.filter((o) => o.off > 1), 'leads off the heading edge').toEqual([]);
+
+    // One content width for all rows (until 3.9.3 there were four: 1100, 1120, 1160 and 1200).
+    const rows = await page.locator('main .lp-sec > *').evaluateAll((els) =>
+      els
+        .map((el) => ({ row: `${el.tagName.toLowerCase()}.${el.className}`.slice(0, 60), r: el.getBoundingClientRect() }))
+        .filter(({ r }) => r.width > 0)
+        .map(({ row, r }) => ({ row, left: Math.round(r.left), right: Math.round(r.right) })),
+    );
+    expect(rows.length).toBeGreaterThan(10);
+    expect([...new Set(rows.map((r) => r.left))], `rows start at different edges:\n${rows.map((r) => `${r.row} ${r.left}`).join('\n')}`).toHaveLength(1);
+    expect(new Set(rows.map((r) => r.right)).size, `rows end at different edges:\n${rows.map((r) => `${r.row} ${r.right}`).join('\n')}`).toBe(1);
   });
 });
 
@@ -257,7 +272,7 @@ test.describe('the page does not scroll sideways', () => {
       const loading = await measureOverflow(page, width);
       await page
         .locator('header')
-        .getByRole('link', { name: /^Sign in$/ })
+        .locator('[data-header-start]')
         .waitFor({ state: 'visible', timeout: 20_000 });
       const settled = await measureOverflow(page, width);
 

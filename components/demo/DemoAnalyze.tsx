@@ -1,120 +1,172 @@
 'use client';
 
-import React, { useMemo, useState } from 'react';
-import Link from 'next/link';
-import CcMessageStrip from '@/components/cc/MessageStrip';
-import AnalysisAnswer from '@/components/analyze/AnalysisAnswer';
-import EvidenceFindingsTable, { AnalyzeAnchorBar, openSourceLine, type LevelLookup } from '@/components/analyze/EvidenceFindingsTable';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import AnalyzeEndings from '@/components/analyze/AnalyzeEndings';
+import EvidenceFindingsTable, { type LevelLookup } from '@/components/analyze/EvidenceFindingsTable';
 import CleanCoreScoreDialog from '@/components/analyze/CleanCoreScoreDialog';
-import RouteCard from '@/components/analyze/RouteCard';
-import FoldedSection, { FoldedPart } from '@/components/analyze/FoldedSection';
-import NotDeterminedSide, { type OpenItem } from '@/components/analyze/NotDeterminedSide';
-import UnassessedConstructs from '@/components/analyze/UnassessedConstructs';
-import MissingDependencyPrompt from '@/components/analyze/MissingDependencyPrompt';
-import CoverageVerdict from '@/components/analyze/CoverageVerdict';
+import { EditionRule, ScoreDeductions, ScoreScale } from '@/components/analyze/CleanCoreScoreSection';
 import ConstructFindings from '@/components/analyze/ConstructFindings';
+import CoverageVerdict from '@/components/analyze/CoverageVerdict';
+import { FoldedPart } from '@/components/analyze/FoldedSection';
+import ItTouches from '@/components/analyze/ItTouches';
+import MissingDependencyPrompt from '@/components/analyze/MissingDependencyPrompt';
+import NotDeterminedSide, { type OpenItem } from '@/components/analyze/NotDeterminedSide';
+import RouteCard from '@/components/analyze/RouteCard';
+import UnassessedConstructs from '@/components/analyze/UnassessedConstructs';
+import BusinessView from '@/components/analyze/view/BusinessView';
+import ItView from '@/components/analyze/view/ItView';
+import ManagementView from '@/components/analyze/view/ManagementView';
+import DemoMap from '@/components/demo/DemoMap';
+import DemoWalkThrough from '@/components/demo/DemoWalkThrough';
 import ReviewTasks, { reviewTasksTitle } from '@/components/ReviewTasks';
-import { countFindings, groupEvidenceFindings, shortRoute } from '@/components/analyze/analysis-answer';
-import { accessUseOfKind, findingRows, levelFacetCounts } from '@/lib/findings-view';
-import { missingParts, statementsRead } from '@/lib/run-readings';
-import { routeDrivers } from '@/lib/abap/extensibility-router';
-import { gradeKey, type CloudReadinessGrade } from '@/lib/abap/abcd-classification';
-import type { EvidenceFinding } from '@/lib/abap/evidence-model';
-import { coverageCaveat } from '@/lib/abap/coverage';
-import { deriveReviewTasks } from '@/lib/abap/review-tasks';
+import StageFrame from '@/components/StageFrame';
+import StageHeader from '@/components/StageHeader';
+import { Actions, jumpTo, showLines, SourceDialog, UiButton } from '@/components/ui393';
+import { DdicTypesCard } from '@/components/workspace/ItAnswers';
+import OpenQuestions from '@/components/workspace/OpenQuestions';
+import type { TourMove } from '@/components/workspace/ProcessTour';
+import StandardTouchCard from '@/components/workspace/StandardTouchCard';
+import { gradeKey } from '@/lib/abap/abcd-classification';
 import { buildClassModel } from '@/lib/abap/class-model-resolver';
+import { coverageCaveat } from '@/lib/abap/coverage';
+import { routeDrivers } from '@/lib/abap/extensibility-router';
 import { detectFindings, summarize } from '@/lib/abap/findings-detector';
-import { sapNamesForDisplay } from '@/lib/sap-naming';
-import { scoreBand } from '@/lib/clean-core-score';
+import { deriveReviewTasks } from '@/lib/abap/review-tasks';
+import { analyzeLinesFromHash } from '@/lib/analyze-entry';
+import { BUSINESS_MAP_ID } from '@/lib/business-layers';
+import type { DemoAnalyzeData } from '@/lib/demo-analyze';
+import { DEMO_END_ROUTE } from '@/lib/demo-guide';
+import { DEMO_ROUTE } from '@/lib/demo-marks';
+import { accessUseOfKind } from '@/lib/findings-view';
+import { useBrowserReady } from '@/hooks/useBrowserReady';
+import { useFollowHash } from '@/hooks/useFollowHash';
+import { stageViewOf, useLocationSearch } from '@/lib/location-search';
 import { catalogForReader } from '@/lib/messages/demo';
-import { APP_VERSION } from '@/lib/version';
-import type { DemoProject } from '@/lib/demo-project';
-import { countSourceLines } from '@/lib/source-lines';
+import { DECIDE_NOTE } from '@/lib/next-step-rule';
+import type { MapSpotlight } from '@/lib/process-map-spotlight';
 import { demoRedesignHref } from '@/lib/redesign';
+import { sapNamesForDisplay, TARGET_EDITION_NAMES } from '@/lib/sap-naming';
+import { otherEditionFigure } from '@/lib/score-hero';
+import { APP_VERSION } from '@/lib/version';
+import { walkedAll, wt } from '@/lib/workspace-messages';
 
 /**
- * The demo's Analyze stage — the object page a real project's Analyze stage
- * shows (proposal A, owner decision 01.10.2026), on the same components:
- * the Clean Core Score as the hero with its deductions and four facets
- * (`AnalysisAnswer`, ADR-093 — "Demo — never signed" where a project names its
- * signed run), Look here first, Where in the program with its source panel,
- * Findings by kind (`EvidenceFindingsTable`), the route and what was not
- * determined in the side column, and the folds below. Every figure comes from `lib/demo-project.ts`, which ran the engine of
- * this release over the example on the server, and is derived here exactly as
- * `app/(app)/project/[projectId]/analyze/page.tsx` derives it for a signed run
- * without a narrative.
- *
- * Where the real page shows the model's part — the narrative, the business
- * value assessment, the modernisation strategy — the demo says that it stops
- * where the model begins. It makes no model call and writes no model text.
+ * Analyze in the demo (3.9.3): the product's own three views on the example the engine read (`lib/demo-analyze.ts`).
+ * One page, the view in the address, as in a project. It opens for anyone: no account, no model, no write, and nothing
+ * is kept in the browser. What needs an account opens "Sign in to do this".
  */
-
-/** Where the demo stops: said in place of what a model writes in a real run. */
-function DemoStops({ what }: { what: string }) {
+export default function DemoAnalyze({ data }: { data: DemoAnalyzeData }) {
+  const view = stageViewOf(useLocationSearch());
+  const ready = useBrowserReady();
+  useFollowHash();
   return (
-    <CcMessageStrip state="neutral" headline="The demo stops where the model begins.">
-      {what} comes from a model in a real run. The demo calls none and never fakes one.
-    </CcMessageStrip>
+    <StageFrame stage="analyze" className="cc" data-testid="demo-stage-analyze" data-demo-ready={ready ? 'true' : 'false'} data-demo-analyze={view} {...{ [`data-analyze-${view}`]: 'ready' }}>
+      <StageHeader opening stage="analyze" tools={{ steps: data.rail, base: DEMO_ROUTE }} projectName={data.title} />
+      {view === 'it' ? <It data={data} /> : view === 'management' ? <Management data={data} /> : <Business data={data} />}
+      <SourceDialog source={data.source} fileName={data.fileName} />
+    </StageFrame>
   );
 }
 
-export default function DemoAnalyze({ demo }: { demo: DemoProject }) {
-  const a = demo.analyze;
-  const source = a.source;
-  const fileName = demo.sourceFile;
-  const route = demo.design.recommendedRoute;
-  const [scoreOpen, setScoreOpen] = useState(false);
+function Business({ data }: { data: DemoAnalyzeData }) {
+  const [walking, setWalking] = useState(false);
+  const [move, setMove] = useState<TourMove | null>(null);
+  const [walked, setWalked] = useState<number | null>(null);
+  const [lit, setLit] = useState<MapSpotlight | null>(null);
+  const walk = useCallback(() => {
+    setWalking(true);
+    jumpTo(BUSINESS_MAP_ID);
+  }, []);
+  const onMove = useCallback((next: TourMove | null) => {
+    setMove(next);
+    if (next?.end) setWalked(next.total);
+  }, []);
+  // The focus comes back to the button that started the walk.
+  const was = useRef(false);
+  useEffect(() => {
+    if (was.current && !walking) window.requestAnimationFrame(() => document.querySelector<HTMLElement>('[data-analyze-walk]')?.focus());
+    was.current = walking;
+  }, [walking]);
+  const light = useCallback((next: MapSpotlight | null) => {
+    setLit(next);
+    if (next) document.getElementById(BUSINESS_MAP_ID)?.scrollIntoView({ block: 'start', behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
+  }, []);
+  return (
+    <BusinessView
+      title={data.title}
+      state="ready"
+      reading={data.reading}
+      source={data.source}
+      engineVersion={APP_VERSION}
+      model={data.processMap}
+      walk={{ label: walked === null ? wt('abiz.walk') : wt('abiz.walkAgain'), onWalk: walk, done: walked === null ? null : walkedAll(walked), again: walked !== null }}
+      touring={walking}
+      here={move?.station ? { nodeId: move.station.id, line: move.station.anchor?.lineStart ?? null } : null}
+      lit={lit?.key ?? null}
+      onLight={light}
+      redesign={{ href: demoRedesignHref() }}
+      shareHref={`${DEMO_ROUTE}/delivery`}
+      designQuestionsHref={`${DEMO_ROUTE}/design`}
+      otherHref={DEMO_END_ROUTE}
+      map={
+        <div id={BUSINESS_MAP_ID} data-analyze-map="" data-shot="analyze-map" className="scroll-mt-20">
+          {walking ? (
+            <DemoWalkThrough
+              model={data.processMap}
+              source={data.source}
+              designHref={`${DEMO_ROUTE}/design`}
+              open
+              onOpenChange={setWalking}
+              onMove={onMove}
+              endings={<AnalyzeEndings variant="compact" owner rules={data.reading.rules.length} designHref={demoRedesignHref()} anotherHref={DEMO_END_ROUTE} />}
+            />
+          ) : (
+            <DemoMap model={data.processMap} source={data.source} catalogTarget={data.catalogTarget} spotlight={lit} onClearSpotlight={() => setLit(null)} onWalk={walk} />
+          )}
+        </div>
+      }
+    />
+  );
+}
 
-  const findingCounts = useMemo(() => countFindings(groupEvidenceFindings(a.findings)), [a.findings]);
-  const rows = useMemo(() => findingRows(a.findings), [a.findings]);
-  const sourceLines = countSourceLines(source ?? '');
+const NO_MODEL = 'A language model writes this summary in a project of your own, beside the findings. The demo calls none and shows no made-up text.';
 
-  // The levels the server looked up, read as the real page reads its lookup.
+function It({ data }: { data: DemoAnalyzeData }) {
+  const [explained, setExplained] = useState(false);
+  const [atLine, setAtLine] = useState<number | null>(null);
+  const { it, source, fileName, deployment, score, breakdown, findings, design } = data;
+
+  // `#L42`: the code explorer at that line, as on a project.
+  useEffect(() => {
+    const read = () => {
+      const lines = analyzeLinesFromHash(window.location.hash);
+      if (!lines) return;
+      setAtLine(lines.lineStart);
+      window.requestAnimationFrame(() => jumpTo('read-the-code'));
+    };
+    read();
+    window.addEventListener('hashchange', read);
+    return () => window.removeEventListener('hashchange', read);
+  }, []);
+
   const levels: LevelLookup = useMemo(
-    () => ({
-      status: 'ready',
-      of: (f: EvidenceFinding): CloudReadinessGrade | null =>
-        f.objectName ? (a.levels[gradeKey(f.objectName.trim().toUpperCase(), accessUseOfKind(f.kind))] ?? 'Unknown') : null,
-    }),
-    [a.levels],
+    () => ({ status: 'ready', of: (f) => (f.objectName ? data.levels[gradeKey(f.objectName.trim().toUpperCase(), accessUseOfKind(f.kind))] ?? 'Unknown' : null) }),
+    [data.levels],
   );
-  // The real page's facet rule: statements and no-object findings are not Unknown.
-  const levelFacet = useMemo(() => ({ status: 'ready' as const, ...levelFacetCounts(rows, levels.of) }), [rows, levels]);
-
-  const notAssessedItems = useMemo(
-    () => (a.coverage?.gaps ?? []).map((g) => ({ label: g.label, count: g.count, firstLine: g.firstLine })),
-    [a.coverage],
-  );
-  // The kinds the breakdown counts as not assessed, as the real page reads them.
-  const scoreGaps = useMemo(() => (a.coverage && !a.coverage.complete ? notAssessedItems : []), [a.coverage, notAssessedItems]);
-  // The breakdown arrives at the demo's score by construction (lib/demo-project.ts checks it).
-  const pointsOfKind = useMemo(
-    () => (a.scoreBreakdown.score === a.cleanCoreScore ? (kind: string) => a.scoreBreakdown.lines.find((l) => l.kind === kind)?.points ?? 0 : undefined),
-    [a.scoreBreakdown, a.cleanCoreScore],
-  );
-
-  // The same three things the real page reads off the source in the browser.
   const { constructs, constructSummary, missingDeps } = useMemo(() => {
     const sources = [{ file: fileName, content: source }];
     const model = buildClassModel(sources);
     const detected = detectFindings(model, sources);
     return { constructs: detected, constructSummary: summarize(detected, model), missingDeps: model.missing };
   }, [source, fileName]);
-  const reviewTasks = useMemo(() => deriveReviewTasks(source), [source]);
-
-  const missing = useMemo(() => missingParts(missingDeps, a.coverage), [missingDeps, a.coverage]);
-  const statements = useMemo(() => statementsRead(source, APP_VERSION), [source]);
+  const review = useMemo(() => deriveReviewTasks(source), [source]);
+  const other = useMemo(() => otherEditionFigure(findings, breakdown.unassessedKinds, deployment, APP_VERSION), [findings, breakdown, deployment]);
 
   const openItems: OpenItem[] = [];
-  if (coverageCaveat(a.coverage)) {
-    openItems.push({
-      key: 'coverage',
-      title: 'Statements outside the engine’s checks',
-      reason: 'Nobody has judged these statements either way — they are not defects, and not cleared either.',
-      body: <UnassessedConstructs coverage={a.coverage} />,
-    });
+  if (coverageCaveat(data.coverage)) {
+    openItems.push({ key: 'coverage', title: 'Statements outside the engine’s checks', reason: 'Nobody has judged these statements either way. They are not defects, and not cleared either.', body: <UnassessedConstructs coverage={data.coverage} /> });
   }
-  if (missingDeps.length > 0) {
+  if (missingDeps.length) {
     openItems.push({
       key: 'missing-objects',
       title: `${missingDeps.length} ${missingDeps.length === 1 ? 'object' : 'objects'} the code refers to but were not supplied`,
@@ -122,127 +174,119 @@ export default function DemoAnalyze({ demo }: { demo: DemoProject }) {
       body: <MissingDependencyPrompt missing={missingDeps} />,
     });
   }
-  if (reviewTasks.counts.total > 0) {
-    openItems.push({
-      key: 'check-tasks',
-      title: reviewTasksTitle(reviewTasks.counts.total),
-      reason: 'Each one is a question, not a result: it names the line and the one step that would settle it.',
-      body: <ReviewTasks result={reviewTasks} />,
-    });
+  if (review.counts.total) {
+    openItems.push({ key: 'check-tasks', title: reviewTasksTitle(review.counts.total), reason: 'Each one is a question, not a result: it names the line and the one step that would settle it.', body: <ReviewTasks result={review} /> });
   }
-  // The business value assessment is not an Analyze answer since 02.10.2026;
-  // a real project shows it on Economics.
-  openItems.push({
-    key: 'strategy',
-    title: 'Modernisation strategy',
-    reason: 'The standardisation fit and the recommendation prose come from the narrative. The route on this page does not.',
-    body: <DemoStops what="The modernisation strategy" />,
-  });
-
-  const catalog = catalogForReader(demo.catalogVersion);
-  const band = scoreBand(a.cleanCoreScore);
 
   return (
-    <div className="space-y-6 font-sans" data-demo-analyze="" data-demo-score-band={band.key}>
-      <AnalysisAnswer
-        score={a.cleanCoreScore}
-        breakdown={a.scoreBreakdown}
-        findings={a.findings}
-        notAssessed={scoreGaps}
-        edition={demo.deployment}
-        engineVersion={APP_VERSION}
-        onExplainScore={() => setScoreOpen(true)}
-        provenance={{
-          run: null,
-          demo: true,
-          engine: APP_VERSION,
-          rules: null,
-          fileName,
-          lines: sourceLines || null,
-          catalog: catalog && catalog.includes('@') ? catalog.split(' + ')[0] : catalog,
-          target: `${demo.deployment === 'public' ? 'SAP S/4HANA Cloud Public Edition' : 'SAP Cloud ERP Private'} assumed for the demo`,
-        }}
-        findingCount={findingCounts.total}
-        missingParts={missing}
-        statements={statements}
-        levels={levelFacet}
-        route={route}
-        routeChosenByReader={false}
-        decideHref={demoRedesignHref('decide')}
-        questionsHref="/demo/workspace?view=it#not-determined"
-        rerunHref={null}
-        onOpenLine={source ? openSourceLine : undefined}
-        signedLabel="Clean Core Score of the demo"
-      />
-
-      {/* The tool's anchor bar, as on a project (ADR-091), under the score hero (ADR-093). The demo has no model summary, so no anchor for it. */}
-      <AnalyzeAnchorBar findings={a.findings} sourceLines={sourceLines} />
-
-      <EvidenceFindingsTable
-        findings={a.findings}
-        sourceLines={sourceLines}
+    <>
+      <ItView
+        data={it.view}
+        glance={it.glance}
         source={source}
-        levels={levels}
-        steps={a.processSteps}
-        notAssessed={notAssessedItems}
-        notes={a.notes ?? []}
-        pointsOf={pointsOfKind}
-        fileName={fileName}
-        sideTopLabel={`Route · ${shortRoute(route) ?? 'not determined'}`}
-        sideTop={({ openLine }) => (
-          // The same card as a signed project's, from the router's report the
-          // demo computed on the server — drivers, assumptions, confidence.
-          <RouteCard
-            route={route}
-            overridden={false}
-            targetArtifact={demo.design.targetArtifact}
-            confidence={demo.design.confidenceScore}
-            rationale={demo.design.rationale ? sapNamesForDisplay(demo.design.rationale) : null}
-            deployment={demo.deployment}
-            derived={{ drivers: routeDrivers({ findings: a.findings }, demo.deployment, APP_VERSION), assumptions: demo.design.assumptions }}
-            notRecorded={[]}
-            decideHref={demoRedesignHref('decide')}
-            openLine={openLine}
-          />
-        )}
-        sideBottom={
-          <NotDeterminedSide
-            items={openItems}
-            summary={{
-              places: scoreGaps.reduce((n, g) => n + (g.count > 0 ? g.count : 0), 0),
-              kinds: scoreGaps.length,
-              points: a.scoreBreakdown.score === a.cleanCoreScore ? a.scoreBreakdown.unassessedPoints : null,
-            }}
+        objectsState="ready"
+        atLine={atLine}
+        sequence={it.sequence}
+        risks={it.risks}
+        scoreDetail={
+          <div className="flex flex-col gap-4" data-analyze-it-provenance="">
+            <div data-analyze-score-value={String(score)}>
+              <ScoreScale score={score} />
+            </div>
+            <ScoreDeductions bare score={score} breakdown={breakdown} model={it.model} edition={deployment} signedLabel="Clean Core Score of the example" onOpenLine={showLines} questionsHref={null} rerunHref={null} />
+            <EditionRule score={score} edition={deployment} freeWrites={breakdown.freeOwnTableWrites} other={other} engine={APP_VERSION} />
+            <p className="u3-sub break-words" data-score-run="">
+              {`No signed run: a demo is never signed. Engine ${APP_VERSION}, catalog ${catalogForReader(data.catalogVersion)}, ${TARGET_EDITION_NAMES[deployment]} assumed. No model was involved.`}
+            </p>
+            <Actions>
+              <UiButton onClick={() => setExplained(true)}>How it is computed</UiButton>
+            </Actions>
+          </div>
+        }
+        findingsCount={findings.length}
+        findingsDetail={
+          <EvidenceFindingsTable
+            layout="list"
+            findings={findings}
+            sourceLines={data.lines}
+            source={source}
+            levels={levels}
+            steps={data.steps}
+            notAssessed={it.gaps}
+            notes={data.notes}
+            pointsOf={(kind) => breakdown.lines.find((l) => l.kind === kind)?.points ?? 0}
+            fileName={fileName}
           />
         }
+        objectsDetail={<ItTouches id="analyze-touch-all" title="Every object, with its statement" objects={it.objects} source={source} onOpenLine={showLines} />}
+        openCount={data.questions.open}
+        openDetail={
+          <NotDeterminedSide
+            items={openItems}
+            summary={{ places: it.gaps.reduce((n, g) => n + Math.max(0, g.count), 0), kinds: it.gaps.length, points: breakdown.unassessedPoints }}
+            questions={<OpenQuestions questions={data.questions} projectId="demo" view="it" owner={false} hasRun={false} demo />}
+          />
+        }
+        routeDetail={
+          <RouteCard
+            route={design.route}
+            overridden={false}
+            targetArtifact={design.targetArtifact}
+            confidence={design.confidence}
+            rationale={design.rationale ? sapNamesForDisplay(design.rationale) : null}
+            deployment={deployment}
+            derived={{ drivers: routeDrivers({ findings }, deployment, APP_VERSION), assumptions: design.assumptions }}
+            notRecorded={[]}
+            decideHref={demoRedesignHref('decide')}
+            openLine={showLines}
+          />
+        }
+        summary={{ mode: 'not-generated', body: <p className="m-0">{NO_MODEL}</p> }}
+        technical={
+          <div className="space-y-8">
+            <FoldedPart title="Language constructs the engine resolved" data-analysis-constructs={constructs.length}>
+              <CoverageVerdict findings={constructs} summary={constructSummary} />
+              <ConstructFindings findings={constructs} />
+            </FoldedPart>
+            <FoldedPart title="Where it touches SAP standard" data-analyze-it-standard="">
+              <div id="standard" className="scroll-mt-32">
+                <StandardTouchCard touch={it.touch} />
+              </div>
+            </FoldedPart>
+            {it.ddicTypes.length ? <DdicTypesCard groups={it.ddicTypes} /> : null}
+          </div>
+        }
+        exportMenu={
+          <UiButton account variant="secondary">
+            Export
+          </UiButton>
+        }
+        redesignHref={demoRedesignHref()}
       />
+      <CleanCoreScoreDialog open={explained} onClose={() => setExplained(false)} />
+    </>
+  );
+}
 
-      {/* Where a real run's model summary stands: folded, saying the demo has none. */}
-      <FoldedSection id="analyze-summary" data-analysis-summary="demo" title="Model summary">
-        <DemoStops what="The analysis narrative — the summary a model writes beside this evidence —" />
-      </FoldedSection>
-
-      {/* One section of technical detail, folded — as the real page draws it.
-          The complexity and criticality meters left it with ADR-093 (owner
-          decision Q3); the inventory and the data coupling are the IT view's
-          (Q4), linked from here. */}
-      <FoldedSection id="analyze-technical-detail" data-analysis-technical-detail="" title="Technical detail">
-        <FoldedPart title="Language constructs the engine resolved" data-analysis-constructs={constructs.length}>
-          <CoverageVerdict findings={constructs} summary={constructSummary} />
-          <ConstructFindings findings={constructs} />
-        </FoldedPart>
-        <FoldedPart title="Code inventory and data access">
-          <p className="m-0 cc-text-cell text-cc-ink-muted" data-analyze-objects-link="">
-            The code inventory, its modules and the tables the code reads and writes are in the IT view:{' '}
-            <Link href="/demo/workspace?view=it#it-objects" className="font-semibold text-cc-ink underline underline-offset-2">
-              Objects &amp; dependencies
-            </Link>
-            .
-          </p>
-        </FoldedPart>
-      </FoldedSection>
-
-      <CleanCoreScoreDialog open={scoreOpen} onClose={() => setScoreOpen(false)} />
-    </div>
+function Management({ data }: { data: DemoAnalyzeData }) {
+  const m = data.management;
+  return (
+    <ManagementView
+      state="ready"
+      purpose={m.purpose}
+      settles={m.settles}
+      stakes={m.stakes}
+      standard={m.standard}
+      cost={m.cost}
+      options={m.options}
+      decision={{ decided: false, answer: null, who: null }}
+      consequences={m.consequences}
+      risks={m.risks}
+      distance={m.distance}
+      needs={m.needs}
+      stillOpen={m.stillOpen}
+      next={{ href: demoRedesignHref('decide'), label: 'Decide what happens to it', note: DECIDE_NOTE, kind: 'decide' }}
+      onOnePager={() => undefined}
+    />
   );
 }

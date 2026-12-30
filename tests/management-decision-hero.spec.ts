@@ -91,15 +91,17 @@ test.describe('Management: the decision first, prominent and plain', () => {
     await page.setViewportSize({ width: 1440, height: 1000 });
     await open(page);
 
-    // One radio group of four, in the one order, nothing chosen; the analysis' indication a tag, never a choice.
-    const options = page.locator('[role="radiogroup"] [data-decide-option]');
+    // One group of four ways, in the one order; one is looked at, none is chosen. The evidence is a note, never a choice.
+    const options = page.locator('[role="group"] [data-u3-way]');
     await expect(options).toHaveCount(4);
-    expect(await options.evaluateAll((els) => els.map((el) => el.getAttribute('data-decide-option')))).toEqual(['keep', 'rebuild', 'standard', 'retire']);
-    await expect(page.locator('[data-decide-option][aria-checked="true"]')).toHaveCount(0);
+    expect(await options.evaluateAll((els) => els.map((el) => el.getAttribute('data-u3-way')))).toEqual(['keep', 'rebuild', 'standard', 'retire']);
+    await expect(page.locator('[data-u3-way][aria-pressed="true"]')).toHaveCount(1);
+    await expect(page.locator('[data-decide]')).toHaveAttribute('data-decide-choice', 'none');
+    await expect(page.locator('[data-decide-picked]')).toHaveCount(0);
     // The old decision card and its second confirmation are gone from the page.
     await expect(page.locator('[data-decision-card], [data-decision-confirm], [data-option-choose]')).toHaveCount(0);
     // Not inside any fold: the choice is the page.
-    expect(await options.first().evaluate((el) => Boolean(el.closest('[data-cc-disclosure]')))).toBe(false);
+    expect(await options.first().evaluate((el) => Boolean(el.closest('details, [data-cc-disclosure]')))).toBe(false);
     // Green belongs to proven: no option claims it.
     await expect(page.locator('[data-decide] [data-provenance="proven"]')).toHaveCount(0);
 
@@ -121,22 +123,19 @@ test.describe('Management: the decision first, prominent and plain', () => {
     await expect(page.locator('[data-decision-card]')).toHaveCount(0);
   });
 
-  test('no visible text names a source file of this product, not even in the dialog', async ({ page }) => {
+  test('no visible text names a source file of this product, folded lines included', async ({ page }) => {
     test.setTimeout(240 * 1000);
     await page.setViewportSize({ width: 1440, height: 1000 });
     await open(page);
     const shell = page.locator('[data-redesign="ready"]');
     expect(await shell.innerText()).not.toMatch(SOURCE_PATH);
 
-    await page.locator('[data-decide-option="keep"]').click();
+    await page.locator('[data-u3-way="keep"]').click();
     await page.locator('[data-decide-reason] textarea').fill('The plant keeps its own procurement process until 2028.');
-    await page.locator('[data-decide-record]').click();
-    const dialog = page.getByRole('dialog');
-    await expect(dialog).toContainText('Record: Keep?');
-    const text = await dialog.innerText();
+    await page.locator('[data-decide] details').evaluateAll((els) => els.forEach((d) => { (d as HTMLDetailsElement).open = true; }));
+    const text = await shell.innerText();
     expect(text).not.toMatch(SOURCE_PATH);
     expect(text).not.toContain('`');
-    await dialog.getByRole('button', { name: 'Cancel' }).click();
 
     // Analyze's Management view, read the same way.
     await page.goto(`/project/${ID}/analyze?view=management`, { waitUntil: 'domcontentloaded' });
@@ -147,22 +146,23 @@ test.describe('Management: the decision first, prominent and plain', () => {
     expect(mtext).not.toContain('`');
   });
 
-  test('on a phone at 390 px the options stack and nothing scrolls sideways', async ({ browser }) => {
+  test('on a phone at 390 px the ways fit and nothing scrolls sideways', async ({ browser }) => {
     test.setTimeout(240 * 1000);
     const context = await browser.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
     const page = await context.newPage();
     await open(page);
     const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
     expect(overflow, 'Decide scrolls sideways at 390 px').toBeLessThanOrEqual(0);
-    // The four options are one column, under each other.
-    const xs = await page.locator('[data-decide-option]').evaluateAll((els) =>
-      [...new Set(els.map((el) => Math.round(el.getBoundingClientRect().x)))],
-    );
-    expect(xs.length).toBe(1);
-    // A choice by tap; the bar stays in reach.
-    await page.locator('[data-decide-option="retire"]').tap();
-    await expect(page.locator('[data-decide-option="retire"]')).toHaveAttribute('aria-checked', 'true');
-    await expect(page.locator('[data-decide-bar]')).toBeVisible();
+    // The four ways stand inside the screen, each big enough to tap.
+    for (const box of await page.locator('[data-u3-way]').evaluateAll((els) => els.map((el) => { const r = el.getBoundingClientRect(); return { x: r.x, right: r.right, h: r.height }; }))) {
+      expect(box.x).toBeGreaterThanOrEqual(0);
+      expect(box.right).toBeLessThanOrEqual(390);
+      expect(box.h).toBeGreaterThanOrEqual(44);
+    }
+    // A way looked at by tap; the button that records it stands under its reasons.
+    await page.locator('[data-u3-way="retire"]').tap();
+    await expect(page.locator('[data-u3-way="retire"]')).toHaveAttribute('aria-pressed', 'true');
+    await expect(page.locator('[data-decide-record="retire"]')).toBeVisible();
 
     // Analyze's Management view on the same phone.
     await page.goto(`/project/${ID}/analyze?view=management`, { waitUntil: 'domcontentloaded' });

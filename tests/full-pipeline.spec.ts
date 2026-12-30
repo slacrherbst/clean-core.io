@@ -354,7 +354,7 @@ test.describe('Clean-Core.io End-to-End Pipeline & Safe Examples Verification', 
     await expect(page.locator('[data-design-confirm]')).toHaveCount(0);
     await page.locator('[data-design-decide]').click();
     await expect(page.locator('[data-decide-state="choosing"]')).toBeVisible({ timeout: 120_000 });
-    await page.locator('[data-decide-option="rebuild"]').click();
+    await page.locator('[data-u3-way="rebuild"]').click();
     await expect(page.locator('[data-decide-record]')).toBeEnabled({ timeout: 120_000 });
 
     // Listen for console errors during the click
@@ -363,7 +363,6 @@ test.describe('Clean-Core.io End-to-End Pipeline & Safe Examples Verification', 
     });
 
     await page.locator('[data-decide-record]').click();
-    await page.locator('[data-cc-message-box]').getByRole('button', { name: /^(Record only|Record the decision)$/ }).first().click();
     // One confirmation: the decision, its route and its record, by the signed-in account.
     await expect(page.locator('[data-decide-state="decided"][data-decide-result-option="rebuild"]')).toBeVisible({ timeout: 60000 });
     console.log('Decision recorded.');

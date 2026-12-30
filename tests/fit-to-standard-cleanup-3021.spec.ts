@@ -4,7 +4,6 @@ import path from 'path';
 import { contractOfProject } from '../lib/contract-build';
 import { contractFingerprint, contractForDisplay } from '../lib/architecture-contract';
 import { WORKSPACE_ANSWER_MESSAGES } from '../lib/messages/workspace-answers';
-import { TOUR_PLACES } from '../lib/demo-tour';
 import { workspaceLayers } from '../lib/workspace-model';
 
 /**
@@ -60,7 +59,7 @@ test('Analyze shows, asks for and exports no model "Standard Fit"', () => {
     expect(read(rel), rel).not.toMatch(/\bstandardFit\b|S\/4HANA Best Practice/);
   }
   // The generic action plan no longer promises "fully standard in S/4HANA".
-  for (const rel of ['components/tco/BusinessValuePlan.tsx', 'lib/analysis-export.ts']) {
+  for (const rel of ['lib/economics-plan.ts', 'lib/analysis-export.ts']) {
     expect(read(rel), rel).not.toMatch(/fully standard in S\/4HANA|Best Practice configuration/);
   }
 });
@@ -76,8 +75,7 @@ test('the IT table, its route and the demo card are gone; the address #standard 
     expect(fs.existsSync(path.join(ROOT, rel)), rel).toBe(false);
   }
   expect(read('components/workspace/ItAnswers.tsx')).toContain('<StandardTouchCard');
-  expect(read('components/demo/DemoWorkspaceShell.tsx')).not.toContain('data-demo-standard-fit');
-  expect((TOUR_PLACES as readonly string[]).includes('standard-fit')).toBe(false);
+  expect(read('components/demo/DemoAnalyze.tsx')).not.toContain('data-demo-standard-fit');
   const standard = workspaceLayers(null).find((l) => l.key === 'standard');
   expect(standard?.label).toBe('Where it touches SAP standard');
   expect(standard?.rows).toEqual([]);
@@ -89,7 +87,7 @@ test('the links that led into the removed table lead to what is there now', () =
   expect(signals).not.toMatch(/in the Business view\./);
   expect(signals).toMatch(/place: 'standard-check'/);
   // The Decide page's box B prepares the check in the same place (ADR-145).
-  expect(read('components/redesign/RedesignPage.tsx')).toContain('checkHref={`${base}?view=it#standard`}');
+  expect(read('components/redesign/RedesignPage.tsx')).toContain('checkHref={`${base}/analyze?view=it#standard`}');
   // Transformation's warning: to the Management decision.
   const chain = read('lib/transformation-chain.ts');
   const open = chain.slice(chain.lastIndexOf("kind: 'standard-fit-open'"), chain.lastIndexOf("kind: 'standard-fit-open'") + 400);

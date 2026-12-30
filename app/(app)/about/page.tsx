@@ -70,9 +70,9 @@ export default function AboutPage() {
       </div>
 
       {/* Hero Banner */}
-      <div className="bg-cc-surface rounded-3xl p-8 sm:p-12 border border-cc-line">
+      <div className="bg-cc-surface rounded-cc-card p-8 sm:p-12 border border-cc-line">
         <div className="max-w-4xl space-y-6">
-          <div className="inline-flex items-center gap-2 bg-cc-brand-surface border border-cc-brand px-4 py-1 rounded-full text-xs font-bold text-cc-brand-strong tracking-wide uppercase">
+          <div className="inline-flex items-center gap-2 text-[13px] font-bold text-cc-accent">
             <Users size={14} aria-hidden="true" /> About the Project
           </div>
           <h1 className="text-4xl sm:text-6xl font-extrabold tracking-tight leading-none text-cc-ink">
@@ -99,10 +99,10 @@ export default function AboutPage() {
         <h2 className="text-3xl font-extrabold tracking-tight text-cc-ink">
           Built by Felix Frenzel
         </h2>
-        <div className="bg-cc-surface border border-cc-line rounded-3xl p-6 sm:p-8 space-y-6">
+        <div className="bg-cc-surface border border-cc-line rounded-cc-card p-6 sm:p-8 space-y-6">
           <div className="flex flex-col sm:flex-row items-start gap-6">
             {/* Avatar */}
-            <div aria-hidden="true" className="w-20 h-20 rounded-2xl bg-cc-brand-strong flex items-center justify-center text-cc-on-dark text-2xl font-extrabold shrink-0">
+            <div aria-hidden="true" className="w-20 h-20 rounded-cc-card bg-cc-brand-strong flex items-center justify-center text-cc-on-dark text-2xl font-extrabold shrink-0">
               FF
             </div>
             {/* Info */}
@@ -148,7 +148,7 @@ export default function AboutPage() {
             return (
               <div
                 key={idx}
-                className="bg-cc-surface border border-cc-line rounded-3xl p-6 space-y-3"
+                className="bg-cc-surface border border-cc-line rounded-cc-card p-6 space-y-3"
               >
                 <div className="w-12 h-12 bg-cc-brand-surface border border-cc-brand rounded-xl flex items-center justify-center text-cc-brand-strong">
                   <Icon size={20} aria-hidden="true" />
@@ -162,7 +162,7 @@ export default function AboutPage() {
       </section>
 
       {/* CTA */}
-      <div className="bg-cc-brand-surface border border-cc-line rounded-3xl p-8 sm:p-10 text-center space-y-4">
+      <div className="bg-cc-brand-surface border border-cc-line rounded-cc-card p-8 sm:p-10 text-center space-y-4">
         <h2 className="text-2xl font-extrabold text-cc-ink tracking-tight">Ready to modernize your ABAP landscape?</h2>
         <p className="text-cc-ink-muted font-medium text-sm max-w-lg mx-auto">
           Join the community and start transforming legacy code into clean, cloud-ready architectures.

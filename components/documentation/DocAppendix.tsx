@@ -38,8 +38,8 @@ function Anchors({ anchors, max = 3 }: { anchors: readonly DocAnchor[]; max?: nu
   const shown = anchors.slice(0, max);
   return (
     <span className="inline-flex flex-wrap items-center gap-1">
-      {shown.map((a) => (
-        <CcAnchor key={`${a.lineStart}-${a.lineEnd}`} label={a.lineEnd > a.lineStart ? `Source lines ${a.lineStart} to ${a.lineEnd}` : `Source line ${a.lineStart}`}>
+      {shown.map((a, i) => (
+        <CcAnchor key={`${i}-${a.lineStart}`} label={a.lineEnd > a.lineStart ? `Source lines ${a.lineStart} to ${a.lineEnd}` : `Source line ${a.lineStart}`}>
           {a.lineEnd > a.lineStart ? `L${a.lineStart}–${a.lineEnd}` : `L${a.lineStart}`}
         </CcAnchor>
       ))}

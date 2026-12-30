@@ -308,34 +308,33 @@ test.describe('ADR-079 rendered — choosing an option in Management', () => {
     test.setTimeout(240 * 1000);
     await page.setViewportSize({ width: 1440, height: 1000 });
     await open(page);
-    // The page asks the question in its lead, and the choice stands in "Your decision".
-    await expect(page.locator('#decide-choice-h')).toHaveText('Your decision');
-    const cards = page.locator('[data-decide-option]');
+    // The page asks the question as its title, and the four ways stand under it.
+    await expect(page.locator('[data-decide] h1, [data-decide] h2').filter({ hasText: 'What should happen to this program?' })).toBeVisible();
+    const cards = page.locator('[data-u3-way]');
     await expect(cards).toHaveCount(4);
-    expect(await cards.evaluateAll((els) => els.map((el) => el.getAttribute('data-decide-option')))).toEqual(['keep', 'rebuild', 'standard', 'retire']);
+    expect(await cards.evaluateAll((els) => els.map((el) => el.getAttribute('data-u3-way')))).toEqual(['keep', 'rebuild', 'standard', 'retire']);
     // Never green: no option reading claims proof.
     await expect(page.locator('[data-decide] [data-provenance="proven"]')).toHaveCount(0);
     // Every option is chosen here, Rebuild included: no way into Design to choose it.
     await expect(page.locator('[data-option-choose-design]')).toHaveCount(0);
 
-    await page.locator('[data-decide-option="keep"]').click();
+    await page.locator('[data-u3-way="keep"]').click();
     await page.locator('[data-decide-reason] textarea').fill('The program runs fine on Private Edition; we keep it this year.');
     await page.locator('[data-decide-record]').click();
-    const box = page.getByRole('dialog');
-    await expect(box).toContainText('self-declaration');
-    await box.getByRole('button', { name: 'Record the decision', exact: true }).click();
-
+    // One click, no dialog: the choice stands where the button was, with the account and the way back.
     await expect(page.locator('[data-decide-state="decided"][data-decide-result-option="keep"]')).toBeVisible({ timeout: 60000 });
-    await expect(page.locator('#decide-answer')).toContainText('Decided: Keep. Nothing is built.');
-    await expect(page.locator('#decide-answer')).toContainText(OWNER);
-    // One way to the amounts: Economics, from the cost line or the strip, never a second set of cards.
-    await expect(page.locator('[data-decide-option]')).toHaveCount(0);
+    const picked = page.locator('[data-decide-picked="keep"]');
+    await expect(picked).toContainText('Your choice: Keep');
+    await expect(picked).toContainText(OWNER);
+    await expect(page.locator('[data-decide-withdraw]')).toBeVisible();
+    // What it is and what it is not is said on the page.
+    await expect(page.locator('[data-decide-record-fold]')).toContainText('It is not an approval on behalf of your company.');
 
     // Analyze's Management view shows it read-only: the answer names the option, and who recorded it.
     await page.goto(`/project/${ID}/analyze?view=management`, { waitUntil: 'domcontentloaded' });
     await expect(page.locator('[data-analyze-indication] [data-decision-answer]')).toContainText('Decided: Keep', { timeout: 60000 });
     await expect(page.locator('[data-analyze-indication] [data-decision-who]')).toContainText(OWNER);
-    await expect(page.locator('[data-decide-option]')).toHaveCount(0);
+    await expect(page.locator('[data-u3-way], [data-decide-record]')).toHaveCount(0);
   });
 
   test('a level chip in Management explains itself on keyboard focus', async ({ page }) => {
@@ -356,15 +355,15 @@ test.describe('ADR-079 rendered — choosing an option in Management', () => {
     await expect(page.locator(`[data-cc-level-explanation="${level}"]`).first()).toBeVisible();
   });
 
-  test('on a phone the four options stack and nothing scrolls sideways', async ({ browser }) => {
+  test('on a phone the four ways fit and nothing scrolls sideways', async ({ browser }) => {
     test.setTimeout(240 * 1000);
     const context = await browser.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
     const page = await context.newPage();
     await open(page);
-    const xs = await page.locator('[data-decide-option]').evaluateAll((els) =>
-      [...new Set(els.map((el) => Math.round(el.getBoundingClientRect().x)))],
-    );
-    expect(xs.length, 'the options do not stack on a phone').toBe(1);
+    for (const [x, right] of await page.locator('[data-u3-way]').evaluateAll((els) => els.map((el) => [el.getBoundingClientRect().x, el.getBoundingClientRect().right]))) {
+      expect(x).toBeGreaterThanOrEqual(0);
+      expect(right).toBeLessThanOrEqual(390);
+    }
     const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
     expect(overflow).toBeLessThanOrEqual(0);
     await context.close();

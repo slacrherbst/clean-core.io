@@ -70,11 +70,45 @@ out and keeps the title block.
 | `ScoreMoves` | `base`, points | the score and the ticks that would raise it |
 | `Statements`, `MapCard` | see `Explore.tsx` | sentences with their lines; the frame around the process map |
 | `Honest`, `Why` | `title`, `text`, `lines`, `next` / `reasons` | missing, unreadable, not possible: say it, never drop the block |
+| `WayPicker`, `WayDetail` | `ways[{key,icon,title,sub,note}]`, `value`, `onPick` / `groups[{kind,title,items}]` | look at one of several ways and weigh its reasons |
+| `PickRow`, `PickedBox` | `action`, children / `title`, `text`, `actions` | the one button that records a choice; what was chosen and the way back |
+| `NextStations`, `CompareWays` | `items[{title,text,here}]` / `ways`, `rows`, `value`, `onPick` | what follows a choice; the same questions put to every way |
+| `DefList`, `ResultStrip`, `TextArea` | `items[{term,text,lines}]` / children / `label`, `help`, `value`, `onChange` | term and text inside a fold; what the answers amount to; one sentence from a person |
+| `CostChart`, `YearCards`, `DriverBars` | `lines[{from,to,colour}]`, `span`, `year`, `onYear`, `mark` / `items` / `rows[{amount,part}]` | cost over the years as bands; the amounts of one year; an amount taken apart |
+| `LimitTrack`, `ControlNote`, `SelectField` | `value`, `limit` / `own` / `label`, `value`, `options`, `onChange` | how far a figure is from its limit; whose figure it is; a list with a label |
+| `FigureRows`, `FigureInput` | `rows[{title,groups,note}]` / `value`, `read`, `onCommit`, `own` | exact figures to type, in rows |
+| `StageStrip` | `label`, `items[{icon,title,text,done}]` | how far something is, right under `Opening` |
+| `PartChain` | `parts`, `beside`, `value`, `onPick`, `cells[{title,body}]` | parts that work one after the other; the picked one explained below |
+| `CodeCompare` | `list`, `title`, `mark`, `words`, `before`, `after` | old and new lines of one routine; one side at a time below 900 px |
+| `Workbench` | `top`, `list`, `children`, `foot` | a list at the left, the picked thing at the right |
+| `GroupedPickList` | `groups[{title,items}]`, `value`, `onPick`, `empty` | the list of a `Workbench` or `CodeCompare`, scrolls by itself |
+| `Segments` | `value`, `options`, `onChange` | one of two to five: a filter, a reader |
+| `Meter` | `done`, `bad`, `total`, `what` | how many of a list are done |
+| `CaseCard` | `eyebrow`, `title`, `steps`, `hint`, `note` | one test case with what to enter and what has to happen |
+| `FolderList`, `FolderDetail` | `items` / `files`, `facts` | the folders of a package and what is in one |
+| `SectionRows` | `head`, `columns`, `widths`, `groups[{title,note,rows}]` | `IconRows` with sub-headings inside one table |
+| `FoldTable` | `columns`, `widths`, `groups[{rows,more}]` | a table whose rows open |
+| `Definitions`, `LineList`, `StepList` | `items` | terms with a text, plain lines, numbered steps |
+| `InfoNote`, `ActionNote` | `icon`, `title` / children | a remark beside the content; the line under a button |
+| `CheckBox`, `InlineLink`, `Command` | | a tick, a link inside a sentence, a line to copy |
+| `AnsweredMeter`, `Questions`, `Question`, `AnswerField`, `RestHead`, `AnswerRow` | `options[{key,label,text,onPick}]`, `picked`, `effect` | numbered questions with two or three answers; without `onPick` the options are shown to read, not to choose |
+| `WayTabs`, `CompareTable` | `options`, `value`, `onPick` / `heads`, `rows` | today and new side by side, one row per step |
+| `LaneDiagram` | `lanes[{title,parts,ground}]`, `start` | what is built, in layers, one part explained at a time |
+| `CheckList`, `GainLoss` | `groups[{title,items}]` / `gain`, `loss` | what stands before a go-ahead; what is won and what is given up |
+| `SolutionCards`, `NoteRows` | `items`, `rows` | today's statement with its replacement and the open point; terms; notes with an icon |
+| `Reader`, `Chapter`, `KeyValues`, `Figure`, `StepFolds`, `FoldingTable`, `SapName`, `Appendix` | see `Reader.tsx` | a document with contents, find in page and SAP names on demand |
+| `FormatPicker`, `ContainsFree` | `items` / `contains`, `free` | the formats a document can be taken away in |
 | `Closing`, `FootNotes` | `title`, `text`, `actions` / `items` | end of every page |
 | `ViewSwitch`, `ViewGuide` | drawn by `StageHeader`; the guide by the page (`onPoint`, `onBack`, `headingRef` for a page with its own jumps) | the three views |
+| `TourBar`, `TourButton` | `step`, `of`, `title`, `text`, `onLeave`, `onCopy`, `onBack`, `onNext` / `at`, `of`, `onClick` | the demo's guide at the foot of the window; the way into it. One per page, from `DemoGuide` |
+| `ForReaders`, `ForItFold`, `LinkRow`, `LinkStrip`, `LineMark`, `LevelMark`, `MarkRows`, `PublicClosing` | see `Public.tsx` | what only public pages need |
 
 A `Fold` opens by itself when something inside it is jumped to (`jumpTo`, an address with `#id`). `showLines({…})` opens
 the code dialog from an element that is not a chip.
+
+`account` on a `UiButton` marks an action that needs an account: in the demo it keeps its place, shows a lock and opens
+"Sign in to do this" (`SignInToDo`, mounted by `StageFrame`). A part of a view that is a picture on the landing page
+carries `data-shot="…"`; when it changes, `npm run shots` takes the picture again (`lib/landing-shots.ts`).
 
 ## Rules
 

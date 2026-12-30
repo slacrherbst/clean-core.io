@@ -6,7 +6,7 @@ import { TERMS_VERSION } from '../lib/constants';
 import { adminSetDoc } from './helpers/admin-seed';
 import { CC_MESSAGES } from '../lib/cc-messages';
 import { WORKSPACE_MESSAGES } from '../lib/workspace-messages';
-import { DEMO_PROJECT_TITLE, DEMO_TAG, DEMO_WORKSPACE_ROUTE } from '../lib/demo-marks';
+import { DEMO_PROJECT_TITLE, DEMO_TAG, DEMO_ANALYZE_ROUTE } from '../lib/demo-marks';
 import { signInViaLanding } from './helpers/sign-in';
 
 // 3.3.0 (ADR-123): My workspace opens on tiles; the table this spec holds is its list mode, one click away and
@@ -172,7 +172,7 @@ test('a community account gets the same "My workspace", and the old address of t
   // AB-14a: no project yet, so the first view — and the demo is its line
   // "Prefer to look first?", leading to the workspace demo with its tour.
   await expect(page.locator('h1')).toHaveText(WORKSPACE_MESSAGES['home.title']);
-  await expect(page.locator('[data-home-open-demo]:visible')).toHaveAttribute('href', '/demo/workspace');
+  await expect(page.locator('[data-home-open-demo]:visible')).toHaveAttribute('href', '/demo/analyze');
 });
 
 test('there is only one "My workspace" at a time on /dashboard', async ({ page }) => {
@@ -219,7 +219,7 @@ test.describe('with projects', () => {
     expect(await page.locator('[data-cc-table-row="demo"]').count(), 'the demo is a row again').toBe(0);
     const door = page.locator('[data-home-door="demo"]');
     await expect(door).toBeVisible();
-    await expect(door.locator('a')).toHaveAttribute('href', DEMO_WORKSPACE_ROUTE);
+    await expect(door.locator('a')).toHaveAttribute('href', DEMO_ANALYZE_ROUTE);
     await expect(door).not.toContainText('handed over');
     expect(await door.locator('[data-progress-bar], [data-home-status], [data-provenance]').count(), 'the demo door claims a state').toBe(0);
     expect(

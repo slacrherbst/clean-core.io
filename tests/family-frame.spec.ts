@@ -182,7 +182,7 @@ test.describe('one way back (ADR-140)', () => {
     expect(familyBackLink({ projectId: 'p-1', search: '?view=it', toMyWorkspace: true })).toMatchObject({ href: '/dashboard', to: 'my-workspace' });
     expect(familyBackLink({ projectId: '', search: '', demo: true })).toEqual({
       kind: 'link',
-      href: '/demo/workspace',
+      href: '/demo/analyze',
       place: 'Demo workspace',
       to: 'demo',
     });

@@ -37,7 +37,7 @@ import FamilyChip from '@/components/family/FamilyChip';
  * 1. **Pinned.** The tool bar and the view switch stand under the shell bar while the page scrolls, on every width; the
  *    switch gets lower then (`data-stuck`), and the page keeps its height, so nothing jumps. The pinned height is
  *    written to `--cc-stage-pin` on the root; scroll padding and the "On this page" bar read it.
- * 2. **The way back** is the shell bar's path. Where that path is not drawn (phone, demo, a page under a tool, a choice
+ * 2. **The way back** is the shell bar's path. Where that path is not drawn (phone, a page under a tool, a choice
  *    reached through `?origin=`) one quiet line stands under the pinned rows.
  * 3. **The title.** A page built from the kit passes `opening` and draws its own opening card with the page's `h1`
  *    (`Opening`) and its own closing card. A page without it gets the title block below: the tool, the program's
@@ -274,9 +274,9 @@ export default function StageHeader({
       </div>
       <div aria-hidden={true} className="u3-pin-gap" />
       {/* The way back. The shell bar's path leads back on a project from 640 px up, so the line is drawn where that path
-          is not: on a phone, in the demo, on a page under a tool, and for a choice another page asked for (`?origin=`). */}
-      {back.kind === 'link' && way.kind === 'link' ? (
-        <div data-stage-head-row="" className={`cc-no-print min-h-8 min-w-0 pt-2 ${demo || back.origin || backTo ? '' : 'sm:hidden'}`}>
+          is not: on a phone, on a page under a tool, and for a choice another page asked for (`?origin=`). */}
+      {back.kind === 'link' && way.kind === 'link' && (!demo || back.origin || backTo) ? (
+        <div data-stage-head-row="" className={`cc-no-print min-h-8 min-w-0 pt-2 ${back.origin || backTo ? '' : 'sm:hidden'}`}>
           {back.origin ? (
             <ChoiceBackLink href={back.origin.href} label={back.origin.label} stage />
           ) : (

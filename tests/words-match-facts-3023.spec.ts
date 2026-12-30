@@ -113,16 +113,16 @@ test.describe('3.0.23 (d) words that match the facts', () => {
           track: 'in-app',
           codeKind: 'ABAP Cloud (RAP)',
           files: [{ path: 'src/zcl_demo_logic.clas.abap', content: 'CLASS zcl_demo_logic DEFINITION PUBLIC.\nENDCLASS.\n' }],
-          openSignOffs: null,
+          closing: { title: 'Next', text: '', actions: null },
           codePhase,
         }),
       );
     const status = (html: string) => html.slice(html.indexOf('data-code-status'), html.indexOf('</ol>', html.indexOf('data-code-status')));
     const broken = status(render(notActivatable));
     expect(broken).toContain('Generated · not activatable');
-    expect(broken).not.toContain('Code generated');
-    expect(broken).not.toContain('(done)');
-    expect(status(render({ state: 'done', badge: 'Generated', detail: '' }))).toContain('Code generated');
+    expect(broken).not.toContain('Draft written');
+    expect(broken).not.toContain('data-on');
+    expect(status(render({ state: 'done', badge: 'Generated', detail: '' }))).toMatch(/<li data-on="">(?:(?!<\/li>).)*Draft written/);
     // The page hands the tool bar's phase to the Object Page.
     expect(read('app/(app)/project/[projectId]/transformation/page.tsx')).toContain("codePhase={phases.find((p) => p.key === 'transformation') ?? null}");
   });
@@ -149,8 +149,8 @@ test.describe('3.0.23 (d) words that match the facts', () => {
     // The keep / rebuild / retire decision is not confirmed — and it is the only "Decision" on the header.
     expect(handoverStatusLine(p, chain).find((s) => s.key === 'decision')).toMatchObject({ label: 'Decision', value: 'not confirmed' });
     const page = read('app/(app)/project/[projectId]/delivery/page.tsx');
-    expect(page).toContain("k: 'Design target'");
-    expect(page).not.toMatch(/k: 'Decision',\s*v: target/);
+    expect(page).toContain("title: 'Design target', text: target ?");
+    expect(page).not.toMatch(/title: 'Decision',\s*text: target/);
     expect(page).not.toContain('— confirmed${project.approvedBy');
   });
 

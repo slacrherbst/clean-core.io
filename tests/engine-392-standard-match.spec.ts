@@ -6,7 +6,7 @@ import { STANDARD_ANSWER_LIMIT, STANDARD_NONE_SENTENCE, linesOfMatch } from '../
 import { MAX_STANDARD_MATCHES } from '../lib/abap/standard-match';
 import { STANDARD_LIBRARY, standardAnswerOf } from '../lib/standard-library';
 import { findingsOf } from '../lib/it-findings-build';
-import { standardNote } from '../lib/decide';
+import { knownFunctions } from '../lib/decide-view';
 import { standardAnswerBlocks, workshopAgendaBlocks, type FitCheck } from '../lib/fit-check';
 import { blocksMarkdown } from '../lib/requirements-export';
 import type { StandardTouch } from '../lib/standard-touch';
@@ -140,13 +140,18 @@ test.describe('where the answer is shown', () => {
     expect('standard' in findingsOf(BLOCK_SUPPLIERS, 'a.abap', 'private', undefined, null)).toBe(false);
   });
 
-  test('Decide shows the functions in its note, an open none, and nothing for an older run', () => {
-    const known = standardNote(touch, null, 'rebuild', standardAnswerOf(BLOCK_SUPPLIERS, V))!;
-    expect(known.functions?.known[0]).toMatchObject({ lines: expect.arrayContaining([expect.stringMatching(/^L\d+$/)]) });
-    expect(known.functions?.sentence).toContain('has to be checked');
-    const none = standardNote(touch, null, 'rebuild', standardAnswerOf(OWN_TASK, V))!;
-    expect(none.functions).toEqual({ sentence: STANDARD_NONE_SENTENCE, known: [] });
-    expect(standardNote(touch, null, 'rebuild')!.functions).toBeNull();
+  test('Decide names the functions with their lines, an open none, and nothing for an older run', () => {
+    const on = (standard?: ReturnType<typeof standardAnswerOf>) => knownFunctions({ findings: { standard } as never });
+    const known = on(standardAnswerOf(BLOCK_SUPPLIERS, V));
+    expect(known[0].lines[0][0]).toBeGreaterThan(0);
+    expect(known[0].check).toBeTruthy();
+    expect(on(standardAnswerOf(OWN_TASK, V))).toEqual([]);
+    expect(on()).toEqual([]);
+    // The page says the sentence of the answer where none is known, and what an older run did not read.
+    const view = fs.readFileSync(path.join(ROOT, 'components/decide/DecideView.tsx'), 'utf8');
+    expect(view).toContain('facts.findings.standard?.sentence ??');
+    expect(view).toContain('This analysis was made before we compared programs with SAP functions.');
+    expect(view).toContain('Nothing here says that SAP standard covers the work.');
   });
 
   test('the workshop package lists them with source and question; without an answer it is as before', () => {

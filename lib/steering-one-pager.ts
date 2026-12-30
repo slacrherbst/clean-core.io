@@ -230,7 +230,7 @@ export interface SteeringProcess {
 }
 
 export interface SteeringSource {
-  /** `project`, or `demo` on `/demo/workspace`, which is never signed. */
+  /** `project`, or `demo` on the demo, which is never signed. */
   mode: 'project' | 'demo';
   /** Where links start: `/project/<id>`, or `/demo`. */
   base: string;
@@ -294,7 +294,7 @@ export const STEERING_STEPS_MAX = 4;
 
 function linksOf(src: SteeringSource) {
   const view = (v: string, hash = '') =>
-    src.mode === 'demo' ? `/demo/workspace?view=${v}${hash}` : `${src.base}?view=${v}${hash}`;
+    src.mode === 'demo' ? `/demo/analyze?view=${v}${hash}` : `${src.base}?view=${v}${hash}`;
   const stage = (path: string) => (src.mode === 'demo' ? `/demo/${path}` : `${src.base}/${path}`);
   return {
     decision: { href: view('management', '#decision-options'), place: 'The decision' },

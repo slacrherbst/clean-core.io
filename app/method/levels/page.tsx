@@ -129,7 +129,7 @@ export default function LevelDerivationPage() {
           every count taken from the catalog rather than typed in.
         </p>
 
-        <div className="rounded-2xl border border-cc-line bg-cc-surface p-5 space-y-3">
+        <div className="rounded-cc-card border border-cc-line bg-cc-surface p-5 space-y-3">
           <div className="flex items-center gap-2 text-cc-ink-muted">
             <Fingerprint size={16} aria-hidden="true" />
             <span className="cc-text-label">
@@ -353,7 +353,7 @@ export default function LevelDerivationPage() {
 
       {/* ---------------------------------------------------------------- */}
       <section className="space-y-5">
-        <div className="rounded-2xl border border-cc-warning-border bg-cc-warning-bg p-6">
+        <div className="rounded-cc-card border border-cc-warning-border bg-cc-warning-bg p-6">
           <div className="flex items-center gap-2 text-cc-warning">
             <AlertTriangle size={18} aria-hidden="true" />
             <h2 className="text-xl font-extrabold tracking-[-0.02em]">

@@ -192,6 +192,20 @@ const nextConfig = {
         permanent: true,
       },
       {
+        // The demo's workspace is its Analyze since 3.9.3 (ADR-154); view and place travel along.
+        source: '/demo/workspace',
+        destination: '/demo/analyze',
+        permanent: true,
+      },
+      // A copied link to a guide step that stands on another page (`/demo?step=5`): straight to that page. The steps
+      // are `DEMO_GUIDE` in lib/demo-guide.ts; tests/demo-guide.spec.ts compares the two.
+      ...[['5', 'redesign'], ['6', 'transformation'], ['7', 'delivery']].map(([step, page]) => ({
+        source: '/demo',
+        has: [{ type: 'query', key: 'step', value: step }],
+        destination: `/demo/${page}`,
+        permanent: false,
+      })),
+      {
         // F-17: the old Tier-2 knowledge URL was replaced by the A–D classification
         // page. Permanent-redirect so external links and search results keep working.
         source: '/sap-tier-2-extensions',
@@ -235,7 +249,7 @@ const nextConfig = {
   transpilePackages: ['firebase-admin', 'jwks-rsa', 'jose'],
   experimental: {
   },
-  // Nothing uses next/image, so the optimiser route (/_next/image) is off and answers 404.
+  // The pictures are made at their sizes beforehand (`npm run shots`), so the optimiser route (/_next/image) is off.
   images: { unoptimized: true },
   webpack: (config, {dev}) => {
     // unzipper 0.12 (exceljs' unzipper, overridden for GHSA-2756-j7rr-9464) requires the AWS S3 client lazily inside

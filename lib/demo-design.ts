@@ -5,6 +5,13 @@ import { findingsOf } from '@/lib/it-findings-build';
 import { assertNoTrustChain, type DemoProject } from '@/lib/demo-project';
 import { DEMO_SOURCE_FILE } from '@/lib/demo-marks';
 import { APP_VERSION } from '@/lib/version';
+import { readDesign, type DesignReading } from '@/lib/design-reading';
+import { readSource } from '@/lib/first-look';
+import { explainBusinessRules, type RuleSetExplanation } from '@/lib/abap/business-rule-set-explain';
+import { buildProcessFactsFor } from '@/lib/abap/process-facts';
+import { editorRules, type EditorRule } from '@/lib/rules-editor';
+import { plainWordingFor } from '@/lib/business-card';
+import { wordingEngine } from '@/lib/abap/plain-language';
 import type { ArchitectureContract } from '@/lib/architecture-contract';
 import type { ItFindingRow } from '@/lib/it-findings';
 
@@ -34,6 +41,11 @@ export interface DemoDesignData {
   findings: ItFindingRow[];
   /** The whole example, for the source lines the Evidence tab quotes. */
   source: string;
+  /** What the three views are drawn from (`lib/design-reading.ts`); a project reads it in the browser. */
+  reading: DesignReading;
+  /** The rules with the questions they raise, as a project's Business view asks them. */
+  explanation: RuleSetExplanation;
+  rules: EditorRule[];
 }
 
 const DEMO_PATH = path.join(process.cwd(), 'public', 'starter-examples', DEMO_SOURCE_FILE);
@@ -47,10 +59,16 @@ export function buildDemoDesign(demo: Pick<DemoProject, 'deployment' | 'catalogS
   // before 3.0.12 (`ON_STACK_CONSTRUCTS_FROM`), and disagree with the demo's
   // own route.
   const built = contractOfProject({ legacyCode: source, s4Deployment: demo.deployment, analyzerVersion: APP_VERSION }, null);
+  const contract = built.ok ? built.contract : null;
+  const findings = findingsOf(source, DEMO_SOURCE_FILE, demo.deployment, demo.catalogSnapshot, APP_VERSION).rows;
+  const read = readSource(source, APP_VERSION);
   const data: DemoDesignData = {
-    contract: built.ok ? built.contract : null,
-    findings: findingsOf(source, DEMO_SOURCE_FILE, demo.deployment, demo.catalogSnapshot, APP_VERSION).rows,
+    contract,
+    findings,
     source,
+    reading: readDesign({ source, engineVersion: APP_VERSION, findings, contract }),
+    explanation: explainBusinessRules(source, read.ruleSet, buildProcessFactsFor(source, APP_VERSION), APP_VERSION),
+    rules: editorRules(read.ruleSet, plainWordingFor(source, read.skeleton, wordingEngine(APP_VERSION))),
   };
   assertNoTrustChain(data);
   return data;

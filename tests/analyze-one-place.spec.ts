@@ -34,7 +34,7 @@ test.describe('the stage, read', () => {
     for (const rel of [PAGE, DEMO]) {
       const src = rel === PAGE ? `${read(rel)}\n${read('components/analyze/AnalyzeIt.tsx')}\n${read('components/analyze/view/ItView.tsx')}` : read(rel);
       expect(src, rel).not.toMatch(/<GapsWorklist\b|import GapsWorklist/);
-      expect(src, rel).not.toMatch(/<BusinessValueAudit\b|<PlainEnglishGuide\b/);
+      expect(src, rel).not.toMatch(/BusinessValueAudit|PlainEnglishGuide|economicsPlanOf/);
       expect(src, rel).not.toContain('data-stage-output="worklist"');
       expect(src, rel).not.toMatch(/title="Why this route — decision path/);
       // One side card for not determined, one fold each for the summary and the detail.
@@ -47,8 +47,8 @@ test.describe('the stage, read', () => {
       expect(src, rel).not.toMatch(/>Add Usage Data<|>Add ATC Results</);
     }
     // The business value and its action plan are read on Economics.
-    expect(read(TCO)).toContain('<BusinessValuePlan analysis={project?.analysis}');
-    expect(read('components/tco/BusinessValuePlan.tsx')).toMatch(/readStoredAnalysis<AnalysisData>\(analysis\)/);
+    expect(read(TCO)).toContain('plan={economicsPlanOf(project?.analysis)}');
+    expect(read('lib/economics-plan.ts')).toMatch(/readStoredAnalysis<AnalysisData>\(analysis\)/);
   });
 
   test('the status line is folded into the score hero, in the real page and in the demo', () => {
@@ -195,20 +195,14 @@ test.describe('the stage, rendered', () => {
 
     // Business value and the action plan: on Economics, folded, marked as the model's.
     await page.goto(`/project/${acct.projectId}/tco`, { waitUntil: 'domcontentloaded' });
-    // Since 3.5.0 (ADR-128) it stands in Economics' fold "The model's view", closed, marked as the model's.
-    const modelFold = page.locator('[data-economics-model]');
-    await expect(modelFold).toHaveAttribute('data-economics-fold', 'closed', { timeout: 90000 });
-    await expect(modelFold.locator('[data-economics-fold-toggle]')).toContainText('business value and action plan');
-    await modelFold.locator('[data-economics-fold-toggle]').click();
-    await expect(modelFold).toHaveAttribute('data-economics-fold', 'open');
-    const plan = page.locator('[data-business-value-plan]');
-    await expect(plan).toHaveCount(1, { timeout: 90000 });
-    await expect(plan).toHaveAttribute('id', 'economics-business-value');
-    const trigger = plan.locator('[data-cc-disclosure-trigger]').first();
-    await expect(trigger).toContainText('Business value and action plan');
-    await expect(trigger).toHaveAttribute('aria-expanded', 'false');
-    await expect(plan).toContainText('AI-generated');
+    // A folded line under "Behind the figures" (3.9.3), closed, named as a language model's.
+    const plan = page.locator('#economics-model');
+    await expect(plan).toHaveAttribute('data-business-value-plan', 'model', { timeout: 90000 });
+    const trigger = plan.locator('summary');
+    await expect(trigger).toContainText('Action plan from a language model');
+    await expect(plan.locator('[data-action-plan-origin]')).toBeHidden();
     await trigger.click();
+    await expect(plan).toContainText('AI-generated');
     await expect(plan.locator('[data-action-plan-origin]')).toBeVisible();
     await expect(plan).toContainText('Legacy Asset Value');
     await expect(plan.locator('[data-money-not-determined]').first()).toBeVisible();

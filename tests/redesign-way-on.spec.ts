@@ -209,7 +209,7 @@ test.describe('the way on leads through Re-design (ADR-143)', () => {
     const economics = code('app/(app)/project/[projectId]/tco/page.tsx');
     expect(economics).toContain("redesignHref(String(projectId), 'decide')");
     expect(economics).not.toContain('?view=management#decision-card');
-    expect(code('components/tco/EconomicsObjectPage.tsx')).not.toContain('that is taken in Management');
+    expect(code('components/economics/EconomicsView.tsx')).not.toContain('that is taken in Management');
     const mgmt = code('components/analyze/AnalyzeManagement.tsx');
     // One primary action at most: the way on, secondary when nothing waits (owner decision 03.12.2026).
     expect(mgmt.match(/variant="primary"/g) ?? []).toHaveLength(0);
@@ -253,17 +253,17 @@ test.describe('the way on leads through Re-design (ADR-143)', () => {
     expect(redesign).toContain('place="redesign"');
     expect(redesign).toContain('<DecideView');
     expect(code('lib/redesign.ts')).toContain("export const REDESIGN_LABEL = 'Decide';");
-    const view = code('components/redesign/DecideView.tsx');
+    const view = code('components/decide/DecideView.tsx');
     // Every older address of the decision (`…/redesign#decide`, the redirects of lib/workspace-redirect.ts) lands on it.
-    expect(view).toContain('<section id={REDESIGN_DECIDE_ID}');
+    expect(view).toContain('<Section id={REDESIGN_DECIDE_ID}');
     // The page writes through the commands route only (`decide`, `withdraw-decision`), never Firestore directly.
     for (const src of [redesign, view]) expect(src).not.toMatch(/setDoc|updateDoc|addDoc|fetch\(/);
     expect(redesign).toContain("command: 'decide'");
     // The demo has its own Decide page, drawn by the same view, and its onward links lead there.
-    expect(code('app/(app)/demo/redesign/page.tsx')).toContain('<DemoRedesign');
-    expect(code('components/demo/DemoRedesign.tsx')).toContain('<DecideView');
-    expect(code('components/demo/DemoAnalyze.tsx')).not.toContain('/demo/workspace?view=management');
+    expect(code('app/(app)/demo/redesign/page.tsx')).toContain('<DemoDecide');
+    expect(code('components/decide/DemoDecide.tsx')).toContain('<DecideView');
+    expect(code('components/demo/DemoAnalyze.tsx')).not.toContain('/demo/workspace');
     expect(code('components/demo/DemoAnalyze.tsx')).toContain("decideHref={demoRedesignHref('decide')}");
-    expect(code('components/demo/DemoAnalyzeBusiness.tsx')).toContain('designHref={demoRedesignHref()}');
+    expect(code('components/demo/DemoAnalyze.tsx')).toContain('redesign={{ href: demoRedesignHref() }}');
   });
 });

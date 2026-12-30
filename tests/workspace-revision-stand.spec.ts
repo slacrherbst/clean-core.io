@@ -352,10 +352,9 @@ test.describe('the workspace on the screen', () => {
     // the notice nobody reads.
     await expect(page.locator('[data-workspace-revision-banner]')).toHaveCount(0);
 
-    // Re-design, the same.
+    // Decide, before there is a run: nothing can be written there, so it names Analyze and raises no notice.
     await page.goto(`/project/${PROJECT_ID}/redesign`, { waitUntil: 'domcontentloaded' });
-    await expect(page.locator('[data-stage-title]').first()).toBeVisible({ timeout: 90000 });
-    await expect(page.locator('[data-workspace-revision]')).toHaveText('No revision yet', { timeout: 30000 });
+    await expect(page.locator('[data-decide-state="no-run"]')).toBeVisible({ timeout: 90000 });
     await expect(page.locator('[data-workspace-revision-banner]')).toHaveCount(0);
   });
 
@@ -387,9 +386,11 @@ test.describe('the workspace on the screen', () => {
     });
     await adminSetDoc('projects', MOVED_ID, {
       name: 'Stand moved underneath', userId: adminUid,
-      createdAt: new Date(), status: 'created',
+      createdAt: new Date(), status: 'analyzed', activeRunId: 'run-1',
       legacyCode: 'REPORT z_stand.\nWRITE 1.\n',
     });
+    // Decide writes against the Stand once there is a run to decide on; without one it only leads to Analyze.
+    await adminSetDoc(`projects/${MOVED_ID}/runs`, 'run-1', { runId: 'run-1', userId: adminUid, createdAt: '2026-10-01T10:00:00.000Z', cleanCoreScore: 58 });
     await adminSetDoc(revisions, '1', revision(1));
 
     await signIn(page, ADMIN);

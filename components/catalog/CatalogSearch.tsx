@@ -52,12 +52,12 @@ export default function CatalogSearch({ names }: CatalogSearchProps) {
           value={q}
           onChange={(e) => setQ(e.target.value)}
           placeholder="Search an SAP object (e.g. MARA, BSEG, VBAK)…"
-          className="w-full min-h-12 pl-12 pr-4 py-3 rounded-2xl border border-cc-field-border bg-cc-surface text-cc-ink font-medium placeholder:text-cc-ink-muted focus-visible:border-cc-focus focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-cc-focus"
+          className="w-full min-h-12 pl-12 pr-4 py-3 rounded-cc-card border border-cc-field-border bg-cc-surface text-cc-ink font-medium placeholder:text-cc-ink-muted focus-visible:border-cc-focus focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-cc-focus"
           aria-label="Search SAP objects"
         />
       </div>
       {results.length > 0 && (
-        <div className="mt-3 bg-cc-surface border border-cc-line rounded-2xl overflow-hidden divide-y divide-cc-line">
+        <div className="mt-3 bg-cc-surface border border-cc-line rounded-cc-card overflow-hidden divide-y divide-cc-line">
           {results.map((n) => (
             <Link
               key={n}

@@ -1,5 +1,5 @@
 import { test, expect } from './helpers/test';
-import { initialCostAssumptions, withKeyUserOption, effortProvenance, baselineProvenance } from '../components/tco/OptionComparison';
+import { initialCostAssumptions, withKeyUserOption, effortProvenance, baselineProvenance } from '../lib/cost-options';
 import {
   canonicalCostAssumptions,
   costAssumptionsRevision,

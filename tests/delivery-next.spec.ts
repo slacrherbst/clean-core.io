@@ -24,7 +24,9 @@ import {
   type DeliveryFacts,
   type PackageParts,
 } from '../lib/delivery-view';
-import { deliveryAnchors, PAGE_ANCHOR_IDS } from '../lib/page-anchors';
+import { PAGE_ANCHOR_IDS } from '../lib/page-anchors';
+import type { FirstPage } from '../lib/delivery-screen';
+import type { DeliveryViewProps } from '../components/delivery/DeliveryView';
 
 /**
  * Delivery, next (ADR-132, `docs/roadmap/delivery-next-mockup.html`, decisions L1–L10, L12, L13). Server-free: the
@@ -36,7 +38,7 @@ import { deliveryAnchors, PAGE_ANCHOR_IDS } from '../lib/page-anchors';
  *   - no facet, no answer and no row says "Handed over" (L4) — a download is not a handover;
  *   - the decision and the target are never "confirmed" or "sealed" when nobody confirmed them (UX-138);
  *   - the next step follows the tool order, Economics before Design (L9);
- *   - the page draws one view note, the answer card, the bar, and the six sections the bar names (L1, L13);
+ *   - the page draws one opening card and the sections in order, from the view it shares with the demo (3.9.3);
  *   - the bundle button says "review version" until nothing blocks the handover;
  *   - what is signed is not touched: the page imports nothing that builds or verifies a pack beyond what it did.
  */
@@ -218,29 +220,28 @@ test.describe('before go-live (L5) and the next step (L9)', () => {
     expect(partsCount(NO_PARTS)).toBe(2);
   });
 
-  test('the bar names the six sections in page order, the open count amber', () => {
+  test('the six places other tools link to keep their ids', () => {
     expect(Object.values(PAGE_ANCHOR_IDS.delivery)).toEqual(['before-go-live', 'in-the-package', 'proof', 'audit-pack', 'import-into-sap', 'timeline']);
-    const bar = deliveryAnchors({ blocking: 2, parts: 4, events: 3 });
-    expect(bar.map((a) => a.label)).toEqual(['Before go-live', 'Package', 'Proof', 'Audit pack', 'Import', 'Timeline']);
-    expect(bar[0]).toMatchObject({ count: '2', tone: 'open' });
   });
 });
 
 test.describe('the page', () => {
   const src = read(PAGE);
 
-  test('one page for every reader, the answer card, then the bar, then the sections', () => {
-    expect(src).toContain('view="one-page"');
-    const card = src.indexOf('<AnswerCard');
-    const bar = src.indexOf('<PageAnchorBar');
-    expect(card).toBeGreaterThan(-1);
-    expect(bar).toBeGreaterThan(card);
-    let last = bar;
-    for (const id of Object.values(PAGE_ANCHOR_IDS.delivery)) {
-      const at = src.indexOf(`id="${id}"`);
-      expect(at, id).toBeGreaterThan(last);
-      last = at;
+  test('one page for every reader: one opening card, then the sections in order, drawn by the view the demo shares', () => {
+    expect(src).toContain('<StageHeader opening stage="delivery"');
+    expect(src).not.toMatch(/<StageHeader[^>]*\bview=/);
+    expect(src.match(/<DeliveryView\b/g)?.length).toBe(1);
+    const view = read('components/delivery/DeliveryView.tsx');
+    expect(view.match(/<Opening\b/g)?.length).toBe(1);
+    let last = view.indexOf('<Opening');
+    for (const at of ['id="before-go-live"', 'id="in-the-package"', "'audit-pack' : undefined", 'id="proof"', 'id="check-a-package"', 'id="import-into-sap"', 'id="timeline"']) {
+      const here = view.indexOf(at);
+      expect(here, at).toBeGreaterThan(last);
+      last = here;
     }
+    // Pure: no account, no database, no request in the view.
+    expect(view).not.toMatch(/firebase|getAuth|getDb|fetch\(/);
     // The old pieces are gone: the KPI tiles, the status line, the two chains, the metaline.
     for (const gone of ['DeliveryFacets', 'DeliveryStatusLine', 'DeliveryChainBoxes', 'DeliveryMetaline', 'handoverFacets(', 'CcProvenanceChip', 'gap-0.5'])
       expect(src, gone).not.toContain(gone);
@@ -248,7 +249,7 @@ test.describe('the page', () => {
 
   test('the bundle is a review version until nothing blocks; there is no ZIP button with nothing to put in it', () => {
     expect(src).toContain("answer.verdict === 'yes' ? 'Download the package' : 'Download the review version'");
-    expect(src).toMatch(/\{somethingToPackage \? \(\s*<CcButton/);
+    expect(src).toMatch(/nextStep\.kind === 'none' \|\| somethingToPackage \? \(\s*<UiButton[^>]*onClick=\{downloadZip\}/);
   });
 
   test('presentation only: the pack is still built and sealed by the same calls', () => {
@@ -275,35 +276,39 @@ test.describe('the pieces, rendered', () => {
     });
     return require(out) as T;
   }
-  type Mod = typeof import('../components/delivery/DeliveryObjectPage');
+  type Mod = typeof import('../components/delivery/DeliveryView');
   const plain = (html: string) => html.replace(/<[^>]+>/g, ' ').replace(/&#x27;/g, "'").replace(/&quot;/g, '"').replace(/&amp;/g, '&').replace(/\s+/g, ' ');
+  const page: FirstPage = {
+    done: [{ key: 'analyze', step: 'analyze', mark: 'done', title: 'The program is analyzed', where: 'Signed.', who: 'Nothing to do', look: null }],
+    open: [{ key: 'travels-code-draft', travels: 'code-draft', title: 'The code is a draft', where: 'STATUS.md says so.', who: 'Developer', look: null }],
+    ask: [{ key: 'testing-tests', needed: 'tests', step: 'testing', title: 'Does the new version work in SAP?', where: 'An executed test suite.', who: 'Department and IT', look: { label: 'Testing', href: '/project/p1/testing' } }],
+  };
+  const props = (extra: Partial<DeliveryViewProps> = {}): DeliveryViewProps => ({
+    opening: { title: 'T', lead: 'L', verdict: 'not-yet' }, actions: null, next: { kind: 'open', note: '' }, facts: [], program: 'Z_X', page, folders: [], foot: null, proof: [], importSteps: [], importLead: '', happened: null, closing: { title: 'C', text: '', actions: null }, ...extra,
+  });
+  const render = async (extra?: Partial<DeliveryViewProps>) => {
+    const { default: DeliveryView } = await load<Mod>('components/delivery/DeliveryView.tsx');
+    return renderToStaticMarkup(React.createElement(DeliveryView, props(extra)));
+  };
 
-  test('the proof table: grouped, every statement marked, family chips for signed and yours', async () => {
-    const { ProofTable } = await load<Mod>('components/delivery/DeliveryObjectPage.tsx');
+  test('the proof table: grouped, every statement marked, signed and your word in words', async () => {
     const p = project({ approvedByArchitect: true, targetArchitecture: 'cap', approvedBy: 'owner@example.com' });
-    const html = renderToStaticMarkup(React.createElement(ProofTable, { rows: proofRows(p, factsOf(p)) }));
+    const html = await render({ proof: proofRows(p, factsOf(p)) });
     const text = plain(html);
     for (const s of ['Signed by the server', 'Your word', 'Not signed', 'Never signed', 'The findings of the analysis'])
       expect(text).toContain(s);
     expect(html.match(/data-proof-row="/g)?.length).toBe(12);
-    expect(html).toContain('data-family-chip="signed"');
-    expect(html).toContain('data-family-chip="yours"');
+    expect(html).toContain('data-proof-status="signed"');
+    expect(html).toContain('data-proof-status="sealed"');
+    expect(text).toContain('Sealed, your word');
     expect(html).not.toContain('data-provenance=');
   });
 
-  test('before go-live: three groups; nothing blocking says so', async () => {
-    const { BeforeGoLive } = await load<Mod>('components/delivery/DeliveryObjectPage.tsx');
-    const html = renderToStaticMarkup(
-      React.createElement(BeforeGoLive, {
-        blocking: [{ key: 'tests', text: 'An executed test suite', where: 'Testing', href: '/project/p1/testing' }],
-        travels: [{ key: 'code-draft', title: 'The code is a draft, not activated', detail: 'STATUS.md says so.' }],
-        empty: 'Nothing.',
-        yours: 'Activation, transport and go-live.',
-      }),
-    );
+  test('before go-live: three groups; what travels open and what still blocks are named, and nothing says live', async () => {
+    const html = await render();
     const text = plain(html);
-    for (const s of ['Before handover', 'blocks it', 'Travels open, named', 'does not block the handover', 'Activation, transport and go-live.'])
-      expect(text).toContain(s);
+    for (const s of ['Done', 'Still open', 'To decide or to test', 'The code is a draft', 'What stays in your hands']) expect(text).toContain(s);
     expect(html).toContain('data-still-needed-item="tests"');
+    expect(html).toContain('data-travels-item="code-draft"');
   });
 });

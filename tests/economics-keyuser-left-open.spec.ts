@@ -2,7 +2,7 @@ import { test, expect } from '@playwright/test';
 import { costComparison, proposeEffort, proposeMaintenanceBaseline, type CostAssumptions, type CostOption } from '../lib/cost-assumptions';
 import { economicsAnswer } from '../lib/economics-answer';
 import { economicsProgress } from '../lib/economics-record';
-import { initialCostAssumptions, takeOverPatch, withKeyUserOption } from '../components/tco/OptionComparison';
+import { initialCostAssumptions, takeOverPatch, withKeyUserOption } from '../lib/cost-options';
 
 /**
  * Owner report 26.11.2026: after "take over the proposals" Economics never counted as priced when the run offered the

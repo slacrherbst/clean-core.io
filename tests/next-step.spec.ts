@@ -309,10 +309,10 @@ test.describe('the "Next step" card, rendered', () => {
     await decide(page, EMPTY_ID);
 
     const state = page.locator('[data-decide-state="no-run"]');
-    await expect(state).toContainText('The decision opens once the program is analyzed and the run is signed.');
+    await expect(state).toContainText('This version of the program has none yet, so nothing can be weighed or chosen.');
     await expect(state.getByRole('link', { name: 'Open Analyze' })).toHaveAttribute('href', `/project/${EMPTY_ID}/analyze`);
     // Nothing past the analysis is offered.
-    await expect(page.locator('[data-decide-option], [data-decide-record]')).toHaveCount(0);
+    await expect(page.locator('[data-u3-way], [data-decide-record]')).toHaveCount(0);
   });
 
   test('a phase blocked by the account\'s own switch: the reason names the switch', async ({ page }) => {
@@ -324,20 +324,21 @@ test.describe('the "Next step" card, rendered', () => {
     await expect(page.locator('[data-next-step]')).toHaveCount(0);
     await decide(page, BLOCKED_ID);
 
-    // A Rebuild's design is written by a model this account switched off: the bar says so before anything is recorded.
-    await page.locator('[data-decide-option="rebuild"]').click();
-    await expect(page.locator('[data-decide-bar-summary]')).toContainText(/switched off/);
-    // Another option is not touched by the switch.
-    await page.locator('[data-decide-option="keep"]').click();
-    await expect(page.locator('[data-decide-bar-summary]')).not.toContainText(/switched off/);
+    // A Rebuild's design is written by a model this account switched off: said where the questions for it stand.
+    await page.locator('[data-u3-way="rebuild"]').click();
+    await expect(page.locator('[data-decide-questions]')).toContainText(/switched off/);
+    // Another way is not touched by the switch.
+    await page.locator('[data-u3-way="keep"]').click();
+    await expect(page.locator('[data-redesign="ready"]')).not.toContainText(/switched off/);
   });
 
-  test('a project whose tools are on record: the decision is still what waits, one primary, nothing pre-selected', async ({ page }) => {
+  test('a project whose tools are on record: the decision is still what waits, nothing chosen', async ({ page }) => {
     test.setTimeout(180 * 1000);
     await signIn(page, ADMIN);
     await decide(page, DONE_ID);
     await expect(page.locator('[data-decide-state="choosing"]')).toBeVisible({ timeout: 60000 });
-    await expect(page.locator('[data-decide-option][aria-checked="true"]')).toHaveCount(0);
-    await expect(page.locator('[data-redesign="ready"] [data-cc-button="primary"]')).toHaveCount(1);
+    // One way is looked at, none is chosen: the record stays empty until the green button.
+    await expect(page.locator('[data-decide]')).toHaveAttribute('data-decide-choice', 'none');
+    await expect(page.locator('[data-decide-picked]')).toHaveCount(0);
   });
 });

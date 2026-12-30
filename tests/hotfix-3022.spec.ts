@@ -31,7 +31,7 @@ import { programSummary } from '../lib/program-summary-text';
 import { EMPTY_SECTION } from '../lib/process-document';
 import { effortProposalFor, proposeEffort, type CostOption, type OptionKind } from '../lib/cost-assumptions';
 import { effortDerivation } from '../lib/economics-help';
-import { takeOverPatch, type OptionProposals } from '../components/tco/OptionComparison';
+import { takeOverPatch, type OptionProposals } from '../lib/cost-options';
 import { countSourceLines } from '../lib/source-lines';
 import { aiAuthorshipFactsOf, markedTransformationDraft, withProjectExportAiGeneration } from '../lib/ai-authorship';
 

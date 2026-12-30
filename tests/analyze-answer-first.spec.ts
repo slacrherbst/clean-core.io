@@ -144,7 +144,7 @@ test.describe('the page, read', () => {
     expect(src).not.toContain('id="analysis-not-determined"');
     expect(src).not.toContain('could not determine`}');
     expect(read('components/analyze/NotDeterminedSide.tsx').match(/id="analysis-not-determined"/g) ?? []).toHaveLength(1);
-    expect(read('components/analyze/PlainEnglishGuide.tsx')).not.toMatch(/Executive Summary|Plain English Guide|Business Roadmap/);
+    expect(read('components/economics/EconomicsView.tsx')).not.toMatch(/Executive Summary|Plain English Guide|Business Roadmap/);
   });
 });
 

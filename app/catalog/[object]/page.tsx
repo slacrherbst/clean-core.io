@@ -481,7 +481,7 @@ export default async function CatalogObjectPage({
             <span className="font-bold text-cc-warning">no released API successor</span> in the SAP
             Cloudification Repository.
           </p>
-          <div className="bg-cc-warning-bg border border-cc-warning-border rounded-2xl p-6 mb-6">
+          <div className="bg-cc-warning-bg border border-cc-warning-border rounded-cc-card p-6 mb-6">
             <span className="cc-text-label text-cc-warning">
               No clean path
             </span>
@@ -501,7 +501,7 @@ export default async function CatalogObjectPage({
         </>
       )}
 
-      <div className="bg-cc-surface-muted border border-cc-line rounded-2xl p-6 mb-6">
+      <div className="bg-cc-surface-muted border border-cc-line rounded-cc-card p-6 mb-6">
         <h2 className="font-extrabold text-cc-ink mb-2">See how your code uses {name}</h2>
         <p className="text-sm text-cc-ink-muted leading-relaxed mb-4">
           This is the object-level answer. To see, per object, whether your actual ABAP can move to the

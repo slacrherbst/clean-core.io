@@ -10,14 +10,14 @@ import { enforceActiveRun } from '@/lib/run-guard';
 import type { AnalysisData, Project } from '@/lib/types';
 import StageHeader from '@/components/StageHeader';
 import StageFrame from '@/components/StageFrame';
-import StageFooter from '@/components/StageFooter';
 import { workflowSteps, staleness } from '@/lib/workflow-steps';
 // Roadmap 3.0.19: a key-user route is priced as configuration, not as a build.
 import KeyUserEffort from '@/components/keyuser/KeyUserEffort';
 import { useKeyUserSteps } from '@/hooks/useKeyUserSteps';
-import { initialCostAssumptions, withKeyUserOption, type OptionProposals } from '@/components/tco/OptionComparison';
-import EconomicsObjectPage from '@/components/tco/EconomicsObjectPage';
-import { costComparison, formatAmount, proposeEffort, proposeMaintenanceBaseline, type CostAssumptions, type CostOption } from '@/lib/cost-assumptions';
+import { initialCostAssumptions, withKeyUserOption } from '@/lib/cost-options';
+import EconomicsView from '@/components/economics/EconomicsView';
+import { SourceDialog } from '@/components/ui393';
+import { formatAmount, proposeEffort, proposeMaintenanceBaseline, type CostAssumptions } from '@/lib/cost-assumptions';
 import {
   ECONOMICS_START_INPUTS,
   readEconomicsRecord,
@@ -33,38 +33,36 @@ import { formatNumber } from '@/lib/format';
 import { countSourceLines } from '@/lib/source-lines';
 import { readStoredAnalysis } from '@/lib/money-honesty';
 import { routeLabel } from '@/lib/sap-naming';
-import { programDecisionOf } from '@/lib/economics-guard-rail';
+import { DECISION_OPTION_LABELS } from '@/lib/decision-options';
 import { redesignHref } from '@/lib/redesign';
 import CcButton from '@/components/cc/Button';
 import CcMessageStrip from '@/components/cc/MessageStrip';
 import CcSkeleton from '@/components/cc/Skeleton';
-import BusinessValuePlan from '@/components/tco/BusinessValuePlan';
 import SaveStatus from '@/components/tco/SaveStatus';
 import { typicalInWords } from '@/lib/typical-assumptions';
+import { effectiveAssumptions } from '@/lib/economics-view';
+import { economicsPlanOf } from '@/lib/economics-plan';
+import { familyTitleOf } from '@/lib/family-title';
+import { missingFilesOf } from '@/lib/abap/missing-files';
+import { engineVersionOfProject } from '@/lib/run-engine-version';
 import { combineSaves, sectionKeysOf, sectionSave, sectionsWithFigures, type SectionSave } from '@/lib/economics-help';
 
 /** How long the page waits after the last change before it saves. */
 const SAVE_DELAY_MS = 800;
 
 /**
- * Economics — a tool of the family, built as `docs/roadmap/economics-next-mockup.html` shows (ADR-128): the answer
- * first, with its conditions and four facets; the assumptions as chips, edited in place; the range chart; the options
- * compared with the difference to keeping; *How firm is the answer?* in plain words; the effort in days as a fold.
- * One page for every reader (ADR-126 (1)): the header shows the note, not the view switch. The page itself is
- * `components/tco/EconomicsObjectPage.tsx`, which the demo draws too.
- *
- * One money model (ADR-128 (2)): the demonstration forecast (payback, Year-1 ROI and a five-year net benefit on a
- * fixed target score) is gone; the phase rule rests on the comparison alone (`economicsProgress`). The route `/tco`
- * stays.
+ * Economics, the product's page (3.9.3): it loads the project and the figures stored with it, saves what changes, and
+ * hands both to `components/economics/EconomicsView.tsx`, which the demo draws too. One page for every reader
+ * (ADR-126 (1)); the route `/tco` stays.
  *
  * The figures are stored with the project since 03.10.2026: loaded when the tool opens, saved as the reader works —
  * about 800 ms after the last change, when a field is left, and before the page is left — through
  * `/api/projects/{id}/cost-assumptions`. A save that fails says so and offers to retry; an invited reader sees the
  * owner's figures read-only. They are a scenario, never part of a signed run or audit pack.
  *
- * Money honesty is unchanged: every amount comes from the reader's own figures and carries *Simulation*; nothing has a
- * default; no cheapest option is named while an option is incomplete (`lib/cost-assumptions.ts`). Every number on the
- * page goes through `lib/format.ts`.
+ * `assumptions` holds what is stated, nothing else. The view prices typical figures for the rest from the first look
+ * (3.9.3) and marks them; they reach the record with the first change, or when the reader keeps them. No cheapest way
+ * is named while a way is incomplete (`lib/cost-assumptions.ts`).
  */
 export default function TcoCalculatorPage() {
   const { projectId } = useParams();
@@ -84,8 +82,7 @@ export default function TcoCalculatorPage() {
   const [save, setSave] = useState<SaveState>({ state: 'idle' });
   const tokenRef = useRef<string | null>(null);
 
-  // The comparison's assumptions — currency, the two day rates, the period, the cadence and the options — in one
-  // revision. Every figure starts empty: nothing has a default (ADR-035).
+  // Currency, the two day rates, the period, the cadence and the options, as stated: every figure starts empty.
   const [assumptions, setAssumptions] = useState<CostAssumptions>(initialCostAssumptions);
   // "Model another size": `null` while it is the line count of the source.
   const [modelLoc, setModelLoc] = useState<number | null>(null);
@@ -93,7 +90,6 @@ export default function TcoCalculatorPage() {
   const [storedInputs, setStoredInputs] = useState<EconomicsInputs>(ECONOMICS_START_INPUTS);
   const loc = modelLoc ?? sourceLoc;
 
-  const comparison = useMemo(() => costComparison(assumptions), [assumptions]);
   /** Roadmap 3.0.19: the key-user step list's counts, where the run's engine reads key user (else no request). */
   const keyUserSteps = useKeyUserSteps(projectId as string, project);
   /**
@@ -106,13 +102,6 @@ export default function TcoCalculatorPage() {
   useEffect(() => {
     if (keyUserOffered && !hasKeyUser) setAssumptions((a) => withKeyUserOption(a));
   }, [keyUserOffered, hasKeyUser]);
-  const patch = useCallback((p: Partial<CostAssumptions>) => setAssumptions((a) => ({ ...a, ...p })), []);
-  const patchOption = useCallback(
-    (id: string, p: Partial<CostOption>) =>
-      setAssumptions((a) => ({ ...a, options: a.options.map((o) => (o.id === id ? { ...o, ...p } : o)) })),
-    [],
-  );
-
   // Load project settings
   useEffect(() => {
     const fetchProject = async () => {
@@ -290,14 +279,16 @@ export default function TcoCalculatorPage() {
 
   const phases = workflowSteps(project, { keyUserList: keyUserSteps.state === 'ready' ? keyUserSteps.list : null });
 
-  // The proposals from the size of the code (owner, 03.10.2026): effort per option, and Keep's maintenance baseline
-  // raised for the Clean Core Score of the signed run — only one that still describes the source under review. A
-  // proposal, never a default: nothing counts until the reader takes it over.
+  // The proposals from the size of the code (owner, 03.10.2026): days per way, and the yearly care of the old program
+  // raised for the score of the signed run, only while that score still describes the source under review.
   const runScore = baselineScore !== null && !sourceChanged ? baselineScore : null;
-  const proposals: OptionProposals = {
-    effort: proposeEffort(loc),
-    baseline: loc === null ? null : proposeMaintenanceBaseline(loc, runScore),
-  };
+  const proposalsFor = useCallback(
+    (lines: number | null) => ({ effort: proposeEffort(lines), baseline: lines === null ? null : proposeMaintenanceBaseline(lines, runScore) }),
+    [runScore],
+  );
+  const code = project?.legacyCode ?? null;
+  const engine = engineVersionOfProject(project);
+  const missingFiles = useMemo(() => missingFilesOf(code, engine), [code, engine]);
 
   if (loading) {
     return (
@@ -334,54 +325,51 @@ export default function TcoCalculatorPage() {
 
   const analysis = project?.analysis ? readStoredAnalysis<AnalysisData>(project.analysis) : null;
   const routeCode = analysis?.extensibilityRouting?.recommendedRoute || project?.extensibilityRoute || null;
-  const decision = programDecisionOf(project);
   // The decision as every next step reads it (release 3.5.6): a confirmed record, else an option chosen, else none.
   const decided = project ? tileDecision({ ...project, id: String(projectId) }) : null;
-  // Back to the decision itself: the Decide page (ADR-143, ADR-145), not an older address that redirects; Design after it.
-  const managementHref = redesignHref(String(projectId), 'decide');
   const designHref = `/project/${encodeURIComponent(String(projectId))}/design`;
-  const typicalWords = typicalInWords(assumptions);
-  const cur = assumptions.currency;
+  // What the page calculates with: what is stated, and typical figures for the rest. The print says which is which.
+  const used = effectiveAssumptions(assumptions, proposalsFor(loc));
+  const typicalWords = typicalInWords(used);
+  const cur = used.currency;
+  const moved = storedScore !== undefined && storedScore !== baselineScore && !sourceChanged;
+  const stopped = save.state === 'failed' || save.state === 'unread';
 
   return (
     // `.cc` puts the stage under the workspace's focus ring (§1.6) and its print rule (§7.1).
-    <StageFrame stage="tco" className="cc min-h-screen print:p-0" data-economics="">
-      <StageHeader tools={{ steps: phases, current: 'tco' }} project={project} stage="tco" view="one-page">
-        What keeping, rebuilding, moving to SAP standard or retiring this program would cost, priced from figures you state or from
-        typical assumptions you ask for.
-      </StageHeader>
+    <StageFrame stage="tco" className="cc min-h-screen pb-12 print:p-0" data-economics="">
+      <StageHeader opening tools={{ steps: phases, current: 'tco' }} project={project} stage="tco" />
 
       {/* Every change is saved as the reader works; leaving a field saves at once. */}
       <div onBlur={() => void flush()}>
-        <EconomicsObjectPage
+        <EconomicsView
+          programName={familyTitleOf(project)?.title ?? 'This program'}
           assumptions={assumptions}
-          comparison={comparison}
-          proposals={proposals}
+          proposalsFor={proposalsFor}
           loc={loc}
           sourceLoc={sourceLoc}
-          onLoc={setModelLoc}
+          missingFiles={missingFiles}
           score={baselineScore}
           scoreStale={sourceChanged}
           route={routeCode ? routeLabel(routeCode) : null}
           editable={isOwner}
-          onPatch={patch}
-          onPatchOption={patchOption}
-          managementHref={managementHref}
-          designHref={designHref}
-          whereNext={economicsWhereNext(decided && decided.option ? { option: decided.option, confirmed: decided.stage === 'confirmed' } : null)}
-          decisionWords={
-            decision
-              ? `Decision: ${decision.label}${decision.confirmed ? ', signed off' : ', not signed off yet'}.`
-              : 'Decision: not taken yet.'
-          }
-          saved={<EconomicsSaveLine save={save} onRetry={retry} />}
+          onChange={(next) => {
+            setAssumptions(next.assumptions);
+            setModelLoc(next.modelLoc);
+          }}
+          onReset={() => {
+            setAssumptions(hasKeyUser ? withKeyUserOption(initialCostAssumptions()) : initialCostAssumptions());
+            setModelLoc(null);
+          }}
+          onKeepTypical={isOwner && save.state !== 'unread' && used !== assumptions && typicalWords && !sameFigures(used, assumptions) ? () => setAssumptions(used) : undefined}
+          saved={savedWords(save)}
           ratesSave={isOwner ? <SaveStatus status={sectionStatus('rates')} onRetry={retry} live scope="rates" /> : undefined}
           effortSave={isOwner ? <SaveStatus status={effortSave} onRetry={retry} live scope="effort" /> : undefined}
           strips={
-            save.state === 'failed' || save.state === 'unread' || (storedScore !== undefined && storedScore !== baselineScore && !sourceChanged) ? (
-              <>
-                {save.state === 'failed' || save.state === 'unread' ? <EconomicsSaveStrip save={save} onRetry={retry} /> : null}
-                {storedScore !== undefined && storedScore !== baselineScore && !sourceChanged ? (
+            stopped || moved ? (
+              <div className="mt-6 flex flex-col gap-3">
+                {stopped ? <EconomicsSaveStrip save={save} onRetry={retry} /> : null}
+                {moved ? (
                   <div data-economics-basis-moved="">
                     <CcMessageStrip
                       state="warning"
@@ -394,16 +382,13 @@ export default function TcoCalculatorPage() {
                         ) : undefined
                       }
                     >
-                      They were stored when the signed run said {storedScore ?? 'no score'}; it now says {baselineScore ?? 'no score'}.
-                      The proposal for Keep&rsquo;s upkeep starts from the score, so check your figures before you rely on them.
+                      They were stored when the signed run said {storedScore ?? 'no score'}; it now says {baselineScore ?? 'no score'}. The yearly care of
+                      the old program starts from the score, so check your figures before you rely on them.
                     </CcMessageStrip>
                   </div>
                 ) : null}
-              </>
+              </div>
             ) : null
-          }
-          optionSaveStatus={
-            isOwner ? (id) => <SaveStatus status={sectionStatus(`option:${id}`)} onRetry={retry} scope={`option:${id}`} /> : undefined
           }
           keyUserEffort={
             keyUserSteps.state === 'ready' && keyUserSteps.list && keyUserSteps.mode !== 'none' ? (
@@ -411,12 +396,16 @@ export default function TcoCalculatorPage() {
                 list={keyUserSteps.list}
                 mode={keyUserSteps.mode}
                 currency={cur}
-                keyUserRate={assumptions.testDayRate}
+                keyUserRate={used.testDayRate}
                 option={assumptions.options.find((o) => o.kind === 'keyuser')}
               />
             ) : undefined
           }
-          modelView={analysis ? <BusinessValuePlan analysis={project?.analysis} route={project?.extensibilityRoute} /> : null}
+          plan={economicsPlanOf(project?.analysis)}
+          decideHref={redesignHref(String(projectId), 'decide')}
+          designHref={designHref}
+          chosen={decided?.option ? DECISION_OPTION_LABELS[decided.option] : null}
+          whereNext={economicsWhereNext(decided && decided.option ? { option: decided.option, confirmed: decided.stage === 'confirmed' } : null)}
           printFooter={
             // Printed with the comparison, so a copy cannot leave without it.
             <div className="mt-12 hidden border-t border-cc-line pt-8 text-center cc-text-meta text-cc-ink-muted print:block">
@@ -426,10 +415,10 @@ export default function TcoCalculatorPage() {
               {/* The inputs it was priced with, so the printed page can be read on its own (Sonny, 30.09.2026). */}
               <p data-tco-print-inputs="">
                 Inputs: {loc === null ? 'no line count' : `${formatNumber(loc)} lines`} · developer day rate{' '}
-                {formatAmount(assumptions.devDayRate, cur)} · key-user day rate {formatAmount(assumptions.testDayRate, cur)} ·{' '}
-                {assumptions.horizonYears === null ? 'no period' : `${formatNumber(assumptions.horizonYears)} years`} ·{' '}
-                {assumptions.releaseCadence
-                  ? `${formatNumber(assumptions.releaseCadence.perYear)} releases a year${assumptions.releaseCadence.confirmed ? '' : ' (not confirmed)'}`
+                {formatAmount(used.devDayRate, cur)} · key-user day rate {formatAmount(used.testDayRate, cur)} ·{' '}
+                {used.horizonYears === null ? 'no period' : `${formatNumber(used.horizonYears)} years`} ·{' '}
+                {used.releaseCadence
+                  ? `${formatNumber(used.releaseCadence.perYear)} releases a year${used.releaseCadence.confirmed ? '' : ' (not confirmed)'}`
                   : 'no cadence'}
                 .
               </p>
@@ -447,13 +436,13 @@ export default function TcoCalculatorPage() {
           }
         />
       </div>
-
-      <div className="mt-6 print:hidden">
-        <StageFooter />
-      </div>
+      <SourceDialog source={code} />
     </StageFrame>
   );
 }
+
+/** Whether two sets of figures say the same, marks included. */
+const sameFigures = (a: CostAssumptions, b: CostAssumptions) => JSON.stringify(a) === JSON.stringify(b);
 
 /** Where the stored figures stand. */
 type SaveState =
@@ -492,25 +481,20 @@ function EconomicsSaveStrip({ save, onRetry }: { save: SaveState; onRetry: () =>
   );
 }
 
-/** The side column's "Saved" line: saved, saving, or why not. */
-function EconomicsSaveLine({ save }: { save: SaveState; onRetry: () => void }) {
-  const words =
-    save.state === 'saving'
-      ? 'Saving…'
-      : save.state === 'saved'
-        ? 'Saved: stored with the project as you change a figure. A scenario, never part of the signed run or the audit pack.'
-        : save.state === 'read-only'
-          ? "Read-only: the owner's figures, as stored with the project."
-          : save.state === 'failed'
-            ? 'Not saved yet: see the message above.'
-            : save.state === 'unread'
-              ? 'Your stored figures could not be read.'
-              : 'Nothing stored yet. Your figures are saved with the project as you enter them.';
-  // The live region is the strip for a failure; here a polite status for the rest.
-  const live = save.state === 'failed' || save.state === 'unread' ? {} : { role: 'status' as const, 'aria-live': 'polite' as const };
-  return (
-    <p data-economics-save={save.state === 'failed' || save.state === 'unread' ? undefined : save.state} {...live} className="cc-no-print m-0 cc-text-cell text-cc-ink-muted">
-      {words}
-    </p>
-  );
+/** Whether the figures on the page are stored, in one sentence. */
+function savedWords(save: SaveState): string {
+  switch (save.state) {
+    case 'saving':
+      return 'Saving now.';
+    case 'saved':
+      return 'With this project, as you change a figure. Never part of the signed analysis.';
+    case 'read-only':
+      return 'The owner of this project keeps these figures. You can read them, not change them.';
+    case 'failed':
+      return 'Your latest change is not stored yet. The message at the top says why.';
+    case 'unread':
+      return 'The figures stored with this project could not be read, so nothing is stored now.';
+    default:
+      return 'Nothing is stored yet. The first figure you change is stored with this project, and the typical ones with it.';
+  }
 }

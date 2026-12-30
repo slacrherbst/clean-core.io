@@ -13,7 +13,7 @@ import { formatMoney } from '../lib/format';
 import { costAssumptionsRevision, formatAmount, formatAmountRange } from '../lib/cost-assumptions';
 import { bindingShown } from '../lib/decision-card';
 import { CURRENCY_FORM, serializeEconomics, validateEconomicsPayload, ECONOMICS_START_INPUTS } from '../lib/economics-record';
-import { initialCostAssumptions } from '../components/tco/OptionComparison';
+import { initialCostAssumptions } from '../lib/cost-options';
 
 /**
  * A currency outside the list (owner, 12.10.2026: "In Economics, also allow
@@ -129,26 +129,16 @@ test.describe('the stored record and the decision record', () => {
   });
 });
 
-test.describe('the "Other currency" entry, from its source', () => {
-  const src = fs.readFileSync(path.resolve(__dirname, '..', 'components/tco/EconomicsChecklist.tsx'), 'utf8');
-  const field = src.slice(src.indexOf('export function CurrencyField'), src.indexOf('export function CadenceField'));
+test.describe('a currency outside the list, on the page', () => {
+  const view = fs.readFileSync(path.resolve(__dirname, '..', 'components/economics/EconomicsView.tsx'), 'utf8');
 
-  test('is the last option of the list, reachable by keyboard', () => {
-    expect(field).toContain('data-economics-currency-option="other"');
-    expect(field).toContain('Other currency…');
-    expect(field).toMatch(/const entries = matches\.length \+ 1/);
-    expect(field).toMatch(/active === otherIndex[\s\S]*chooseOther\(\)/);
-  });
-
-  test('opens a labelled input with the hint, an inline message and a way back', () => {
-    expect(field).toContain('label="Other currency"');
-    expect(field).toContain('help="ISO code, e.g. NOK"');
-    expect(field).toContain('data-cost-field="currency-other"');
-    expect(field).toContain('maxLength={3}');
-    expect(field).toContain('{...otherMessage}');
-    expect(field).toContain("'Escape'");
-    expect(field).toContain('Back to the list');
-    // 44 px on touch: the input and the option.
-    expect(field.match(/pointer-coarse:min-h-11/g)?.length ?? 0).toBeGreaterThanOrEqual(3);
+  test('every listed currency can be picked by name, the stored one stays, and another opens a three-letter field', () => {
+    expect(view).toContain('CURRENCY_OPTIONS.map(');
+    expect(view).toContain('data-cost-field="currency"');
+    expect(view).toContain('data-economics-currency-other=""');
+    expect(view).toContain('data-cost-field="currency-other"');
+    expect(view).toContain('readOtherCurrency(');
+    expect(view).toContain('Its three-letter ISO code.');
+    expect(view).toMatch(/maxLength=\{3\}/);
   });
 });

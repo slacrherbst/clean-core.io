@@ -356,7 +356,7 @@ test.describe('5. key user is its own cost option — key-user days × your own 
     const page = read('app/(app)/project/[projectId]/tco/page.tsx');
     expect(page).toContain('withKeyUserOption(a)');
     expect(page).toContain('keyUserSteps.list.steps.length > 0');
-    const card = read('components/tco/OptionComparison.tsx');
+    const card = read('lib/cost-options.ts');
     expect(card).toContain("proposal && option.kind !== 'keyuser' ? 'proposal' : 'not-entered'");
   });
 });
