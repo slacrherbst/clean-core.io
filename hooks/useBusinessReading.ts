@@ -10,16 +10,16 @@ import type { CustomerTexts } from '@/lib/abap/customer-texts';
  */
 export function useBusinessReading(source: string, engineVersion: string | null, customerTexts: CustomerTexts | null): { state: 'reading' | 'ready' | 'failed'; reading: BusinessReading | null } {
   const key = `${engineVersion ?? ''}\u0000${source}`;
-  const [read, setRead] = useState<{ key: string; reading: BusinessReading | null } | null>(null);
+  const [read, setRead] = useState<{ key: string; texts: CustomerTexts | null; reading: BusinessReading | null } | null>(null);
   useEffect(() => {
     if (!source.trim()) return;
     let cancelled = false;
     businessViewOffThread(source, engineVersion, customerTexts, null).then(
       (reading) => {
-        if (!cancelled) setRead({ key, reading });
+        if (!cancelled) setRead({ key, texts: customerTexts, reading });
       },
       () => {
-        if (!cancelled) setRead({ key, reading: null });
+        if (!cancelled) setRead({ key, texts: customerTexts, reading: null });
       },
     );
     return () => {
@@ -27,6 +27,6 @@ export function useBusinessReading(source: string, engineVersion: string | null,
     };
   }, [key, source, engineVersion, customerTexts]);
   if (!source.trim()) return { state: 'failed', reading: null };
-  const now = read && read.key === key ? read : null;
+  const now = read && read.key === key && read.texts === customerTexts ? read : null;
   return { state: now ? (now.reading ? 'ready' : 'failed') : 'reading', reading: now?.reading ?? null };
 }

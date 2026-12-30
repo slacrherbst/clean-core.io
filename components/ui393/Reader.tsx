@@ -20,14 +20,17 @@ function highlights(): { registry: HighlightSet; make: (ranges: Range[]) => unkn
   return registry && Make ? { registry, make: (ranges) => new Make(...ranges) } : null;
 }
 
+/** Lower case that keeps every offset: İ alone becomes two characters in lower case. */
+const lower = (text: string) => text.replace(/\u0130/g, 'I').toLowerCase();
+
 function find(root: HTMLElement, words: string): Range[] {
-  const needle = words.toLowerCase();
+  const needle = lower(words);
   const out: Range[] = [];
   const walk = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
   while (walk.nextNode()) {
     const node = walk.currentNode;
     if (node.parentElement?.closest('svg, script, style, [data-find-off]')) continue;
-    const text = (node.nodeValue ?? '').toLowerCase();
+    const text = lower(node.nodeValue ?? '');
     for (let i = text.indexOf(needle); i >= 0; i = text.indexOf(needle, i + needle.length)) {
       const range = document.createRange();
       range.setStart(node, i);

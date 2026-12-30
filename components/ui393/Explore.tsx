@@ -295,7 +295,7 @@ export function CodeExplorer({ source, routines, notes, start }: { source: strin
           );
         })}
       </ul>
-      <div className="u3-src" ref={srcRef} tabIndex={0} role="region" aria-label={`Source of ${routine.title}`}>
+      <div className="u3-src" data-cc-code-surface="" ref={srcRef} tabIndex={0} role="region" aria-label={`Source of ${routine.title}`}>
         {shown.map((t, i) => {
           const n = from + i;
           const row = (

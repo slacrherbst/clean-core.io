@@ -822,7 +822,7 @@ export function ruleBoundaryCases(input: RuleCaseInput): { cases: EngineCaseDraf
       } else if (cases.length < MAX_RULE_CASES) {
         cases.push(r);
         made = true;
-      }
+      } else if (!reasons.includes(PAST_LIMIT)) reasons.push(PAST_LIMIT);
     }
     // A rule with a case for one arm and none for another says so in the case it has.
     if (made && input.expressions && arms.size > 0 && reasons.length > 0) cases[cases.length - 1].description += ` Without a case of its own: ${reasons.slice(0, 3).join('; ')}.`;
@@ -840,6 +840,8 @@ function currencyWords(params: readonly RuleParameter[]): { name: string; text: 
   if (said.length === 0) return { name: '', text: '' };
   return { name: codes.length > 0 ? ` (currency: ${codes.join(', ')})` : ' (currency not stated in the code)', text: ` ${[...new Set(said)].join(' ')}` };
 }
+
+const PAST_LIMIT = `further arms of the expression, past the first ${MAX_RULE_CASES} rule cases`;
 
 /** An arm of an expression: written alike in two places it is one (the rule joined them), so one case stands for both. */
 const armKey = (p: RuleParameter) => [p.conditionText, p.arm?.value ?? '', ...(p.arm?.earlier ?? [])].join('|').toUpperCase();

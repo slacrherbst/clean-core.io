@@ -815,6 +815,10 @@ export interface OriginalPoint {
   literals: string[];
   /** The method of this class that does it. */
   method?: string;
+  /** Where two classes have a method of that name: a call of any of these carries the point. */
+  methods?: readonly string[];
+  /** The operators a calculation of the original uses, beside plus. */
+  operators?: ReadonlyArray<'*' | '/' | '-'>;
   /** It concerns the routine's own locals only: the body may name them otherwise. */
   local?: boolean;
   depth?: number;

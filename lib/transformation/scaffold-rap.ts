@@ -1291,8 +1291,9 @@ export function buildRapScaffold(plan: UnitPlan, facts: EngineFacts, options: Ra
       carried: (line) => said.has(line) || guards.some((g) => line === g.line || line === g.endingLine),
       checklist: list?.items ?? [],
       methodOf: (routine) => {
-        const t = plan.units.find((x) => !x.part && u.callees.includes(x.id) && x.routine?.toLowerCase().split('~').pop() === routine.toLowerCase().split('~').pop());
-        return t ? methodOf.get(t.id) ?? null : null;
+        const named = plan.units.filter((x) => !x.part && u.callees.includes(x.id) && x.routine?.toLowerCase().split('~').pop() === routine.toLowerCase().split('~').pop());
+        const methods = [...new Set(named.flatMap((x) => methodOf.get(x.id) ?? []))];
+        return methods.length > 0 ? methods : null;
       },
       unresolved: dispatch.unresolved.get(u.id) ?? [],
     });

@@ -206,7 +206,8 @@ export default function RedesignPage({ projectId }: { projectId: string }) {
   const at: DecisionOption = look ?? chosen ?? indicated ?? openingWay(cards);
   // No route the reader chose and none the analysis names: a Rebuild waits for one, never a silent default.
   const rebuildRoute = route ?? engineRoute;
-  const shownRoute = recordedRoute ?? rebuildRoute;
+  // A route picked on this page to change the record is shown at once: it is the one the button records.
+  const shownRoute = route ?? recordedRoute ?? engineRoute;
 
   /* ---- what the way looked at needs before it can be recorded ---- */
   const needsReason = reasonRequired({ option: at, route: rebuildRoute, indicated, engineRoute });

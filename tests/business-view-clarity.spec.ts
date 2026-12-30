@@ -376,6 +376,8 @@ test.describe('the Business view on screen', () => {
     const question = questions.locator('[data-question]');
     await expect(question).toHaveCount(2);
     for (const one of await question.all()) {
+      // A question of a later group of rules stands in its closed line: a reader opens that first.
+      if (!(await one.isVisible())) await page.locator('details[data-rule-group]:not([open])').filter({ has: page.locator(`[data-question="${await one.getAttribute('data-question')}"]`) }).locator('summary').first().click();
       // In a table row "Somebody else has to answer this" stands behind "More", with the rule's details (3.9.3).
       const pass = one.locator('[data-question-pick="unsure"]');
       if ((await pass.count()) === 0) await one.locator('[data-question-more-toggle]').first().click();
@@ -425,15 +427,21 @@ test.describe('the Business view on screen', () => {
     const opening = page.locator('[data-around-runs]');
     const steps = opening.locator('[data-around-sentence]');
     expect(await steps.count()).toBeGreaterThanOrEqual(5);
-    for (let i = 0; i < (await steps.count()); i++) await expect(steps.nth(i).locator('[data-cc-anchor]').first()).toBeVisible();
+    for (let i = 0; i < (await steps.count()); i++) await expect(steps.nth(i).locator('[data-u3-line]').first()).toBeVisible();
     const visible = await opening.evaluate((el) => (el as HTMLElement).innerText);
     expect(visible).not.toMatch(ABAP_TOKENS);
     expect(visible).not.toContain('Linked to the code');
 
-    // Every sentence's line opens the code beside the map, on request only: the code panel is not on top before it.
-    await expect(page.locator('[data-analyze-code-panel]')).toHaveCount(0);
-    await steps.first().locator('[data-cc-anchor]').first().click();
-    await expect(page.locator('[data-analyze-code-panel]')).toBeVisible({ timeout: 30_000 });
+    // Every sentence's line opens the code at that line, on request only: no code is on top before it.
+    const code = page.getByRole('dialog');
+    await expect(code).toHaveCount(0);
+    const line = steps.first().locator('[data-u3-line]').first();
+    const at = ((await line.getAttribute('data-u3-line')) ?? '').split('-')[0];
+    await line.click();
+    await expect(code).toBeVisible({ timeout: 30_000 });
+    await expect(page.locator(`[data-u3-source^="${at}-"]`)).toBeVisible();
+    await expect(code.locator('[data-cc-code-surface]')).toBeVisible();
+    await page.keyboard.press('Escape');
 
     // "Ask this case" is retired (owner decisions AB-9, AB-11): it comes back in neither view.
     await expect(page.locator('[data-ask-this-case]')).toHaveCount(0);

@@ -43,7 +43,7 @@ New screens, and a first repair of what is generated. Signed runs, signatures an
 
 ### Changed — the opening screen before Analyze (ADR-146, ADR-153)
 
-- Every line of the program is read, flies to the step of the process it belongs to, and the rules are counted where they stand. The run's fingerprint closes it.
+- The program is read in front of you: its lines fly to the step of the process they belong to (of a program beyond 1,200 lines an even selection), and the rules are counted where they stand. The run's fingerprint closes it.
 - The page loads behind it from the first second. At the end there is one short handover; when a piece of the page still takes longer, the screen says which one.
 
 ### Changed — Decide and Economics
