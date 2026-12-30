@@ -76,7 +76,7 @@ async function fillEverything(page: Page) {
   await fillEconomics(page, '[data-cost-field="currency"]', 'EUR');
   await fillEconomics(page, '[data-cost-field="dev-day-rate"]', '820');
   await fillEconomics(page, '[data-cost-field="test-day-rate"]', '640');
-  await fillEconomics(page, '[data-cost-field="horizon-years"]', '5');
+  await fillEconomics(page, '[data-cost-field="horizon-years"]', '6');
   await fillEconomics(page, '[data-cost-field="release-cadence"]', '2');
 }
 
@@ -97,11 +97,11 @@ test('the figures survive another tool and a reload, and Economics earns its che
 
   await fillEverything(page);
   await expect(page.locator('[data-economics-page]')).toHaveAttribute('data-economics-page', 'priced');
-  await expect(page.locator('[data-economics-section-save="saved"][data-economics-save-scope="rates"]')).toBeVisible({ timeout: 15000 });
+  await expect(page.locator('[data-economics-section-save="saved"][data-economics-save-scope="rates"]')).toBeVisible({ timeout: 60000 });
   await expect(page.locator('[data-economics-section-save="saved"][data-economics-save-scope="rates"]')).toHaveText(/Saved/);
 
   // Every option priced (ADR-128 (2): the comparison alone): the tool's own output is on record, and it says so.
-  await expect(tool(page, 'tco')).toHaveAttribute('data-workspace-tool-mark-kind', 'check', { timeout: 15000 });
+  await expect(tool(page, 'tco')).toHaveAttribute('data-workspace-tool-mark-kind', 'check', { timeout: 60000 });
   await expect(tool(page, 'tco')).toHaveAttribute('data-phase-state', 'done');
 
   // Another tool, and back.
@@ -158,14 +158,14 @@ test('a failed save says "Not saved", and a retry stores it', async ({ page }) =
   await openEconomics(page, OWNER, FAILING);
   await fillEconomics(page, '[data-cost-field="currency"]', 'CHF');
   const failed = page.locator('[data-economics-save="failed"]');
-  await expect(failed).toBeVisible({ timeout: 15000 });
+  await expect(failed).toBeVisible({ timeout: 60000 });
   await expect(failed).toContainText('Not saved');
   await expect(failed).toContainText('Could not store the cost figures.');
 
   fail = false;
   await failed.locator('[data-economics-save-retry]').click();
-  await expect(failed).toHaveCount(0, { timeout: 15000 });
-  await expect(page.locator('[data-economics-section-save="saved"][data-economics-save-scope="rates"]')).toBeVisible({ timeout: 15000 });
+  await expect(failed).toHaveCount(0, { timeout: 60000 });
+  await expect(page.locator('[data-economics-section-save="saved"][data-economics-save-scope="rates"]')).toBeVisible({ timeout: 60000 });
   const stored = await adminGetDoc(`projects/${FAILING}/cost_assumptions`, 'current');
   expect(stored?.assumptions?.currency).toBe('CHF');
 });

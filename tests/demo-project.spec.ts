@@ -218,7 +218,8 @@ test.describe('every demo screen says what it is', () => {
       await expect(page.getByTestId('demo-unsigned')).toContainText('never signed');
 
       // The title is never mistakable for a project of the reader's own.
-      await expect(page.locator('[data-stage-title]')).toContainText(DEMO_TITLE_PREFIX.trim());
+      // A page with an opening (3.9.3) asks its question in the title and names the program right above it.
+      await expect(page.locator('[data-u3-opening], [data-stage-title]').first()).toContainText(DEMO_TITLE_PREFIX.trim());
 
       // `DESIGN.md` §6.1.2: at most one invitation per screen, and never
       // blocking — a link the reader can ignore, not something to dismiss.

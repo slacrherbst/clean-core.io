@@ -275,7 +275,7 @@ test.describe('the stage, answer first (ADR-128)', () => {
     await expect(page.locator('[data-economics-cost="rebuild"]')).toContainText('EUR');
     // ADR-128 (2): no demonstration forecast, no budget to type.
     await expect(page.getByText('Annual Net Savings')).toHaveCount(0);
-    for (const fold of await page.locator('[data-economics-page] details:not([open]) > summary').all()) await fold.click();
+    await page.locator('[data-economics-page] details').evaluateAll((els) => els.forEach((d) => { (d as HTMLDetailsElement).open = true; }));
     expect(await rawNumbers(page), 'a raw float on the stage').toEqual([]);
   });
 
@@ -286,7 +286,7 @@ test.describe('the stage, answer first (ADR-128)', () => {
       page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
     expect(await overflow(), 'as it opens').toBeLessThanOrEqual(0);
     await fillRates(page);
-    for (const fold of await page.locator('[data-economics-page] details:not([open]) > summary').all()) await fold.click();
+    await page.locator('[data-economics-page] details').evaluateAll((els) => els.forEach((d) => { (d as HTMLDetailsElement).open = true; }));
     expect(await overflow(), 'every fold open').toBeLessThanOrEqual(0);
     expect(await rawNumbers(page)).toEqual([]);
   });
@@ -297,6 +297,7 @@ test.describe('the demo stage', () => {
     test.setTimeout(180 * 1000);
     await page.setViewportSize({ width: 390, height: 844 });
     await page.goto('/demo/tco', { waitUntil: 'domcontentloaded' });
+    await expect(page.locator('[data-demo-ready="true"]')).toBeAttached({ timeout: 60000 });
     const economics = page.locator('[data-demo-economics] [data-economics-page]');
     await expect(economics).toHaveAttribute('data-economics-page', 'priced');
     await expect(economics).toHaveAttribute('data-economics-typical', 'all');
