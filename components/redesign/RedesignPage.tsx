@@ -94,10 +94,10 @@ export default function RedesignPage({ projectId }: { projectId: string }) {
   const read0 = useProgramDecision(project, projectId, revision);
   // While the decision is read again after a click, the page keeps showing what it had: nothing jumps, no answer is lost.
   const [held, setHeld] = useState<ProgramDecision | null>(null);
+  const reading = read0.decision.state === 'loading' || read0.findings.state === 'loading' || (read0.fit.state === 'not-determined' && read0.fit.why === 'reading');
   useEffect(() => {
-    if (read0.decision.state !== 'loading' && read0.findings.state !== 'loading') setHeld(read0);
-  }, [read0]);
-  const reading = read0.decision.state === 'loading' || read0.findings.state === 'loading';
+    if (!reading) setHeld(read0);
+  }, [read0, reading]);
   const program = reading && held ? held : read0;
   const steps = useMemo(() => workflowSteps(project), [project]);
   const availability = useModelAvailability();
@@ -306,7 +306,6 @@ export default function RedesignPage({ projectId }: { projectId: string }) {
   };
 
   /* ---- what follows a recorded choice: the one rule table's step (release 3.5.6) ---- */
-  const design = steps.find((s) => s.key === 'design');
   const way = record
     ? oneNextStep({ steps, decision: program.state, hasSource: source !== null, exportedAt: typeof project.auditMetadata?.auditPackExportedAt === 'string' ? project.auditMetadata.auditPackExportedAt : null, canDecide })
     : null;

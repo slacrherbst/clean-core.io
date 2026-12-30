@@ -2,15 +2,13 @@
 
 import { useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
-import { RotateCcw, ArrowRight } from 'lucide-react';
+import { ArrowRight } from 'lucide-react';
 import StageHeader from '@/components/StageHeader';
 import StageFrame from '@/components/StageFrame';
 import DemoTesting from '@/components/demo/DemoTesting';
-import DemoAbout from '@/components/demo/DemoAbout';
 import DemoAnalyze from '@/components/demo/DemoAnalyze';
 import DemoAnalyzeManagement, { DEMO_MANAGEMENT_LEAD } from '@/components/demo/DemoAnalyzeManagement';
 import type { ItFindingsSource } from '@/lib/it-findings';
-import CcButton from '@/components/cc/Button';
 import CcLinkButton from '@/components/cc/LinkButton';
 import CcAnchor from '@/components/cc/Anchor';
 import CcMessageStrip from '@/components/cc/MessageStrip';
@@ -18,8 +16,6 @@ import CcTable from '@/components/cc/Table';
 import { CcTag } from '@/components/cc/Tag';
 import DemoStrip from '@/components/demo/DemoStrip';
 import type { PhaseKey } from '@/lib/workflow-steps';
-import type { CostAssumptions } from '@/lib/cost-assumptions';
-import { routeLabel } from '@/lib/sap-naming';
 import { DEMO_ANALYSIS_KEY, markAnalysisRead } from '@/lib/analysis-read';
 import type { DemoProject } from '@/lib/demo-project';
 import type { WorklistItem } from '@/lib/types';
@@ -35,13 +31,9 @@ import { reachedFindings } from '@/lib/abap/reached-findings';
 import { APP_VERSION } from '@/lib/version';
 import type { DemoDesignData } from '@/lib/demo-design';
 import {
-  DEMO_INVITATION,
-  DEMO_RESET_LABEL,
   DEMO_SOURCE_FILE,
   DEMO_STORAGE_KEY,
-  DEMO_STRIP_NOTICE,
   DEMO_TAG,
-  DEMO_UNSIGNED_NOTICE,
 } from '@/lib/demo-marks';
 
 /**

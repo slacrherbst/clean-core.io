@@ -162,7 +162,6 @@ export function saysEconomics(a: CostAssumptions, span: number, owner: 'your' | 
   const y = a.horizonYears && a.horizonYears > 0 ? a.horizonYears : 0;
   const keep = keepOf(ways);
   const rebuild = wayOf(ways, 'rebuild');
-  const standard = wayOf(ways, 'standard');
   const kc = keep ? costAt(keep, y) : null;
   const rc = rebuild ? costAt(rebuild, y) : null;
   const priced = ways.length > 0 && ways.every((w) => w.part);

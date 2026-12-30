@@ -27,6 +27,7 @@ import {
   Tile,
   Try,
   UiButton,
+  WithLines,
   YearCards,
   jumpTo,
   type Lines,
@@ -39,7 +40,6 @@ import {
   costAssumptionsRevision,
   effortProposalFor,
   formatUplift,
-  optionLeftOpen,
   type CostAssumptions,
   type CostOption,
   type EffortDays,
@@ -69,7 +69,7 @@ export interface EconomicsViewProps {
   loc: number | null;
   sourceLoc: number | null;
   /** Files the program loads that were not uploaded: they are not counted. */
-  missingFiles: { count: number; lines: Lines };
+  missingFiles: { count: number; lines: readonly number[] };
   score: number | null;
   /** The program changed after the analysis: the score describes other code. */
   scoreStale: boolean;
@@ -247,7 +247,7 @@ export default function EconomicsView(p: EconomicsViewProps) {
       onCommit={write}
       own={!(o.typical ?? []).includes(part) && fin(value) !== null && o.effortSource === 'stated'}
       disabled={!editable}
-      placeholder="days"
+      placeholder={part === 'deferral' ? 'number' : 'days'}
       data-cost-field={`${o.id}-${field}`}
     />
   );
@@ -334,12 +334,14 @@ export default function EconomicsView(p: EconomicsViewProps) {
 
   const size = sourceLoc === null ? 'No lines to count' : `${formatLines(loc)} lines`;
   const missing = p.missingFiles.count;
-  const files = missing === 1 ? 'One file is' : `${formatNumber(missing)} files are`;
+  // Each line by itself: two numbers side by side would read as a range.
+  const missingAt: Lines = p.missingFiles.lines.map((l) => [l, l] as const);
+  const files = missing === 1 ? 'One file is' : `${missing === 2 ? 'Two' : missing === 3 ? 'Three' : formatNumber(missing)} files are`;
   const uplift = proposals.baseline?.score !== null && proposals.baseline ? Math.round((proposals.baseline.uplift - 1) * 100) : null;
   const deferred = a.options.find((o) => o.kind === COMPARISON_KIND)?.upgradeDelay;
   const lines = ways
     .filter((w) => w.part)
-    .map((w) => ({ key: w.id, title: w.title, short: shortTitle(w), colour: w.colour, from: costAt(w, 0)!, to: costAt(w, span)! }));
+    .map((w) => ({ key: w.id, title: w.title, short: w.kind === 'standard' ? 'Standard' : shortTitle(w), colour: w.colour, from: costAt(w, 0)!, to: costAt(w, span)! }));
   const cards = say.cards.map((c) => ({ key: c.id, title: c.title, amount: c.amount, text: c.text, colour: c.colour, 'data-economics-cost': c.id }));
 
   return (
@@ -433,7 +435,7 @@ export default function EconomicsView(p: EconomicsViewProps) {
                 cells: [
                   'Size of the program',
                   size,
-                  missing > 0 ? `${files} missing, so the real program is larger. Every way could cost more.` : 'The days follow from the number of lines. A program that is harder than its size suggests costs more.',
+                  missing > 0 ? <WithLines key="missing" text={`Every way could cost more: ${files.toLowerCase()} missing, so the real program is larger.`} lines={missingAt} /> : 'The days follow from the number of lines. A program that is harder than its size suggests costs more.',
                 ],
               },
             ]}
@@ -519,7 +521,7 @@ export default function EconomicsView(p: EconomicsViewProps) {
                     sourceLoc === null
                       ? 'There is no program text to count, so no days are proposed.'
                       : `${loc === sourceLoc ? `${formatLines(sourceLoc)} lines, counted in the program.` : `${formatLines(loc)} lines, ${editable ? 'your' : 'the owner’s'} figure. The program itself has ${formatLines(sourceLoc)}.`}${missing > 0 ? ` ${missing === 1 ? 'One more file was' : `${formatNumber(missing)} more files were`} not uploaded and ${missing === 1 ? 'is' : 'are'} not counted.` : ''}`,
-                  lines: missing > 0 ? p.missingFiles.lines : null,
+                  lines: missing > 0 ? missingAt : null,
                   'data-economics-rest': 'lines',
                 },
                 {

@@ -19,7 +19,7 @@ import type { RailStep } from '@/lib/workflow-steps';
  * three answers work as in a project. Choosing needs an account, so the green button opens "Sign in to do this": the
  * demo has no signed run and no decision on record.
  */
-export default function DemoDecide({ title, programName, rail, source, loc, score, facts }: { title: string; programName: string; rail: RailStep[]; source: string; loc: number; score: number | null; facts: Omit<DecideFacts, 'cost' | 'chosen'> }) {
+export default function DemoDecide({ title, programName, rail, source, loc, score, edition, facts }: { title: string; programName: string; rail: RailStep[]; source: string; loc: number; score: number | null; edition: string; facts: Omit<DecideFacts, 'cost' | 'chosen'> }) {
   const [at, setAt] = useState<DecisionOption>(facts.indicated ?? 'rebuild');
   const cost = useMemo(
     () => decideCostLine({ stored: null, seed: initialCostAssumptions(), proposals: { effort: proposeEffort(loc), baseline: proposeMaintenanceBaseline(loc, score) } }),
@@ -48,7 +48,7 @@ export default function DemoDecide({ title, programName, rail, source, loc, scor
         }}
         economicsHref={`${DEMO_ROUTE}/tco`}
         designHref={`${DEMO_ROUTE}/design`}
-        edition={null}
+        edition={edition}
       />
       <SourceDialog source={source} />
     </StageFrame>

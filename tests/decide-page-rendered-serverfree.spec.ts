@@ -41,7 +41,7 @@ function App() {
 createRoot(document.getElementById('page')!).render(<App />);`;
 
 const openDemo = (page: Page, width: number) =>
-  openUi(page, { name: 'decide-demo', entry: DEMO, pathname: '/demo/redesign', width, props: { title: demo.title, programName: demo.title, rail: demo.rail, source, loc: demo.economics.loc, score: demo.economics.scoreBefore, facts } });
+  openUi(page, { name: 'decide-demo', entry: DEMO, pathname: '/demo/redesign', width, props: { title: demo.title, programName: demo.title, rail: demo.rail, source, loc: demo.economics.loc, score: demo.economics.scoreBefore, edition: 'SAP Cloud ERP Private', facts } });
 const base = {
   programName: 'Emergency purchase approval',
   facts: { ...facts, cost, chosen: null },

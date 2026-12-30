@@ -2,6 +2,7 @@ import type { Metadata } from 'next';
 import DemoDecide from '@/components/decide/DemoDecide';
 import { demoDecideFacts } from '@/lib/demo-decide';
 import { buildDemoWorkspace } from '@/lib/demo-workspace';
+import { TARGET_EDITION_NAMES } from '@/lib/sap-naming';
 import { DEMO_PROJECT_TITLE, DEMO_STRIP_NOTICE } from '@/lib/demo-marks';
 
 /**
@@ -29,6 +30,7 @@ export default function DemoDecidePage() {
       source={source}
       loc={demo.economics.loc}
       score={demo.economics.scoreBefore}
+      edition={TARGET_EDITION_NAMES[demo.deployment]}
       facts={demoDecideFacts(data)}
     />
   );

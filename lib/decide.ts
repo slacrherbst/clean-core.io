@@ -10,9 +10,6 @@
  *   - **the cost line** — the four options priced once, as a simulation: on the figures stored in Economics when they
  *     price all four, else on typical assumptions computed here and never stored (owner decision 5: Economics is no
  *     station; own figures stay there).
- *   - **the standard note** — box B of the fit-to-standard concept: the stronger hint, shown only when the engine has
- *     concrete signals for this program (owner decision 25.11.2026: box B only, no box without signals).
- *   - **the dialog** — every line the one confirmation shows; nothing is recorded that it does not show.
  *
  * Pure: no React, no Firestore, no model. Client components import it: every module it imports, transitively, is
  * free of Node built-ins, Firebase and server-only packages (`sha256Hex` is the isomorphic digest) —
@@ -24,7 +21,6 @@ import { DECISION_OPTIONS, DECISION_OPTION_LABELS, optionOfArchitecture, optionO
 import { formatDays, formatMoney, formatMoneyRangeOutward, formatNumber } from './format';
 import type { ProjectDecision } from './project-decision';
 import { typicalPatch, usesTypical, TYPICAL_SHARED, type TypicalProposals } from './typical-assumptions';
-import { anchorText, type StandardTouch, type TouchAnchor } from './standard-touch';
 import type { TargetArchitectureCode } from './project-commands';
 
 /* ------------------------------------------------------------------ basis */
@@ -156,7 +152,8 @@ function rebuildDaysOf(a: CostAssumptions): string | null {
   const low = once.low.devDays + once.low.testDays;
   const high = once.high.devDays + once.high.testDays;
   if (!Number.isFinite(low) || !Number.isFinite(high) || high <= 0) return null;
-  return low === high ? `${formatDays(low)} days` : `${formatDays(low)} to ${formatDays(high)} days`;
+  // Half days, rounded outward, as Economics says it.
+  return low === high ? `${formatDays(high)} days` : `${formatDays(Math.floor(low * 2) / 2)} to ${formatDays(Math.ceil(high * 2) / 2)} days`;
 }
 
 function chipsOf(a: CostAssumptions): DecideCostLine['chips'] {
@@ -203,132 +200,3 @@ function yearsOf(a: CostAssumptions): string | null {
 
 /** The period of the typical assumptions, for the line's title before anything is computed. */
 export const TYPICAL_PERIOD = `${TYPICAL_SHARED.horizonYears.value} years`;
-
-/* -------------------------------------------------------- standard note (B) */
-
-export interface StandardNote {
-  /** "SAP standard may fit better than keeping or rebuilding this code." */
-  head: string;
-  /** The first sign, in plain words, and how many more. */
-  sub: string;
-  /** Each sign with its lines, for the open note. */
-  signs: { text: string; lines: string[] }[];
-  /** The area the program works in mainly, with its SAP objects, or `null`. */
-  area: string | null;
-}
-
-const SIGN_WORDS: Readonly<Record<'A' | 'B' | 'C', string>> = Object.freeze({
-  A: 'This code changes a standard SAP process.',
-  B: 'This code only reads standard SAP data.',
-  C: 'This code calls a standard SAP transaction.',
-});
-
-/**
- * Box B of the fit-to-standard concept (owner decision 25.11.2026: only B). Shown only when the gate is `offered` with
- * class A, B or C (D alone never), and only while the choice is open, Keep or Rebuild: not once Move to SAP standard or
- * Retire is chosen, and not while nothing is chosen and the analysis indicates Retire. `null`: no box.
- */
-export function standardNote(touch: StandardTouch | null, chosen: DecisionOption | null, indicated: DecisionOption | null): StandardNote | null {
-  if (!touch || touch.gate.outcome !== 'offered') return null;
-  if (chosen === 'standard' || chosen === 'retire') return null;
-  if (chosen === null && indicated === 'retire') return null;
-  const signals = touch.gate.signals.filter((s) => s.cls !== 'D');
-  if (signals.length === 0) return null;
-  const than = chosen === 'keep' ? 'than keeping this code' : chosen === 'rebuild' ? 'than a rebuild' : 'than keeping or rebuilding this code';
-  const first = SIGN_WORDS[signals[0].cls as 'A' | 'B' | 'C'];
-  const more = signals.length - 1;
-  const lines = (anchors: TouchAnchor[]) => anchors.slice(0, 4).map(anchorText);
-  const area = touch.areas[0] ?? null;
-  return {
-    head: `SAP standard may fit better ${than}.`,
-    sub: `${first}${more > 0 ? ` And ${more} more ${more === 1 ? 'sign' : 'signs'}.` : ''} We cannot prove the fit.`,
-    signs: [
-      ...signals.map((s) => ({ text: s.text, lines: lines(s.anchors) })),
-      ...touch.departures.filter((d) => d.kind !== 'hardcoded-customizing').map((d) => ({ text: `${d.label}.`, lines: lines(d.anchors) })),
-    ],
-    area: area ? `It works mainly in the SAP area ${area.component}: ${area.objects.slice(0, 4).join(', ')}.` : null,
-  };
-}
-
-/* ----------------------------------------------------------------- dialog */
-
-export interface DecideDialogFacts {
-  account: string | null;
-  option: DecisionOption;
-  route: TargetArchitectureCode | null;
-  edition: string | null;
-  runDate: string | null;
-  costBasis: DecideCostLine['basis'];
-  answers: { total: number; open: number } | null;
-  limits: number | null;
-  reason: string;
-  indicated: DecisionOption | null;
-  /** The reason is the analysis' own, recorded because the reader followed the indication. */
-  reasonFollowsIndication: boolean;
-}
-
-/** The dialog's title: "Record: Rebuild?" */
-export function decideDialogTitle(option: DecisionOption): string {
-  return `Record: ${DECISION_OPTION_LABELS[option]}?`;
-}
-
-/** The sentence above the lines: whose decision it is, and what that is. */
-export function decideDialogLead(account: string | null): string {
-  return `${account ?? 'Your signed-in account'} records this decision. A self-declaration by the signed-in account, not an organisational mandate.`;
-}
-
-/** Every line the one confirmation shows (ADR-145 (2)): the option, the route, the run, the answers, the limits. */
-export function decideDialogLines(f: DecideDialogFacts): string[] {
-  const label = DECISION_OPTION_LABELS[f.option];
-  const target = f.edition ? `, for ${f.edition}` : '';
-  const run = f.runDate ? `Bound to the signed run of ${f.runDate}.` : 'Bound to the signed run of this project.';
-  const cost =
-    f.costBasis === 'stored'
-      ? 'The costs shown come from the figures stored in Economics; their revision is recorded with the decision.'
-      : f.costBasis === 'typical'
-        ? 'The costs shown are a simulation on typical assumptions; they are not part of the record.'
-        : 'No costs are recorded: nothing is priced yet.';
-  if (f.option === 'rebuild') {
-    const route = f.route ? ROUTE_WORDS[f.route] ?? f.route : 'the route the engine names';
-    const lines = [`Rebuild as ${route}${target}.`, run, cost];
-    if (f.answers && f.answers.total > 0) {
-      const given = f.answers.total - f.answers.open;
-      lines.push(`${f.answers.total} business ${f.answers.total === 1 ? 'question' : 'questions'}: ${given} answered, ${f.answers.open} open. Open ones stay open in the design.`);
-    }
-    if (f.limits !== null && f.limits > 0) {
-      lines.push(`${f.limits} ${f.limits === 1 ? 'limit' : 'limits'} of the architecture contract stay visible with the decision.`);
-    }
-    if (f.reason.trim()) lines.push(`Your reason for this route: “${clip(f.reason)}”`);
-    return lines;
-  }
-  const lines = [`${label}: nothing is built${target}.`, run, cost];
-  if (f.reasonFollowsIndication) {
-    lines.push(`Follows the analysis' indication. Recorded as the reason: “${clip(f.reason)}”`);
-  } else {
-    lines.push(`Your reason: “${clip(f.reason)}”`);
-    if (f.indicated && f.indicated !== f.option) {
-      lines.push(`Departs from the analysis' indication (${DECISION_OPTION_LABELS[f.indicated]}); the reason is on the record.`);
-    }
-  }
-  return lines;
-}
-
-function clip(text: string): string {
-  const t = text.trim();
-  return t.length > 160 ? `${t.slice(0, 157)}...` : t;
-}
-
-/** What follows a choice that builds nothing, as the page says it before anything is recorded. */
-export function nothingBuiltFollows(option: Exclude<DecisionOption, 'rebuild'>): string[] {
-  const head =
-    option === 'keep'
-      ? 'Nothing is built; what blocks clean core stays. Transformation, Documentation, Testing and Delivery read “Not needed”.'
-      : 'Nothing is built. Transformation, Documentation, Testing and Delivery read “Not needed”.';
-  const design =
-    option === 'retire'
-      ? 'Design shows what the decision means: who still needs it, the callers not read, the data that stays behind.'
-      : option === 'standard'
-        ? 'Design shows what the decision means: which steps the standard has to take over, for your fit-to-standard workshop.'
-        : 'Design shows what the decision means: what stays in place, by Level.';
-  return [head, design];
-}
