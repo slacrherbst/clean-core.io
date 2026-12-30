@@ -1,6 +1,6 @@
 import { subjectOf } from '../effect/conditions';
 import { programOf, reads, type Line, type Program } from '../effect/program';
-import { value, word } from '../effect/words';
+import { value, NEUTRAL, word } from '../effect/words';
 import type { TalkingPoint } from '../types';
 import { around, body, condition, conjunctsOf, headOf, innerLoop, isLoop, literalOf, notes, numberOf, point, unitAround } from './base';
 
@@ -88,7 +88,8 @@ export function addedBeforeTheCheck(source: string, options: Options): TalkingPo
     const check = p.lines.slice(s.index + 1, last + 1).find((x) => !x.dead && p.tree.blocks[p.tree.owner[x.index]]?.parent?.id === (loop ?? unit).id && refuses(p, x));
     if (!check || !p.lines.some((x) => !x.dead && x.index > last && x.index !== s.index && reads(x, add.to!))) continue;
     if (p.lines.some((x) => !x.dead && (x.kind === 'Subtract' || (x.kind === 'Assignment' && x.units[0]?.up === add.to && x.units[3]?.up === '-')) && x.units.some((y) => y.up === add.to))) continue;
-    const what = word(p, add.what.up);
+    const named = word(p, add.what.up);
+    const what = named === NEUTRAL ? null : named;
     return [point('added-before-the-check', 2, s, [check], `Refused records are already in the total${what ? ` of the ${what}` : ''}`,
       `The program adds ${what ? `the ${what}` : 'the record'} first and checks the record afterwards. A record that it then refuses stays in the total.`,
       'Should the total show everything that came in, or only what was accepted?')];

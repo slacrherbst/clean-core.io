@@ -3,7 +3,8 @@ import { conditionOf, conjuncts, disjuncts, subjectOf, tests, type Condition, ty
 import {
   around, body, declarationOf, isLoop, leaves, literalOf, messageType, numberOf, unitAround, type Block, type Branch, type Line, type Program, type Unit,
 } from '../effect/program';
-import { recordOf, testWords, value, word } from '../effect/words';
+import { recordOf, testWords, value, word, wordOf } from '../effect/words';
+import { nounOf, several, some } from '../nouns';
 import type { TalkingPoint } from '../types';
 
 /** What the detectors of this folder share: how a case is named, what counts as a note, and one way to write a point. */
@@ -47,7 +48,9 @@ export function readBefore(p: Program, at: number): Line | null {
 export function readWhat(p: Program, s: Line): string | null {
   const table = s.kind === 'ReadTable' ? p.words.sources?.get((s.units[2]?.up ?? '').toLowerCase()) : s.units[s.units.findIndex((x) => x.up === 'FROM') + 1]?.up;
   const said = table ? recordOf(p, table) : null;
-  return said && !/\b(?:table|data of|own records?)\b|^per \b|\d$/i.test(said) ? said : null;
+  if (!said || /\b(?:table|data of|own records?)\b|\d$/i.test(said)) return null;
+  // A table of the company holds entries for a thing, not the thing: no zone is missing, only its entry.
+  return /^[ZY]/i.test(table as string) && !/entry$/.test(said) ? `${said} entry` : said;
 }
 
 /** One test as a case: "no supplier found", "payment method empty", "order type ZMIL". Null where a reader would stumble. */
@@ -65,10 +68,16 @@ export function caseOf(p: Program, t: Test, at: number): string | null {
   if (!said || /\b(?:flag|indicator|internal|help|temp)\b/i.test(said)) return null;
   const lit = t.right.length === 1 ? literalOf(p, t.right[0], at) : null;
   if (lit !== null && lit.trim() === '') return t.op === '=' ? `${said} empty` : t.op === '<>' ? `${said} filled` : null;
-  if (lit === 'X') return t.op === '=' ? `${said} set` : t.op === '<>' ? `${said} not set` : null;
+  if (lit === 'X') {
+    // "released" is no thing but a state: "marked as released".
+    const raw = wordOf(p, s) ?? said;
+    return t.op === '=' ? `${nounOf(raw) ? said : `marked ${raw}`} set` : t.op === '<>' ? `${nounOf(raw) ? said : `marked ${raw}`} not set` : null;
+  }
   if (lit !== null && numberOf(lit) === 0 && /^0*(?:\.0*)?$/.test(lit.trim())) return ({ '=': `${said} zero`, '<>': `${said} not zero`, '>': `${said} above zero`, '<': `${said} below zero`, '<=': `${said} zero or less`, '>=': null } as Record<string, string | null>)[t.op] ?? null;
-  if (t.op === '<>' && lit !== null) return `${said} other than ${value(lit)}`;
-  return testWords(p, t, at);
+  // A number in quotes that is asked for as it stands is a key, not an amount: sales organization 3000.
+  const key = lit !== null && t.right[0].kind === 'text' && /^[1-9]\d{3,}$/.test(lit.trim()) && value(lit).includes(',') ? lit.trim() : null;
+  if (t.op === '<>' && lit !== null) return `${said} other than ${key ?? value(lit)}`;
+  return key && t.op === '=' ? `${said} ${key}` : testWords(p, t, at);
 }
 
 /** Does the case say the same word on both sides: "days up to the days"? */
@@ -84,6 +93,47 @@ export function caseWords(p: Program, c: Condition, at: number): string | null {
   const both = said.map((x) => / other than /.test(x as string) ? (x as string).split(' other than ') : null);
   const text = c.k !== 'or' && both.length === 2 && both[0] && both[1] && both[0][0] === both[1][0] ? `${both[0][0]} other than ${both[0][1]} or ${both[1][1]}` : listed(said as string[], c.k === 'or' ? 'or' : 'and');
   return text.length > 90 ? null : text;
+}
+
+/** One case as the end of "a record …": "without a payment method", "with material type VERP", "for which no batch is found". */
+function ending(said: string): string {
+  const read = /^no (.+) found$/.exec(said);
+  if (read) return `for which no ${read[1]} is found`;
+  const there = /^(.+) already there$/.exec(said);
+  if (there) return `for which ${some(there[1])} is already there`;
+  const mark = /^(.+?)( not)? set$/.exec(said);
+  if (mark?.[1].startsWith('marked ')) return `${mark[2] ? 'not ' : ''}marked as ${mark[1].slice(7)}`;
+  if (mark) return `${mark[2] ? 'without' : 'with'} the mark “${mark[1]}”`;
+  const empty = /^(.+) (empty|filled)$/.exec(said);
+  if (empty) return `${empty[2] === 'empty' ? 'without' : 'with'} ${some(empty[1])}`;
+  const above = said.replace(/ from (.+) on$/, ' of $1 or more').replace(/ of the (.+) or more$/, ' at or above the $1');
+  const count = /^(.*(?:days|weeks|months|years|hours|minutes|points|pieces)) (above|below|up to|of) (\d[\d,.]*)( or more)?$/.exec(above);
+  if (count && several(count[1])) return `with ${{ above: 'more than ', below: 'fewer than ', 'up to': 'up to ', of: '' }[count[2]]}${count[3]}${count[4] ?? ''} ${count[1]}`;
+  const compared = /^(.+?) ((?:above|below|up to|at or above|other than|of|zero|not zero)\b.*)$/.exec(above);
+  return compared ? `with ${some(compared[1])} ${compared[2].replace(/^zero\b/, 'of zero').replace(/^not zero$/, 'other than zero')}` : `with ${above}`;
+}
+
+/** A whole condition as the end of "records …", and null where `caseWords` has no words for it. */
+export function whichOnes(p: Program, c: Condition, at: number): string | null {
+  if (caseWords(p, c, at) === null) return null;
+  const parts = c.k === 'or' ? disjuncts(c) : conjuncts(c);
+  const said = parts.map((x) => (x.k === 'test' ? caseOf(p, x.test, at) as string : ''));
+  return endings(said, c.k === 'or' ? 'or' : 'and');
+}
+
+/** Two cases of one field share its name: "with reason D1 or D2", "with a type other than A or B". */
+export function endings(said: readonly string[], by: 'and' | 'or'): string {
+  const [a, b] = said;
+  if (said.length === 2) {
+    // "profit center filled and profit center other than 9999": the second says both.
+    for (const [x, y] of [[a, b], [b, a]]) if (by === 'and' && x.endsWith(' filled') && y.startsWith(`${x.slice(0, -7)} other than `)) return ending(y);
+    const [x, y] = [a, b].map((s) => /^(.+? other than) (.+)$/.exec(s));
+    if (x && y && x[1] === y[1] && by === 'and') return ending(`${x[1]} ${x[2]} or ${y[2]}`);
+    const [v, w] = [a, b].map((s) => /^(.+) (\S+)$/.exec(s));
+    if (v && w && v[1] === w[1] && by === 'or' && !/(?:above|below|than|up to|the|not)$/.test(v[1]) && !/^(?:empty|filled|set|zero|found)$/.test(v[2])) return ending(`${v[1]} ${v[2]} or ${w[2]}`);
+  }
+  const all = said.map(ending);
+  return all.length === 2 && all.every((x) => x.startsWith('with ')) ? `${all[0]} ${by} ${all[1].slice(5)}` : all.join(` ${by} `);
 }
 
 /** An option the run is started with. */
