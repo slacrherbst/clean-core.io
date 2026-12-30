@@ -142,3 +142,8 @@
     }
   }
 }
+
+/* The assistant's floating button stands above the bar, not on its Next. Outside the layer: its own place is a utility. */
+body:has(.u3-tour) [data-assistant-launcher] {
+  bottom: calc(var(--u3-tour, 90px) + 16px);
+}

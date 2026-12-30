@@ -3,26 +3,18 @@ import { seedStageProject, signInThroughForm } from './helpers/seed-project';
 import { adminGetDoc, adminMergeDoc } from './helpers/admin-seed';
 
 /**
- * Owner, 02.10.2026, on the Design stage (translated):
+ * The controls of the architecture picture on Design's IT view, and where a target is recorded.
  *
- *   "the buttons in design don't work properly, full screen doesn't open here,
- *   make sure everything can be navigated cleanly"
+ * Owner, 02.10.2026 (translated): "the buttons in design don't work properly, ... make sure everything can be navigated
+ * cleanly". The zoomed drawing with its full screen is gone since 3.9.3 (DESIGN.md §2.13): the parts of the target are
+ * buttons in lanes at the size of the page's text, so there is nothing to zoom. What has to work is held here: every
+ * part is reached by pointer and by keyboard, nothing lies over it, the panel names the part picked, and the parts it
+ * uses lead on from there.
  *
- * The ⤢ under the canvas looked like full screen and was "Fit", which at a
- * column narrower than the drawing changed nothing; there was no full screen.
- * The controls sat at the foot of a tall column, far from the drawing. Now they
- * sit on the drawing's own card — zoom out, the scale, zoom in, fit, full
- * screen — and full screen is the card filling the window, left by Escape or
- * by its own button, with the focus handed back.
+ * Design confirms no target (ADR-145): the decision is recorded on the Decide page, with one click that can be taken
+ * back (3.9.3).
  *
- *   "when I press confirm target in design, a small dialog box has to open
- *   so that I confirm it, otherwise it is easy to click by mistake"
- *
- * "Confirm target" asks first. Cancel and Escape write nothing; only the box's
- * own "Confirm target" signs off, with the command it always used.
- *
- * `DESIGNCTL_SHOTS=<dir>` writes screenshots of the canvas, full screen and the
- * question at 1440 and 390 px.
+ * `DESIGNCTL_SHOTS=<dir>` writes screenshots of the picture and of Decide at 1440 and 390 px.
  */
 
 const SHOTS = process.env.DESIGNCTL_SHOTS;
@@ -48,180 +40,64 @@ async function openDesign(page: Page, prefix: string, view: 'it' | 'management' 
   await signInThroughForm(page, seeded);
   await page.goto(`/project/${seeded.projectId}/design?view=${view}`, { waitUntil: 'domcontentloaded' });
   if (view === 'it') {
-    await expect(page.locator('svg[data-architecture-canvas]')).toBeVisible({ timeout: 120_000 });
-    await expect(page.locator('[data-design-alternative]').first()).toBeVisible({ timeout: 120_000 });
+    await expect(page.locator('#design-canvas [data-lanes]')).toBeVisible({ timeout: 120_000 });
   } else {
     // ADR-145: Management shows the decided option; the decision itself is recorded on the Decide page.
-    await expect(page.locator('#design-answer [data-answer]')).toBeVisible({ timeout: 120_000 });
+    await expect(page.locator('[data-design-opening="management"]')).toBeVisible({ timeout: 120_000 });
   }
   return seeded;
 }
 
-
-const scale = (page: Page) => page.locator('[data-canvas-zoom]').getAttribute('data-canvas-zoom').then(Number);
-const drawnWidth = (page: Page) => page.locator('svg[data-architecture-canvas]').getAttribute('width').then(Number);
-
-/** The control is what a pointer at its centre hits — nothing lies on top of it. */
-async function expectOnTop(page: Page, selector: string) {
-  // Scrolled to as a reader would reach it: a control at the foot of the window stops above the next-step bar there
-  // (`scroll-padding-bottom`, journey review 26.11.2026), and nothing may lie on top of it then.
-  await page.locator(selector).scrollIntoViewIfNeeded();
-  const hit = await page.locator(selector).evaluate((el) => {
-    const r = el.getBoundingClientRect();
-    const top = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2);
-    return Boolean(top && (top === el || el.contains(top)));
-  });
-  expect(hit, `${selector} is covered`).toBe(true);
-}
-
-/** Where the drawing sits in its scroll box: whole, centred, and filling one side (or at the largest step). */
-async function fitInBox(page: Page) {
-  return page.locator('[data-canvas-scroll]').evaluate((box) => {
-    const svg = box.querySelector('svg[data-architecture-canvas]')!.getBoundingClientRect();
-    const b = box.getBoundingClientRect();
-    const zoom = Number(box.getAttribute('data-canvas-zoom'));
-    const left = svg.left - b.left;
-    const right = b.right - svg.right;
-    const top = svg.top - b.top;
-    const bottom = b.bottom - svg.bottom;
-    return {
-      zoom,
-      whole: box.scrollWidth <= box.clientWidth + 1 && box.scrollHeight <= box.clientHeight + 1,
-      centred: Math.abs(left - right) <= 3 && Math.abs(top - bottom) <= 3,
-      filled: zoom >= 1.4 - 0.001 || svg.width >= b.width * 0.95 || svg.height >= b.height * 0.95,
-    };
-  });
-}
-
-test('zoom changes the scale both ways, fit returns, and full screen opens and closes by Escape and by its button', async ({ page }) => {
+test('every part of the picture is picked by pointer and keyboard, says what it is, and leads to the parts it uses', async ({ page }) => {
   test.setTimeout(300_000);
-  await openDesign(page, 'dctl-zoom');
+  await openDesign(page, 'dctl-lanes');
+  const picture = page.locator('#design-canvas [data-lanes]');
+  const parts = picture.locator('[data-lane-part]');
+  const detail = picture.locator('[data-lane-detail]');
+  const count = await parts.count();
+  expect(count, 'the picture draws hardly any part').toBeGreaterThan(4);
 
-  const card = page.locator('[data-canvas-card]');
-  const zoomIn = card.getByRole('button', { name: 'Zoom in' });
-  const zoomOut = card.getByRole('button', { name: 'Zoom out' });
-  const fit = card.getByRole('button', { name: 'Fit to the width' });
-  const full = card.locator('[data-canvas-fullscreen-toggle]');
-
-  // Labelled, with a tooltip, on the drawing's own card.
-  for (const [btn, name] of [[zoomIn, 'Zoom in'], [zoomOut, 'Zoom out'], [fit, 'Fit to the width']] as const) {
-    await expect(btn).toBeVisible();
-    await expect(btn).toHaveAttribute('title', name);
-  }
-  await expect(full).toHaveAttribute('aria-label', 'Full screen');
-  await expect(full).toHaveAttribute('aria-pressed', 'false');
-  if (SHOTS) await card.screenshot({ path: `${SHOTS}/design-ctl-canvas-1440.png` });
-
-  const fitScale = await scale(page);
-  const fitWidth = await drawnWidth(page);
-  await expectOnTop(page, '[data-canvas-zoom-in]');
-  await zoomIn.click();
-  await expect.poll(() => scale(page)).toBeGreaterThan(fitScale);
-  expect(await drawnWidth(page)).toBeGreaterThan(fitWidth);
-  await expect(card.locator('[data-canvas-zoom-value]')).toHaveText(`${Math.round((await scale(page)) * 100)}%`);
-  // Zoomed in, there is room to zoom out again.
-  await expect(zoomOut).toBeEnabled();
-  const zoomed = await scale(page);
-  await zoomOut.click();
-  await expect.poll(() => scale(page)).toBeLessThan(zoomed);
-
-  // Up to the ceiling, where only zoom in stops.
-  for (let i = 0; i < 6 && (await zoomIn.isEnabled()); i++) await zoomIn.click();
-  await expect(zoomIn).toBeDisabled();
-  await expect(zoomOut).toBeEnabled();
-  await fit.click();
-  await expect.poll(() => scale(page)).toBeCloseTo(fitScale, 2);
-
-  // The zoomed drawing pans: wider than its column, it scrolls sideways.
-  await zoomIn.click();
-  await zoomIn.click();
-  const scroller = page.locator('[data-canvas-scroll]');
-  const room = await scroller.evaluate((el) => el.scrollWidth - el.clientWidth);
-  expect(room).toBeGreaterThan(0);
-  await scroller.focus();
-  await page.keyboard.press('ArrowRight');
-  await page.keyboard.press('ArrowRight');
-  await expect.poll(() => scroller.evaluate((el) => el.scrollLeft)).toBeGreaterThan(0);
-  await fit.click();
-  // The reader's own zoom before full screen, to be given back after it.
-  await zoomIn.click();
-  const ownZoom = await scale(page);
-
-  // Full screen: the card fills the window.
-  await full.click();
-  await expect(card).not.toHaveAttribute('data-canvas-fullscreen', 'false');
-  await expect(full).toHaveAttribute('aria-pressed', 'true');
-  await expect(full).toHaveAttribute('aria-label', 'Exit full screen');
-  const box = await card.boundingBox();
-  const vp = page.viewportSize()!;
-  expect(box!.x).toBeLessThanOrEqual(1);
-  expect(box!.y).toBeLessThanOrEqual(1);
-  expect(box!.width).toBeGreaterThanOrEqual(vp.width - 2);
-  expect(box!.height).toBeGreaterThanOrEqual(vp.height - 2);
-  // The drawing is in it, fitted to the full-screen box — width and height,
-  // whole, centred — not left at the column's zoom with half the screen empty.
-  await expect(card.locator('svg[data-architecture-canvas]')).toBeVisible();
-  await expect
-    .poll(async () => {
-      const f = await fitInBox(page);
-      return f.whole && f.centred && f.filled;
-    }, { message: `drawing not fitted: ${JSON.stringify(await fitInBox(page))}` })
-    .toBe(true);
-  if (SHOTS) await page.screenshot({ path: `${SHOTS}/design-ctl-fullscreen-1440.png` });
-  await expectOnTop(page, '[data-canvas-fullscreen-toggle]');
-  const before = await scale(page);
-  await zoomIn.click();
-  await expect.poll(() => scale(page)).toBeGreaterThan(before);
-  // The focus stays inside while it is open.
-  for (let i = 0; i < 12; i++) {
-    await page.keyboard.press('Tab');
-    expect(await card.evaluate((el) => el.contains(document.activeElement))).toBe(true);
-  }
-
-  // Escape leaves, the focus is back on the toggle, and the reader's zoom is back.
-  await page.keyboard.press('Escape');
-  await expect(card).toHaveAttribute('data-canvas-fullscreen', 'false');
-  await expect(full).toBeFocused();
-  await expect.poll(() => scale(page)).toBeCloseTo(ownZoom, 2);
-  await expect(full).toHaveAttribute('aria-label', 'Full screen');
-
-  // So does the visible button.
-  await full.click();
-  await expect(card).not.toHaveAttribute('data-canvas-fullscreen', 'false');
-  await full.click();
-  await expect(card).toHaveAttribute('data-canvas-fullscreen', 'false');
-  await expect(full).toBeFocused();
-
-  // Keyboard alone: Tab reaches the controls, Enter opens, Escape closes.
-  await fit.focus();
-  await page.keyboard.press('Tab');
-  await expect(full).toBeFocused();
-  await page.keyboard.press('Enter');
-  await expect(card).not.toHaveAttribute('data-canvas-fullscreen', 'false');
-  await page.keyboard.press('Escape');
-  await expect(card).toHaveAttribute('data-canvas-fullscreen', 'false');
-
-  // The evidence panel and the drawer stay usable at every width. In the IT view (ADR-130) the panel beside the
-  // canvas holds the evidence and the alternatives; Regenerate is in the header, Confirm target in Management.
-  for (const width of [1024, 1440, 1920, 390]) {
+  for (const width of [1440, 1920, 1024, 768, 390]) {
     await page.setViewportSize({ width, height: 900 });
-    const panel = page.locator('[data-design-panel="evidence"]');
-    await panel.scrollIntoViewIfNeeded();
-    await expect(panel).toBeVisible();
-    await expect(panel.locator('[data-design-alternative]').first()).toBeVisible();
-    const regenerate = page.locator('[data-design-regenerate]');
-    await regenerate.scrollIntoViewIfNeeded();
-    await expect(regenerate).toBeVisible();
-    await expectOnTop(page, '[data-design-regenerate]');
-    const drawer = page.locator('[data-design-drawer]');
-    await drawer.scrollIntoViewIfNeeded();
-    const tab = drawer.getByRole('tab', { name: /^Contract/ });
-    await tab.click();
-    await expect(tab).toHaveAttribute('aria-selected', 'true');
-    await drawer.getByRole('tab', { name: /^Design document/ }).click();
+    for (let i = 0; i < count; i++) {
+      const part = parts.nth(i);
+      await part.scrollIntoViewIfNeeded();
+      const hit = await part.evaluate((el) => {
+        const r = el.getBoundingClientRect();
+        const top = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2);
+        return Boolean(top && (top === el || el.contains(top)));
+      });
+      expect(hit, `part ${i} is covered at ${width}`).toBe(true);
+      await part.click();
+      await expect(part).toHaveAttribute('aria-pressed', 'true');
+      await expect(picture.locator('[data-lane-part][aria-pressed="true"]')).toHaveCount(1);
+      await expect(detail).toHaveAttribute('data-lane-detail', (await part.getAttribute('data-lane-part'))!);
+      await expect(detail).toContainText('Artefact');
+      await expect(detail).toContainText('Open');
+    }
     expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth), `page scrolls sideways at ${width}`).toBeLessThanOrEqual(0);
-    if (SHOTS && width === 390) await page.screenshot({ path: `${SHOTS}/design-ctl-canvas-390.png`, fullPage: true });
+    if (SHOTS) await picture.screenshot({ path: `${SHOTS}/design-ctl-lanes-${width}.png` });
   }
+
+  // Keyboard alone, and on from the panel to a part it uses.
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await parts.first().focus();
+  await page.keyboard.press('Tab');
+  await expect(parts.nth(1)).toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect(parts.nth(1)).toHaveAttribute('aria-pressed', 'true');
+  const next = detail.locator('.u3-lane-go button').first();
+  const name = (await next.innerText()).trim();
+  await next.click();
+  await expect(detail.locator('h3')).toHaveText(name);
+
+  // The other tools of the view: the document is written again from its fold, the contract opens in its own.
+  await page.locator('#design-document > summary').click();
+  await expect(page.locator('[data-design-regenerate]')).toBeVisible();
+  const contract = page.locator('[data-design-contract]');
+  await contract.locator('summary').click();
+  await expect(contract).toHaveJSProperty('open', true);
+  await expect(contract).toContainText('Rejected: ');
 });
 
 test('one click on the Decide page records the decision; Design never confirms a target (ADR-145, 3.9.3)', async ({ page }) => {

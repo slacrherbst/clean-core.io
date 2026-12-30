@@ -7,6 +7,9 @@
  * What it does: drops every entry known from professional knowledge only (grade C - it needs a person's confirmation
  * first), writes the source of each entry with its link, and gives every sign a weight from 1 to 9: how rarely it
  * stands in programs in general and how few functions of the library share it. Texts are the authors' own words.
+ *
+ * `curation.json` corrects what counting cannot know: signs programs of every kind use weigh 1 (`generalSigns`), and two
+ * entries for one function of SAP carry the same `same`, so the matcher names one of them (`sameFunction`).
  */
 import fs from 'node:fs';
 
@@ -43,7 +46,10 @@ const rare = (p) => Math.log(1 / Math.max(p, FEW)) / Math.log(1 / FEW);
 // it counts less than the name of the function and than a word somebody confirmed as the task (`curation.json`).
 const sure = (e) => new Set([e.name, e.german, ...(e.synonyms ?? []), ...(curated.words[e.id] ?? [])].map((w) => w.replace(/\s*\(.*?\)\s*/g, ' ').trim().toLowerCase()));
 const objects = new Set(curated.objectWords);
+const general = Object.fromEntries(Object.entries(curated.generalSigns).map(([kind, list]) => [kind, new Set(list)]));
+const same = new Map(curated.sameFunction.flatMap((ids) => ids.map((id) => [id, ids[0]])));
 const weightIn = (e, kind, sign) => {
+  if (general[kind]?.has(sign)) return 1;
   const weight = weightOf(kind, sign);
   if (kind !== 'words') return weight;
   if (objects.has(sign)) return Math.min(weight, 3);
@@ -60,6 +66,7 @@ const named = (text) => String(text).replace(/\b(?:the )?private edition\b/gi, '
 
 const functions = entries.map((e) => ({
   id: e.id, area: e.area, task: named(e.task).replace(/\.$/, ''), does: named(e.does), name: e.name, where: named(e.where), editions: e.editions,
+  ...(same.has(e.id) ? { same: same.get(e.id) } : {}),
   gaps: (e.typicalGaps ?? []).map(named), check: (e.check ?? []).map(named), sources: e.evidence.slice(0, 2).map(sourceOf),
   signs: Object.fromEntries(Object.keys(lists).map((k) => [k, signsOf(e)[k].map((s) => [s, weightIn(e, k, s)])])),
 })).sort((a, b) => a.id.localeCompare(b.id));

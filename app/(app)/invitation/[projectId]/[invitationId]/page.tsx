@@ -5,12 +5,9 @@ import { useParams, useRouter } from 'next/navigation';
 import { onAuthStateChanged, signOut, type User } from 'firebase/auth';
 import { getAuth } from '@/lib/firebase';
 import { useAuthWanted } from '@/hooks/useAuthWanted';
-import { ArrowRight, Loader2, Lock, Mail } from 'lucide-react';
+import { ArrowRight } from 'lucide-react';
 import { signInLinkFor, signUpLinkFor } from '@/lib/return-path';
-import CcButton from '@/components/cc/Button';
-import CcCard from '@/components/cc/Card';
-import CcLinkButton from '@/components/cc/LinkButton';
-import CcMessageStrip from '@/components/cc/MessageStrip';
+import { Actions, Card, Hint, KeyValues, Page, PageTop, PlainText, Strip, TextButton, UiButton } from '@/components/ui393';
 import { formatTextDate } from '@/lib/format';
 import {
   INVITATION_LIMITS_SENTENCE_RECIPIENT,
@@ -129,131 +126,89 @@ export default function InvitationPage() {
     router.push(signInLinkFor(here));
   }, [router, here]);
 
-  // One card in the app's own language (cc library, 22/800 head, §1.2): what
-  // the link is, whose it is, until when, and the one action. No marketing
-  // tile, no 32 px heading.
+  // One card in the look of the signed-in pages (DESIGN.md §2.13): what the link is, whose it is, until when, and the
+  // one action.
   return (
-    <div className="cc mx-auto w-full max-w-2xl px-4 py-6 sm:px-6" data-invitation-page="">
-      <CcCard density="cozy">
-        <div className="flex items-start gap-3">
-          <span
-            aria-hidden="true"
-            className="mt-1 flex h-9 w-9 shrink-0 items-center justify-center rounded-cc-row border border-cc-line bg-cc-surface-muted text-cc-ink-muted"
-          >
-            <Lock size={18} />
-          </span>
-          <div className="min-w-0 flex-1">
-            <p className="m-0 text-[11px] font-semibold tracking-[0.08em] text-cc-ink-muted uppercase">
-              Read access by invitation
-            </p>
-            <h1
-              data-invitation-title
-              className="mt-1 mb-0 text-[22px] leading-tight font-extrabold tracking-[-0.02em] text-cc-ink"
-            >
-              An invitation to read a project
-            </h1>
-          </div>
-        </div>
+    <div className="mx-auto w-full max-w-3xl">
+      <Page data-invitation-page="">
+        <PageTop title={<span data-invitation-title="">An invitation to read a project</span>} sub="Read access by invitation" />
+        <Card pad>
+          {opening ? (
+            <PlainText role="status">
+              <span data-invitation-opening="">Opening the project…</span>
+            </PlainText>
+          ) : (
+            <>
+              <PlainText>
+                {INVITATION_SCOPE_SENTENCE_RECIPIENT} {INVITATION_LIMITS_SENTENCE_RECIPIENT}
+              </PlainText>
 
-        {opening ? (
-          <p role="status" data-invitation-opening="" className="mt-4 mb-0 flex items-center gap-2 text-[13px] font-semibold text-cc-ink-muted">
-            <Loader2 size={14} className="motion-safe:animate-spin" aria-hidden="true" /> Opening the project…
-          </p>
-        ) : (
-          <div className="mt-4 flex flex-col gap-4">
-            <p className="m-0 text-[13px] leading-relaxed font-medium text-cc-ink-muted">
-              {INVITATION_SCOPE_SENTENCE_RECIPIENT} {INVITATION_LIMITS_SENTENCE_RECIPIENT}
-            </p>
-
-            {/* UX-148: whose invitation, and until when — the two facts the mail
-                already gave this address. Only the invited, confirmed account
-                receives them; the project name stays behind acceptance. */}
-            {shownPreview && (
-              <dl
-                data-invitation-preview
-                className="m-0 grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 rounded-cc-row border border-cc-line px-3 py-2 text-[13px]"
-              >
-                <dt className="font-semibold text-cc-ink-muted">Invited by</dt>
-                <dd data-invitation-inviter className="m-0 font-medium text-cc-ink">
-                  {shownPreview.invitedBy || 'not recorded'}
-                </dd>
-                <dt className="font-semibold text-cc-ink-muted">Link expires on</dt>
-                <dd data-invitation-expires className="m-0 font-medium text-cc-ink">
-                  {formatTextDate(shownPreview.expiresAt) ?? shownPreview.expiresAt}
-                </dd>
-              </dl>
-            )}
-
-            <CcMessageStrip state="information" headline="Bound to one address.">
-              This link opens for one account only: the one signed in with the address the invitation was sent to,
-              and that address has to be confirmed. Forwarding the link gives nobody anything. There are no public
-              links.
-            </CcMessageStrip>
-
-            {checkingAuth ? (
-              <p role="status" className="m-0 flex items-center gap-2 text-[13px] font-semibold text-cc-ink-muted">
-                <Loader2 size={14} className="motion-safe:animate-spin" aria-hidden="true" /> Checking your session…
-              </p>
-            ) : user ? (
-              <div className="flex flex-col items-start gap-3">
-                {/* Which account is about to open it — the one thing a reader with
-                    two addresses needs before a "this invitation is for another
-                    address" refusal (roadmap 3.0.21 (4)). */}
-                <p data-invitation-account="" className="m-0 text-[13px] leading-relaxed font-medium text-cc-ink-muted">
-                  Signed in as <span className="font-semibold text-cc-ink">{user.email ?? 'this account'}</span>
-                  {' · '}
-                  <button
-                    type="button"
-                    data-invitation-switch=""
-                    onClick={switchAccount}
-                    className="font-semibold text-cc-ink underline underline-offset-2 hover:text-cc-information"
-                  >
-                    Use another account
-                  </button>
-                </p>
-                <CcButton
-                  data-invitation-accept=""
-                  variant="primary"
-                  onClick={accept}
-                  busy={busy}
-                  disabled={busy}
-                  icon={<Mail size={16} aria-hidden="true" />}
-                >
-                  {busy ? 'Opening…' : 'Open the invitation'}
-                </CcButton>
-              </div>
-            ) : (
-              <div className="flex flex-col items-start gap-2">
-                <div className="flex flex-wrap items-center gap-2">
-                  <CcLinkButton
-                    data-invitation-signin=""
-                    href={signInLinkFor(here)}
-                    variant="primary"
-                    icon={<ArrowRight size={16} aria-hidden="true" />}
-                  >
-                    Sign in to open it
-                  </CcLinkButton>
-                  <CcLinkButton data-invitation-signup="" href={signUpLinkFor(here)}>
-                    Create an account
-                  </CcLinkButton>
+              {/* UX-148: whose invitation, and until when — the two facts the mail already gave this address. Only the
+                  invited, confirmed account receives them; the project name stays behind acceptance. */}
+              {shownPreview ? (
+                <div data-invitation-preview className="mt-4">
+                  <KeyValues
+                    items={[
+                      { label: 'Invited by', value: <span data-invitation-inviter>{shownPreview.invitedBy || 'not recorded'}</span> },
+                      { label: 'Link expires on', value: <span data-invitation-expires>{formatTextDate(shownPreview.expiresAt) ?? shownPreview.expiresAt}</span> },
+                    ]}
+                  />
                 </div>
-                <p className="m-0 text-[12px] leading-relaxed font-medium text-cc-ink-muted">
-                  No account yet? Create one with the address the invitation was sent to — you come back here
-                  afterwards.
-                </p>
-              </div>
-            )}
+              ) : null}
 
-            {error && (
-              <div data-invitation-error>
-                <CcMessageStrip state="error" announce>
+              <Strip title="Bound to one address.">
+                This link opens for one account only: the one signed in with the address the invitation was sent to,
+                and that address has to be confirmed. Forwarding the link gives nobody anything. There are no public
+                links.
+              </Strip>
+
+              {checkingAuth ? (
+                <PlainText role="status">Checking your session…</PlainText>
+              ) : user ? (
+                <>
+                  <Actions>
+                    <UiButton data-invitation-accept="" variant="primary" onClick={accept} busy={busy} disabled={busy}>
+                      {busy ? 'Opening…' : 'Open the invitation'}
+                    </UiButton>
+                  </Actions>
+                  {/* Which account is about to open it — the one thing a reader with two addresses needs before a
+                      "this invitation is for another address" refusal (roadmap 3.0.21 (4)). */}
+                  <Hint>
+                    <span data-invitation-account="">
+                      Signed in as <b>{user.email ?? 'this account'}</b>
+                      {' · '}
+                      <TextButton data-invitation-switch="" onClick={() => void switchAccount()}>
+                        Use another account
+                      </TextButton>
+                    </span>
+                  </Hint>
+                </>
+              ) : (
+                <>
+                  <Actions>
+                    <UiButton data-invitation-signin="" href={signInLinkFor(here)} variant="primary" iconEnd={<ArrowRight size={18} aria-hidden={true} />}>
+                      Sign in to open it
+                    </UiButton>
+                    <UiButton data-invitation-signup="" href={signUpLinkFor(here)}>
+                      Create an account
+                    </UiButton>
+                  </Actions>
+                  <Hint>
+                    No account yet? Create one with the address the invitation was sent to — you come back here
+                    afterwards.
+                  </Hint>
+                </>
+              )}
+
+              {error ? (
+                <Strip tone="error" announce data-invitation-error="">
                   {error}
-                </CcMessageStrip>
-              </div>
-            )}
-          </div>
-        )}
-      </CcCard>
+                </Strip>
+              ) : null}
+            </>
+          )}
+        </Card>
+      </Page>
     </div>
   );
 }

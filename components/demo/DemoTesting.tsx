@@ -2,7 +2,7 @@
 
 import React, { useMemo } from 'react';
 import { ArrowRight, FileUp, ListChecks } from 'lucide-react';
-import { ActionNote, Actions, Fold, InlineLink, SourceDialog, StepList, UiButton } from '@/components/ui393';
+import { ActionNote, Actions, Fold, WordLink, SourceDialog, StepList, UiButton } from '@/components/ui393';
 import CounterChecks from '@/components/testing/CounterChecks';
 import HandChecks, { type HandCheckGap } from '@/components/testing/HandChecks';
 import TestingView from '@/components/testing/TestingView';
@@ -106,7 +106,7 @@ export default function DemoTesting({ demo }: { demo: DemoProject }) {
                 <UiButton href="/demo/delivery">Continue without a result</UiButton>
               </Actions>
               <ActionNote>
-                Your own program is tested in a project. <InlineLink href="/dashboard">Upload your own program</InlineLink>
+                Your own program is tested in a project. <WordLink href="/dashboard">Upload your own program</WordLink>
               </ActionNote>
             </>
           ),

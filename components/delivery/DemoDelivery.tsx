@@ -41,7 +41,7 @@ export default function DemoDelivery({ demo }: { demo: DemoProject }) {
   const steps: DeliveryStep[] = [
     { key: 'analyze', done: true, detail: `${demo.analyze.distinctFindings} findings in the code. Clean Core Score ${scoreWithBand(demo.analyze.cleanCoreScore)}.` },
     { key: 'documentation', done: true, detail: `${screen.rules} rules and the steps of the program, each with its lines.` },
-    { key: 'tco', done: false, detail: 'The figures start empty. You enter your own.' },
+    { key: 'tco', done: false, detail: 'Typical figures only. Nobody has entered their own.' },
     { key: 'transformation', done: false, detail: 'A language model writes it in a real project. The demo has none.' },
     { key: 'decision', done: false, detail: 'Nobody has chosen.' },
     { key: 'design', done: false, detail: `The evidence points to ${route}. Pending sign-off.` },

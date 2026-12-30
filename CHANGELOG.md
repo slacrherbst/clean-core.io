@@ -48,6 +48,9 @@ Engine 6. It finds more of the problems and rules a program holds, says why a de
 ### Fixed
 
 - The solution design no longer describes a business object with its own table for a program whose only write no run reaches. It names the objects the package delivers.
+- `DELETE bseg WHERE …` without FROM is read as a deletion in the SAP table where the program declares no internal table of that name. The finding says that ABAP does not accept the statement like that.
+- A reference to a type of the program (`TYPE REF TO ty_item`) is no longer reported as an SAP class.
+- A routine that only prints its list, with group headings and totals, is written by the engine. A package no longer calls its generation complete and incomplete at the same time.
 
 ### Changed — what the engine reads
 

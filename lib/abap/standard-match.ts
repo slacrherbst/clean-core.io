@@ -38,6 +38,8 @@ export interface StandardFunction {
   /** Where it is reached or set. */
   where: string;
   editions: 'private' | 'public' | 'both' | 'unclear';
+  /** Entries with the same key describe one function of SAP: only one of them is named. */
+  same?: string;
   /** What custom programs often do beyond it. */
   gaps: string[];
   /** What the customer answers in the own system or workshop. */
@@ -313,11 +315,12 @@ export function matchStandard(facts: StandardFacts, library: readonly StandardFu
   const scored = scoreStandardFunctions(facts, library);
   const matches: StandardMatch[] = [];
   const said = new Set<string>();
+  const named = new Set<string>();
   let top = 0;
   for (const s of scored) {
     if (matches.length === MAX_STANDARD_MATCHES) break;
     const strength = strengthOf(s);
-    if (!strength) continue;
+    if (!strength || (s.entry.same && named.has(s.entry.same))) continue;
     top ||= s.score;
     if (s.score < top * 0.65) break;
     // A further function needs the strong match: beside a named one a likely one is mostly its neighbour.
@@ -328,6 +331,7 @@ export function matchStandard(facts: StandardFacts, library: readonly StandardFu
     const words = s.signs.filter((g) => g.kind === 'words').map((g) => g.text);
     if (matches.length && !words.some((w) => !said.has(w))) continue;
     words.forEach((w) => said.add(w));
+    if (s.entry.same) named.add(s.entry.same);
     const { id, area, task, name, does, where, editions, check, gaps, sources } = s.entry;
     matches.push({
       id, area, task, name, does, where, editions, strength, check, gaps, sources,

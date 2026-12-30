@@ -62,7 +62,10 @@ export default function AppLayout({children}: {children: React.ReactNode}) {
     // AB-14b: My workspace ends in the same one-line footer as the stages.
     pathname.startsWith('/dashboard') ||
     pathname.startsWith('/admin/new-project') ||
-    pathname.startsWith('/invitation');
+    pathname.startsWith('/invitation') ||
+    // 3.9.3: the account's own pages end in the same line as My workspace.
+    pathname.startsWith('/settings') ||
+    pathname.startsWith('/portfolio');
   // The object page uses the full frame (mockup s1: map and source column side
   // by side); every other page keeps the reading width.
   const isObjectPage = /^\/project\/[^/]+\/?$/.test(pathname ?? '');
@@ -225,10 +228,11 @@ export default function AppLayout({children}: {children: React.ReactNode}) {
     const stage = /^\/project\/[^/]+\/([^/?#]+)/.exec(pathname ?? '')?.[1];
     if (stage) return PHASES.find((p) => p.key === stage)?.label ?? null;
     if (pathname?.startsWith('/settings')) return 'Profile settings';
+    if (pathname?.startsWith('/portfolio')) return 'Portfolio';
     // The 3.0 list report is "My workspace" itself, and a new project is a step
     // of it — neither is the Admin Console, whatever folder they live in.
     if (pathname?.startsWith('/admin/workspace')) return null;
-    if (pathname?.startsWith('/admin/new-project')) return 'New project';
+    if (pathname?.startsWith('/admin/new-project')) return 'Add a program';
     if (pathname?.startsWith('/admin')) return 'Admin Console';
     return null;
   })();

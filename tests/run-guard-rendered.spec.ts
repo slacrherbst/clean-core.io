@@ -52,7 +52,7 @@ test('each tool after Analyze sends a project without a signed run to Analyze wi
   // The control: with a signed run the tool is the page — the guard sends nobody away who has a run.
   await test.step('control: the project with a signed run stays on Design', async () => {
     await page.goto(`/project/${acct.projectId}/design`, { waitUntil: 'domcontentloaded' });
-    await expect(page.locator('[data-design-view] #design-answer')).toBeVisible({ timeout: 90_000 });
+    await expect(page.locator('[data-design-view] [data-design-opening]')).toBeVisible({ timeout: 90_000 });
     // Settled (no skeleton, nothing busy, nothing changing for 1.5 s): the project read, and the guard after it, has
     // had its turn. A redirect would have replaced the page by now.
     await page.waitForFunction(pageSettled, 1500, { polling: 150, timeout: 60_000 });

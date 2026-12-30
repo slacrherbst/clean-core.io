@@ -27,7 +27,7 @@ import NotGenerated from '@/components/NotGenerated';
 import { saveAs } from '@/lib/fileSaver';
 import ArchitectSignOff, { architectureOptionLabel, type TargetArchitecture } from '@/components/ArchitectSignOff';
 import { isTargetArchitecture, recommendedArchitecture } from '@/lib/project-commands';
-import { signOffRecommendation, storedRouteOf } from '@/lib/design-recommendation';
+import { designAnswer, signOffRecommendation, storedRouteOf } from '@/lib/design-recommendation';
 import { runProjectCommand } from '@/lib/project-command-client';
 import { evidenceDigest } from '@/lib/run-evidence-digest';
 import { signedEngineVersionOf } from '@/lib/score-rule';
@@ -271,6 +271,8 @@ export default function DesignPage() {
    * another tab of this browser holds.
    */
   const [generatingSince, setGeneratingSince] = useState<number | null>(null);
+  /** The design was written in this visit: its fold stays open, so the document stands where the wait stood. */
+  const [writtenHere, setWrittenHere] = useState(false);
   const [elsewhereSince, setElsewhereSince] = useState<number | null>(null);
   const generating = generatingSince !== null;
   /** The signed-in account owns the project; an invited reader never starts a generation. */
@@ -316,6 +318,7 @@ export default function DesignPage() {
         setProject(stored);
         if (stored.solutionDesign) {
           setDesign(stored.solutionDesign);
+          setWrittenHere(true);
           setNfrData((stored as { nonFunctionalRequirements?: NFRData | null }).nonFunctionalRequirements ?? null);
         }
       }
@@ -348,6 +351,7 @@ export default function DesignPage() {
     }
     return trackDesignGeneration(id, (async () => {
     setGeneratingSince(Date.now());
+    setWrittenHere(true);
     setDesignError(null);
     // Two tabs can take the lease in the same moment; storage settles on one
     // value, and the tab whose lease it is not steps back before any model call.
@@ -1271,15 +1275,27 @@ ${DESIGN_ANSWER_REMINDER}`;
   const decision = decisionRead.state === 'ready' ? designDecisionOf(decisionRead.answer) : NO_DESIGN_DECISION;
   const outside = outsidePricedRange(decision, Boolean(contractNow?.route.deviation));
   const recorded = project?.approvedByArchitect === true;
+  // One story (owner, 02.10.2026): the contract's route is the answer; a stored one that differs is named beside it.
+  const storedDiffers = recorded ? null : designAnswer({ evidence: designEvidence.state, route: contractNow ? { ...contractNow.route, deviation: contractNow.route.deviation !== null } : null, stored: storedRoute }).storedDiffers;
+  const storedName = storedDiffers ? architectureOptionLabel(storedDiffers.code) ?? storedDiffers.code : '';
+  const routeNote = storedDiffers
+    ? {
+        source: storedDiffers.source,
+        text:
+          storedDiffers.source === 'setting'
+            ? `Your route setting is ${storedName}. The analysis of this code recommends the route above.`
+            : `The analysis run on record recommended ${storedName}. The code analyzed now leads to the route above; run the analysis again to bring the record up to date.`,
+      }
+    : null;
   const olderForm = Boolean(design) && !designIsStructured(design);
 
   // The design document stands in the IT view: written, being written, or the one action that writes it. The gate is
   // unchanged (ADR-102): it opens once the questions have an answer, or on "write it without the open ones".
   const designDocument = {
     note: writingState ? 'being written' : !design ? 'not written yet' : designStale ? 'written before the last change' : 'on record',
-    open: !design || Boolean(writingState) || olderForm,
+    open: !design || Boolean(writingState) || olderForm || writtenHere,
     content: design ? (
-      <div data-design-written="">{structuredDocument ?? <div className="cc-prose" dangerouslySetInnerHTML={{ __html: renderMarkdownSafe(design) }} />}</div>
+      <div data-design-written="" data-stage-output="solutionDesign">{structuredDocument ?? <div className="cc-prose" dangerouslySetInnerHTML={{ __html: renderMarkdownSafe(design) }} />}</div>
     ) : (
       documentFallback
     ),
@@ -1320,6 +1336,7 @@ ${DESIGN_ANSWER_REMINDER}`;
     readingState:
       designEvidence.state === 'absent' ? { reason: designEvidence.reason } : designEvidence.state === 'loading' ? 'reading' : designReading.state,
     contract: contractNow,
+    routeNote,
     target: targetBound && editionWord ? editionWord : editionWord ? `${editionWord}, assumed` : 'Edition not determined',
     decision,
     outside,
@@ -1345,6 +1362,7 @@ ${DESIGN_ANSWER_REMINDER}`;
       view: viewHref,
     },
     requirements: {
+      kind: specCardState.kind,
       state: specWords,
       wait: generatingSince !== null
         ? 'The solution design is being written. The requirements workspace opens once it is done, so the run is not cut off.'
@@ -1391,6 +1409,7 @@ ${DESIGN_ANSWER_REMINDER}`;
           disabled={false}
         />
       ) : null,
+    olderForm: decision.case === 'rebuild' && olderForm,
     readerNote: project && !isOwner ? wt('input.ownerOnly') : null,
   };
 

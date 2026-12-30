@@ -45,6 +45,8 @@ test.describe('Design, rendered — standard, RAP and CAP compared', () => {
     });
     await signInThroughForm(page, seeded);
     await page.goto(`/project/${seeded.projectId}/design?view=it`, { waitUntil: 'domcontentloaded' });
+    // On record, the design document is folded in the IT view (3.9.3).
+    await page.locator('#design-document > summary').click({ timeout: 60_000 });
     const section = page.locator('[data-design-section="options"]');
     await expect(section).toBeVisible({ timeout: 60_000 });
     await expect(section).toHaveAttribute('data-option-comparison', 'ready');
@@ -65,6 +67,8 @@ test.describe('Design, rendered — standard, RAP and CAP compared', () => {
     });
     await signInThroughForm(page, seeded);
     await page.goto(`/project/${seeded.projectId}/design?view=it`, { waitUntil: 'domcontentloaded' });
+    // On record, the design document is folded in the IT view (3.9.3).
+    await page.locator('#design-document > summary').click({ timeout: 60_000 });
     const section = page.locator('[data-design-section="options"]');
     await expect(section).toBeVisible({ timeout: 60_000 });
     await expect(section.locator('[data-option-reason]')).toHaveCount(0);

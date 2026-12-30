@@ -39,6 +39,7 @@ export interface Fact {
   lines?: Lines;
   /** Names the fact in the document (`data-facet`), where a page has a fixed set of them. */
   facet?: string;
+  data?: Record<`data-${string}`, string>;
 }
 
 /**
@@ -77,7 +78,7 @@ export function Opening({
             <li key={f.title} data-facet={f.facet}>
               <span className="u3-round">{f.icon}</span>
               <span>
-                <b>{f.text || !f.lines ? f.title : <WithLines text={f.title} lines={f.lines} />}</b>
+                <b {...f.data}>{f.text || !f.lines ? f.title : <WithLines text={f.title} lines={f.lines} />}</b>
                 {f.text ? (
                   <small>
                     <WithLines text={f.text} lines={f.lines} />
@@ -487,12 +488,13 @@ export function WayBars({
 }
 
 /** The last card of every page: what was reached, and the way to the next tool. */
-export function Closing({ title, text, actions, ...data }: { title: string; text: React.ReactNode; actions: React.ReactNode } & Data) {
+export function Closing({ title, text, note, actions, ...data }: { title: string; text: React.ReactNode; note?: React.ReactNode; actions: React.ReactNode } & Data) {
   return (
     <div {...data} data-u3-closing="" className="u3-card u3-fin">
       <div>
         <h2 className="u3-h2">{title}</h2>
         <p className="u3-sub">{text}</p>
+        {note ? <p className="u3-hint">{note}</p> : null}
       </div>
       <Actions>{actions}</Actions>
     </div>

@@ -17,7 +17,6 @@ export const PORTFOLIO_MESSAGES = {
   'portfolio.settingsLink': 'Open Settings',
   'portfolio.closedTitle': 'The portfolio needs your own model key',
   'portfolio.notSigned': 'Nothing in this overview is signed or put into an audit pack. Each program keeps its own signed run; open the project for its evidence.',
-  'portfolio.backToWorkspace': 'My workspace',
 
   'portfolio.batchTitle': 'Batch run',
   'portfolio.batchLead':

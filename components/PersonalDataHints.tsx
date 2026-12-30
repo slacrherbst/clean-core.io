@@ -1,10 +1,7 @@
 'use client';
 
-import Link from 'next/link';
-import { AlertTriangle } from 'lucide-react';
-import { cn } from '@/lib/utils';
-import CcCheckbox from '@/components/cc/Checkbox';
-import { STATE_CLASSES } from '@/components/cc/state';
+import { UserRoundSearch } from 'lucide-react';
+import { NamedLines, Strip, Tick, WordLink } from '@/components/ui393';
 import type { PersonalDataHint } from '@/lib/personal-data-hints';
 
 /**
@@ -54,9 +51,6 @@ export const PERSONAL_DATA_ACK_LINES =
 export const PERSONAL_DATA_ACK_FILE =
   'I have checked this file myself and want to upload it anyway.';
 
-/** A hint the reader has to act on: the warning state of §1.1, from the tokens. */
-const WARNING = STATE_CLASSES.warning;
-
 /** Beyond this the list stops being something a person reads and becomes noise. */
 const MAX_LISTED = 25;
 
@@ -89,92 +83,52 @@ export default function PersonalDataHints({
   if (hints.length === 0 && !unreadableNote) return null;
 
   const listed = hints.slice(0, MAX_LISTED);
-  const titleId = `${id}-title`;
+  const title = hints.length > 0 ? PERSONAL_DATA_HINT_TITLE : PERSONAL_DATA_HINT_UNREAD_TITLE;
 
   return (
-    <section
-      data-personal-data-hints={id}
-      aria-labelledby={titleId}
-      className={cn('rounded-cc-card border p-6', WARNING.bg, WARNING.border)}
-    >
-      <div className="flex items-start gap-3">
-        <AlertTriangle size={20} className={cn('shrink-0', WARNING.text)} aria-hidden="true" />
-        <div className="min-w-0 flex-1 space-y-4">
-          <div className="space-y-2">
-            <h3 id={titleId} className="cc-text-h3 text-cc-ink">
-              {hints.length > 0 ? PERSONAL_DATA_HINT_TITLE : PERSONAL_DATA_HINT_UNREAD_TITLE}
-            </h3>
-            <p className="cc-text-cell text-cc-ink">
-              {hints.length > 0 ? PERSONAL_DATA_HINT_LEAD : unreadableNote}
-            </p>
-          </div>
-
-          {listed.length > 0 && (
-            <ul data-personal-data-hint-list className="space-y-2">
-              {listed.map((hint, index) => (
-                <li
-                  key={`${hint.kind}-${hint.line}-${index}`}
-                  data-personal-data-hint={hint.kind}
-                  className="rounded-cc-row border border-cc-line bg-cc-surface px-4 py-3"
-                >
-                  <p className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
-                    <span className="cc-text-label font-cc-mono text-cc-ink-muted">
-                      Line {hint.line}
-                    </span>
-                    <code
-                      data-personal-data-excerpt
-                      className="cc-text-meta font-cc-mono font-medium text-cc-ink break-all"
-                    >
-                      {hint.excerpt}
-                    </code>
-                  </p>
-                  <p className="mt-1 cc-text-cell text-cc-ink-muted">{hint.why}</p>
-                </li>
-              ))}
-            </ul>
-          )}
-
-          {hints.length > listed.length && (
-            <p data-personal-data-hint-more className="cc-text-cell font-semibold text-cc-ink">
-              …and {hints.length - listed.length} more lines of the same kinds. Open the source and read
-              them there.
-            </p>
-          )}
-
-          <p className="cc-text-cell text-cc-ink">
-            {PERSONAL_DATA_HINT_RULE}{' '}
-            <Link
-              href="/terms"
-              target="_blank"
-              rel="noopener noreferrer"
-              data-personal-data-terms-link
-              className="font-semibold text-cc-brand-strong underline underline-offset-2 hover:text-cc-brand-deep"
-            >
-              Read the Terms
-            </Link>
+    <section data-personal-data-hints={id} aria-label={title}>
+      <Strip tone="warning" icon={<UserRoundSearch size={24} aria-hidden={true} />} title={title}>
+        <p>{hints.length > 0 ? PERSONAL_DATA_HINT_LEAD : unreadableNote}</p>
+        {listed.length > 0 ? (
+          <NamedLines
+            data-personal-data-hint-list=""
+            items={listed.map((hint, index) => ({
+              key: `${hint.kind}-${hint.line}-${index}`,
+              line: hint.line,
+              excerpt: hint.excerpt,
+              why: hint.why,
+              data: { 'data-personal-data-hint': hint.kind },
+            }))}
+          />
+        ) : null}
+        {hints.length > listed.length ? (
+          <p data-personal-data-hint-more="">
+            <b>
+              …and {hints.length - listed.length} more lines of the same kinds. Open the source and read them there.
+            </b>
           </p>
-
-          {/* The library checkbox (§2.7): a real `<input type="checkbox">`
-              named by its `<label htmlFor>`, with the focus ring of §1.6. It
-              waits for no Save — ticking it is the whole act. */}
-          <div
-            data-personal-data-ack
-            className="rounded-cc-row border border-cc-field-border bg-cc-surface px-4 py-2"
-          >
-            <CcCheckbox
-              label={hints.length > 0 ? PERSONAL_DATA_ACK_LINES : PERSONAL_DATA_ACK_FILE}
-              checked={acknowledged}
-              onChange={onAcknowledge}
-              density="cozy"
-            />
-          </div>
-          {ackStale && (
-            <p data-personal-data-ack-stale className="mt-2 cc-text-cell font-semibold text-cc-ink">
+        ) : null}
+        <p>
+          {PERSONAL_DATA_HINT_RULE}{' '}
+          <WordLink href="/terms" external newTab data-personal-data-terms-link="">
+            Read the Terms
+          </WordLink>
+        </p>
+        {/* A real checkbox named by its label; it waits for no Save, ticking it is the whole act. */}
+        <Tick
+          data-personal-data-ack=""
+          label={hints.length > 0 ? PERSONAL_DATA_ACK_LINES : PERSONAL_DATA_ACK_FILE}
+          checked={acknowledged}
+          onChange={onAcknowledge}
+        />
+        {ackStale ? (
+          <p data-personal-data-ack-stale="">
+            <b>
               The source changed after you ticked this, so the tick was taken back. Read the lines above again, then tick it again.
-            </p>
-          )}
-        </div>
-      </div>
+            </b>
+          </p>
+        ) : null}
+      </Strip>
     </section>
   );
 }

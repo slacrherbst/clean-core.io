@@ -126,7 +126,7 @@ function formats(p: DocumentationViewProps): FormatItem[] {
             icon={<Download size={20} aria-hidden={true} />}
             account={x.account}
             onClick={() => x.onExport(k)}
-            label={k === 'html' ? 'Export Confluence' : k === 'bpmn' ? 'Export BPMN 2.0' : undefined}
+            describedBy={k === 'html' && x.stale ? x.staleNoteId : undefined}
             {...EXPORT_ATTRS[k]}
             {...(k === 'html' && x.stale ? { 'data-export-confluence': 'stale' } : {})}
           >
@@ -318,7 +318,7 @@ export default function DocumentationView(p: DocumentationViewProps) {
         <Reader title="Contents of the document" chapters={DOC_CHAPTERS.map((c) => ({ id: c.id, title: c.nav }))} names="Show SAP names" placeholder="for example: price" data-doc-reader="">
           <Chapter {...ch('short')} text={<span data-doc-does="">{page.answer.does.map((s) => s.text).join(' ') || 'The process description of this program, read from its code.'}</span>}>
             <div data-doc-answer-facts="">
-              <KeyValues rows={short} />
+              <KeyValues lined items={short.map((r) => ({ label: r.term, value: <WithLines text={r.text} lines={r.lines} /> }))} />
             </div>
             {p.sourceLine ? <p data-doc-source-line="" className="u3-sub mt-3">{p.sourceLine}</p> : null}
           </Chapter>

@@ -19,11 +19,17 @@ export const MANIFEST = path.join(SCREENS_DIR, 'manifest.json');
 export interface Frame {
   /** `[data-shot="…"]` in the view; the picture starts at its top left corner. */
   shot: string;
+  /** The element in that part the picture is of, where it is not the whole part. */
+  inside?: string;
   /** Moves the start, in CSS pixels. */
   dx?: number;
   dy?: number;
-  /** Width of the window, where the default (picture width + 72) does not show the part whole. */
+  /** The picture shows this many times its size and is drawn smaller; 1 when left out. */
+  zoom?: number;
+  /** Width of the window, where the default (picture width × zoom + 72) does not show the part whole. */
   view?: number;
+  /** A map: the zoom it is taken at, as its bar writes it. */
+  mapAt?: string;
   /** Clicks before the picture is taken: accessible names of buttons, in order. */
   press?: readonly RegExp[];
 }
@@ -42,17 +48,58 @@ const KIT = 'components/ui393';
 export const SOURCES: Record<string, ShotSource> = {
   'hero-analyze': {
     route: '/demo/analyze?view=business',
-    drawnBy: [KIT, 'components/analyze/view'],
-    frame: { shot: 'analyze-map' },
+    drawnBy: [KIT, 'components/analyze/view', 'components/process-map'],
+    frame: { shot: 'analyze-map', inside: '[data-process-map-canvas]', view: 1236, dx: 101, dy: 112, zoom: 0.68, mapAt: '67 %' },
+    large: { inside: undefined, dx: 0, dy: -10, zoom: 1 },
   },
-  'hero-decide': { route: '/demo/redesign', drawnBy: [KIT, 'components/decide'], frame: { shot: 'decide-ways' } },
-  'hero-delivery': { route: '/demo/delivery', drawnBy: [KIT, 'components/delivery'], frame: { shot: 'delivery-page-one' } },
-  decide: { route: '/demo/redesign', drawnBy: [KIT, 'components/decide'], frame: { shot: 'decide-ways' } },
-  economics: { route: '/demo/tco', drawnBy: [KIT, 'components/economics'], frame: { shot: 'economics-chart' } },
-  design: { route: '/demo/design', drawnBy: [KIT, 'components/design'], frame: { shot: 'design-question' } },
-  transformation: { route: '/demo/transformation', drawnBy: [KIT, 'components/transformation'], frame: { shot: 'transformation-draft' } },
-  testing: { route: '/demo/testing', drawnBy: [KIT, 'components/testing'], frame: { shot: 'testing-case' } },
-  delivery: { route: '/demo/delivery', drawnBy: [KIT, 'components/delivery'], frame: { shot: 'delivery-parts' } },
+  'hero-decide': {
+    route: '/demo/redesign',
+    drawnBy: [KIT, 'components/decide'],
+    frame: { shot: 'decide-ways', inside: '.u3-weigh', dx: 12, dy: 8 },
+    large: { dx: 0, dy: 0, zoom: 1.1 },
+  },
+  'hero-delivery': {
+    route: '/demo/delivery',
+    drawnBy: [KIT, 'components/delivery'],
+    frame: { shot: 'delivery-page-one', inside: '.u3-foldtable', dx: 12 },
+    large: { dx: 0, zoom: 1.1 },
+  },
+  decide: {
+    route: '/demo/redesign',
+    drawnBy: [KIT, 'components/decide'],
+    frame: { shot: 'decide-ways', inside: '.u3-waylist', zoom: 1.27, view: 652 },
+    large: { inside: '.u3-weigh', zoom: 1.1, view: undefined },
+  },
+  economics: {
+    route: '/demo/tco',
+    drawnBy: [KIT, 'components/economics'],
+    frame: { shot: 'economics-chart', inside: '.u3-chart' },
+    large: { inside: '.u3-try', zoom: 1.03 },
+  },
+  design: {
+    route: '/demo/design',
+    drawnBy: [KIT, 'components/design'],
+    frame: { shot: 'design-question', inside: 'article.u3-qq > div', dx: -14, dy: -8, zoom: 1.06, view: 552 },
+    large: { inside: '.u3-qs', dx: 0, dy: 0, zoom: 1, view: undefined },
+  },
+  transformation: {
+    route: '/demo/transformation',
+    drawnBy: [KIT, 'components/transformation'],
+    frame: { shot: 'transformation-compare', inside: '.u3-words', press: [/^Check cost center/], zoom: 1.235, view: 632 },
+    large: { inside: '.u3-compare', zoom: 1, view: undefined },
+  },
+  testing: {
+    route: '/demo/testing',
+    drawnBy: [KIT, 'components/testing'],
+    frame: { shot: 'testing-case', inside: '.u3-case h3', dx: -10, dy: -3, zoom: 1.04, view: 552 },
+    large: { inside: '.u3-bench', dx: 0, dy: 0, zoom: 1.15, view: undefined },
+  },
+  delivery: {
+    route: '/demo/delivery',
+    drawnBy: [KIT, 'components/delivery'],
+    frame: { shot: 'delivery-parts', inside: '.u3-folder:not([hidden])', zoom: 1.08, view: 550 },
+    large: { inside: '.u3-bench', zoom: 1, view: undefined },
+  },
 };
 
 export interface Manifest {

@@ -9,8 +9,9 @@ import { SIGN_IN_EVENT } from './lines';
 type Data = { [data: `data-${string}`]: string | undefined };
 
 export interface UiButtonProps extends Data {
-  /** `primary`: the one main action of a card. `secondary`: the way beside it. `ghost`: cancel and side actions. */
-  variant?: 'primary' | 'secondary' | 'ghost';
+  /** `primary`: the one main action of a card. `secondary`: the way beside it. `ghost`: cancel and side actions.
+   *  `danger`: it cannot be undone. */
+  variant?: 'primary' | 'secondary' | 'ghost' | 'danger';
   icon?: React.ReactNode;
   iconEnd?: React.ReactNode;
   /** With it the control is a link. */
@@ -24,6 +25,10 @@ export interface UiButtonProps extends Data {
   busy?: boolean;
   type?: 'button' | 'submit';
   label?: string;
+  /** The id of the form it submits, where the button stands outside it. */
+  form?: string;
+  /** The id of the text that explains the action. */
+  describedBy?: string;
   children: React.ReactNode;
 }
 
@@ -43,7 +48,7 @@ export function jumpTo(id: string): void {
 }
 
 export default function UiButton(props: UiButtonProps) {
-  const { variant = 'ghost', icon, iconEnd, href, jump, onClick, account = false, disabled = false, busy = false, type = 'button', label, children } = props;
+  const { variant = 'ghost', icon, iconEnd, href, jump, onClick, account = false, disabled = false, busy = false, type = 'button', label, describedBy, form, children } = props;
   const data: Record<string, string | undefined> = {};
   for (const [k, v] of Object.entries(props)) if (k.startsWith('data-')) data[k] = v as string | undefined;
   const held = useIsDemo() && account;
@@ -66,13 +71,13 @@ export default function UiButton(props: UiButtonProps) {
   );
   if (href && !held && !disabled) {
     return (
-      <Link {...data} href={href} onClick={onClick} aria-label={label} data-cc-button={variant} data-variant={variant} className="u3-btn">
+      <Link {...data} href={href} onClick={onClick} aria-label={label} aria-describedby={describedBy} data-cc-button={variant} data-variant={variant} className="u3-btn">
         {inner}
       </Link>
     );
   }
   return (
-    <button {...data} type={type} onClick={click} disabled={disabled && !held} data-u3-held={held ? '' : undefined} aria-busy={busy || undefined} aria-label={label} data-cc-button={variant} data-variant={variant} className="u3-btn">
+    <button {...data} type={type} form={form} onClick={click} disabled={disabled && !held} data-u3-held={held ? '' : undefined} aria-busy={busy || undefined} aria-label={label} aria-describedby={describedBy} data-cc-button={variant} data-variant={variant} className="u3-btn">
       {inner}
     </button>
   );
@@ -109,9 +114,9 @@ export function ChipButton({
 }
 
 /** An action written as an underlined word. */
-export function TextButton({ onClick, children, ...data }: { onClick: () => void; children: React.ReactNode } & Data) {
+export function TextButton({ onClick, label, disabled, children, ...data }: { onClick: () => void; label?: string; disabled?: boolean; children: React.ReactNode } & Data) {
   return (
-    <button {...data} type="button" onClick={onClick} className="u3-link">
+    <button {...data} type="button" onClick={onClick} aria-label={label} disabled={disabled} className="u3-link">
       {children}
     </button>
   );

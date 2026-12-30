@@ -128,9 +128,10 @@ async function openDesign(page: Page, width: number, height: number) {
   await page.setViewportSize({ width, height });
   await signInViaLanding(page, seeded.email, PASSWORD);
   await page.goto(`/project/${seeded.projectId}/design?view=it`, { waitUntil: 'domcontentloaded' });
+  // The contract and the findings are read, so the levels are in; on record, the document is folded (3.9.3).
+  await expect(page.locator('#design-where')).toBeVisible({ timeout: 120_000 });
+  await page.locator('#design-document > summary').click();
   await expect(page.locator('[data-stage-output="solutionDesign"]')).toBeVisible({ timeout: 120_000 });
-  // The canvas has read its contract and findings, so the levels are in.
-  await expect(page.locator('[data-design-alternative]').first()).toBeVisible({ timeout: 120_000 });
   return { calls, ...seeded };
 }
 
@@ -140,7 +141,7 @@ async function shot(page: Page, name: string) {
   // The card layout before 03.10.2026 opened a section from its card.
   const card = page.locator('button[data-design-section="cloud"]');
   if (await card.count()) await card.click();
-  await page.locator('[data-design-drawer]').scrollIntoViewIfNeeded();
+  await page.locator('#design-document').scrollIntoViewIfNeeded();
   await page.screenshot({ path: path.join(SHOTS, `${name}-viewport.png`) });
   await page.screenshot({ path: path.join(SHOTS, `${name}-full.png`), fullPage: true });
 }

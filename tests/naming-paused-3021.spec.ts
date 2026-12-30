@@ -267,6 +267,6 @@ test.describe('3.0.21: business names paused until they are built from the code\
     expect(card).toContain('{NAMING_PAUSED_REASON}');
     expect(card).toContain('stage === NAMING_STAGE && !NAMING_ASKED_IN_THIS_BUILD');
     const own = read('components/workspace/OwnCodeImport.tsx');
-    expect(own).toContain("!NAMING_ASKED_IN_THIS_BUILD ? NAMING_PAUSED_REASON : namingAvailable ? wt('ownCode.namesSwitchHelp')");
+    expect(own).toContain("!NAMING_ASKED_IN_THIS_BUILD ? NAMING_PAUSED_REASON : !namingAvailable ? wt('ownCode.namesNoKey')");
   });
 });

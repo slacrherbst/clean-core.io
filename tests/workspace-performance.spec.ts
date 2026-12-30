@@ -106,7 +106,7 @@ async function instrument(page: Page) {
       /* not supported */
     }
     new MutationObserver(() => {
-      if (w.__p.tiles === null && document.querySelector('[data-program-tile], [data-workspace-projects] tbody tr, [data-workspace-card], [data-home-start], [data-home-product]')) {
+      if (w.__p.tiles === null && document.querySelector('[data-program-tile], [data-workspace-card], [data-home-start]')) {
         w.__p.tiles = performance.now();
       }
       if (document.querySelector('.djs-container')) w.__p.bpmn = true;
@@ -116,7 +116,7 @@ async function instrument(page: Page) {
 
 async function loadOnce(page: Page) {
   await page.goto('/dashboard', { waitUntil: 'domcontentloaded' });
-  await expect(page.locator('[data-program-tile], [data-workspace-projects] tbody tr, [data-workspace-card], [data-home-start], [data-home-product]').first()).toBeVisible({ timeout: 120_000 });
+  await expect(page.locator('[data-program-tile], [data-workspace-card], [data-home-start]').first()).toBeVisible({ timeout: 120_000 });
   await page.waitForTimeout(3000);
   return page.evaluate(() => {
     const w = window as unknown as { __p: { cls: number; tiles: number | null; longEnd: number; tbt: number; bpmn: boolean } };

@@ -2,13 +2,10 @@
 
 import React, { useCallback, useEffect, useState } from 'react';
 import { onAuthStateChanged, type User } from 'firebase/auth';
-import { ArrowRight, Mail } from 'lucide-react';
+import { ArrowRight } from 'lucide-react';
 import { getAuth } from '@/lib/firebase';
 import { useAuthWanted } from '@/hooks/useAuthWanted';
-import CcButton from '@/components/cc/Button';
-import CcCard from '@/components/cc/Card';
-import CcLinkButton from '@/components/cc/LinkButton';
-import CcMessageStrip from '@/components/cc/MessageStrip';
+import { Actions, Card, Page, PageTop, PlainText, Strip, UiButton } from '@/components/ui393';
 import { portfolioApi } from '@/lib/portfolio/client';
 import { portfolioInvitationLinkPath, PORTFOLIO_LIMITS_SENTENCE_RECIPIENT, PORTFOLIO_SCOPE_SENTENCE_RECIPIENT } from '@/lib/portfolio/invitation-email';
 import { signInLinkFor } from '@/lib/return-path';
@@ -74,48 +71,44 @@ export default function PortfolioInvitation({ selectionId, invitationId }: { sel
   const shownPreview = preview && preview.for === key ? preview : null;
   const isAccepted = accepted && accepted.for === key;
 
+  const arrow = <ArrowRight size={18} aria-hidden={true} />;
   return (
-    <div className="cc mx-auto w-full max-w-2xl px-4 py-6 sm:px-6" data-portfolio-invitation="">
-      <CcCard density="cozy" title={wt('portfolio.invitationTitle')}>
-        <div className="flex flex-col gap-4">
-          <p className="m-0 text-[13px] leading-relaxed font-medium text-cc-ink-muted">
+    <div className="mx-auto w-full max-w-3xl">
+      <Page data-portfolio-invitation="">
+        <PageTop title={wt('portfolio.invitationTitle')} />
+        <Card pad>
+          <PlainText>
             {PORTFOLIO_SCOPE_SENTENCE_RECIPIENT} {PORTFOLIO_LIMITS_SENTENCE_RECIPIENT}
-          </p>
+          </PlainText>
           {shownPreview ? (
-            <p className="m-0 text-[13px] font-medium text-cc-ink" data-portfolio-invitation-preview="">
-              {shownPreview.invitedBy} · {formatTextDate(shownPreview.expiresAt) ?? shownPreview.expiresAt}
-            </p>
+            <PlainText>
+              <b data-portfolio-invitation-preview="">
+                {shownPreview.invitedBy} · {formatTextDate(shownPreview.expiresAt) ?? shownPreview.expiresAt}
+              </b>
+            </PlainText>
           ) : null}
-          {isAccepted ? (
-            <span>
-              <CcLinkButton href={`/portfolio/shared/${selectionId}`} variant="primary" icon={<ArrowRight size={16} aria-hidden={true} />}>
-                {wt('portfolio.invitationAccept')}
-              </CcLinkButton>
-            </span>
-          ) : !checked ? (
-            <p role="status" className="m-0 text-[13px] font-medium text-cc-ink-muted">
-              {wt('portfolio.invitationOpening')}
-            </p>
-          ) : user ? (
-            <span>
-              <CcButton variant="primary" busy={busy} disabled={busy} onClick={() => void accept()} icon={<Mail size={16} aria-hidden={true} />} data-portfolio-invitation-accept="">
-                {wt('portfolio.invitationAccept')}
-              </CcButton>
-            </span>
+          {!isAccepted && !checked ? (
+            <PlainText role="status">{wt('portfolio.invitationOpening')}</PlainText>
           ) : (
-            <span>
-              <CcLinkButton href={signInLinkFor(portfolioInvitationLinkPath(selectionId, invitationId))} variant="primary" icon={<ArrowRight size={16} aria-hidden={true} />}>
-                {wt('portfolio.invitationAccept')}
-              </CcLinkButton>
-            </span>
+            <Actions>
+              {isAccepted ? (
+                <UiButton href={`/portfolio/shared/${selectionId}`} variant="primary" iconEnd={arrow}>
+                  {wt('portfolio.invitationAccept')}
+                </UiButton>
+              ) : user ? (
+                <UiButton variant="primary" busy={busy} disabled={busy} onClick={() => void accept()} data-portfolio-invitation-accept="">
+                  {wt('portfolio.invitationAccept')}
+                </UiButton>
+              ) : (
+                <UiButton href={signInLinkFor(portfolioInvitationLinkPath(selectionId, invitationId))} variant="primary" iconEnd={arrow}>
+                  {wt('portfolio.invitationAccept')}
+                </UiButton>
+              )}
+            </Actions>
           )}
-          {error ? (
-            <CcMessageStrip state="error" announce>
-              {error}
-            </CcMessageStrip>
-          ) : null}
-        </div>
-      </CcCard>
+          {error ? <Strip tone="error" announce>{error}</Strip> : null}
+        </Card>
+      </Page>
     </div>
   );
 }

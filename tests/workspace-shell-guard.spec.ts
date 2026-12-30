@@ -150,7 +150,7 @@ test.describe('there is no switch any more (roadmap 3.0.1, ADR-061)', () => {
     // The demo asks for no account at all since 3.9.3 (ADR-154).
     const demo = fs.readFileSync(path.join(root, 'components', 'demo', 'DemoAnalyze.tsx'), 'utf8');
     expect(demo, 'the demo reads who is signed in').not.toMatch(/useUserProfile|isAdmin/);
-    for (const rel of ['components/workspace/NewProject.tsx', 'components/workspace/OwnCodeImport.tsx']) {
+    for (const rel of ['components/workspace/NewProjectIntro.tsx', 'components/workspace/OwnCodeImport.tsx']) {
       const src = fs.readFileSync(path.join(root, rel), 'utf8');
       expect(src, `${rel}: "New project" is the list's own action, and the list is every account's`).not.toMatch(/isAdmin/);
     }

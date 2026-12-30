@@ -42,7 +42,7 @@ test.describe('places SAP calls', () => {
   const FIELD = "FUNCTION field_exit_matnr.\n  IF input = 'X'.\n    output = 'Y'.\n  ENDIF.\nENDFUNCTION.\n";
   const IDOC = "FUNCTION z_idoc_input_ord.\n  LOOP AT idoc_contrl.\n    READ TABLE idoc_data INDEX 1.\n    idoc_status-status = '53'.\n    APPEND idoc_status.\n  ENDLOOP.\nENDFUNCTION.\n";
   const HEADER = "*&---------------------------------------------------------------------*\n*&  Include           ZXQQMU20\n*&---------------------------------------------------------------------*\nIF i_viqmel-qmart = 'Q1'.\n  e_viqmel-priok = '1'.\nENDIF.\n";
-  const OUTPUT = 'REPORT zt.\nFORM entry USING return_code us_screen.\n  return_code = 0.\nENDFORM.\n';
+  const OUTPUT = 'REPORT zt.\nTABLES nast.\nFORM entry USING return_code us_screen.\n  return_code = 0.\nENDFORM.\n';
 
   for (const [name, code, title] of [
     ['a field exit', FIELD, 'Field exit'],
