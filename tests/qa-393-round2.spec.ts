@@ -56,7 +56,7 @@ test('figures of use are not told as something the code says', () => {
   const facts: DecideFacts = { ...demoDecideFacts(data), cost, chosen: null };
   const none = { standard: '?', used: '?', called: '?' } as const;
   expect(saysDecide(facts, none).answersLine).toContain('The code alone points');
-  const cards = facts.cards.map((c) => (c.option === 'retire' ? { ...c, provenance: 'imported' as const, signal: 'for' as const } : c));
+  const cards = facts.cards.map((c) => (c.option === 'retire' ? { ...c, provenance: 'imported' as const, signal: 'for' as const, criteria: undefined } : c));
   const said = saysDecide({ ...facts, cards }, none);
   expect(said.answers.used).toBe('n');
   expect(said.answersLine).toContain('The code and the usage figures point');
