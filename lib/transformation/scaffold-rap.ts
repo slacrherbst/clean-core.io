@@ -2077,7 +2077,7 @@ export function buildRapScaffold(plan: UnitPlan, facts: EngineFacts, options: Ra
       '    METHODS is_run_granted RETURNING VALUE(rv_granted) TYPE abap_bool.',
       '    METHODS run_process FOR MODIFY IMPORTING keys FOR ACTION Rec~run_process.',
       'ENDCLASS.',
-      ...(save.kind === 'managed' ? [] : ['', 'CLASS lsc_rec DEFINITION INHERITING FROM cl_abap_behavior_saver.', '  PROTECTED SECTION.', '    METHODS save_modified REDEFINITION.', 'ENDCLASS.']),
+      ...(save.kind === 'managed' ? [] : ['', 'CLASS lsc_rec DEFINITION INHERITING FROM cl_abap_behavior_saver.', '  PROTECTED SECTION.', '    METHODS save_modified REDEFINITION.', ...(saved.length > 0 ? ['    METHODS cleanup REDEFINITION.'] : []), 'ENDCLASS.']),
     ];
     // SAP sample: SAP-samples/abap-platform-refscen-flight@93f76917 src/colldraft/#dmo#bp_r_traveltp_cd.clas.locals_imp.abap
     // Global and instance authorization answer per requested operation from is_*_granted helpers that hold the

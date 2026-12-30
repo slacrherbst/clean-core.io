@@ -582,6 +582,27 @@ export function reach(list: readonly Statement[], tree: BlockTree, options: Reac
   return { dead: flow.dead, unreached, openPerform };
 }
 
+/** The macro each statement of a DEFINE stands in, and the macros a statement of the program uses, directly or in another. */
+function macrosUsed(list: readonly Statement[], tree: BlockTree): { inside: Map<number, string>; used: Set<string> } {
+  const inside = new Map<number, string>();
+  const names = new Set<string>();
+  for (const b of tree.blocks) if (b.kind === 'define' && b.name) {
+    names.add(b.name);
+    for (let i = (b.opener ?? b.first) + 1; i <= b.last; i++) if (list[i]?.context === 'macro') inside.set(i, b.name);
+  }
+  const used = new Set<string>();
+  const nested = new Map<string, string[]>();
+  for (const s of names.size ? list : []) {
+    const name = s.tokens[0]?.text.toUpperCase() ?? '';
+    if (!names.has(name)) continue;
+    const of = s.context === 'macro' ? inside.get(s.index) : undefined;
+    if (of === undefined) used.add(name);
+    else (nested.get(of) ?? nested.set(of, []).get(of)!).push(name);
+  }
+  for (const m of used) for (const n of nested.get(m) ?? []) used.add(n);
+  return { inside, used };
+}
+
 function routinesUnreached(
   list: readonly Statement[], tree: BlockTree, graph: CallGraph, dead: ReadonlyArray<DeadCause | null>, options: ReachOptions,
 ): { unreached: UnreachedRoutine[]; openPerform: boolean } {
@@ -594,18 +615,28 @@ function routinesUnreached(
     return 'PROGRAM';
   };
   const calls: Array<{ from: string; to: string; statement: number }> = [];
-  for (const e of graph.edges) if (e.to) calls.push({ from: e.from, to: e.to, statement: e.statement });
+  for (const e of graph.edges) if (e.to && list[e.statement].context !== 'macro') calls.push({ from: e.from, to: e.to, statement: e.statement });
 
   // Calls the graph leaves open or does not see: names held as values, dynamic and cross-program PERFORMs, macros.
-  const always = new Set<string>();
+  const { inside: macroAt, used: macros } = macrosUsed(list, tree);
   const programName = unitsOf(list.find((s) => s.kind === 'Report' || s.kind === 'Program' || s.kind === 'FunctionPool')?.tokens ?? [])[1] ?? null;
   let context: ValueContext | null = null;
   let openPerform = false;
   for (const s of forms.size ? list : []) {
     const from = routineAt(s.index);
     const to = (name: string) => { const k = forms.get(name); if (k) calls.push({ from, to: k, statement: s.index }); };
-    if (s.context === 'macro') { for (const t of s.tokens) { const k = forms.get(t.text.toUpperCase()); if (k) always.add(k); } continue; }
+    // A FORM a macro names is called where the macro is: by the routines that use it, or by another macro.
+    if (s.context === 'macro') {
+      const inside = `MACRO ${macroAt.get(s.index) ?? ''}`;
+      if (!macros.has(inside.slice(6))) continue;
+      const add = (key: string) => calls.push({ from: inside, to: key, statement: s.index });
+      for (const t of s.tokens) { const k = forms.get(t.text.toUpperCase()); if (k) add(k); }
+      const nested = s.tokens[0]?.text.toUpperCase() ?? '';
+      if (macros.has(nested)) add(`MACRO ${nested}`);
+      continue;
+    }
     if (s.context !== 'abap') continue;
+    if (macros.has(s.tokens[0]?.text.toUpperCase() ?? '')) calls.push({ from, to: `MACRO ${s.tokens[0].text.toUpperCase()}`, statement: s.index });
     for (const t of s.tokens) if (t.kind === 'textLiteral' || t.kind === 'stringLiteral') to(literalText(t).trim().toUpperCase());
     const u = unitsOf(s.tokens);
     const task = u.indexOf('PERFORMING');
@@ -630,7 +661,7 @@ function routinesUnreached(
   const called = new Set(calls.map((c) => c.to));
   const judgedKeys = new Set(judged.map((r) => r.key));
   const isEntry = (key: string): boolean => {
-    if (!judgedKeys.has(key) || always.has(key)) return true;
+    if (!judgedKeys.has(key)) return true;
     if (key.startsWith('FORM ')) {
       const outside = options.outsideForms ?? 'none';
       return outside === 'any' || !!options.entryForms?.has(key.slice(5)) || (outside === 'uncalled' && !called.has(key));

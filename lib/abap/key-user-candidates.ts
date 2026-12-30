@@ -798,10 +798,10 @@ function blockersFromFindings(findings: ReadonlyArray<{ kind: string; lineStart:
 /** What a statement does that key-user tools do not, beyond what the findings already say. */
 function statementBlockers(executable: readonly AbapStatement[], where: 'hook' | 'list', ownClasses: ReadonlySet<string>, classOf: ReadonlyMap<string, string> | null): KeyUserBlocker[] {
   const out: KeyUserBlocker[] = [];
-  const classCall = (cls: string, at: number) => {
+  const classCall = (cls: string, at: number, method?: string) => {
     if (ownClasses.has(cls) || /^(?:IF_|CX_)/.test(cls) || RELEASED_CLASSES.has(cls) || RELEASED_INTERFACES.has(cls)) return;
-    // From 3.9.0: an exception class carries a message, no logic of the program.
-    if (classOf && /^(?:[ZY]|\/\w+\/|L)CX_/.test(cls)) return;
+    // From 3.9.0: raising an exception class or reading its text is no logic of the program; a method of its own is.
+    if (classOf && /^(?:[ZY]|\/\w+\/|L)CX_/.test(cls) && (!method || /^(?:GET_TEXT|GET_LONGTEXT|GET_SOURCE_POSITION)$/.test(method))) return;
     if (isCustomerObject(cls) || /^LCL_/.test(cls)) out.push({ code: 'logic-not-in-source', line: at, text: `calls ${cls}, whose logic this source does not contain` });
     else if (where === 'hook') out.push({ code: 'unreleased-api', line: at, text: `calls ${cls}, which SAP's synced list does not release for ABAP Cloud` });
   };
@@ -835,11 +835,15 @@ function statementBlockers(executable: readonly AbapStatement[], where: 'hook' |
     // From 3.9.0 a method call counts in the list as in a hook, and through an object whose class the source names.
     if (where === 'hook' || classOf) {
       for (const m of code.matchAll(/\b([\w/]+)\s*=>\s*\w+|\bNEW\s+([\w/]+)\s*\(|\bCALL\s+METHOD\s+([\w/]+)\s*=>/gi)) {
-        classCall(upper(m[1] ?? m[2] ?? m[3]), at);
+        // The method a class is called with; none for `NEW c( )` and for a constant (`c=>text_id`).
+        const after = m[2] ? null : /=>\s*(\w+)(\s*\()?/.exec(code.slice(m.index));
+        classCall(upper(m[1] ?? m[2] ?? m[3]), at, after && (m[3] || after[2]) ? upper(after[1]) : undefined);
       }
-      for (const m of classOf ? code.matchAll(/(?<![\w>-])([\w/]+)->[\w/~]+\s*(?:\(|\bEXPORTING\b|\.?$)/gi) : []) {
+      for (const m of classOf ? code.matchAll(/(?<![\w>-])([\w/]+)->([\w/~]+)(\s*\()?/gi) : []) {
+        // `WRITE lo->value.` reads an attribute; without a parenthesis only CALL METHOD calls.
+        if (!m[3] && !new RegExp(`^CALL\\s+METHOD\\s+${m[1].replace(/[/]/g, '\\/')}->`, 'i').test(code)) continue;
         const cls = classOf?.get(upper(m[1]));
-        if (cls) classCall(cls, at);
+        if (cls) classCall(cls, at, upper(m[2]));
       }
     }
   }

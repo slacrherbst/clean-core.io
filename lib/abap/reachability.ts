@@ -51,8 +51,11 @@ export interface Reachability {
   includeMissing: boolean;
   /** Every statement no run reaches, as line ranges in source order (neighbours with one reason joined). */
   ranges: UnreachedRange[];
-  /** Why no run reaches the statements of this line; null where one of them is reached. */
-  at(line: number): Unreached | null;
+  /**
+   * Why no run reaches the statements of this line; null where one of them is reached. With the text of a statement:
+   * why none reaches that one, also where another on the line is reached (`IF 1 = 2. SELECT … ENDIF.` on one line).
+   */
+  at(line: number, statement?: string): Unreached | null;
   /** The source with the unreached code blanked: same lines, same offsets. */
   reached: string;
   /** Statement numbers of `readStatements(source)` no run reaches, with the frame of a decision that decides nothing. */
@@ -125,15 +128,25 @@ function read(source: string): Reachability {
     // A piece of native SQL has no statement of its own: it stands where the block around it stands.
     if (e4 >= 0 ? why(e4) !== null || frames.has(e4) : dead.has(compat[i].lineStart) && !alive.has(compat[i].lineStart)) statements.add(i);
   });
+  // Lines with reached and unreached statements: each statement by its text, null where one of that text is reached.
+  const mixed = new Map<string, Unreached | null>();
+  parsed.compatToStatement.forEach((e4, i) => {
+    const line = compat[i].lineStart;
+    if (e4 < 0 || !alive.has(line) || !dead.has(line)) return;
+    const key = placeOf(line, compat[i].text);
+    if (mixed.get(key) !== null) mixed.set(key, why(e4));
+  });
   return {
     routines: r.unreached.map((u) => ({ name: u.name, kind: u.kind, lineStart: u.rowStart, lineEnd: u.rowEnd, ...(u.lockedBy ? { lockedLine: u.lockedBy.row } : {}) })),
     includeMissing: missing,
     ranges,
-    at: (line) => (alive.has(line) ? null : dead.get(line) ?? null),
+    at: (line, statement) => (!alive.has(line) ? dead.get(line) ?? null : statement === undefined ? null : mixed.get(placeOf(line, statement)) ?? null),
     reached: out.join(''),
     statements,
   };
 }
+
+const placeOf = (line: number, statement: string) => `${line}|${statement.replace(/\s+/g, '').replace(/\.$/, '').toUpperCase()}`;
 
 const DECLARING = /^(?:DATA|CONSTANTS|TYPES|STATICS|TABLES|FIELD-SYMBOLS|RANGES)$/i;
 const isDeclaration = (word: string | undefined): boolean => !!word && DECLARING.test(word);

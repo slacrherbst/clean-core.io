@@ -2579,7 +2579,9 @@ function buildAbapEvidenceRead(
   // reached calls. The two readings below are those of earlier runs.
   if (reachability) {
     for (const finding of findings) {
-      const why = reachability.at(finding.lineStart);
+      // The quoted statement is the finding's own only where it names the finding's object.
+      const own = finding.objectName && finding.snippet.toUpperCase().includes(finding.objectName.toUpperCase()) ? finding.snippet : undefined;
+      const why = reachability.at(finding.lineStart, own);
       if (why?.kind === 'routine') finding.uncalled = { routine: why.routine };
       else if (why) finding.unreachable = { gateLine: why.line, constant: why.kind === 'gate' ? why.constants.join(' and ') : '' };
     }

@@ -265,7 +265,7 @@ ENDFORM.
     const rule = before.plan.rules.find((r) => r.ranges.some((g) => g.lineStart <= 8 && g.lineEnd >= 8));
     const methods = (q: EngineLedPrepared) => q.plan.units.flatMap((u) => q.scaffold.rap!.regions[u.id]?.checklist ?? []).map((i) => i.method);
     expect(methods(before)).toEqual(expect.arrayContaining(['call_z_special_case', 'call_z_always']));
-    test.skip(!rule, 'no rule covers the call');
+    expect(rule, 'a rule covers the call').toBeDefined();
     const after = prepareEngineLed({ source, track: 'rap', program: null, decisions: [{ id: rule!.id, answer: 'drop', note: null }], contextText: 'x' });
     if (!after.ok) throw new Error(after.reason);
     expect(methods(after)).not.toContain('call_z_special_case');

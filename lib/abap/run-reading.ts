@@ -35,7 +35,7 @@ export function tablesOfRun(source: string, engineVersion: string | null | undef
   return withParsedSource(() => {
     const read = readTableDependencies(clean, { ...TABLE_READINGS_390, schemas: nativeSchemas(source) });
     const { at } = readReachability(clean);
-    const reached = <T extends { line: number }>(items: T[]) => options.unreachedToo ? items : items.filter((d) => at(d.line) === null);
+    const reached = <T extends { line: number; snippet: string }>(items: T[]) => options.unreachedToo ? items : items.filter((d) => at(d.line, d.snippet) === null);
     return { dependencies: reached(read.dependencies), unresolved: reached(read.unresolved), adbc: reached(read.adbc) };
   });
 }
@@ -53,7 +53,7 @@ export function callsOfRun(source: string, engineVersion: string | null | undefi
     const read = readCallGraph(clean, { programRead: true });
     const reach = readReachability(clean);
     const names = closedNames(clean);
-    const reached = <T extends { lineStart: number }>(items: T[]) => options.unreachedToo ? items : items.filter((c) => reach.at(c.lineStart) === null);
+    const reached = <T extends { lineStart: number; text?: string }>(items: T[]) => options.unreachedToo ? items : items.filter((c) => reach.at(c.lineStart, c.text) === null);
     const closed = (name: string | undefined, line: number): string | null => {
       const texts = name && /^[A-Za-z_][\w/-]*$/.test(name) ? names.textsOf(name, line) : [];
       return texts.length === 1 && !texts[0].includes(OPEN) ? texts[0].trim() : null;

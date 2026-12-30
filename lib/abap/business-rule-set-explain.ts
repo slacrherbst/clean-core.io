@@ -680,7 +680,7 @@ export function constantUsesOf(statements: readonly AbapStatement[], name: strin
   // From 3.9.0: a constant declared inside a routine is known in that routine only.
   const reads390 = !!run;
   const home = reads390 ? routineAround(statements, declaredAt) : null;
-  const equals = new RegExp(`(?:=|\\bEQ)\\s*@?${n}(?![\\w/])`, 'i');
+  const equals = new RegExp(`(?:(?<![<>])=|\\bEQ)\\s*@?${n}(?![\\w/])`, 'i');
   const moved = new RegExp(`^MOVE\\s+${n}\\s+TO\\b`, 'i');
   for (const s of statements) {
     if (home && (s.lineStart < home.lineStart || s.lineStart > home.lineEnd)) continue;
@@ -753,8 +753,10 @@ function contextOf(rule: BusinessRule, facts: ExplainFacts, ctx: PlainContext, r
   const conditionLine = tests[0]?.lineStart ?? rule.parameters[0]?.lineStart ?? rule.sentences[0]?.anchors[0]?.lineStart ?? 1;
   // A `WHERE` and an arm of a `COND` stand inside a statement that is no test itself (3.9.0).
   const inside = tests[0]?.origin === 'where' || tests[0]?.origin === 'expression';
+  const bare = (t: string) => t.replace(/\s+/g, '').toUpperCase();
+  const around = inside ? facts.statements.flatMap((s, i) => (s.lineStart <= conditionLine && conditionLine <= s.lineEnd ? [i] : [])) : [];
   const statementIndex = inside
-    ? facts.statements.findIndex((s) => s.lineStart <= conditionLine && conditionLine <= s.lineEnd)
+    ? around.find((i) => bare(facts.statements[i].text).includes(bare(tests[0].conditionText))) ?? around[0] ?? -1
     : facts.statements.findIndex((s) => s.lineStart === conditionLine && /^(?:IF|ELSEIF|WHEN|CHECK|WHILE|CASE)$/.test(s.keyword.toUpperCase()));
   const anchor = tests[0] ? range(tests[0].lineStart, tests[0].lineEnd) : rule.sentences[0]?.anchors[0] ? range(rule.sentences[0].anchors[0].lineStart, rule.sentences[0].anchors[0].lineEnd) : range(conditionLine);
   const declarationOnly = rule.withoutProcessElement?.reason === 'declaration-only' || tests.length === 0;
@@ -1020,7 +1022,7 @@ function exampleOf(rc: RuleContext, siblings: ReadonlyMap<string, string[]>, ctx
     const selects = rc.uses.find((u) => u.kind === 'selects');
     if (!filter && selects) return { text: `With another value than ${v}, the program works on other data (line ${selects.lineStart}).`, anchors: [range(selects.lineStart, selects.lineEnd)] };
     if (rc.uses.every((u) => u.kind === 'assigns')) {
-      return { text: `${Subject} is ${v} after line ${rc.uses[0].lineStart}, whatever the case; another ${rc.subject} needs a change of the program.`, anchors: [range(rc.uses[0].lineStart, rc.uses[0].lineEnd)] };
+      return { text: `Where line ${rc.uses[0].lineStart} runs, ${rc.subject} is ${v}, whatever the data; another ${rc.subject} needs a change of the program.`, anchors: [range(rc.uses[0].lineStart, rc.uses[0].lineEnd)] };
     }
     return filter
       ? { text: `${Subject} ${v}: read and processed. Any other ${rc.subject}: not read at all (line ${filter.lineStart}).`, anchors: [range(filter.lineStart, filter.lineEnd)] }

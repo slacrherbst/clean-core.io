@@ -786,7 +786,11 @@ class RuleSetBuilder {
           guardKey(keyword, candidate.lineStart, candidate.conditionText),
         );
       } else if (candidate.origin === 'where') {
-        occurrence.statement = filters.get(candidate.lineStart);
+        // 3.9.0: two statements with a WHERE on one line — the one that has this condition.
+        const bare = (t: string) => t.replace(/\s+/g, '').toUpperCase();
+        occurrence.statement = (this.unreachedAt
+          ? this.facts.statements.find((st) => st.lineStart === candidate.lineStart && /\bWHERE\b/i.test(st.text) && bare(st.text).includes(bare(candidate.conditionText)))
+          : undefined) ?? filters.get(candidate.lineStart);
       }
 
       if (candidate.origin !== 'constant') {

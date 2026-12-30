@@ -88,9 +88,12 @@ ENDCLASS.`,
   'cl_abap_behavior_saver.clas.abap': `CLASS cl_abap_behavior_saver DEFINITION PUBLIC ABSTRACT CREATE PUBLIC.
   PROTECTED SECTION.
     METHODS save_modified IMPORTING create TYPE data OPTIONAL update TYPE data OPTIONAL delete TYPE data OPTIONAL CHANGING reported TYPE data OPTIONAL.
+    METHODS cleanup.
 ENDCLASS.
 CLASS cl_abap_behavior_saver IMPLEMENTATION.
   METHOD save_modified.
+  ENDMETHOD.
+  METHOD cleanup.
   ENDMETHOD.
 ENDCLASS.`,
   'if_rap_query_paging.intf.abap': `INTERFACE if_rap_query_paging PUBLIC.

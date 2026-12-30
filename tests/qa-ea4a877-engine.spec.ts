@@ -8,6 +8,14 @@ import { tablesOfRun } from '../lib/abap/run-reading';
 import { callGraph } from '../lib/engine4/calls';
 import { readSource } from '../lib/engine4/index';
 import { reach } from '../lib/engine4/reach';
+import { extractDataCoupling } from '../lib/abap/code-assessment';
+import { constantUsesOf } from '../lib/abap/business-rule-set-explain';
+import { readKeyUserCandidates } from '../lib/abap/key-user-candidates';
+import { readNoResultStates } from '../lib/abap/no-result-states';
+import { readReachability } from '../lib/abap/reachability';
+import { callsOfRun } from '../lib/abap/run-reading';
+import { readStatements } from '../lib/abap/statement-reader';
+import { guardBodyOf, normalizeBodyOf, prepareEngineLed } from '../lib/transformation/engine-led';
 
 /** Engine 3.9.0, the readings settled in the full review of ea4a877. Server-free; nothing here measures time. */
 const NEW = '3.9.0';
@@ -170,5 +178,111 @@ test.describe('FOR ALL ENTRIES: which IF guards the read', () => {
     const items = ["CALL FUNCTION 'ENQUEUE_EVVBAKE'.", 'SELECT SINGLE * FROM vbap INTO ls WHERE vbeln = lv.', "UPDATE vbap SET abgru = 'X' WHERE vbeln = lv."];
     expect(findings(report(...items)).filter((f) => /without a lock/.test(f.title))).toEqual([]);
     expect(findings(report(...items.slice(1))).filter((f) => /without a lock/.test(f.title))).toHaveLength(1);
+  });
+});
+
+test.describe('several statements on one line', () => {
+  test('each is reached or not by itself: tables, calls and findings', () => {
+    const code = report('IF 1 = 2. SELECT * FROM mara INTO TABLE gt. ENDIF.', "IF 1 = 2. UPDATE vbak SET a = 1. CALL FUNCTION 'Z_A'. ENDIF. CALL FUNCTION 'Z_B'. UPDATE vbap SET a = 1.");
+    expect(tablesOfRun(code, NEW).dependencies.map((d) => d.table)).toEqual(['VBAP']);
+    expect(callsOfRun(code, NEW).functionModules.map((f) => f.name)).toEqual(['Z_B']);
+    const marked = (table: string) => findings(code).filter((f) => f.objectName === table).map((f) => !!f.unreachable);
+    expect([marked('MARA'), marked('VBAK'), marked('VBAP')]).toEqual([[true], [true], [false]]);
+    // The same statement twice, one of them reached: the line reads as reached.
+    expect(tablesOfRun(report('IF 1 = 2. UPDATE vbak SET a = 1. ENDIF. UPDATE vbak SET a = 1.'), NEW).dependencies.length).toBeGreaterThan(0);
+  });
+
+  test('a WHERE rule is told from its own statement', () => {
+    const code = src('REPORT zt.', 'DATA gt TYPE TABLE OF vbak.', 'START-OF-SELECTION.', "SELECT * FROM vbak INTO TABLE gt WHERE auart = 'ZOR'. DELETE FROM zlog WHERE vkorg = '1000'.");
+    const facts = buildProcessFactsFor(code, NEW);
+    const said = explainBusinessRules(code, deriveBusinessRulesFrom(code, facts, buildProcessSkeletonFrom(facts, { engineVersion: NEW }), NEW), facts, NEW).rules.map((r) => r.protects.text);
+    expect(said).toEqual([expect.stringMatching(/^The program reads only records/), expect.stringMatching(/^The program deletes only records/)]);
+  });
+});
+
+test('PERFORM IN PROGRAM (name): the own program, another one, or one the source does not show', () => {
+  const titles = (...lines: string[]) => findings(src('REPORT zt.', 'DATA lv TYPE program.', 'START-OF-SELECTION.', ...lines, 'FORM foo.', 'CLEAR lv.', 'ENDFORM.')).map((f) => f.title).filter((t) => t.startsWith('Subroutine'));
+  expect(titles("lv = 'ZT'.", 'PERFORM foo IN PROGRAM (lv).')).toEqual([]);
+  expect(titles("lv = 'ZOTHER'.", 'PERFORM foo IN PROGRAM (lv).')).toEqual(['Subroutine of another program (PERFORM … IN PROGRAM)']);
+  for (const p of ['(lv)', '(sy-cprog)', 'sy-cprog']) expect(titles(`PERFORM foo IN PROGRAM ${p}.`), p).toEqual(['Subroutine of a program named at run time (PERFORM … IN PROGRAM)']);
+});
+
+test('a FORM only a macro names is reached where the macro is used', () => {
+  const routines = (use: string, ...defs: string[]) => readReachability(src('REPORT zt.', 'DEFINE m.', '  PERFORM f.', 'END-OF-DEFINITION.', ...defs, 'START-OF-SELECTION.', use, 'FORM f.', 'UPDATE vbak SET a = 1.', 'ENDFORM.')).routines.map((r) => r.name);
+  expect(routines('SELECT * FROM mara INTO TABLE gt.')).toEqual(['F']);
+  expect(routines('m.')).toEqual([]);
+  expect(routines('n.', 'DEFINE n.', '  m.', 'END-OF-DEFINITION.')).toEqual([]);
+  expect(routines('SELECT * FROM mara INTO TABLE gt.', 'DEFINE n.', '  m.', 'END-OF-DEFINITION.')).toEqual(['F']);
+  expect(routines('IF 1 = 2. m. ENDIF.')).toEqual(['F']);
+  // A pool of FORMs: another program may perform what nothing here uses.
+  expect(readReachability(src('DEFINE m.', '  PERFORM f.', 'END-OF-DEFINITION.', 'FORM f.', 'UPDATE vbak SET a = 1.', 'ENDFORM.')).routines).toEqual([]);
+});
+
+test('a constant in a range comparison chooses the data; it is not the value the data has', () => {
+  const use = (op: string) => constantUsesOf(readStatements(src('REPORT zt.', "CONSTANTS gc TYPE i VALUE 5.", 'START-OF-SELECTION.', `SELECT * FROM vbap INTO TABLE gt WHERE netwr ${op} gc.`)), 'gc', 2, { reached: () => true, changes: new Set() }).map((u) => u.kind);
+  expect(['=', 'EQ', '>=', '<=', '<>'].map((op) => use(op)[0])).toEqual(['filter', 'filter', 'selects', 'selects', 'selects']);
+});
+
+test('a constant set in a block is said of the line, not of every case', () => {
+  const code = src('REPORT zt.', "CONSTANTS gc_open TYPE c VALUE 'A'.", 'DATA: gv_state TYPE c, gv_x TYPE c.', 'START-OF-SELECTION.', 'LOOP AT gt INTO gs.', 'gv_state = gc_open.', 'ENDLOOP.', 'WRITE gv_state.');
+  const facts = buildProcessFactsFor(code, NEW);
+  const examples = explainBusinessRules(code, deriveBusinessRulesFrom(code, facts, buildProcessSkeletonFrom(facts, { engineVersion: NEW }), NEW), facts, NEW).rules.map((r) => r.example?.text ?? '');
+  expect(examples.filter((t) => /^Where line 6 runs, /.test(t))).toHaveLength(1);
+  expect(examples.join(' ')).not.toContain('whatever the case');
+});
+
+test('a table of a foreign schema and SAP\'s table of the same name are weighed apart', () => {
+  const entry = (...lines: string[]) => { const e = extractDataCoupling(report(...lines), NEW)[0]; return [e.accessType, e.isStandard, e.isCustom, e.riskLevel]; };
+  const foreign = (sql: string) => ['EXEC SQL.', sql, 'ENDEXEC.'];
+  expect(entry(...foreign('SELECT a FROM dwh.bkpf'), 'UPDATE bkpf SET a = 1.')).toEqual(['Read/Write', true, false, 'High']);
+  expect(entry(...foreign('UPDATE dwh.bkpf SET a = 1'))).toEqual(['Write', false, false, 'Medium']);
+  expect(entry(...foreign('UPDATE dwh.bkpf SET a = 1'), 'SELECT * FROM bkpf INTO TABLE gt.')).toEqual(['Read/Write', true, false, 'Medium']);
+  expect(entry(...foreign('SELECT a FROM dwh.zorders'))).toEqual(['Read', false, false, 'Low']);
+});
+
+test('key user: an attribute is no call, and a method of an exception class is one', () => {
+  const blockers = (line: string) => {
+    const code = src('REPORT zt.', 'DATA: lo TYPE REF TO zcl_ext, lx TYPE REF TO zcx_err, gt TYPE TABLE OF vbak, gs TYPE vbak.', 'START-OF-SELECTION.', 'SELECT * FROM vbak INTO TABLE gt.', 'LOOP AT gt INTO gs.', line, 'WRITE gs-vbeln.', 'ENDLOOP.');
+    return readKeyUserCandidates({ code, fileName: 'zt.abap', findings: [], coverageGaps: [], engineVersion: NEW } as unknown as Parameters<typeof readKeyUserCandidates>[0]);
+  };
+  const logic = (line: string) => JSON.stringify(blockers(line)).includes('logic-not-in-source');
+  for (const line of ['WRITE lo->value.', 'gs-vbeln = lx->get_text( ).', 'RAISE EXCEPTION NEW zcx_err( ).', 'WRITE zcx_err=>text_id.']) expect(logic(line), line).toBe(false);
+  for (const line of ['lo->run( ).', 'CALL METHOD lo->run.', 'CALL METHOD lo->run EXPORTING iv = gs.', 'zcx_err=>run( ).', 'CALL METHOD zcx_err=>run.', 'lx->write_log( ).']) expect(logic(line), line).toBe(true);
+});
+
+test('sy-subrc IS INITIAL is read as sy-subrc = 0', () => {
+  const kinds = (...lines: string[]) => readNoResultStates(report('SELECT SINGLE * FROM vbak INTO gs.', ...lines), NEW).map((s) => s.kind);
+  expect(kinds('CHECK sy-subrc IS INITIAL.')).toEqual(['no-candidate']);
+  expect(kinds('CHECK sy-subrc IS NOT INITIAL.')).toEqual([]);
+  expect(kinds('IF sy-subrc IS NOT INITIAL.', 'RETURN.', 'ENDIF.')).toEqual(['no-candidate']);
+  expect(kinds('IF sy-subrc IS INITIAL.', 'RETURN.', 'ENDIF.')).toEqual([]);
+  expect(kinds('CHECK gt IS NOT INITIAL.')).toEqual(['no-candidate']);
+});
+
+test.describe('RAP: what a generated body stands for', () => {
+  const prepared = (source: string) => { const p = prepareEngineLed({ source, track: 'rap', program: null, decisions: [], contextText: 'x' }); if (!p.ok) throw new Error(p.reason); return p; };
+
+  test('one call for several effects is an open decision at its place, never a refusal', () => {
+    const p = prepared(src('REPORT zt.', 'PARAMETERS p_a TYPE c LENGTH 1.', 'START-OF-SELECTION.', 'PERFORM run.', 'FORM run.', "CALL FUNCTION 'Z_POST' EXPORTING iv_a = '1'.", "CALL FUNCTION 'Z_POST' EXPORTING iv_a = '2'.", "CALL FUNCTION 'Z_POST' EXPORTING iv_a = '3'.", 'ENDFORM.'));
+    const region = Object.entries(p.scaffold.rap!.regions).find(([, r]) => r.checklist?.length === 3)![0];
+    const call = (n: number) => `mo_access->call_z_post( iv_a = '${n}' ).`;
+    const said = (body: string) => normalizeBodyOf(p)(region, body).split('\n').filter((l) => l.includes('@cc-decision') && l.includes('check that every place'));
+    expect(said(call(1))).toEqual(['" @cc-decision L6 call_z_post: the original does this at 3 places (L6, L7, L8), this method calls it once - check that every place is covered.']);
+    expect(said([1, 2, 3].map(call).join('\n'))).toEqual([]);
+    expect(said(`" @cc-omitted L7 the second one is not wanted any more\n${call(1)}\n${call(3)}`)).toEqual([]);
+    const once = normalizeBodyOf(p)(region, call(1));
+    expect(normalizeBodyOf(p)(region, once)).toBe(once);
+    expect(guardBodyOf(p)(region, once, []) ?? '').not.toContain('neither does nor marks');
+    // The sentence accounts for nothing: without the call it goes, and the effects are missing again.
+    expect(guardBodyOf(p)(region, normalizeBodyOf(p)(region, once.replace(call(1), "p_a = 'X'.")), [])).toContain('neither does nor marks');
+  });
+
+  test('a value read from the session before the run stores it stays a decision, whatever routine it is in', () => {
+    const logic = (first: string, second: string) => prepared(src('REPORT zt.', 'DATA: gv_a TYPE c LENGTH 4, gv_b TYPE c LENGTH 4.', 'START-OF-SELECTION.', `PERFORM ${first}.`, `PERFORM ${second}.`,
+      'FORM keep.', "EXPORT gv_x = gv_a TO MEMORY ID 'X'.", 'ENDFORM.', 'FORM take.', "IMPORT gv_x = gv_b FROM MEMORY ID 'X'.", 'ENDFORM.')).scaffold.files.find((f) => f.path.endsWith('_logic.clas.abap'))!.content;
+    expect(logic('keep', 'take')).toContain('mem_gv_x');
+    const other = logic('take', 'keep');
+    expect(other).not.toContain('mem_gv_x');
+    expect(other).toMatch(/@cc-decision IMPORT GV_X FROM MEMORY ID 'X' \(L\d+\): the value was left by another program/);
   });
 });

@@ -17,7 +17,7 @@
  * Pure: the engine's facts in, no network, no model.
  */
 
-import type { AbapStatement } from '../abap/statement-reader';
+import { readStatements, type AbapStatement } from '../abap/statement-reader';
 import type { AccessPoint } from './access-layer';
 import { EMPTY_DRIVER, type EffectNote, type EffectView, type KeptValue } from './external-effects';
 import { simpleTypeName, structureComponents, tableLineOf, typeDefinition, type RapContract } from './rap-contract';
@@ -199,6 +199,32 @@ export function checklistLines(u: Unit, list: UnitChecklist): string[] {
   for (const l of list.frame) if (l.includes(` ${EMPTY_DRIVER} `)) out.push(`" ${l.replace(/^" @cc-\w+ /, '')} Do not add that check yourself.`);
   if (said.length > 0) out.push(`" The frame already says what becomes of these, write nothing for them: ${said.map((l) => l.replace(/^" @cc-\w+ (.*? \(L\d+\)):[\s\S]*$/, '$1')).join('; ')}.`);
   return out;
+}
+
+const MERGED = 'the original does this at';
+const MERGED_LINE = new RegExp(`^\\s*"\\s*${RAP_DECISION_TAG}\\s+L\\d+[^\\n]* ${MERGED} [^\\n]*$`);
+
+/**
+ * A call that stands for several effects. One loop or one local method may well do what the original does at four
+ * places, so the body is not refused; but nobody sees that it does, so it is said at its place as an open decision.
+ * Reads with the same values are one read. Applied to its own result it gives the same body.
+ */
+export function stateMergedEffects(body: string, items: readonly ChecklistItem[]): string {
+  const own = body.split('\n').filter((l) => !MERGED_LINE.test(l)).join('\n');
+  const code = readStatements(own).map((s) => blank(s.text)).join('\n');
+  const marks = own.split('\n').flatMap((l) => MARK.exec(l)?.[1] ?? []);
+  const groups = new Map<string, ChecklistItem[]>();
+  for (const i of items) if (i.by === 'transformation' || (i.by === 'method' && i.method)) groups.set(i.method ?? '', [...(groups.get(i.method ?? '') ?? []), i]);
+  const said: string[] = [];
+  for (const [method, all] of groups) {
+    const places = method.startsWith('read_') ? all.filter((i, k) => !i.call || all.findIndex((x) => x.call === i.call) === k) : all;
+    const open = places.filter((i) => !marks.some((m) => new RegExp(`\\bL${i.line}\\b`, 'i').test(m)));
+    const calls = (code.match(method ? new RegExp(`\\bmo_access->${method}\\s*\\(`, 'gi') : /^CALL\s+TRANSFORMATION\s+id\b/gim) ?? []).length;
+    if (calls === 0 || calls >= open.length) continue;
+    const lines = open.map((i) => `L${i.line}`);
+    said.push(`" ${RAP_DECISION_TAG} ${lines[0]} ${method || 'CALL TRANSFORMATION id'}: ${MERGED} ${open.length} places (${lines.slice(0, 8).join(', ')}${lines.length > 8 ? ' and more' : ''}), this method calls it ${calls === 1 ? 'once' : `${calls} times`} - check that every place is covered.`);
+  }
+  return said.length > 0 ? `${said.join('\n')}\n${own}` : own;
 }
 
 const MARK = new RegExp(`^\\s*"\\s*(?:${RAP_DECISION_TAG}|${RAP_OMITTED_TAG})\\s+(.+)$`, 'i');

@@ -5,6 +5,7 @@ import { programUnits, RISKS, riskSeverity, runtimeRisks } from '../engine4/runt
 import { matchRow, unitsOf } from '../engine4/statement-kinds';
 import { SUBJECTS, verdictOf, type SubjectText } from '../engine4/statement-verdicts';
 import type { Statement } from '../engine4/statements';
+import { closedNames, OPEN, type ClosedNames } from './closed-names';
 import type { EvidenceFinding, EvidenceNote } from './evidence-model';
 import { parsedSourceOf } from './statement-reader';
 
@@ -119,6 +120,7 @@ export function readConstructs(code: string, stateOf: (line: number) => string =
   const ownPrograms = new Set(list.filter((s) => s.kind === 'Report' || s.kind === 'Program').map((s) => unitsOf(s.tokens)[1] ?? ''));
   const hits: Hit[] = [];
   const open: OpenStatement[] = [];
+  let names: ClosedNames | null = null;
 
   const refAt = new Map(refs.references.filter((r) => r.kind === 'transaction' && r.use === 'leaveToTransaction').map((r) => [r.statement, r.name]));
   for (const s of list) {
@@ -127,7 +129,13 @@ export function readConstructs(code: string, stateOf: (line: number) => string =
     for (const x of s.kind === 'MacroCall' ? expand(s) : [s]) {
       const u = unitsOf(x.tokens);
       const { subject, word: named } = verdictOf(x.kind, u);
-      if (!subject || (subject === 'external-perform' && staysInside(u, ownPrograms))) continue;
+      if (!subject) continue;
+      const target = subject === 'external-perform' ? programOf(u, ownPrograms, (name) => (names ??= closedNames(code)).textsOf(name, lineOf(s))) : null;
+      if (target === 'this') continue;
+      if (target === 'open') {
+        hits.push({ subject: 'external-perform-open', text: OPEN_PROGRAM, severity: OPEN_PROGRAM.severity, word: named ?? wordsOf(x, u), statement: s.index, line: lineOf(s) });
+        continue;
+      }
       const text = SUBJECTS[subject];
       const object = subject === 'transaction-navigation' ? refAt.get(x.index) ?? undefined : undefined;
       const word = named ?? wordsOf(x, u);
@@ -164,11 +172,26 @@ export function readConstructs(code: string, stateOf: (line: number) => string =
   };
 }
 
-/** `PERFORM f IN PROGRAM (sy-repid)`, or in the program's own name: the routine stands in this source. */
-function staysInside(u: readonly string[], ownPrograms: ReadonlySet<string>): boolean {
+const OPEN_PROGRAM: SubjectText = {
+  ...SUBJECTS['external-perform'],
+  title: 'Subroutine of a program named at run time (PERFORM … IN PROGRAM)',
+  why: 'The program is named at run time, and this source does not show which one it is: the routine stands in another program, whose routines carry no contract, or in this one. ABAP for Cloud Development has no subroutines.',
+};
+
+/**
+ * Where the routine of `PERFORM f IN PROGRAM p` stands: `this` source (its own name, SY-REPID, a variable that holds
+ * nothing else), `another` program, or `open` — SY-CPROG is the program that called, and a variable may hold any name.
+ */
+function programOf(u: readonly string[], ownPrograms: ReadonlySet<string>, textsOf: (name: string) => readonly string[]): 'this' | 'another' | 'open' {
   const at = u.indexOf('PROGRAM');
-  const name = at > 0 ? (u[at + 1] === '(' ? u[at + 2] : u[at + 1]) : u[3];
-  return name === 'SY-REPID' || ownPrograms.has(name ?? '');
+  const dynamic = at > 0 && u[at + 1] === '(';
+  const name = (at > 0 ? (dynamic ? u[at + 2] : u[at + 1]) : u[3]) ?? '';
+  if (name === 'SY-REPID') return 'this';
+  if (name === 'SY-CPROG') return 'open';
+  const literal = /^['`](.*)['`]$/.exec(name)?.[1];
+  const held = literal !== undefined ? [literal] : dynamic ? textsOf(name) : [name];
+  const own = held.map((t) => (t.includes(OPEN) ? null : ownPrograms.has(t.trim().toUpperCase())));
+  return own.length === 0 || own.includes(null) || (own.includes(true) && own.includes(false)) ? 'open' : own[0] ? 'this' : 'another';
 }
 
 /** `CALL FUNCTION &1`, `PERFORM &1`, `SUBMIT &1`: the macro's caller decides what runs. */
