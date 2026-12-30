@@ -27,6 +27,7 @@ import {
   type PillTone,
 } from '@/components/ui393';
 import { scoreBand } from '@/lib/clean-core-score';
+import { findingsAtPlaces, type FindingTotals } from '@/lib/findings-view';
 import { ANALYZE_IT_IDS, type ChangeRisk, type SequenceRow } from '@/lib/analyze-it';
 import { humaniseRoutine } from '@/lib/abap/plain-language';
 import type { ItGlance, ItObjectGroup, ItViewData } from '@/lib/analyze-it-view';
@@ -54,7 +55,8 @@ export interface ItViewProps {
   /** The details behind each part, folded: the score's table, all findings, the picture of the objects, open questions. */
   scoreDetail?: React.ReactNode;
   findingsDetail?: React.ReactNode;
-  findingsCount: number;
+  /** The findings and the places they stand at, counted once for every page (`findingTotals`). */
+  findingsTotals: FindingTotals;
   objectsDetail?: React.ReactNode;
   openDetail?: React.ReactNode;
   openCount?: number;
@@ -212,7 +214,7 @@ export default function ItView(p: ItViewProps) {
         )}
         {p.findingsDetail ? (
           <FoldList>
-            <Fold id={ANALYZE_IT_IDS.kinds} title="All findings, with their lines" note={String(p.findingsCount)} data-analyze-findings="">
+            <Fold id={ANALYZE_IT_IDS.kinds} title="All findings, with their lines" note={findingsAtPlaces(p.findingsTotals, false)} data-analyze-findings="">
               {p.findingsDetail}
             </Fold>
           </FoldList>

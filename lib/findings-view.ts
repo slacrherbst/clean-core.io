@@ -188,6 +188,24 @@ export function findingRows(findings: readonly EvidenceFinding[]): FindingRow[] 
   return rows.sort(compareRows);
 }
 
+export interface FindingTotals {
+  /** One per pattern and object, as every page counts findings. */
+  findings: number;
+  /** How many places in the code they stand at. */
+  places: number;
+}
+
+/** The two figures of the findings: the rows, and the places in the code behind them. */
+export function findingTotals(findings: readonly EvidenceFinding[]): FindingTotals {
+  return { findings: findingRows(findings).length, places: findings.length };
+}
+
+/** "31 findings at 39 places", "1 finding"; without the noun "31 at 39 places". Said the same on every page. */
+export function findingsAtPlaces({ findings, places }: FindingTotals, noun = true): string {
+  const at = places > findings ? ` at ${places} places` : '';
+  return `${findings}${noun ? (findings === 1 ? ' finding' : ' findings') : ''}${at}`;
+}
+
 /** Most severe first; within a severity, more occurrences first, then the earlier line. */
 function compareRows(a: FindingRow, b: FindingRow): number {
   return (
