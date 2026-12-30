@@ -2,8 +2,7 @@
 
 import React, { useEffect, useRef, useState } from 'react';
 import { ChevronRight } from 'lucide-react';
-import { Card, type Lines } from './Parts';
-import { WithLines } from './LineChip';
+import { Card } from './Parts';
 import { jumpTo } from './Button';
 
 const FIND = 'u3-find';
