@@ -66,6 +66,27 @@ export default function StandardNoteBox({
           ))}
           {note.area ? <li>{note.area}</li> : null}
         </ul>
+        {note.functions ? (
+          <div data-standard-note-functions={note.functions.known.length}>
+            <h4 className="m-0 mt-3 cc-text-cell font-bold text-cc-ink">Could SAP standard already do this?</h4>
+            <p className="m-0 mt-1 cc-text-cell text-cc-ink">{note.functions.sentence}</p>
+            {note.functions.known.length > 0 ? (
+              <ul className="m-0 mt-1 list-disc space-y-2 pl-5 cc-text-cell text-cc-ink">
+                {note.functions.known.map((f) => (
+                  <li key={f.name}>
+                    <span className="font-semibold">{f.name}.</span> {f.does}
+                    {f.lines.map((l) => (
+                      <code key={l} className="ml-2 font-cc-mono text-[11px] font-semibold text-cc-ink-muted">
+                        {l}
+                      </code>
+                    ))}
+                    {f.check.length > 0 ? <span className="block text-cc-ink-muted">To check: {f.check.join(' ')}</span> : null}
+                  </li>
+                ))}
+              </ul>
+            ) : null}
+          </div>
+        ) : null}
         <h4 className="m-0 mt-3 cc-text-cell font-bold text-cc-ink">Why we cannot tell from here</h4>
         <ul className="m-0 mt-1 list-disc space-y-1 pl-5 cc-text-cell text-cc-ink">
           <li>We read the code. Which SAP scope items your company uses, and which process variants it runs, is not in the code.</li>

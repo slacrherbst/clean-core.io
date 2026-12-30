@@ -1,3 +1,4 @@
+import type { StandardAnswer } from '@/lib/abap/standard-answer';
 import { coverage, type Coverage, type CoverageExclusion } from './management-answers';
 import { ALL_GRADES, type CloudReadinessGrade } from './abap/abcd-classification';
 import { LEVEL_OVERLAY_NOTE } from './process-overlays';
@@ -170,6 +171,12 @@ export interface ItFindingsSource {
    * (`readSapTypeReferences`). Absent for a run of an engine before 3.4.0 and on an answer built before it existed.
    */
   ddicTypes?: ItTypeGroup[];
+  /**
+   * Release 3.9.2: the SAP standard functions known for what the program does, with the lines that show the task and what
+   * the customer has to check, or openly none (`lib/abap/standard-answer.ts`). SAP knowledge beside the run, like the
+   * level: never stored and never signed. Absent for a run of an engine before 3.9.2.
+   */
+  standard?: StandardAnswer;
 }
 
 /** One level of `ItFindingsSource.ddicTypes`: every type graded at it, by name, with its lines. */

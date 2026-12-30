@@ -89,10 +89,10 @@ function comparisonOf(atom: string): { left: string; right: string } | null {
 function businessField(operand: string, r: FirstLookReading): boolean {
   const parts = operand.toLowerCase().split(/-/);
   if (parts.length < 2) return false;
-  if (isKnownField(parts[parts.length - 1])) return true;
+  if (isKnownField(parts[parts.length - 1], r.ctx.reads392)) return true;
   // A row of an SAP table the glossary knows — `gs_eban TYPE eban`: its fields are the business's.
   const type = r.ctx.types.get(parts[0])?.replace(/^(?:standard\s+table\s+of|table\s+of|ref\s+to)\s+/, '');
-  return !!type && tableTerm(type) !== null;
+  return !!type && tableTerm(type, r.ctx.reads392) !== null;
 }
 
 /** The answer of a permission check: `sy-subrc` read right after `AUTHORITY-CHECK`. */

@@ -18,6 +18,7 @@
  * free of Node built-ins, Firebase and server-only packages (`sha256Hex` is the isomorphic digest) —
  * `tests/decide-client-boundary.spec.ts` walks the import graph and fails on the first that is not.
  */
+import { linesOfMatch, type StandardAnswer } from './abap/standard-answer';
 import { sha256Hex } from './artefact-digest';
 import { optionCost, type CostAssumptions, type CostOption } from './cost-assumptions';
 import { DECISION_OPTIONS, DECISION_OPTION_LABELS, optionOfArchitecture, optionOfCostKind, type DecisionOption } from './decision-options';
@@ -210,6 +211,11 @@ export interface StandardNote {
   signs: { text: string; lines: string[] }[];
   /** The area the program works in mainly, with its SAP objects, or `null`. */
   area: string | null;
+  /**
+   * The standard functions known for the task (`ItFindingsSource.standard`, 3.9.2), each with its lines and what to
+   * check. `null` for a run read before that; `known` is empty where none is known, and `sentence` says so.
+   */
+  functions: { sentence: string; known: { name: string; does: string; lines: string[]; check: string[] }[] } | null;
 }
 
 const SIGN_WORDS: Readonly<Record<'A' | 'B' | 'C', string>> = Object.freeze({
@@ -223,7 +229,7 @@ const SIGN_WORDS: Readonly<Record<'A' | 'B' | 'C', string>> = Object.freeze({
  * class A, B or C (D alone never), and only while the choice is open, Keep or Rebuild: not once Move to SAP standard or
  * Retire is chosen, and not while nothing is chosen and the analysis indicates Retire. `null`: no box.
  */
-export function standardNote(touch: StandardTouch | null, chosen: DecisionOption | null, indicated: DecisionOption | null): StandardNote | null {
+export function standardNote(touch: StandardTouch | null, chosen: DecisionOption | null, indicated: DecisionOption | null, standard: StandardAnswer | null = null): StandardNote | null {
   if (!touch || touch.gate.outcome !== 'offered') return null;
   if (chosen === 'standard' || chosen === 'retire') return null;
   if (chosen === null && indicated === 'retire') return null;
@@ -242,6 +248,12 @@ export function standardNote(touch: StandardTouch | null, chosen: DecisionOption
       ...touch.departures.filter((d) => d.kind !== 'hardcoded-customizing').map((d) => ({ text: `${d.label}.`, lines: lines(d.anchors) })),
     ],
     area: area ? `It works mainly in the SAP area ${area.component}: ${area.objects.slice(0, 4).join(', ')}.` : null,
+    functions: standard
+      ? {
+          sentence: standard.sentence,
+          known: standard.matches.map((m) => ({ name: m.name, does: m.does, lines: linesOfMatch(m).slice(0, 4).map((l) => `L${l}`), check: m.check })),
+        }
+      : null,
   };
 }
 

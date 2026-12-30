@@ -137,7 +137,8 @@ export default function AnalyzeManagement({ projectId, fallback }: { projectId: 
   });
   const decided = chosen !== null && options.stage !== 'not-decided';
   const usageKnown = Array.isArray(project.usageReport?.records) && project.usageReport.records.length > 0;
-  const standard = reading?.standard ?? null;
+  // Matched on the server with the findings (release 3.9.2); a run of an older engine has no answer.
+  const standard = program.findings.state === 'ready' ? program.findings.value.standard ?? null : null;
   const standardRows = standardRowsOf(standard, reading);
   const needs = neededAnswers({ standard: standardRows.length, usageKnown, groups: questions.groups, reading, decided });
   const stillOpen = questions.groups.filter((g) => g.end === 'open' && g.owner === 'IT' && g.action !== 'add-usage');
@@ -169,7 +170,7 @@ export default function AnalyzeManagement({ projectId, fallback }: { projectId: 
         purpose={inShort?.purpose || null}
         settles={inShort?.decision || null}
         stakes={stakesOf({ reading, risks, usageKnown })}
-        standard={{ rows: standardRows, sentence: standard?.sentence ?? null, limit: standard ? STANDARD_ANSWER_LIMIT : null }}
+        standard={{ rows: standardRows, sentence: standard?.sentence ?? (program.findings.state === 'ready' ? 'This analysis was made before we compared programs with SAP functions. Run the analysis again to see the answer here.' : null), limit: standard ? STANDARD_ANSWER_LIMIT : null }}
         cost={cost}
         options={options.cards.map((c) => ({ option: c.option, label: c.label, meaning: c.meaning, signal: OPTION_SIGNAL_WORDS[c.signal], reason: c.reason, indicated: !decided && c.option === options.proposed, chosen: c.chosen }))}
         decision={{ decided, answer: decided ? options.answer : null, who: options.who }}
