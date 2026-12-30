@@ -43,7 +43,7 @@ test('the recommended home example says in its accessible name that it ran befor
   // 3.9.3: the recommended example is a row like the others, so its button says the same name (`startLabel`), with the
   // ran-before mark where it applies.
   const button = src.slice(src.lastIndexOf('<UiButton', src.indexOf('data-home-start-example=')), src.indexOf('data-home-start-example='));
-  expect(button).toContain('label={startLabel(account, name)}');
+  expect(button).toContain('label={startLabel(account, name, spoken)}');
 });
 
 test('a failure of an earlier own-list subscription does not pass the workspace loading gate', () => {
