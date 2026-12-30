@@ -215,17 +215,17 @@ test.describe('N2 — the first run', () => {
     expect(cost.modelCall).toBe('Calls the AI model (Google). Your code is sent to Google for this.');
     expect(cost.quota).toBe('Free. This run uses one of your 5 analyses; 3 left after it.');
     expect(describeRunCost({ profile: { tier: 'enterprise' }, metered: true, callsModel: false }).quota).not.toMatch(/cost/i);
-    for (const rel of ['components/workspace/WorkspaceProcess.tsx', 'components/workspace/NewProject.tsx', 'components/workspace/TargetChange.tsx', 'components/workspace/WorkspaceListReport.tsx']) {
+    for (const rel of ['components/workspace/WorkspaceProcess.tsx', 'components/workspace/OwnCodeImport.tsx', 'components/workspace/TargetChange.tsx', 'components/workspace/WorkspaceListReport.tsx']) {
       expect(read(rel), rel).toMatch(/provider: (availability|model|modelAvailability)\.known \? (availability|model|modelAvailability)\.provider : undefined/);
     }
     expect(read('app/(app)/first-run/page.tsx')).not.toContain('What it costs');
     const page = read('components/workspace/OwnCodeImport.tsx');
     expect(page).toContain("const startCallsModel = model.enabled('analyze') && model.autoModelSteps;");
-    // Inside the footer, right after the button, and named by it.
-    const footer = page.slice(page.indexOf('data-own-code-start=""'));
-    expect(footer.indexOf('id="own-code-start-notice"')).toBeGreaterThan(-1);
-    expect(footer.indexOf('id="own-code-start-notice"')).toBeLessThan(footer.indexOf('</div>\n      </div>\n    </div>'));
-    expect(page).toContain("aria-describedby={ready && !hintsPending ? 'own-code-start-notice' : undefined}");
+    // In the closing card with the button (3.9.3), never under a condition, and named by it.
+    const footer = page.slice(page.indexOf('data-own-code-footer=""'), page.indexOf('data-own-code-start=""'));
+    expect(footer).toMatch(/note=\{[\s\S]*id="own-code-start-notice"/);
+    expect(footer).not.toMatch(/\?\s*\(?\s*<span data-own-code-cost/);
+    expect(page).toContain('describedBy="own-code-start-notice"');
     expect(page).toContain("const startNotice = runModelCallNotice({ callsModel: startCallsModel, provider: model.provider, lang: 'en' });");
   });
 });

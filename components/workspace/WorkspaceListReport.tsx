@@ -1,7 +1,6 @@
 'use client';
 
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import Link from 'next/link';
 import dynamic from 'next/dynamic';
 import { onAuthStateChanged, type User } from 'firebase/auth';
 import { doc, getDoc, onSnapshot, serverTimestamp, updateDoc } from 'firebase/firestore';
@@ -12,39 +11,21 @@ import { withStoredArtefactRows, withStoredArtefacts } from '@/lib/project-artef
 import { useUserProfile } from '@/hooks/useUserProfile';
 import { useModelAvailability } from '@/hooks/useModelAvailability';
 import { useWorkspaceRowFacts } from '@/hooks/useWorkspaceRowFacts';
-import { useBreakpointS } from '@/hooks/useBreakpointS';
-import { t, showAllLabel, showFirstLabel } from '@/lib/cc-messages';
 import {
   deleteProjectSentence,
   homeLevelOption,
-  homeNoMatchBody,
   homeRunWhat,
   homeScoreLabel,
   homeTruncated,
   rowFindingsLabel,
   rowLinesLabel,
   rowRulesLabel,
-  showingRowsLabel,
   wt,
 } from '@/lib/workspace-messages';
 import { describeRunCost, type RunCost } from '@/lib/run-cost';
 import { COMMUNITY_QUOTA_FALLBACK, OWN_KEY_ACTION, OWN_KEY_HREF, quotaExhausted, quotaSpentSentence } from '@/lib/run-quota-rule';
 import { saveAs } from '@/lib/fileSaver';
-import {
-  attentionRows,
-  filterHomeRows,
-  homeFilterActive,
-  homeStatusOptions,
-  sortHomeRows,
-  toHomeRow,
-  ATTENTION_FILTER,
-  EMPTY_HOME_FILTER,
-  FILTERS_FROM,
-  FIRST_ROWS,
-  type HomeFilter,
-  type HomeRow,
-  type HomeSort,
-} from '@/lib/home-rows';
+import { filterHomeRows, homeStatusOptions, toHomeRow, EMPTY_HOME_FILTER, FILTERS_FROM, FIRST_ROWS, type HomeFilter, type HomeRow } from '@/lib/home-rows';
 import { ROW_LEVELS, rowHasLevel, type RowFacts, type RowLevels } from '@/lib/workspace-row-facts';
 // The run itself (and the evidence engine and SAP catalog it imports) is
 // fetched when Run is confirmed, not with the list.
@@ -55,27 +36,15 @@ import { sourceFileName } from '@/lib/source-file-name';
 import { declaredTargetOf } from '@/lib/assessment-target';
 import type { Project } from '@/lib/types';
 import type { CloudReadinessGrade } from '@/lib/abap/abcd-classification';
-import CcButton from '@/components/cc/Button';
-import CcFilterBar from '@/components/cc/FilterBar';
-import CcLinkButton from '@/components/cc/LinkButton';
 import CcMessageBox from '@/components/cc/MessageBox';
-import CcMessageStrip from '@/components/cc/MessageStrip';
-import CcObjectIdentifier from '@/components/cc/ObjectIdentifier';
-import CcRunIndicator, { CcRunCost } from '@/components/cc/RunIndicator';
-import CcSelect from '@/components/cc/Select';
-import CcTable, { type CcTableColumn, type CcTableRowSpec } from '@/components/cc/Table';
-import CcTag from '@/components/cc/Tag';
-import { CcNoMatches } from '@/components/cc/EmptyState';
+import { CcRunCost } from '@/components/cc/RunIndicator';
+import { SelectField, Strip, SwitchLine, UiButton } from '@/components/ui393';
 import LevelCounts from './LevelCounts';
 import OpenInvitations from './OpenInvitations';
-import WorkspaceRowActions from './WorkspaceRowActions';
 import HomeFirstView from './HomeFirstView';
-import HomeAttentionCard from './HomeAttentionCard';
-import HomeDoors from './HomeDoors';
-import { HomeNextCell, HomeStatusBlock } from './HomeStatusCell';
-import WorkspaceTiles from './WorkspaceTiles';
+import WorkspaceTiles, { type ProgramQuery, type ProgramRun } from './WorkspaceTiles';
 import WorkspaceSkeleton from './WorkspaceSkeleton';
-import { attentionOf, programNextLink, type ProgramTile } from '@/lib/workspace-tiles';
+import { attentionOf, programNextLink, scoreMatches, searchMatches, sortTiles, tileMatches, type ProgramTile } from '@/lib/workspace-tiles';
 import { useStoredWorkspaceMode, rememberWorkspaceMode, type WorkspaceMode } from '@/lib/workspace-prefs';
 import { aiAuthorshipFactsOf, withProjectExportAiGeneration } from '@/lib/ai-authorship';
 import { isEngineDocumentation } from '@/lib/process-documentation';
@@ -84,22 +53,19 @@ import { APP_VERSION } from '@/lib/version';
 /**
  * "My workspace" — the home page (`/dashboard`) of every account in good standing.
  *
- * A new account sees the first view with the start built in (AB-14a, `HomeFirstView`). A returning account sees the
- * list of the home page v2 (AB-14b, mockup `docs/roadmap/home-mockup-v2.html`, states 2–9, 11, 12):
+ * A new account sees the first view with the start built in (AB-14a, `HomeFirstView`). A returning account sees its
+ * programs (`WorkspaceTiles`, 3.9.3): this file loads the data and holds what can be done with it, that one draws it.
  *
- *   - **every project**, not the newest 25 (H-O9): the own rows come lean from
- *     `GET /api/workspace-rows` (`lib/home-rows.ts`) — no source code in them — and search, filters and sort run over
- *     all of them;
- *   - **four columns**: Project, Status, Next step, Last change, with the new status words (H-O3, `lib/home-status.ts`)
- *     and dates as "6 Nov 2026" (H-O10); the figures one switch away ("Figures", kept for this page view only: nothing
- *     is stored, owner decision 15.11.2026);
- *   - **tabs**: My projects, Shared with me, Invitations sent — the old Sharing card lives in them;
- *   - **"Needs your attention"** only with a reason — the "Needs attention" tile's own (code changed, not analysed yet);
- *   - the demo and the examples as **two doors** below the list;
- *   - a run from a row **only through the confirmation dialog** with its cost and model (today's sentence, H-O12).
+ *   - **every project**, not the newest 25 (H-O9): the own rows come lean from `GET /api/workspace-rows`
+ *     (`lib/home-rows.ts`), with no source code in them; search, counts, score and sort run over all of them, for the
+ *     cards and the rows alike;
+ *   - the rows carry three choices more: status, clean core level and the figures (levels, findings, rules). The figures
+ *     are off on every visit and nothing is stored (owner decision 15.11.2026);
+ *   - a run is started **only through the confirmation dialog** with its cost and model (today's sentence, H-O12), and
+ *     the opening card then says where it is.
  *
  * Everything the old page did per project is still here (ADR-052): open, run, invite, duplicate, export, the
- * deliverables and delete. The data of the Continue card (AB-14c) is stored from this release on and not shown yet.
+ * deliverables and delete.
  */
 
 /** What the demo contributes to the page. Computed on the server, passed in. */
@@ -118,24 +84,10 @@ type RunCell =
   | undefined;
 
 type ListedProject = Project & { id: string };
-type Tab = 'mine' | 'shared' | 'invites';
-
-const COLUMNS: readonly CcTableColumn[] = [
-  { key: 'project', label: wt('homeList.colProject'), width: '33%' },
-  { key: 'status', label: wt('homeList.colStatus'), width: '29%' },
-  { key: 'next', label: wt('homeList.colNext'), width: '22%' },
-  { key: 'lastChange', label: wt('homeList.colLastChange'), width: '12%' },
-  { key: 'actions', label: wt('homeList.colActions'), action: true, width: '96px' },
-];
-
-const SHARED_COLUMNS: readonly CcTableColumn[] = [
-  { key: 'project', label: wt('homeList.colProject'), width: '33%' },
-  { key: 'status', label: wt('homeList.colStatus'), width: '29%' },
-  { key: 'access', label: wt('homeList.colAccess'), width: '22%' },
-  { key: 'lastChange', label: wt('homeList.colLastChange'), width: '16%' },
-];
-
 const number = (value: number) => new Intl.NumberFormat('en').format(value);
+
+/** The page without a choice: every program, newest change first. */
+const EVERY_PROGRAM: ProgramQuery = { count: 'all', search: '', score: 'any', sort: 'last-change' };
 
 /** The shortest time between two reads of the own rows that coming back into view starts (`/api/workspace-rows`). */
 const REVISIT_MS = 30_000;
@@ -160,7 +112,6 @@ export default function WorkspaceListReport(_props: {
   /** Kept for the server layout that passes it; the demo is a door below the list since AB-14b, not a row. */
   demo: WorkspaceDemoRow;
 }) {
-  const isS = useBreakpointS();
   const { profile, loading: profileLoading } = useUserProfile();
   const modelAvailability = useModelAvailability();
   const [user, setUser] = useState<User | null>(null);
@@ -177,13 +128,12 @@ export default function WorkspaceListReport(_props: {
     () => (sharedLoaded && user && sharedLoaded.uid === user.uid ? sharedLoaded.rows : []),
     [sharedLoaded, user],
   );
-  const [tab, setTab] = useState<Tab>('mine');
+  const [query, setQuery] = useState<ProgramQuery>(EVERY_PROGRAM);
   const [filter, setFilter] = useState<HomeFilter>(EMPTY_HOME_FILTER);
-  const [sort, setSort] = useState<HomeSort>('last-change');
   const [showAll, setShowAll] = useState(false);
   // Off on every visit: the switch is not remembered in the browser (owner decision 15.11.2026, privacy policy 1.3).
   const [figures, setFigures] = useState(false);
-  const [inviteCount, setInviteCount] = useState(0);
+  const [inviteCount, setInviteCount] = useState<number | null>(null);
   const [runs, setRuns] = useState<Record<string, RunCell>>({});
   const controllers = useRef<Record<string, AbortController>>({});
   const [confirming, setConfirming] = useState<{ row: HomeRow; callModel: boolean } | null>(null);
@@ -192,7 +142,6 @@ export default function WorkspaceListReport(_props: {
   const [actionError, setActionError] = useState<string | null>(null);
   /** The own list could not be read: the list page stands with a notice, never the first view. */
   const [ownFailedFor, setOwnFailedFor] = useState<string | null>(null);
-  const listRef = useRef<HTMLDivElement>(null);
   // ADR-123 (W9): tiles or list, remembered by this browser only (`lib/workspace-prefs.ts`). One view for everyone:
   // the lens "Read as Business · IT · Management" is gone (owner decision 27.11.2026).
   // Read hydration-safe (`useStoredWorkspaceMode`); a choice made here wins over what was stored.
@@ -312,11 +261,13 @@ export default function WorkspaceListReport(_props: {
   const [facts, setWanted] = useFactsFor();
   const factsOf = useCallback((row: HomeRow): RowFacts | undefined => facts[row.id], [facts]);
 
-  const sorted = useMemo(() => sortHomeRows(projects, sort), [projects, sort]);
-  const shownRows = useMemo(
-    () => filterHomeRows(sorted, filter, (row, level) => rowHasLevel(factsOf(row), level as CloudReadinessGrade)),
-    [sorted, filter, factsOf],
-  );
+  // One choice for cards and rows: the counts, the search, the score and the order. Status and level are the rows' own.
+  const shownRows = useMemo(() => {
+    const own = filterHomeRows(projects, mode === 'list' ? filter : EMPTY_HOME_FILTER, (row, level) => rowHasLevel(factsOf(row), level as CloudReadinessGrade));
+    const kept = own.filter((r) => tileMatches(r.tile, query.count) && searchMatches(r.tile, query.search) && scoreMatches(r.tile, query.score));
+    const at = new Map(sortTiles(kept.map((r) => r.tile), query.sort).map((tile, i) => [tile.id, i] as const));
+    return [...kept].sort((a, b) => (at.get(a.id) ?? 0) - (at.get(b.id) ?? 0));
+  }, [projects, mode, filter, query, factsOf]);
   const visibleRows = useMemo(() => (showAll ? shownRows : shownRows.slice(0, FIRST_ROWS)), [showAll, shownRows]);
 
   // Levels and rules are read per row only where they are asked for: the
@@ -326,18 +277,20 @@ export default function WorkspaceListReport(_props: {
     // ADR-123 (5): the tiles read the lean rows and their summary only; the levels and rules are read per row in
     // list mode, as in 3.2.0 — the rows on screen with the figures on, or every analysed row while a level filter needs them.
     const candidates = projects.filter((r) => r.hasSource && r.hasRun);
-    const onScreen = figures && tab === 'mine' ? candidates.filter((r) => visibleRows.some((v) => v.id === r.id)) : [];
+    const onScreen = figures ? candidates.filter((r) => visibleRows.some((v) => v.id === r.id)) : [];
     const ids = mode !== 'list' ? [] : filter.level ? candidates : onScreen;
     const map = new Map<string, string>();
     for (const row of ids) map.set(row.id, row.factsKey);
     setWanted(map);
-  }, [mode, projects, visibleRows, filter.level, figures, tab, setWanted]);
+  }, [mode, projects, visibleRows, filter.level, figures, setWanted]);
 
-  const active = homeFilterActive(filter);
-  const clear = useCallback(() => setFilter(EMPTY_HOME_FILTER), []);
-  const setSearch = useCallback((search: string) => {
+  const change = useCallback((next: Partial<ProgramQuery>) => {
     setShowAll(false);
-    setFilter((f) => ({ ...f, search }));
+    setQuery((q) => ({ ...q, ...next }));
+  }, []);
+  const clear = useCallback(() => {
+    setQuery(EVERY_PROGRAM);
+    setFilter(EMPTY_HOME_FILTER);
   }, []);
 
   const costFor = useCallback(
@@ -514,7 +467,6 @@ export default function WorkspaceListReport(_props: {
     }
   }, [deleting, user, refresh]);
 
-  const attention = useMemo(() => attentionRows(projects), [projects]);
   // The tiles of 3.3.0 come with the lean rows, computed on the server (`lib/home-rows.ts`).
   const tiles: ProgramTile[] = useMemo(() => projects.map((r) => r.tile), [projects]);
   // AB-14c: the Continue card's "In short", as the server stored it for each program's active run.
@@ -541,57 +493,12 @@ export default function WorkspaceListReport(_props: {
     return <HomeFirstView userId={user.uid} profile={profile ?? null} />;
   }
 
-  const actionsOf = (row: HomeRow) => (
-    <WorkspaceRowActions
-      id={row.id}
-      name={row.name}
-      href={`/project/${row.id}`}
-      owner={row.access === 'own'}
-      showOpen={false}
-      handlers={{
-        onInvite: () => setInviting({ id: row.id, name: row.name }),
-        onDuplicate: () => void duplicate(row),
-        onExport: () => void exportJson(row),
-        onDelete: () => setDeleting({ id: row.id, name: row.name }),
-      }}
-    />
-  );
+  const rowOf = (tile: ProgramTile) => projects.find((r) => r.id === tile.id);
 
-  // The design system's Object Identifier (§2.4): the name, the program's own
-  // name in mono (the only identifier, AB-14b), and what the project is.
-  const nameCell = (row: HomeRow) => (
-    <Link
-      href={`/project/${row.id}`}
-      data-workspace-open={row.id}
-      data-workspace-access={row.access}
-      // Q12: on a phone every row is a 44 px touch target.
-      className="min-w-0 max-[600px]:flex max-[600px]:min-h-11 max-[600px]:items-center"
-    >
-      <CcObjectIdentifier
-        title={row.name}
-        identifier={row.program ?? undefined}
-        meta={
-          row.fromExample || row.access === 'shared' ? (
-            <span className="inline-flex flex-wrap items-center gap-1">
-              {row.fromExample ? <CcTag>{wt('homeList.exampleTag')}</CcTag> : null}
-              {row.access === 'shared' ? <CcTag>{wt('homeList.readOnly')}</CcTag> : null}
-            </span>
-          ) : null
-        }
-      />
-    </Link>
-  );
-
-  const dateCell = (row: HomeRow) =>
-    row.lastChangeText ? (
-      <span className="text-[12px] font-medium whitespace-nowrap text-cc-ink" data-home-date={row.lastChange ?? ''}>
-        {row.lastChangeText}
-      </span>
-    ) : (
-      <span className="text-[12px] font-medium text-cc-ink-muted">{wt('homeList.noDate')}</span>
-    );
-
-  const factsLine = (row: HomeRow) => {
+  /** The figures of a row: findings, levels and rules, the score's own basis. */
+  const factsLine = (tile: ProgramTile): React.ReactNode => {
+    const row = rowOf(tile);
+    if (!row) return null;
     const rowFacts = factsOf(row);
     const bits: React.ReactNode[] = [];
     if (row.lines !== null) bits.push(<span key="l">{rowLinesLabel(number(row.lines))}</span>);
@@ -602,366 +509,27 @@ export default function WorkspaceListReport(_props: {
       bits.push(<span key="r">{rowRulesLabel(rowFacts.rules.value.confirmed, rowFacts.rules.value.total)}</span>);
     }
     return (
-      <p data-workspace-card-facts="" className="m-0 flex flex-wrap items-center gap-x-2 gap-y-1 text-[12px] font-medium text-cc-ink-muted">
-        {bits.length === 0
-          ? wt('homeList.nothingMeasured')
-          : bits.map((b, i) => (
-              <React.Fragment key={i}>
-                {i > 0 ? <span aria-hidden={true}>·</span> : null}
-                {b}
-              </React.Fragment>
-            ))}
-      </p>
+      <span data-workspace-card-facts="" className="flex flex-wrap items-center gap-x-4 gap-y-1">
+        {bits.length === 0 ? wt('homeList.nothingMeasured') : bits}
+      </span>
     );
   };
 
-  const runningBlock = (row: HomeRow, cell: Extract<RunCell, { phase: 'running' }>) => (
-    <div className="flex flex-col gap-2">
-      <CcRunIndicator scope={cell.scope ?? t('state.loading')} stages={cell.stages} onCancel={() => cancel(row.id)} survivesLeaving={false} />
-      {/* §2.8: a cancel that does not say what it cannot reach is a claim. */}
-      <span className="text-[12px] leading-snug font-medium text-cc-ink-muted">{t('run.cancelReach')}</span>
-    </div>
-  );
-
-  const failedNote = (row: HomeRow, cell: Extract<RunCell, { phase: 'failed' }>) => (
-    <CcMessageStrip
-      state="error"
-      headline={t('run.failed')}
-      announce
-      actions={
-        <>
-          <CcButton
-            variant="ghost"
-            onClick={() => setConfirming({ row, callModel: modelAvailability.enabled('analyze') })}
-            data-workspace-retry={row.id}
-          >
-            {t('action.retry')}
-          </CcButton>
-          <CcButton variant="secondary" onClick={() => setConfirming({ row, callModel: false })} data-workspace-without-model={row.id}>
-            {t('action.runWithoutModel')}
-          </CcButton>
-        </>
-      }
-    >
-      {cell.message}
-    </CcMessageStrip>
-  );
-
-  const phoneCards: React.ReactNode[] = [];
-  const tableRows: CcTableRowSpec[] = visibleRows.map((row) => {
-    const cell = runs[row.id];
-    const base: CcTableRowSpec = {
-      key: row.id,
-      cells: {
-        project: nameCell(row),
-        status: <HomeStatusBlock status={row.status} />,
-        next: <HomeNextCell projectId={row.id} next={programNextLink(row.tile)} onRun={runFor(row)} />,
-        lastChange: dateCell(row),
-        actions: actionsOf(row),
-      },
-      note: figures ? factsLine(row) : undefined,
+  const runOf = (id: string): ProgramRun | undefined => {
+    const cell = runs[id];
+    const row = projects.find((r) => r.id === id);
+    if (!cell || !row) return undefined;
+    if (cell.phase === 'running') return { phase: 'running', scope: cell.scope, stages: cell.stages, onCancel: () => cancel(id) };
+    return {
+      phase: 'failed',
+      message: cell.message,
+      onRetry: () => setConfirming({ row, callModel: modelAvailability.enabled('analyze') }),
+      onWithoutModel: () => setConfirming({ row, callModel: false }),
     };
-    if (cell?.phase === 'running') {
-      base.span = runningBlock(row, cell);
-      base.cells.actions = null;
-    }
-    if (cell?.phase === 'failed') base.note = failedNote(row, cell);
-
-    // Breakpoint S (§2.9): the same row as one compact card — name, program,
-    // the row menu, the status, the figures when on, and the next step with the date.
-    phoneCards.push(
-      <li key={row.id} data-workspace-card={row.id} className="flex flex-col gap-2 rounded-cc-row border border-cc-line bg-cc-surface p-3">
-        <div className="flex items-start gap-2">
-          <div className="min-w-0 flex-1">{nameCell(row)}</div>
-          {cell?.phase === 'running' ? null : actionsOf(row)}
-        </div>
-        {cell?.phase === 'running' ? (
-          runningBlock(row, cell)
-        ) : (
-          <>
-            <HomeStatusBlock status={row.status} />
-            {figures ? factsLine(row) : null}
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <HomeNextCell projectId={row.id} next={programNextLink(row.tile)} onRun={runFor(row)} compact />
-              {dateCell(row)}
-            </div>
-          </>
-        )}
-        {cell?.phase === 'failed' ? <div>{failedNote(row, cell)}</div> : null}
-      </li>,
-    );
-    return base;
-  });
-
-  const hasOwn = projects.length > 0;
-  const tabs: Array<{ key: Tab; long: string; short: string; count: number }> = [
-    { key: 'mine', long: wt('homeList.tabMine'), short: wt('homeList.tabMineShort'), count: projects.length },
-  ];
-  if (sharedRows.length > 0) tabs.push({ key: 'shared', long: wt('homeList.tabShared'), short: wt('homeList.tabSharedShort'), count: sharedRows.length });
-  if (hasOwn && inviteCount > 0) tabs.push({ key: 'invites', long: wt('homeList.tabInvites'), short: wt('homeList.tabInvitesShort'), count: inviteCount });
-  // A tab whose list emptied (the last invitation withdrawn) falls back to My projects.
-  const current: Tab = tabs.some((x) => x.key === tab) ? tab : 'mine';
-
-  const onTabKey = (event: React.KeyboardEvent<HTMLButtonElement>) => {
-    if (event.key !== 'ArrowRight' && event.key !== 'ArrowLeft') return;
-    event.preventDefault();
-    const at = tabs.findIndex((x) => x.key === current);
-    const next = tabs[(at + (event.key === 'ArrowRight' ? 1 : tabs.length - 1)) % tabs.length];
-    setTab(next.key);
-    document.getElementById(`home-tab-${next.key}`)?.focus();
   };
-
-  const levelOptions = [
-    { value: 'any', label: wt('homeList.anyLevel') },
-    ...ROW_LEVELS.map((level) => ({ value: level, label: homeLevelOption(level) })),
-  ];
-
-  const minePanel = (
-    <>
-      {projects.length >= FILTERS_FROM ? (
-        <div className="mb-3" data-home-filters="">
-          <CcFilterBar
-            noun={wt('homeList.noun')}
-            shown={shownRows.length}
-            total={projects.length}
-            search={filter.search}
-            onSearch={setSearch}
-            active={active}
-            onClear={clear}
-          >
-            <CcSelect<string>
-              label={wt('homeList.filterStatus')}
-              value={filter.status || 'any'}
-              onChange={(v) => {
-                setShowAll(false);
-                setFilter((f) => ({ ...f, status: v === 'any' ? '' : v }));
-              }}
-              options={[{ value: 'any', label: wt('homeList.anyStatus') }, ...homeStatusOptions(projects)]}
-            />
-            <CcSelect<string>
-              label={wt('homeList.filterLevel')}
-              value={filter.level || 'any'}
-              onChange={(v) => setFilter((f) => ({ ...f, level: v === 'any' ? '' : v }))}
-              options={levelOptions}
-            />
-          </CcFilterBar>
-        </div>
-      ) : null}
-
-      {!hasOwn ? (
-        <p className="m-0 text-[13px] font-medium text-cc-ink-muted">{t('workspace.emptyBody')}</p>
-      ) : shownRows.length === 0 ? (
-        <CcNoMatches title={wt('homeList.noMatchTitle')} reason={homeNoMatchBody(projects.length)} onClear={clear} />
-      ) : isS ? (
-        <ul aria-label={wt('homeList.tabMine')} className="m-0 flex list-none flex-col gap-2 p-0" data-workspace-cards="">
-          {phoneCards}
-        </ul>
-      ) : (
-        <CcTable caption={wt('homeList.tabMine')} columns={COLUMNS} rows={tableRows} />
-      )}
-
-      {shownRows.length > FIRST_ROWS ? (
-        <div className="mt-3 flex flex-wrap items-center justify-between gap-2" data-workspace-showing="">
-          <span className="text-[12px] font-medium text-cc-ink-muted">{showingRowsLabel(visibleRows.length, shownRows.length)}</span>
-          <CcButton onClick={() => setShowAll((v) => !v)} aria-expanded={showAll} data-workspace-show-all="">
-            {showAll ? showFirstLabel(FIRST_ROWS) : showAllLabel(shownRows.length)}
-          </CcButton>
-        </div>
-      ) : null}
-      {loaded?.truncated ? (
-        <p className="mt-3 mb-0 text-[12px] font-medium text-cc-ink-muted" data-home-truncated="">{homeTruncated(projects.length)}</p>
-      ) : null}
-    </>
-  );
-
-  const sharedPanel = (
-    <section data-workspace-shared-with-you="">
-      <p className="m-0 text-[13px] leading-snug font-medium text-cc-ink-muted">{wt('homeList.sharedNote')}</p>
-      <div className="mt-3">
-        {isS ? (
-          <ul aria-label={wt('homeList.tabShared')} className="m-0 flex list-none flex-col gap-2 p-0">
-            {sharedRows.map((row) => (
-              <li key={row.id} data-workspace-shared-row={row.id} className="flex flex-col gap-2 rounded-cc-row border border-cc-line bg-cc-surface p-3">
-                {nameCell(row)}
-                <HomeStatusBlock status={row.status} />
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <span className="text-[12px] font-medium text-cc-ink-muted">{wt('homeList.sharedAccess')}</span>
-                  {dateCell(row)}
-                </div>
-              </li>
-            ))}
-          </ul>
-        ) : (
-          <CcTable
-            caption={wt('homeList.tabShared')}
-            columns={SHARED_COLUMNS}
-            rows={sharedRows.map((row) => ({
-              key: row.id,
-              cells: {
-                project: <span data-workspace-shared-row={row.id}>{nameCell(row)}</span>,
-                status: <HomeStatusBlock status={row.status} />,
-                access: <span className="text-[12px] font-medium text-cc-ink-muted">{wt('homeList.sharedAccess')}</span>,
-                lastChange: dateCell(row),
-              },
-            }))}
-          />
-        )}
-      </div>
-    </section>
-  );
-
-  const limitStrip = quotaExhausted(profile) ? (
-    // The free runs are spent: said where the account lands, with the way on to
-    // an own key (roadmap 3.0.21 (3)) — not only once a start has been refused.
-    <div data-workspace-limit="">
-      <CcMessageStrip
-        state="warning"
-        headline={wt('myWorkspace.limitReached')}
-        actions={
-          <CcLinkButton href={OWN_KEY_HREF} variant="ghost" data-own-key-link="">
-            {OWN_KEY_ACTION}
-          </CcLinkButton>
-        }
-      >
-        {quotaSpentSentence(profile?.transformationsLimit ?? COMMUNITY_QUOTA_FALLBACK)}
-      </CcMessageStrip>
-    </div>
-  ) : null;
-
-  // The list mode of 3.3.0 (ADR-123): the home list of 3.2.0 (AB-14b) as it was — "Needs your attention", the tabs
-  // My projects / Shared with me / Invitations sent with sort and the figures switch, and the two doors below.
-  const listSection = (
-    <div className="flex flex-col gap-4">
-        <HomeAttentionCard
-          shown={attention.shown}
-          total={attention.total}
-          onRun={runFor}
-          onShowAll={() => {
-            setTab('mine');
-            setShowAll(false);
-            setFilter({ ...EMPTY_HOME_FILTER, status: ATTENTION_FILTER });
-            listRef.current?.scrollIntoView({ block: 'start' });
-          }}
-        />
-
-        <div data-workspace-list="" ref={listRef}>
-          <section aria-label={wt('homeList.projectsLabel')} className="rounded-cc-card border border-cc-line bg-cc-surface p-4">
-            <div className="mb-3 flex flex-wrap items-end justify-between gap-3 border-b border-cc-line">
-              <div role="tablist" aria-label={wt('homeList.projectsLabel')} className="flex flex-wrap gap-1">
-                {tabs.map((x) => (
-                  <button
-                    key={x.key}
-                    id={`home-tab-${x.key}`}
-                    type="button"
-                    role="tab"
-                    aria-selected={current === x.key}
-                    aria-controls={`home-panel-${x.key}`}
-                    tabIndex={current === x.key ? 0 : -1}
-                    onClick={() => setTab(x.key)}
-                    onKeyDown={onTabKey}
-                    data-home-tab={x.key}
-                    className={`-mb-px inline-flex items-center gap-2 border-b-2 px-2 py-2 text-[13px] font-semibold ${current === x.key ? 'border-cc-ink text-cc-ink' : 'border-transparent text-cc-ink-muted'}`}
-                  >
-                    <span className="hidden sm:inline">{x.long}</span>
-                    <span className="sm:hidden">{x.short}</span>
-                    <span className="rounded-full bg-cc-surface-muted px-2 text-[11px] font-semibold text-cc-ink-muted tabular-nums">{x.count}</span>
-                  </button>
-                ))}
-              </div>
-              {current === 'mine' && hasOwn ? (
-                <span className="mb-2 flex flex-wrap items-end gap-3">
-                  <CcSelect<HomeSort>
-                    label={wt('homeList.sort')}
-                    value={sort}
-                    onChange={(v) => setSort(v === 'name' ? 'name' : 'last-change')}
-                    options={[
-                      { value: 'last-change', label: wt('homeList.sortLastChange') },
-                      { value: 'name', label: wt('homeList.sortName') },
-                    ]}
-                  />
-                  <button
-                    type="button"
-                    role="switch"
-                    aria-checked={figures}
-                    data-home-figures={figures ? 'on' : 'off'}
-                    onClick={() => {
-                      setFigures(!figures);
-                    }}
-                    className="inline-flex h-8 items-center gap-2 rounded-cc-row px-1 text-[13px] font-semibold text-cc-ink pointer-coarse:h-11"
-                  >
-                    <span aria-hidden={true} className={`relative inline-block h-4 w-7 rounded-full transition-colors ${figures ? 'bg-cc-ink' : 'bg-cc-line'}`}>
-                      <span className={`absolute top-0.5 h-3 w-3 rounded-full bg-cc-surface transition-all ${figures ? 'left-3.5' : 'left-0.5'}`} />
-                    </span>
-                    {wt('homeList.figures')}
-                  </button>
-                </span>
-              ) : null}
-            </div>
-
-            {actionError ? (
-              <div className="mb-3">
-                <CcMessageStrip state="error" announce>
-                  {actionError}
-                </CcMessageStrip>
-              </div>
-            ) : null}
-
-            <div role="tabpanel" id="home-panel-mine" aria-labelledby="home-tab-mine" hidden={current !== 'mine'}>
-              {minePanel}
-            </div>
-            {sharedRows.length > 0 ? (
-              <div role="tabpanel" id="home-panel-shared" aria-labelledby="home-tab-shared" hidden={current !== 'shared'}>
-                {sharedPanel}
-              </div>
-            ) : null}
-            {/* Mounted for every owner, so the tab knows its count; shown only as its tab. */}
-            {hasOwn ? (
-              <div role="tabpanel" id="home-panel-invites" aria-labelledby="home-tab-invites" hidden={current !== 'invites'}>
-                <p className="mt-0 mb-3 text-[13px] leading-snug font-medium text-cc-ink-muted">{wt('homeList.invitesNote')}</p>
-                <OpenInvitations emptyText={wt('homeList.noInvitations')} onCount={setInviteCount} />
-              </div>
-            ) : null}
-          </section>
-        </div>
-
-      <HomeDoors />
-    </div>
-  );
-
-  // Sharing — read access by invitation to one confirmed address, and nothing
-  // else (roadmap phase 5). What others shared with you, and what you sent
-  // that nobody has answered yet. Behind "Sharing" under the tiles (ADR-123);
-  // in list mode the same lives in the tabs.
-  const sharingSection = (
-    <section
-      aria-labelledby="ws-sharing-title"
-      className="flex flex-col gap-4 rounded-cc-card border border-cc-line bg-cc-surface p-4"
-      data-ws-sharing-section=""
-    >
-      <div>
-        <h2 id="ws-sharing-title" className="m-0 text-[15px] font-bold text-cc-ink">
-          {wt('myWorkspace.sharingTitle')}
-        </h2>
-        <p className="mt-1 mb-0 text-[13px] leading-snug font-medium text-cc-ink-muted">{wt('myWorkspace.sharingLead')}</p>
-      </div>
-      {sharedRows.length > 0 ? (
-        sharedPanel
-      ) : (
-        <p className="m-0 text-[13px] font-medium text-cc-ink-muted" data-workspace-shared-with-you="">
-          {wt('myWorkspace.sharedWithYouEmpty')}
-        </p>
-      )}
-      {hasOwn ? (
-        <div>
-          <p className="mt-0 mb-3 text-[13px] leading-snug font-medium text-cc-ink-muted">{wt('homeList.invitesNote')}</p>
-          <OpenInvitations emptyText={wt('homeList.noInvitations')} />
-        </div>
-      ) : null}
-    </section>
-  );
 
   const actionsFor = (tile: ProgramTile) => {
-    const row = tile.access === 'own' ? projects.find((r) => r.id === tile.id) : undefined;
+    const row = tile.access === 'own' ? rowOf(tile) : undefined;
     return row
       ? {
           // Delete and Invite name the project, never the process (owner decision 14.11.2026).
@@ -973,36 +541,89 @@ export default function WorkspaceListReport(_props: {
       : undefined;
   };
 
-  const tileNotices = [
-    limitStrip ? <React.Fragment key="limit">{limitStrip}</React.Fragment> : null,
-    ownFailed ? (
-      <CcMessageStrip key="own-failed" state="error" announce>
-        {wt('homeList.listFailed')}
-      </CcMessageStrip>
-    ) : null,
-    // In list mode the error stands above the list, where the action was taken.
-    actionError && mode !== 'list' ? (
-      <CcMessageStrip key="action-error" state="error" announce>
-        {actionError}
-      </CcMessageStrip>
-    ) : null,
-  ].filter(Boolean);
+  const listControls = (
+    <>
+      <SwitchLine label={wt('homeList.figures')} checked={figures} onChange={setFigures} data-home-figures={figures ? 'on' : 'off'} />
+      {projects.length >= FILTERS_FROM ? (
+        <>
+          <SelectField<string>
+            label={wt('homeList.filterStatus')}
+            value={filter.status || 'any'}
+            onChange={(v) => {
+              setShowAll(false);
+              setFilter((f) => ({ ...f, status: v === 'any' ? '' : v }));
+            }}
+            options={[{ value: 'any', label: wt('homeList.anyStatus') }, ...homeStatusOptions(projects)]}
+            data-home-filter="status"
+          />
+          <SelectField<string>
+            label={wt('homeList.filterLevel')}
+            value={filter.level || 'any'}
+            onChange={(v) => setFilter((f) => ({ ...f, level: v === 'any' ? '' : v }))}
+            options={[{ value: 'any', label: wt('homeList.anyLevel') }, ...ROW_LEVELS.map((level) => ({ value: level as string, label: homeLevelOption(level) }))]}
+            data-home-filter="level"
+          />
+        </>
+      ) : null}
+    </>
+  );
+
+  const notices = (
+    <>
+      {quotaExhausted(profile) ? (
+        // The free runs are spent: said where the account lands, with the way on to an own key (roadmap 3.0.21 (3)),
+        // not only once a start has been refused.
+        <Strip
+          tone="warning"
+          title={wt('myWorkspace.limitReached')}
+          actions={
+            <UiButton href={OWN_KEY_HREF} data-own-key-link="">
+              {OWN_KEY_ACTION}
+            </UiButton>
+          }
+          data-workspace-limit=""
+        >
+          {quotaSpentSentence(profile?.transformationsLimit ?? COMMUNITY_QUOTA_FALLBACK)}
+        </Strip>
+      ) : null}
+      {actionError ? (
+        <Strip tone="error" announce>
+          {actionError}
+        </Strip>
+      ) : null}
+    </>
+  );
 
   return (
-    <div className="cc min-h-screen bg-cc-page" data-cc-workspace="">
+    <div data-cc-workspace="">
       <WorkspaceTiles
-        userId={user.uid}
         profile={profile ?? null}
         tiles={tiles}
-        sharedCount={sharedRows.length}
-        openInvitations={null}
+        shown={shownRows.map((r) => r.tile)}
+        query={query}
+        onQuery={change}
+        onShowAll={clear}
         mode={mode}
         onMode={chooseMode}
-        list={listSection}
-        sharing={sharingSection}
+        listControls={listControls}
+        rowNote={figures ? factsLine : undefined}
+        firstRows={FIRST_ROWS}
+        rowsOpen={showAll}
+        onRowsOpen={setShowAll}
+        runOf={runOf}
+        onRun={(tile) => {
+          const row = rowOf(tile);
+          return row ? runFor(row) : undefined;
+        }}
         actionsFor={actionsFor}
         inShortFor={inShortFor}
-        notices={tileNotices.length > 0 ? <>{tileNotices}</> : null}
+        shared={sharedRows}
+        invitations={<OpenInvitations emptyText={wt('homeList.noInvitations')} onCount={setInviteCount} />}
+        openInvitations={inviteCount}
+        unreadable={ownFailed}
+        onReload={() => window.location.reload()}
+        truncated={loaded?.truncated ? <p data-home-truncated="">{homeTruncated(projects.length)}</p> : null}
+        notices={notices}
       />
 
       {confirming ? (

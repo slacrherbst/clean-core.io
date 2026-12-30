@@ -293,20 +293,21 @@ test.describe('the stage on "New project"', () => {
     await expect(page.locator('[data-three-views-panel]')).toHaveCount(3);
   });
 
-  test('"Skip intro" sits at the top right of the page and folds part 1 away', async ({ page }) => {
+  test('one fold holds the introduction with the stage, and closing it takes both away', async ({ page }) => {
     test.setTimeout(240 * 1000);
     await signIn(page);
     await openStage(page);
-    // Mockup 2.8 s14: one "Skip intro", at the top right — not a second one on the stage.
-    await expect(page.locator('[data-new-project-skip]')).toBeVisible();
-    await expect(page.locator('[data-new-project-skip]')).toHaveText('Skip intro');
+    // Since 3.9.3 the introduction is one fold of the page; the stage has no way out of its own.
     await expect(page.locator('[data-three-views-stage] [data-three-views-skip]')).toHaveCount(0);
-    await page.locator('[data-new-project-skip]').click();
+    await page.locator('[data-new-project-intro] > summary').click();
     await expect(page.locator('[data-new-project-intro]')).toHaveAttribute(
       'data-new-project-intro',
       'folded',
     );
-    await expect(page.locator('[data-three-views-stage]')).toHaveCount(0);
+    await expect(page.locator('[data-three-views-stage]')).toBeHidden();
+    // Closed once, it stays closed on the next visit.
+    await page.goto('/admin/new-project', { waitUntil: 'domcontentloaded' });
+    await expect(page.locator('[data-new-project-intro]')).toHaveAttribute('data-new-project-intro', 'folded', { timeout: 60000 });
   });
 
   test('the stage calls no model and asks nothing of the network', async ({ page }) => {

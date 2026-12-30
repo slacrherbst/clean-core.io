@@ -18,13 +18,12 @@ const OLD_FIGURES_KEY = 'cc.workspace.figures';
  *
  *   1. Every one of the 30 is reachable (QA `c559b61a9b31`: the list read the newest 25), and search finds the oldest.
  *   2. The rows reach the browser without source code.
- *   3. Four columns, the new status words, dates as "6 Nov 2026".
- *   4. Filters from ten projects on, over all of them.
- *   5. "Needs your attention" only with a reason (the count tile's: code changed or not analysed) — at most three, and
- *      not at all for an account without one.
+ *   3. Five named columns, where each program stands, dates as "6 Nov 2026".
+ *   4. Counts from three programs on, status and level filters from ten on, over all of them.
+ *   5. "Need attention" only with a reason (code changed or not analyzed), said on the row; the opening card names two.
  *   6. A run from a row only through the confirmation dialog with its cost and model; Cancel starts nothing.
  *   7. The "Figures" switch, for this page view only: nothing stored, off again after a reload (owner, 15.11.2026).
- *   8. Tabs: Shared with me appears with a shared project.
+ *   8. Sharing: the fold "Shared with me" holds a shared project.
  */
 
 const STAMP = Date.now();
@@ -92,7 +91,7 @@ async function open(page: Page, email: string) {
   await page.setViewportSize({ width: 1440, height: 1400 });
   await signInViaLanding(page, email, SIGN_IN);
   await page.goto('/dashboard', { waitUntil: 'domcontentloaded' });
-  await page.waitForSelector('[data-cc-workspace] [data-home-tab="mine"]', { timeout: 60000 });
+  await page.waitForSelector('[data-cc-workspace] [data-ws-list]', { timeout: 60000 });
   await page.addStyleTag({ content: '*,*::before,*::after{transition:none!important;animation:none!important}' });
 }
 
@@ -126,10 +125,12 @@ test('every one of the 30 projects is reachable, and search finds the oldest', a
     if (res.url().includes('/api/workspace-rows')) answers.push(await res.text().catch(() => ''));
   });
   await open(page, OWNER_EMAIL);
-  await expect(page.locator('[data-home-tab="mine"]')).toContainText(String(COUNT));
+  await expect(page.locator('[data-kpi="all"] strong')).toHaveText(String(COUNT));
+  // The first ten, said as such, and the rest one press away.
+  const mine = page.locator('[data-ws-list] [data-workspace-card] [data-workspace-open]');
+  await expect(mine).toHaveCount(10);
+  await expect(page.locator('[data-workspace-showing]')).toContainText(String(COUNT));
   await page.locator('[data-workspace-show-all]').click();
-  // Counted in the My projects panel: the Shared with me panel is mounted too (hidden), and its row is not one of the 30.
-  const mine = page.locator('#home-panel-mine [data-cc-table] [data-workspace-open]');
   await expect(mine).toHaveCount(COUNT);
   // The rows carry no source code.
   expect(answers.length).toBeGreaterThan(0);
@@ -137,51 +138,60 @@ test('every one of the 30 projects is reachable, and search finds the oldest', a
     expect(body).not.toContain('REPORT z_home_');
     expect(body).not.toContain('legacyCode');
   }
-  // The oldest project — beyond the newest 25 — found by search.
-  await page.locator('[data-home-filters] input[type="search"]').fill('Home program 01');
+  // The oldest project, beyond the newest 25, found by search.
+  await page.locator('[data-ws-search]').fill('Home program 01');
   await expect(mine).toHaveCount(1);
-  await expect(page.locator('#home-panel-mine [data-cc-table] [data-cc-object-identifier-title]').first()).toHaveText('Home program 01');
+  await expect(mine.first()).toHaveText('Home program 01');
 });
 
-test('four columns, the new status words, and dates as "6 Nov 2026"', async ({ page }) => {
+test('five named columns, where each program stands, and dates as "6 Nov 2026"', async ({ page }) => {
   test.setTimeout(180 * 1000);
   await open(page, OWNER_EMAIL);
-  // The My projects table (the hidden Shared with me panel holds a table of its own), read as written: the heads are
-  // drawn uppercase by CSS (components/cc/Table.tsx), and the row menu's column has a label for screen readers only.
-  const heads = await page.locator('#home-panel-mine [data-cc-table] thead th:not(:has(> .sr-only))').allTextContents();
-  expect(heads.map((h) => h.trim()).filter(Boolean)).toEqual(['Project', 'Status', 'Next step', 'Last change']);
-  const titles = await page.locator('[data-home-status-title]').allInnerTexts();
-  expect(titles.length).toBeGreaterThan(0);
-  for (const title of titles) expect(['No code yet', 'Not analyzed yet', 'Analyzed', 'Re-design under way', 'Re-design done', 'Handed over']).toContain(title.trim());
-  for (const date of await page.locator('[data-home-date]').allInnerTexts()) expect(date.trim()).toMatch(/^\d{1,2} [A-Z][a-z]{2} \d{4}$/);
-  // Owner decision 22.11.2026: the Next step is the tile's own — an analysed project with nothing changed reads
-  // "Re-design this program" here as on its tile, never "Nothing open". The newest ten (21–30) are staged or changed;
-  // the unchanged analysed ones (3–15) are behind "Show all".
+  // Read as written; the row menu's column has a label for screen readers only.
+  const heads = await page.locator('[data-ws-list] [role="columnheader"]:not(:has(> .sr-only))').allTextContents();
+  expect(heads.map((h) => h.trim())).toEqual(['Program', 'Clean core', 'Decision', 'Where it stands', 'Last change']);
   await page.locator('[data-workspace-show-all]').click();
-  // Since 3.5.6 the target is the one rule table's: the decision on the Decide page.
-  await expect(page.locator('#home-panel-mine [data-home-next="redesign#decide"]').first()).toContainText('Re-design this program');
-  await expect(page.locator('#home-panel-mine [data-home-next="none"]')).toHaveCount(0);
-  // 3.3.0: the head is the tiles' head in both modes — the next analysis starts from "Analyse another Z program".
+  const rows = page.locator('[data-ws-list] [data-workspace-card]');
+  await expect(rows).toHaveCount(COUNT);
+  for (const row of await rows.all()) await expect(row).toContainText(/Not analyzed yet|Code changed since the analysis|Analyzed, signed/);
+  const dates = await page.locator('[data-ws-list] [data-workspace-card] [data-h="Last change"]').allInnerTexts();
+  expect(dates).toHaveLength(COUNT);
+  for (const date of dates) expect(date.trim()).toMatch(/^\d{1,2} [A-Z][a-z]{2} \d{4}$/);
+  // Owner decision 22.11.2026: the row's next step is the card's own. An analysed project with nothing changed reads
+  // "Re-design this program" here as on its card, never "Nothing open", and leads to the decision (3.5.6).
+  const unchanged = page.locator(`[data-workspace-card="home-${STAMP}-15"]`);
+  await expect(unchanged.locator('[data-tile-action]')).toHaveText('Re-design this program');
+  await expect(unchanged.locator('[data-tile-action]')).toHaveAttribute('href', /\/redesign#decide$/);
+  // Every row offers one next step.
+  await expect(page.locator('[data-ws-list] [data-workspace-card] [data-tile-action]')).toHaveCount(COUNT);
+  // The head is the same in both modes: the next analysis starts from "Analyze another Z program".
   await expect(page.locator('[data-ws-analyse-another]')).toBeVisible();
 });
 
-test('the filters run over every project; "Needs your attention" lists at most three, with their reason', async ({ page }) => {
+test('the counts and filters run over every project, and each row says why it needs attention', async ({ page }) => {
   test.setTimeout(180 * 1000);
   await open(page, OWNER_EMAIL);
-  const card = page.locator('[data-home-attention]');
-  await expect(card).toHaveCount(1);
-  await expect(card.locator('[data-home-attention-row]')).toHaveCount(3);
-  // Owner decision 22.11.2026: the reason is the "Needs attention" tile's own — code changed, or not analysed yet.
-  const reasons = (await card.locator('[data-home-attention-reason]').allInnerTexts()).map((r) => r.trim());
-  for (const reason of reasons) expect(['The code changed since the analysis', 'Not analyzed yet']).toContain(reason);
-  // The newest three: 30 (code changed), 29 and 28 (staged).
-  expect(reasons).toEqual(['The code changed since the analysis', 'Not analyzed yet', 'Not analyzed yet']);
   // Twenty-five have a reason: the twenty staged projects, and the analysed 18, 21, 24, 27 and 30 whose code changed.
-  await expect(card).toContainText('25');
-  await card.locator('[data-home-attention-all]').click();
+  await expect(page.locator('[data-kpi="attention"] strong')).toHaveText('25');
+  await page.locator('[data-kpi="attention"]').click();
+  await expect(page.locator('[data-kpi="attention"]')).toHaveAttribute('aria-pressed', 'true');
   await page.locator('[data-workspace-show-all]').click();
-  const attention = page.locator('#home-panel-mine [data-cc-table] [data-workspace-open]');
-  await expect(attention).toHaveCount(25);
+  const rows = page.locator('[data-ws-list] [data-workspace-card]');
+  await expect(rows).toHaveCount(25);
+  // Owner decision 22.11.2026: the reason is the card's own, code changed or not analyzed yet.
+  for (const row of await rows.all()) await expect(row).toContainText(/Code changed since the analysis|Not analyzed yet/);
+  await expect(page.locator(`[data-workspace-card="home-${STAMP}-30"]`)).toContainText('Code changed since the analysis');
+  await expect(page.locator(`[data-workspace-card="home-${STAMP}-29"]`)).toContainText('Not analyzed yet');
+  // The opening card names two of them with their reason, the newest first, and the way on.
+  await expect(page.locator('[data-ws-also-go]')).toHaveCount(2);
+  await expect(page.locator('[data-ws-also-go]').first()).toHaveText('Home program 30');
+  await expect(page.locator('[data-ws-continue]')).toContainText('code changed, analyze again');
+  await expect(page.locator('[data-ws-continue]')).toContainText('not analyzed yet');
+  // The Status filter runs over every project too.
+  await page.locator('[data-kpi="attention"]').click();
+  await page.locator('[data-home-filter="status"]').selectOption('notrun');
+  await page.locator('[data-workspace-show-all]').click();
+  await expect(rows).toHaveCount(20);
 });
 
 test('a run from a row asks first, with cost and model; Cancel starts nothing', async ({ page }) => {
@@ -192,7 +202,7 @@ test('a run from a row asks first, with cost and model; Cancel starts nothing', 
     return route.abort();
   });
   await open(page, OWNER_EMAIL);
-  await page.locator('[data-home-run]').first().click();
+  await page.locator('[data-ws-list] [data-home-next-run]').first().click();
   const dialog = page.locator('[data-cc-message-box]');
   await expect(dialog).toBeVisible();
   await expect(dialog.locator('[data-cc-run-cost-quota]')).not.toBeEmpty();
@@ -211,27 +221,29 @@ test('the "Figures" switch shows the figures for this page view and stores nothi
   // Owner decision 15.11.2026: not remembered in the browser (privacy policy 1.3 does not name it).
   expect(await page.evaluate((k) => window.localStorage.getItem(k), OLD_FIGURES_KEY)).toBeNull();
   await page.reload({ waitUntil: 'domcontentloaded' });
-  await page.waitForSelector('[data-home-tab="mine"]', { timeout: 60000 });
+  await page.waitForSelector('[data-ws-list]', { timeout: 60000 });
   await expect(page.locator('[data-home-figures]')).toHaveAttribute('aria-checked', 'false');
 });
 
-test('Shared with me is a tab of its own, read only', async ({ page }) => {
+test('Shared with me is a fold of its own under Sharing, read only', async ({ page }) => {
   test.setTimeout(180 * 1000);
   await open(page, OWNER_EMAIL);
-  await page.locator('[data-home-tab="shared"]').click();
-  const row = page.locator(`[data-workspace-shared-row="home-shared-${STAMP}"]`).first();
+  const fold = page.locator('[data-workspace-shared-with-you]');
+  await fold.locator('summary').first().click();
+  const row = fold.locator(`[data-workspace-shared-row="home-shared-${STAMP}"]`);
   await expect(row).toBeVisible();
   await expect(row).toContainText('Shared pick list');
-  await expect(page.locator('#home-panel-shared')).toContainText(WORKSPACE_MESSAGES['homeList.sharedNote']);
+  await expect(fold).toContainText(WORKSPACE_MESSAGES['homeList.sharedNote']);
 });
 
-test('an account without a reason for attention sees no attention card, and the demo and examples as doors', async ({ page }) => {
+test('an account without a reason for attention hears of none, and finds the demo and the examples', async ({ page }) => {
   test.setTimeout(180 * 1000);
   await open(page, CALM_EMAIL);
-  await expect(page.locator('#home-panel-mine [data-cc-table] [data-workspace-open]')).toHaveCount(2);
-  await expect(page.locator('[data-home-attention]')).toHaveCount(0);
-  // Below ten projects there are no filters.
-  await expect(page.locator('[data-home-filters]')).toHaveCount(0);
-  await expect(page.locator('[data-home-door="demo"] a')).toHaveAttribute('href', '/demo/analyze');
-  await expect(page.locator('[data-home-door="examples"] a')).toHaveAttribute('href', '/admin/new-project');
+  await expect(page.locator('[data-ws-list] [data-workspace-card]')).toHaveCount(2);
+  await expect(page.locator('[data-ws-also-go]')).toHaveCount(0);
+  await expect(page.locator('[data-ws-tiles], [data-ws-list]')).not.toContainText(/Not analyzed yet|Code changed/);
+  // Below three programs there are no counts and no search, below ten no status filter.
+  await expect(page.locator('[data-kpi], [data-ws-search], [data-home-filter]')).toHaveCount(0);
+  await expect(page.locator('[data-home-door="demo"]')).toHaveAttribute('href', '/demo/analyze');
+  await expect(page.locator('[data-ws-analyse-another]')).toHaveAttribute('href', '/admin/new-project');
 });

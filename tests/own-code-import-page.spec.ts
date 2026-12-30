@@ -59,28 +59,30 @@ test.describe('own code: choose, check, start', () => {
     });
   });
 
-  test('s14: the demo example comes first, Skip intro sits top right, the path says New project', async ({ page }) => {
+  test('the demo example comes first, the introduction is one fold, the path says Add a program', async ({ page }) => {
     test.setTimeout(240 * 1000);
     await page.setViewportSize({ width: 1440, height: 1200 });
     await signInViaLanding(page, ADMIN, PASSWORD);
     await page.goto('/admin/new-project', { waitUntil: 'domcontentloaded' });
     await expect(page.locator('[data-cc-new-project]')).toBeVisible({ timeout: 60000 });
 
-    // One recommended start, the demo object (mockup s14, owner feedback 01.10.2026).
-    const startHere = page.locator('[data-examples-tier="start-here"] [data-example-card]');
-    await expect(startHere).toHaveCount(1);
-    await expect(startHere).toHaveAttribute('data-example-card', 'Z_MM_PO_APPROVAL');
-    await expect(startHere.locator('[data-start-here-why]')).toBeVisible();
+    // One recommended start, the demo object, on the first row (owner feedback 01.10.2026).
+    await page.click('[data-start-choice="example"]');
+    const examples = page.locator('[data-new-project-examples] [data-example-kind="example"]');
+    await expect(examples.first()).toHaveAttribute('data-example-card', 'Z_MM_PO_APPROVAL');
+    await expect(examples.first()).toContainText('Recommended');
+    await expect(examples.filter({ hasText: 'Recommended' })).toHaveCount(1);
 
-    await expect(page.locator('[data-new-project-skip]')).toHaveText('Skip intro');
+    // The introduction is a fold, open the first time.
+    await expect(page.locator('[data-new-project-intro]')).toHaveAttribute('data-new-project-intro', 'open');
     await expect(page.locator('[data-clean-core-diagram]')).toBeVisible();
-    await expect(page.locator('[data-shell-path] [aria-current="page"]').last()).toHaveText('New project');
+    await expect(page.locator('[data-shell-path] [aria-current="page"]').last()).toHaveText('Add a program');
     // The one-line footer of a project step, not the marketing footer.
     await expect(page.locator('footer')).toContainText('Privacy Policy');
     await expect(page.locator('footer')).not.toContainText(/knowledge base/i);
   });
 
-  test('choosing own code writes nothing and opens the upload page', async ({ page }) => {
+  test('adding own code writes nothing, on either address', async ({ page }) => {
     test.setTimeout(240 * 1000);
     await page.setViewportSize({ width: 1440, height: 1200 });
     await signInViaLanding(page, ADMIN, PASSWORD);
@@ -88,9 +90,9 @@ test.describe('own code: choose, check, start', () => {
     await expect(page.locator('[data-cc-new-project]')).toBeVisible({ timeout: 60000 });
 
     const writes = watchWrites(page);
-    await page.click('[data-start-choice="own-code"]');
-    await page.click('[data-new-project-start="own-code"]');
-    await page.waitForURL('**/admin/new-project/upload', { timeout: 60000 });
+    // The file is the first way in; the upload address shows the same page.
+    await expect(page.locator('[data-start-choice="file"]')).toHaveAttribute('aria-checked', 'true');
+    await page.goto('/admin/new-project/upload', { waitUntil: 'domcontentloaded' });
     await expect(page.locator('[data-cc-own-code]')).toBeVisible({ timeout: 60000 });
     await page.locator('[data-own-code-input]').setInputFiles([buffer('Z_MM_PO_APPROVAL.abap', MAIN)]);
     await expect(page.locator('[data-own-code-file]')).toHaveCount(1);

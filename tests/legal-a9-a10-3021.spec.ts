@@ -128,9 +128,9 @@ test.describe('A10 — one automatic step on opening a project while names are p
     }
     const notice = read('components/AutoStepsNotice.tsx');
     // In the page, not over it: a strip, not a dialog.
-    expect(notice).toContain('<CcMessageStrip');
+    expect(notice).toContain('<Strip');
     expect(notice).not.toMatch(/CcDialog|role="dialog"|fixed inset/);
-    expect(notice).toContain('<CcSwitch');
+    expect(notice).toMatch(/<Switch(?:Line)?\b/);
   });
 
   test('C14, the words: the automatic steps of this build, the provider of the key, and the exact Settings label', () => {

@@ -15,7 +15,7 @@ import {
   type ListedProject,
 } from '../lib/workspace-tiles';
 import { parseMapThumb, thumbDisplayViewBox, THUMB_MIN_VIEW } from '../lib/project-summary';
-import { WORKSPACE_PAGE_MESSAGES, homeAnalyseCostLine, wsQuotaLine } from '../lib/messages/workspace';
+import { WORKSPACE_PAGE_MESSAGES } from '../lib/messages/workspace';
 import { PRIVACY_PENDING_STORAGE_KEYS, WORKSPACE_MODE_KEY } from '../lib/workspace-prefs';
 import { RETIRED_WORKSPACE_LENS_KEY, STORAGE_CLEANUPS, STORAGE_KEYS } from '../lib/storage-keys';
 
@@ -68,7 +68,7 @@ test.describe('one tile per program, both products', () => {
 
   test('a signed program: its summary\'s map and figures, the proposed decision, re-design not started', () => {
     const t = toProgramTile(signed('b'));
-    expect(t.analyse).toEqual({ kind: 'signed', on: '6 Nov' });
+    expect(t.analyse).toEqual({ kind: 'signed', on: '6 Nov 2026' });
     expect(t.thumb).toContain('v1;');
     expect(t.steps).toBe(7);
     expect(t.score).toBe(40);
@@ -112,7 +112,7 @@ test.describe('one tile per program, both products', () => {
     // Delete and Invite name the project, not the process.
     const page = code('components/workspace/WorkspaceTiles.tsx');
     expect(page).toContain('name={tile.projectName}');
-    expect(page).toContain('data-tile-project-name');
+    expect(code('components/ui393/Programs.tsx')).toContain('data-tile-project-name');
     const list = code('components/workspace/WorkspaceListReport.tsx');
     expect(list).toContain('setDeleting({ id: tile.id, name: tile.projectName })');
     expect(list).toContain('setInviting({ id: tile.id, name: tile.projectName })');
@@ -176,7 +176,8 @@ test.describe('the counts are the filter, and the next step is one', () => {
     const { next, alsoWaiting } = nextStepOf(tiles);
     expect(next?.kind).toBe('start-redesign');
     expect(next?.tile.id).toBe('b');
-    expect(alsoWaiting?.id).toBe('a');
+    // Every other program that needs a run waits in the card, the newest first (3.9.3).
+    expect(alsoWaiting.map((t) => t.id)).toEqual(['a', 'e']);
   });
 
   test('a shared program is never the next step', () => {
@@ -231,13 +232,6 @@ test.describe('one next step per program, one reason for attention (owner decisi
   });
 });
 
-test('the Analyze card and the start tile say what is left in one wording (QA review e88165b56339)', () => {
-  for (const left of ['3 of 5 runs left', '']) {
-    expect(wsQuotaLine(left)).toBe(`${left} · the same code again is free`);
-    expect(homeAnalyseCostLine(left)).toBe(wsQuotaLine(left));
-  }
-});
-
 test.describe('the page', () => {
   const page = code('components/workspace/WorkspaceTiles.tsx');
   const model = code('lib/workspace-tiles.ts');
@@ -279,9 +273,9 @@ test.describe('the page', () => {
     }
     expect(page).not.toMatch(/dataName="lens"|bg-cc-surface-muted shadow-\[inset_0_-2px_0_var\(--cc-ink\)\]/);
     // The three facts stand alike, named by what they are, not by a view.
-    for (const fact of ['steps', 'score', 'decision']) expect(page).toMatch(new RegExp(`cell\\(\\s*'${fact}',`));
+    for (const fact of ['ws.colScore', 'ws.colDecision']) expect(page, fact).toContain(`wt('${fact}')`);
     // The one switch left is tiles or list.
-    expect(page.match(/<Segmented</g) ?? []).toHaveLength(1);
+    expect(page.match(/<Segmented\b/g) ?? []).toHaveLength(1);
     expect(page).toContain('dataName="mode"');
     // The messages of the lens are gone.
     for (const key of ['ws.readAs', 'ws.lens.business', 'ws.lens.it', 'ws.lens.management']) {
@@ -321,27 +315,33 @@ test.describe('the page', () => {
     const card = page.slice(page.indexOf('function ContinueCard('), page.indexOf('export default function WorkspaceTiles('));
     expect(card).toContain('programNextLabel(programNextStep(next.tile))');
     expect(card).not.toMatch(/nextStepOf\(|programNextStep\(tile\)|sortKey/);
-    expect(page).toContain('<ContinueCard next={next} alsoWaiting={alsoWaiting} inShort={inShortFor(next.tile.id)} />');
-    expect(card).toContain('<CcProvenanceChip value="reconstructed" />');
+    expect(page).toContain('<ContinueCard next={next} alsoWaiting={alsoWaiting} inShort={inShortFor(next.tile.id)} onRun={onRun(next.tile)} />');
+    // Every sentence of the engine stands with its lines (3.9.3: the line mark instead of the chip).
+    expect(card).toContain('<LineMark>{sentence.anchor}</LineMark>');
     expect(card).toContain("wt('ws.continue')");
   });
 
-  test('one filled action: the next step', () => {
-    expect(page.match(/variant="primary"/g) ?? []).toHaveLength(1);
-    expect(page).toMatch(/variant="primary"\s+density="cozy"\s+data-ws-next-go/);
+  test('one filled action per card (3.9.3): the page head, a stopped run, the next step, the end; a tile or a row has none', () => {
+    const filled = page.match(/variant(?:="primary"|: 'primary')/g) ?? [];
+    expect(page).toMatch(/variant: 'primary',\s+iconEnd: [^\n]+\s+'data-ws-next-go': ''/);
+    // Head, retry, closing card, and the next step; the choice dialog of "Re-design a program" has its own.
+    expect(filled.length).toBeLessThanOrEqual(5);
+    const tileAction = page.slice(page.indexOf('data-tile-action') - 160, page.indexOf('data-tile-action'));
+    expect(tileAction).not.toContain('primary');
+    expect(code('components/ui393/Programs.tsx')).not.toContain("'primary'");
   });
 
-  test('three sections: Continue where you left off, At a glance, Your programs — and no "launchpad", no "optional"', () => {
-    for (const key of ['ws.continue', 'ws.atAGlance', 'ws.yourPrograms'] as const) expect(page).toContain(`wt('${key}')`);
+  test('the sections: Continue where you left off, All programs, Sharing — and no "launchpad", no "optional"', () => {
+    for (const key of ['ws.continue', 'ws.yourPrograms', 'ws.sharing'] as const) expect(page).toContain(`wt('${key}')`);
     const ws = Object.entries(WORKSPACE_PAGE_MESSAGES).filter(([k]) => k.startsWith('ws.')).map(([, v]) => v).join('\n');
     expect(ws).not.toMatch(/launchpad|optional/i);
   });
 
   test('green only where it is earned: a signed run, a signed delivery', () => {
-    const greens = [...page.matchAll(/text-cc-success|bg-cc-success/g)].length;
-    expect(greens).toBeGreaterThan(0);
-    expect(page).toMatch(/tone === 'signed' \? 'text-cc-success'/);
-    expect(page).toMatch(/m === 'signed'\s*\?\s*'bg-cc-success'/);
+    // The page says a state by its tone, the kit draws it: green is the tone of a signed run and a signed delivery only.
+    const signedStates = page.match(/<Stand tone="ok">\{\w+/g) ?? [];
+    expect(signedStates.sort()).toEqual(['<Stand tone="ok">{wsAnalysedOn', '<Stand tone="ok">{wsDeliveredOn']);
+    expect(page).not.toMatch(/cc-success/);
   });
 });
 

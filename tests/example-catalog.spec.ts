@@ -70,14 +70,14 @@ test('each snippet is described by its own code, and no two read the same', () =
 test('one gallery on every page that offers examples, one card, one action pattern', () => {
   const component = read('components/StarterExamples.tsx');
   // One card markup: exactly one element carries the card's kind.
-  expect(component.match(/data-example-kind=/g)?.length, 'two card markups again').toBe(1);
+  expect(component.match(/'data-example-kind': item\.kind/g)?.length, 'two card markups again').toBe(1);
   expect(component).not.toContain('Start project');
   expect(component).toContain('EXAMPLE_SNIPPETS');
   expect(read('app/(app)/dashboard/LegacyDashboard.tsx')).toContain('<StarterExamples');
-  expect(read('components/workspace/NewProject.tsx')).toContain('<StarterExamples');
-  // The filters live behind "More examples", not in front of the first card.
-  const more = component.indexOf('data-examples-more');
-  expect(component.indexOf('<CcFilterBar')).toBeGreaterThan(more);
+  expect(read('components/workspace/OwnCodeImport.tsx')).toContain('<StarterExamples');
+  // Seven rows need no search and no filter (3.9.3); the short snippets stay behind one fold.
+  expect(component).not.toContain('<CcFilterBar');
+  expect(component).toContain('data-examples-more');
 });
 
 test('the help is a quiet text link, not a second question-mark button', () => {

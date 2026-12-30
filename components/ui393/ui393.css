@@ -142,7 +142,9 @@
     color: var(--cc-brand-deep);
   }
   .u3-btn:disabled,
-  .u3-btn[aria-disabled='true'] {
+  .u3-btn[data-variant]:disabled:hover,
+  .u3-btn[data-variant][aria-disabled='true'],
+  .u3-btn[data-variant][aria-disabled='true']:hover {
     background: var(--cc-surface-muted);
     border-color: var(--cc-line);
     color: var(--cc-ink-muted);
@@ -1381,7 +1383,7 @@
   }
 
   /* ---- explore: pick list, records, statements, score, code, map frame ---- */
-  .u3-pick {
+  .u3-explorelist {
     display: grid;
     gap: 2px;
     max-height: 340px;
@@ -1390,7 +1392,7 @@
     overflow: auto;
     list-style: none;
   }
-  .u3-pick button {
+  .u3-explorelist button {
     width: 100%;
     min-height: 40px;
     padding: 8px 12px;
@@ -1404,20 +1406,20 @@
     text-align: left;
     cursor: pointer;
   }
-  .u3-pick button:hover {
+  .u3-explorelist button:hover {
     background: var(--cc-surface-muted);
   }
-  .u3-pick small {
+  .u3-explorelist small {
     display: block;
     font-size: 13px;
     font-weight: 500;
     color: var(--cc-ink-muted);
   }
-  .u3-pick [aria-current='true'] {
+  .u3-explorelist [aria-current='true'] {
     background: var(--cc-ink);
     color: var(--cc-on-dark);
   }
-  .u3-pick [aria-current='true'] small {
+  .u3-explorelist [aria-current='true'] small {
     color: var(--cc-on-dark);
   }
   .u3-out > [data-analyze-follow] {

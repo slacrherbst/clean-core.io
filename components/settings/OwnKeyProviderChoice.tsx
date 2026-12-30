@@ -1,6 +1,6 @@
 'use client';
 
-import CcRadioGroup from '@/components/cc/RadioGroup';
+import { Hint, PickCards } from '@/components/ui393/Forms';
 import {
   MODEL_KEY_PROVIDERS,
   OWN_CLAUDE_MODEL_NAME,
@@ -38,8 +38,8 @@ export default function OwnKeyProviderChoice({ value, onChange, disabled, savedP
     const unavailable = providerUnavailableReason(p);
     return {
       value: p,
-      label: savedProvider === p ? `${PROVIDER_LABEL[p]} (saved)` : PROVIDER_LABEL[p],
-      help: unavailable ? (
+      title: savedProvider === p ? `${PROVIDER_LABEL[p]} (saved)` : PROVIDER_LABEL[p],
+      text: unavailable ? (
         <span data-own-key-provider-status={p}>{unavailable}</span>
       ) : (
         OPTION_HELP[p]
@@ -49,21 +49,20 @@ export default function OwnKeyProviderChoice({ value, onChange, disabled, savedP
   });
   return (
     <div data-own-key-provider={value}>
-      <CcRadioGroup
+      <PickCards
         legend="Provider of your key"
+        name="own-key-provider"
         options={options}
         value={value}
         onChange={(p) => {
           if (providerUnavailableReason(p) === null) onChange(p);
         }}
         disabled={disabled}
-        help={
-          <>
-            One own key per account: saving a key of the other provider replaces the saved one. With your own key, no step
-            of this account uses the platform key — if your key is missing or refused, the step stops and says so.
-          </>
-        }
       />
+      <Hint>
+        One own key per account: saving a key of the other provider replaces the saved one. With your own key, no step
+        of this account uses the platform key — if your key is missing or refused, the step stops and says so.
+      </Hint>
     </div>
   );
 }

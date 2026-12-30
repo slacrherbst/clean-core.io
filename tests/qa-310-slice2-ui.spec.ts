@@ -40,8 +40,10 @@ test('the recommended home example says in its accessible name that it ran befor
   expect(starterStartLabel({ starterExamplesUsed: {} }, 'ZDEMO', visible)).toBe(visible);
   expect(starterStartLabel({ starterExamplesUsed: { ZDEMO: true } }, 'ZDEMO', visible)).toBe(`${visible} (${STARTER_BADGE_RAN_BEFORE})`);
   const src = read('components/StarterExamples.tsx');
-  const button = src.slice(src.indexOf('onClick={() => start(startHere)}'), src.indexOf('data-home-start-example=""'));
-  expect(button).toContain("aria-label={starterStartLabel(account, rec.name, wt('home.startExample'))}");
+  // 3.9.3: the recommended example is a row like the others, so its button says the same name (`startLabel`), with the
+  // ran-before mark where it applies.
+  const button = src.slice(src.lastIndexOf('<UiButton', src.indexOf('data-home-start-example=')), src.indexOf('data-home-start-example='));
+  expect(button).toContain('label={startLabel(account, name)}');
 });
 
 test('a failure of an earlier own-list subscription does not pass the workspace loading gate', () => {

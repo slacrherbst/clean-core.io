@@ -1,12 +1,7 @@
 'use client';
 
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import Link from 'next/link';
-import { Download, X } from 'lucide-react';
-import CcButton from '@/components/cc/Button';
-import CcCard from '@/components/cc/Card';
-import CcField from '@/components/cc/Field';
-import CcMessageStrip from '@/components/cc/MessageStrip';
+import { Actions, Card, CardTitle, DropField, FieldGap, Hint, LongList, PlainText, Section, SourceList, Strip, TextField, UiButton, WordLink } from '@/components/ui393';
 import TargetEditionChoice, { type TargetEdition } from '@/components/TargetEditionChoice';
 import { readUploadedFile } from '@/lib/own-code-zip';
 import type { OwnCodeFile } from '@/lib/own-code-import';
@@ -20,7 +15,6 @@ import {
   portfolioProgress,
   portfolioReadySummary,
 } from '@/lib/workspace-messages';
-import { cn } from '@/lib/utils';
 
 /**
  * The batch run — roadmap 3.0.21 (1).
@@ -167,186 +161,125 @@ export default function BatchRun({
   }, [state, onChange]);
 
   return (
-    <CcCard title={wt('portfolio.batchTitle')} level={2}>
-      <div className="flex flex-col gap-4" data-portfolio-batch="">
-        <p className="m-0 text-[13px] font-medium text-cc-ink-muted">{wt('portfolio.batchLead')}</p>
-        <p className="m-0 text-[12px] font-medium text-cc-ink-muted" data-portfolio-limits="">
-          {portfolioLimitsLine(PORTFOLIO_BATCH_MAX_PROGRAMS, PORTFOLIO_DAILY_MAX_PROGRAMS)}
-        </p>
-
-        {open ? null : (
-          <>
-            {/* The request of privacy policy section 2, before anything is chosen (legal review of 05.11.2026). */}
-            <div data-portfolio-clean-notice="">
-              <CcMessageStrip state="warning" headline={wt('portfolio.cleanTitle')}>
-                {wt('portfolio.cleanLead')}
-              </CcMessageStrip>
-            </div>
-            <div
+    <Section title={wt('portfolio.batchTitle')} sub={wt('portfolio.batchLead')} data-portfolio-batch="">
+      {open ? null : (
+        <>
+          {/* The request of privacy policy section 2, before anything is chosen (legal review of 05.11.2026). */}
+          <Strip tone="warning" title={wt('portfolio.cleanTitle')} data-portfolio-clean-notice="">
+            {wt('portfolio.cleanLead')}
+          </Strip>
+          <Card pad>
+            <DropField
               data-portfolio-drop=""
-              onDragOver={(e) => e.preventDefault()}
-              onDrop={(e) => {
-                e.preventDefault();
-                if (e.dataTransfer.files) void addFiles(e.dataTransfer.files);
-              }}
-              className="flex flex-col items-center justify-center gap-1 rounded-cc-card border-2 border-dashed border-cc-field-border bg-cc-surface px-4 py-6 text-center"
-            >
-              <Download size={20} aria-hidden={true} className="text-cc-ink" />
-              <span className="text-[14px] font-semibold text-cc-ink">{wt('portfolio.drop')}</span>
-              <span className="mt-2">
-                <CcButton onClick={() => inputRef.current?.click()} data-portfolio-choose="">
+              title={wt('portfolio.drop')}
+              text={<span data-portfolio-limits="">{portfolioLimitsLine(PORTFOLIO_BATCH_MAX_PROGRAMS, PORTFOLIO_DAILY_MAX_PROGRAMS)}</span>}
+              onFiles={(list) => void addFiles(list)}
+              actions={
+                <UiButton onClick={() => inputRef.current?.click()} data-portfolio-choose="">
                   {wt('portfolio.choose')}
-                </CcButton>
-              </span>
-              <input
-                ref={inputRef}
-                type="file"
-                multiple
-                accept=".abap,.txt,.zip"
-                aria-label={wt('portfolio.choose')}
-                className="hidden"
-                data-portfolio-input=""
-                onChange={(e) => {
-                  if (e.target.files) void addFiles(e.target.files);
-                  e.target.value = '';
-                }}
-              />
-            </div>
-            {reading > 0 ? <p role="status" className="m-0 text-[12px] font-medium text-cc-ink-muted">{wt('portfolio.reading')}</p> : null}
+                </UiButton>
+              }
+            />
+            <input
+              ref={inputRef}
+              type="file"
+              multiple
+              accept=".abap,.txt,.zip"
+              aria-label={wt('portfolio.choose')}
+              className="hidden"
+              data-portfolio-input=""
+              onChange={(e) => {
+                if (e.target.files) void addFiles(e.target.files);
+                e.target.value = '';
+              }}
+            />
+            {reading > 0 ? <PlainText role="status">{wt('portfolio.reading')}</PlainText> : null}
 
             {split.programs.length > 0 || split.refused.length > 0 ? (
-              <div className="flex flex-col gap-2">
-                <p className="m-0 text-[13px] font-semibold text-cc-ink" data-portfolio-split="">
-                  {portfolioReadySummary(split.ready.length, notReady.length, split.overLimit.length)}
-                </p>
-                <ul className="m-0 flex max-h-72 list-none flex-col gap-1 overflow-y-auto p-0">
-                  {split.programs.map((p) => (
-                    <li
-                      key={p.name}
-                      data-portfolio-program={p.name}
-                      data-ready={p.ready ? 'yes' : 'no'}
-                      className={cn('flex flex-col gap-0.5 rounded-cc-row border px-3 py-1', p.ready ? 'border-cc-line' : 'border-cc-error-border')}
-                    >
-                      <span className="flex items-center gap-2">
-                        <code className="font-cc-mono text-[12px] text-cc-ink">{p.name}</code>
-                        <span className="ml-auto text-[11px] font-medium text-cc-ink-muted">{p.objects.join(', ')}</span>
-                      </span>
-                      {p.issues.map((issue, i) => (
-                        <span key={i} className="text-[11px] font-medium text-cc-ink-muted">
-                          {ownCodeIssueText(issue)}
-                        </span>
-                      ))}
-                    </li>
-                  ))}
-                  {split.refused.map((f) => (
-                    <li key={`refused-${f.name}`} data-portfolio-refused={f.name} className="flex flex-col gap-0.5 rounded-cc-row border border-cc-line px-3 py-1">
-                      <code className="font-cc-mono text-[12px] text-cc-ink">{f.name}</code>
-                      {f.issues.map((issue, i) => (
-                        <span key={i} className="text-[11px] font-medium text-cc-ink-muted">
-                          {ownCodeIssueText(issue)}
-                        </span>
-                      ))}
-                    </li>
-                  ))}
-                </ul>
-                <div className="flex flex-wrap items-end gap-3">
-                  <div className="min-w-[220px] flex-1">
-                    <CcField label={wt('portfolio.batchName')} help={wt('portfolio.batchNameHelp')}>
-                      {(c) => (
-                        <input
-                          id={c.id}
-                          type="text"
-                          value={name}
-                          maxLength={120}
-                          aria-describedby={c.describedBy}
-                          className={c.className}
-                          data-portfolio-batch-name=""
-                          onChange={(e) => setName(e.target.value)}
-                        />
-                      )}
-                    </CcField>
-                  </div>
-                  <CcButton icon={<X size={14} aria-hidden={true} />} onClick={() => setFiles([])} disabled={busy}>
-                    {wt('portfolio.clear')}
-                  </CcButton>
-                </div>
-                <div className="rounded-cc-card border border-cc-line bg-cc-surface p-3">
+              <FieldGap>
+                <CardTitle>
+                  <span data-portfolio-split="">{portfolioReadySummary(split.ready.length, notReady.length, split.overLimit.length)}</span>
+                </CardTitle>
+                <LongList label={portfolioReadySummary(split.ready.length, notReady.length, split.overLimit.length)}>
+                  <SourceList
+                    items={[
+                      ...split.programs.map((p) => ({
+                        key: p.name,
+                        ok: p.ready,
+                        name: <code>{p.name}</code>,
+                        text: [p.objects.join(', '), ...p.issues.map(ownCodeIssueText)].filter(Boolean).join(' · '),
+                        data: { 'data-portfolio-program': p.name, 'data-ready': p.ready ? 'yes' : 'no' },
+                      })),
+                      ...split.refused.map((f) => ({
+                        key: `refused-${f.name}`,
+                        ok: false,
+                        name: <code>{f.name}</code>,
+                        text: f.issues.map(ownCodeIssueText).join(' · '),
+                        data: { 'data-portfolio-refused': f.name },
+                      })),
+                    ]}
+                  />
+                </LongList>
+                <FieldGap>
+                  <TextField label={wt('portfolio.batchName')} hint={wt('portfolio.batchNameHelp')} type="text" value={name} maxLength={120} data-portfolio-batch-name="" onChange={setName} />
+                </FieldGap>
+                <FieldGap>
                   <TargetEditionChoice value={edition} onChange={setEdition} disabled={busy} release={release} onReleaseChange={setRelease} />
-                </div>
-                <div>
-                  <CcButton
-                    variant="primary"
-                    busy={busy}
-                    disabled={busy || reading > 0 || split.ready.length === 0}
-                    onClick={() => void start()}
-                    data-portfolio-start=""
-                  >
+                </FieldGap>
+                <Actions>
+                  <UiButton variant="primary" busy={busy} disabled={busy || reading > 0 || split.ready.length === 0} onClick={() => void start()} data-portfolio-start="">
                     {busy ? wt('portfolio.starting') : wt('portfolio.start')}
-                  </CcButton>
-                </div>
-              </div>
+                  </UiButton>
+                  <UiButton onClick={() => setFiles([])} disabled={busy}>
+                    {wt('portfolio.clear')}
+                  </UiButton>
+                </Actions>
+              </FieldGap>
             ) : null}
-          </>
-        )}
+          </Card>
+        </>
+      )}
 
-        {error ? (
-          <CcMessageStrip state="error" announce>
-            {error}
-          </CcMessageStrip>
-        ) : null}
+      {error ? <Strip tone="error" announce>{error}</Strip> : null}
 
-        {state ? (
-          <section aria-labelledby="portfolio-progress" className="flex flex-col gap-2" data-portfolio-progress={state.batch.id}>
-            <div className="flex flex-wrap items-center gap-2">
-              <h3 id="portfolio-progress" className="m-0 text-[13px] font-semibold text-cc-ink">
-                {wt('portfolio.progressTitle')} · {state.batch.name}
-              </h3>
-              <span className="text-[12px] font-medium text-cc-ink" role="status" data-portfolio-progress-line="">
-                {portfolioProgress(state.progress)}
-              </span>
-              <span className="ml-auto flex gap-2">
-                {open ? (
-                  <CcButton density="compact" onClick={() => void cancel()} data-portfolio-cancel="">
-                    {wt('portfolio.cancel')}
-                  </CcButton>
-                ) : (
-                  <CcButton density="compact" variant="ghost" onClick={() => void remove()} data-portfolio-remove="">
-                    {wt('portfolio.removeRecord')}
-                  </CcButton>
-                )}
-              </span>
-            </div>
-            {incomplete ? (
-              <CcMessageStrip state="warning">{wt('portfolio.uploadIncomplete')}</CcMessageStrip>
-            ) : null}
-            {open ? <p className="m-0 text-[12px] font-medium text-cc-ink-muted">{wt('portfolio.progressLead')}</p> : null}
-            {open ? <p className="m-0 text-[12px] font-medium text-cc-ink-muted">{wt('portfolio.cancelConfirm')}</p> : null}
-            <ul className="m-0 flex max-h-96 list-none flex-col gap-1 overflow-y-auto p-0">
-              {state.items.map((item) => (
-                <li
-                  key={item.id}
-                  data-portfolio-item={item.name}
-                  data-status={item.status}
-                  className="flex flex-col gap-0.5 rounded-cc-row border border-cc-line px-3 py-1"
-                >
-                  <span className="flex items-center gap-2">
-                    <code className="font-cc-mono text-[12px] text-cc-ink">{item.name}</code>
-                    <span className="text-[11px] font-semibold uppercase tracking-[0.06em] text-cc-ink-muted">{wt(STATUS_WORD[item.status])}</span>
-                    {item.projectId ? (
-                      <Link href={`/project/${item.projectId}`} className="ml-auto text-[12px] font-semibold text-cc-brand-strong underline underline-offset-2">
-                        {wt('portfolio.openProject')}
-                      </Link>
-                    ) : null}
-                  </span>
-                  {item.reason ? <span className="text-[12px] font-medium text-cc-error">{item.reason}</span> : null}
-                </li>
-              ))}
-            </ul>
-          </section>
-        ) : (
-          <p className="m-0 text-[12px] font-medium text-cc-ink-muted">{wt('portfolio.noBatch')}</p>
-        )}
-      </div>
-    </CcCard>
+      {state ? (
+        <Card pad data-portfolio-progress={state.batch.id}>
+          <CardTitle>
+            {wt('portfolio.progressTitle')} · {state.batch.name}
+          </CardTitle>
+          <PlainText role="status">
+            <span data-portfolio-progress-line="">{portfolioProgress(state.progress)}</span>
+          </PlainText>
+          {incomplete ? <Strip tone="warning">{wt('portfolio.uploadIncomplete')}</Strip> : null}
+          {open ? <Hint>{wt('portfolio.progressLead')}</Hint> : null}
+          {open ? <Hint>{wt('portfolio.cancelConfirm')}</Hint> : null}
+          <LongList label={wt('portfolio.progressTitle')}>
+            <SourceList
+              items={state.items.map((item) => ({
+                key: item.id,
+                ok: !item.reason,
+                name: <code>{item.name}</code>,
+                text: [wt(STATUS_WORD[item.status]), item.reason].filter(Boolean).join(' · '),
+                side: item.projectId ? <WordLink href={`/project/${item.projectId}`}>{wt('portfolio.openProject')}</WordLink> : null,
+                data: { 'data-portfolio-item': item.name, 'data-status': item.status },
+              }))}
+            />
+          </LongList>
+          <Actions>
+            {open ? (
+              <UiButton onClick={() => void cancel()} data-portfolio-cancel="">
+                {wt('portfolio.cancel')}
+              </UiButton>
+            ) : (
+              <UiButton onClick={() => void remove()} data-portfolio-remove="">
+                {wt('portfolio.removeRecord')}
+              </UiButton>
+            )}
+          </Actions>
+        </Card>
+      ) : (
+        <Hint>{wt('portfolio.noBatch')}</Hint>
+      )}
+    </Section>
   );
 }

@@ -16,34 +16,6 @@
     color: var(--cc-accent);
   }
 
-  /* ---- one answer of several, in one frame ---- */
-  .u3-segs {
-    display: flex;
-    flex-wrap: wrap;
-    border: 1px solid var(--cc-field-border);
-    border-radius: var(--cc-radius-row);
-    padding: 2px;
-    background: var(--cc-surface);
-  }
-  .u3-segs > button {
-    flex: 1 0 auto;
-    min-height: 36px;
-    border: 0;
-    border-radius: 6px;
-    padding: 4px 12px;
-    background: none;
-    color: var(--cc-ink-muted);
-    font-size: 13px;
-    font-weight: 600;
-    cursor: pointer;
-  }
-  .u3-segs > button:hover {
-    color: var(--cc-ink);
-  }
-  .u3-segs > button[aria-pressed='true'] {
-    background: var(--cc-ink);
-    color: var(--cc-on-dark);
-  }
 
   /* ---- parts in a chain ---- */
   .u3-chain {
@@ -405,7 +377,7 @@
     border-top: 1px solid var(--cc-line);
     padding: 16px 26px;
   }
-  .u3-bench-foot > .u3-check {
+  .u3-bench-foot > .u3-tick {
     display: flex;
     align-items: center;
     gap: 8px;
@@ -432,27 +404,27 @@
     font-weight: 600;
     letter-spacing: 0;
   }
-  .u3-meter {
+  .u3-donebar {
     display: flex;
     flex: 1 1 260px;
     gap: 3px;
   }
-  .u3-meter > i {
+  .u3-donebar > i {
     flex: 1;
     height: 12px;
     border-radius: 3px;
     background: var(--cc-surface);
     box-shadow: inset 0 0 0 1px var(--cc-accent-line);
   }
-  .u3-meter > i[data-tone='ok'] {
+  .u3-donebar > i[data-tone='ok'] {
     background: var(--cc-accent);
     box-shadow: none;
   }
-  .u3-meter > i[data-tone='bad'] {
+  .u3-donebar > i[data-tone='bad'] {
     background: var(--cc-error);
     box-shadow: none;
   }
-  .u3-meter > i[data-share] {
+  .u3-donebar > i[data-share] {
     background: linear-gradient(to right, var(--cc-accent) var(--u3-share), var(--cc-surface) var(--u3-share));
   }
 
@@ -517,7 +489,7 @@
     line-height: 1.45;
     overflow-wrap: anywhere;
   }
-  .u3-hint {
+  .u3-case-hint {
     margin: 12px 0 0;
     border-left: 3px solid var(--cc-accent);
     border-radius: 0 8px 8px 0;
@@ -526,7 +498,7 @@
     color: var(--cc-ink-body);
     font-size: 14px;
   }
-  .u3-hint b,
+  .u3-case-hint b,
   .u3-note b {
     color: var(--cc-ink);
   }
@@ -864,8 +836,7 @@
     color: var(--cc-ink);
     font-weight: 700;
   }
-  .u3-foldtable .u3-row a,
-  .u3-inlink {
+  .u3-foldtable .u3-row a {
     color: var(--cc-accent-deep);
     font-weight: 600;
     text-decoration: underline;
@@ -1109,15 +1080,14 @@
     .u3-bench-foot > .u3-btn {
       width: 100%;
     }
-    .u3-bench-foot > .u3-check {
+    .u3-bench-foot > .u3-tick {
       min-height: 44px;
       margin-left: 0;
     }
-    .u3-segs > button,
     .u3-plist button {
       min-height: 44px;
     }
-    .u3-meter {
+    .u3-donebar {
       flex-basis: 100%;
     }
     .u3-case,

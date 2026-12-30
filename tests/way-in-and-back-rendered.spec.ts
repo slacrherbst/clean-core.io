@@ -175,28 +175,18 @@ test('(8) a tab whose build the server no longer runs says so when it comes back
   expect(loads, 'the tab reloaded by itself').toEqual([]);
 });
 
-test('(12) the start names the target as one line, and the own-code footer follows the edition chosen', async ({ page }) => {
+test('(12) the start asks for the target with Private preselected, and the own-code footer follows the edition chosen', async ({ page }) => {
   test.setTimeout(180 * 1000);
-  // 3.3.0 (ADR-123): the doors stand in My workspace's list mode (the home list of 3.2.0); tiles are the default.
-  await page.addInitScript(() => {
-    try {
-      window.localStorage.setItem('cc.workspace.mode', 'list');
-    } catch {
-      /* storage refused: the tiles stand */
-    }
-  });
   await signInViaLanding(page, OWNER, PASSWORD);
   await page.goto('/dashboard', { waitUntil: 'domcontentloaded' });
-  // This account has a project, so its home is the list. Since AB-14b the example
-  // start no longer stands under the list but behind the examples door ("The demo
-  // and the examples are two doors below the list", CHANGELOG [Unreleased], Home
-  // page v2 part 2), which opens the start of a new analysis on its examples.
-  const door = page.locator('[data-cc-workspace] [data-home-door="examples"] a');
-  await expect(door).toBeVisible({ timeout: 90000 });
-  await door.click();
+  // This account has a project, so the page opens on its programs. The start of a new analysis is one press away.
+  const add = page.locator('[data-cc-workspace] [data-ws-analyse-another]');
+  await expect(add).toBeVisible({ timeout: 90000 });
+  await add.click();
   await page.waitForURL(/\/admin\/new-project/, { timeout: 60000 });
-  const line = page.locator('[data-new-project-examples] [data-target-edition-line]');
-  await expect(line).toHaveText(/Assessed against SAP Cloud ERP Private · Change/, { timeout: 90000 });
+  const target = page.locator('[data-cc-own-code] [data-target-edition-choice]');
+  await expect(target).toHaveAttribute('data-target-edition', 'private', { timeout: 90000 });
+  await expect(target.locator('[data-selected="true"]')).toContainText('SAP Cloud ERP Private');
 
   await page.goto('/admin/new-project/upload', { waitUntil: 'domcontentloaded' });
   await expect(page.locator('[data-cc-own-code]')).toBeVisible({ timeout: 60000 });
@@ -207,7 +197,6 @@ test('(12) the start names the target as one line, and the own-code footer follo
   if (await ack.count()) await ack.check();
   const next = page.locator('[data-own-code-start-next]');
   await expect(next).toContainText('assessed against SAP Cloud ERP Private', { timeout: 30000 });
-  await page.locator('[data-cc-own-code] [data-target-edition-change]').click();
   await page.locator('[data-cc-own-code] [data-target-edition-option="public"]').click();
   await expect(next).toContainText('assessed against SAP S/4HANA Cloud Public Edition');
   await expect(next).not.toContainText('SAP Cloud ERP Private');

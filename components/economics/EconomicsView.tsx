@@ -184,8 +184,9 @@ export default function EconomicsView(p: EconomicsViewProps) {
         ) : null}
       </div>
       <div>
-        <SelectField
+        <SelectField<string>
           label="Currency"
+          showLabel
           data-cost-field="currency"
           value={otherOpen ? OTHER : cur}
           options={[

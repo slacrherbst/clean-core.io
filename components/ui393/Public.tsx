@@ -41,7 +41,7 @@ export function ForItFold({ title, children }: { title: string; children: React.
           </span>
         }
       >
-        <div className="u3-prose">{children}</div>
+        <div className="u3-foldtext">{children}</div>
       </Fold>
     </FoldList>
   );
@@ -50,11 +50,6 @@ export function ForItFold({ title, children }: { title: string; children: React.
 /** The ways on from a section, in one row under it. */
 export function LinkRow({ children }: { children: React.ReactNode }) {
   return <p className="u3-linkrow">{children}</p>;
-}
-
-/** The program line of a statement where there is no source to open: the same chip as in the tools, not a button. */
-export function LineMark({ line }: { line: number | string }) {
-  return <span className="u3-line">L{line}</span>;
 }
 
 const LEVEL_TONE = { A: 'info', B: 'neutral', C: 'warning', D: 'error' } as const;
