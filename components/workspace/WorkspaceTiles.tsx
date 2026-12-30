@@ -417,14 +417,17 @@ export default function WorkspaceTiles(props: WorkspaceTilesProps) {
         sub={wsWelcomeBack(profile?.firstName)}
         actions={
           <>
-            <UiButton
-              variant="secondary"
-              icon={<PenTool size={20} aria-hidden={true} />}
-              onClick={redesignProgram}
-              data-ws-redesign-program=""
-            >
-              {wt('ws.redesignProgram')}
-            </UiButton>
+            {/* Without the list nobody can say which program: the dialog would name none that exists. */}
+            {unreadable && tiles.length === 0 ? null : (
+              <UiButton
+                variant="secondary"
+                icon={<PenTool size={20} aria-hidden={true} />}
+                onClick={redesignProgram}
+                data-ws-redesign-program=""
+              >
+                {wt('ws.redesignProgram')}
+              </UiButton>
+            )}
             <UiButton variant="primary" href={ADD_PROGRAM_HREF} icon={<Plus size={20} aria-hidden={true} />} data-ws-analyse-another="">
               {wt('ws.analyseAnother')}
             </UiButton>

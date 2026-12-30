@@ -538,25 +538,23 @@ test.describe('"New project" explains before it starts', () => {
 
     // An example: free the first time, said in one line, and the whole rule
     // one click away (owner feedback 01.10.2026: the long footnote overwhelmed).
-    const cost = page.locator('[data-new-project-examples] [data-examples-cost]');
-    await expect(cost).toContainText('Free the first time for each example');
-    await cost.getByRole('button', { name: 'How runs are counted' }).click();
+    await page.click('[data-start-choice="example"]');
+    const examples = page.locator('[data-new-project-examples]');
+    await expect(examples).toContainText('Free the first time for each');
+    const cost = examples.locator('[data-examples-cost]');
+    await cost.locator('summary').filter({ hasText: 'How runs are counted' }).click();
     await expect(cost).toContainText('examples don’t use your analysis runs the first time');
-    expect(
-      await page.locator('[data-new-project-examples] [data-testid="starter-example-free"]').evaluateAll((els) =>
-        [...new Set(els.map((el) => (el.textContent || '').trim()))],
-      ),
-    ).toEqual([STARTER_BADGE_FREE]);
+    // Said once over all rows; a row says something only when that one would use a run.
+    await expect(examples.locator('[data-example-card]').first()).toBeVisible();
+    await expect(examples.locator('[data-testid="starter-example-ran-before"]')).toHaveCount(0);
 
     // Own code: the quota sentence out of `lib/run-cost.ts`, with the number —
     // the consent text `startRun.freePlatformKey`, never a word about costs
     // (legal review 06.11.2026).
-    await page.click('[data-start-choice="own-code"]');
-    const quota = page.locator('[data-new-project-quota="own-code"]');
+    await page.click('[data-start-choice="file"]');
+    const quota = page.locator('[data-own-code-cost]');
     await expect(quota).toContainText('Free. This run uses one of your 5 analyses;');
     await expect(quota).not.toContainText(/cost/i);
-    await expect(page.locator('[data-new-project-start="own-code"]')).toContainText(
-      'Continue to upload',
-    );
+    await expect(page.locator('[data-own-code-start]')).toHaveText('Start analysis');
   });
 });

@@ -12,7 +12,7 @@ import { safeReturnPath, signInLinkFor, signUpLinkFor } from '../lib/return-path
 import { invitationLinkPath } from '../lib/invitations';
 import { ownDomainVerifyEmailLink, withReturnPath } from '../lib/auth-action-link';
 import { stageErrorCopy } from '../lib/stage-error';
-import { ownCodeStartNext, wt } from '../lib/workspace-messages';
+import { ownCodeStartNext } from '../lib/workspace-messages';
 import { CLOUD_ERP_PRIVATE } from '../lib/sap-naming';
 import {
   isOtherBuild,

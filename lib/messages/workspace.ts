@@ -291,26 +291,18 @@ export const WORKSPACE_PAGE_MESSAGES = {
   'ws.tile.example': 'Example',
   'ws.tile.analyse': 'Analyze',
   'ws.tile.redesign': 'Re-design',
-  'ws.fact.steps': 'Process map',
   'ws.fact.score': 'Clean core',
-  'ws.fact.confirmed': 'Confirmed decision',
-  'ws.fact.proposed': 'Proposed decision',
   'ws.fact.pending': 'Pending',
   'ws.fact.noDecision': 'Not decided',
   'ws.an.stale': 'Code changed since the analysis',
   'ws.an.notAnalysed': 'Not analyzed yet',
   'ws.an.noCode': 'No code uploaded yet',
-  'ws.an.open': 'Open the analysis',
   'ws.an.rerun': 'Run the analysis again',
   'ws.an.run': 'Run the analysis',
   'ws.an.addCode': 'Add the code',
-  'ws.an.redesignWaits': 'Re-design waits for it',
   'ws.rd.waits': 'Waits for the analysis',
-  'ws.rd.afterRun': 'After the new run',
-  'ws.rd.notStarted': 'Not started',
   'ws.rd.startsInDesign': 'Starts with the decision',
   'ws.rd.start': 'Re-design this program',
-  'ws.rd.nothingBuilt': 'Nothing is built',
   'ws.rd.openDecision': 'Open the decision',
   'ws.rd.openDelivery': 'Open the delivery',
   'ws.sharing': 'Sharing',
@@ -335,9 +327,6 @@ export const WORKSPACE_PAGE_MESSAGES = {
   'myWorkspace.reading': 'reading…',
   'myWorkspace.levelsNone': 'no levels',
   'myWorkspace.rulesNotCounted': 'not counted',
-  'myWorkspace.openProject': 'Open project',
-  'myWorkspace.openLabel': 'Open project',
-  'myWorkspace.actionsLabel': 'Actions',
   'myWorkspace.moreActions': 'More actions for',
   'myWorkspace.invite': 'Invite to read…',
   'myWorkspace.duplicate': 'Duplicate',
@@ -356,9 +345,6 @@ export const WORKSPACE_PAGE_MESSAGES = {
   'myWorkspace.exampleHeadline': 'Example project — fictitious code.',
   'myWorkspace.exampleBody':
     'The findings and any signature are real engine output on a program written for demonstration.',
-  'myWorkspace.sharingTitle': 'Sharing',
-  'myWorkspace.sharingLead':
-    'Read access by invitation only: one link, bound to one confirmed e-mail address, with an expiry. There are no public links.',
   'myWorkspace.sharedWithYouTitle': 'Shared with you',
   'myWorkspace.sharedWithYouEmpty': 'Nobody has shared a project with you yet.',
   'myWorkspace.sharedWithYouNote':
@@ -546,11 +532,6 @@ export function wsInvitationsSent(open: number | null): string {
 /** The facts cell of a tile: "94 steps". */
 export function wsSteps(n: number): string {
   return `${n} ${n === 1 ? 'step' : 'steps'}`;
-}
-
-/** The Analyse card and the start tile: what is left. */
-export function wsQuotaLine(runsLeft: string): string {
-  return `${runsLeft} · the same code again is free`;
 }
 
 /** What a screen reader hears for a program's map thumbnail. */
