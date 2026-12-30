@@ -3,6 +3,7 @@ import type { ParsedSource } from '../engine4/parsed-source';
 import type { Statement } from '../engine4/statements';
 import { baseName, lookup } from '../engine4/symbols';
 import { assignmentOf, closes, constantOf, unitsOf, type Known, type Unit } from './deciding-conditions';
+import { runOrder } from './run-order';
 import type { SourceRange } from './statement-reader';
 
 /**
@@ -17,6 +18,8 @@ import type { SourceRange } from './statement-reader';
  * A row whose value comes from data, and a table something else also fills (`SELECT … INTO TABLE`, a call), leaves the
  * range *open*: what it includes is not known. What it excludes (sign `E`) still holds, for an excluding row takes
  * records out whatever the other rows are. The rows of a `SELECT-OPTIONS` are the user's and are not read here.
+ * What another routine writes counts where the calls show that it runs before the read (`run-order.ts`); where they do
+ * not, the range is open.
  */
 
 export interface RangeRow {
@@ -225,12 +228,13 @@ export function filledRanges(parsed: ParsedSource, known: Known): (name: string,
     });
   }
 
+  const before = runOrder(parsed, known.table);
   return (name, at) => {
     const all = events.get(keyOf(name, at));
     if (!all || lookup(known.table, bare(name), at)?.kind === 'selectOption') return null;
     const routine = known.table.routineScope[at];
     const local = all.filter((e) => known.table.routineScope[e.at] === routine && e.at < at);
-    // What other routines fill was filled before; then the statements of the own routine, in their order.
+    // What other routines filled before the read; then the statements of the own routine, in their order.
     const others = new Map<string | null, Event[]>();
     for (const e of all) {
       const where = known.table.routineScope[e.at];
@@ -239,8 +243,10 @@ export function filledRanges(parsed: ParsedSource, known: Known): (name: string,
     const fold = (start: FilledRange, of: readonly Event[]): FilledRange => of.reduce<FilledRange>((state, e) => (
       e.kind === 'reset' ? { rows: [], open: false } : e.kind === 'open' ? { ...state, open: true } : { ...state, rows: [...state.rows, e.row] }
     ), start);
-    const before = [...others.values()].map((of) => fold({ rows: [], open: false }, of));
-    const filled = fold({ rows: before.flatMap((f) => f.rows), open: before.some((f) => f.open) }, local);
+    const elsewhere = [...others.values()].map((of) => (
+      of.every((e) => before(e.at, at)) ? fold({ rows: [], open: false }, of) : { rows: [], open: true }
+    ));
+    const filled = fold({ rows: elsewhere.flatMap((f) => f.rows), open: elsewhere.some((f) => f.open) }, local);
     return filled.rows.length ? filled : null;
   };
 }

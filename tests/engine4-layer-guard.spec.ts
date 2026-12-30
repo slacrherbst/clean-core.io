@@ -182,6 +182,15 @@ const RANGES_EXCEPTION = {
 };
 
 /**
+ * Engine 3.9.1: the order two statements run in across routines, read from the blocks, calls and symbols, and the names
+ * that steer the run instead of grading a case, one list for both process maps. Exactly these files, exactly these modules.
+ */
+const READS_391_EXCEPTIONS = new Map([
+  [path.join('lib', 'abap', 'run-order.ts'), new Set(['../engine4/blocks', '../engine4/calls', '../engine4/statements', '../engine4/symbols'])],
+  [path.join('lib', 'abap', 'skeleton', 'effects.ts'), new Set(['../../engine4/process-lookups'])],
+]);
+
+/**
  * Engine 3.9.1 (`engineReads391Apply`): the things worth talking about, read from the statements, blocks, calls and symbols of
  * the strand. One door per family of detectors: exactly these two files, exactly these modules.
  */
@@ -193,7 +202,7 @@ const TALKING_POINTS_EXCEPTIONS = new Map([
   ],
 ]);
 
-test('nothing in the product imports lib/engine4, except the parse-once reader (ADR-133), the class gap (ADR-141), the switch of engine 3.6.0, and the statement inventory and the deciding conditions and the two reachability adapters of 3.9.0 (ADR-151), and the filled ranges of 3.9.1', () => {
+test('nothing in the product imports lib/engine4, except the parse-once reader (ADR-133), the class gap (ADR-141), the switch of engine 3.6.0, and the statement inventory and the deciding conditions and the two reachability adapters of 3.9.0 (ADR-151), and the filled ranges, the run order and the steering names of 3.9.1', () => {
   const bad: string[] = [];
   let constructsSeen = false;
   let rulesSeen = false;
@@ -202,6 +211,7 @@ test('nothing in the product imports lib/engine4, except the parse-once reader (
   let referencesSeen = false;
   let switchSeen = false;
   const reads390Seen = new Set<string>();
+  const reads391Seen = new Map([...READS_391_EXCEPTIONS.keys()].map((k) => [k, new Set<string>()]));
   const pointsSeen = new Map([...TALKING_POINTS_EXCEPTIONS.keys()].map((k) => [k, new Set<string>()]));
   for (const dir of ['app', 'components', 'hooks', 'lib']) {
     for (const file of walk(path.join(ROOT, dir))) {
@@ -215,6 +225,7 @@ test('nothing in the product imports lib/engine4, except the parse-once reader (
         else if (rel === RULES_EXCEPTION.file && RULES_EXCEPTION.specs.has(spec)) rulesSeen = true;
         else if (rel === RANGES_EXCEPTION.file && RANGES_EXCEPTION.specs.has(spec)) rangesSeen.add(spec);
         else if (READS_390_EXCEPTIONS.get(rel)?.has(spec)) reads390Seen.add(rel);
+        else if (READS_391_EXCEPTIONS.get(rel)?.has(spec)) reads391Seen.get(rel)!.add(spec);
         else if (TALKING_POINTS_EXCEPTIONS.get(rel)?.has(spec)) pointsSeen.get(rel)!.add(spec);
         else bad.push(`${rel} → ${spec}`);
       }
@@ -222,6 +233,7 @@ test('nothing in the product imports lib/engine4, except the parse-once reader (
   }
   expect(bad).toEqual([]);
   for (const [file, specs] of TALKING_POINTS_EXCEPTIONS) expect([...pointsSeen.get(file)!].sort(), file).toEqual([...specs].sort());
+  for (const [file, specs] of READS_391_EXCEPTIONS) expect([...reads391Seen.get(file)!].sort(), file).toEqual([...specs].sort());
   expect(exceptionSeen).toBe(true);
   expect(referencesSeen).toBe(true);
   expect(switchSeen).toBe(true);
@@ -236,7 +248,7 @@ test('a module the product reads does not call itself inert or unread in its hea
   // could take as a reason to skip them.
   // Every module they reach at run time is on the product path too (QA 88ca06da5ca3).
   const seen = new Set<string>();
-  const queue = [PARSE_ONCE_EXCEPTION.spec, REFERENCES_EXCEPTION.spec, ...SWITCH_EXCEPTION.specs, ...CONSTRUCTS_EXCEPTION.specs, ...RULES_EXCEPTION.specs, ...[...READS_390_EXCEPTIONS.values(), ...TALKING_POINTS_EXCEPTIONS.values()].flatMap((s) => [...s])].map((s) => path.join(ENGINE4, `${path.basename(s)}.ts`));
+  const queue = [PARSE_ONCE_EXCEPTION.spec, REFERENCES_EXCEPTION.spec, ...SWITCH_EXCEPTION.specs, ...CONSTRUCTS_EXCEPTION.specs, ...RULES_EXCEPTION.specs, ...[...READS_390_EXCEPTIONS.values(), ...READS_391_EXCEPTIONS.values(), ...TALKING_POINTS_EXCEPTIONS.values()].flatMap((s) => [...s])].map((s) => path.join(ENGINE4, `${path.basename(s)}.ts`));
   while (queue.length) {
     const file = queue.shift()!;
     if (seen.has(file)) continue;
