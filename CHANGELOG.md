@@ -5,6 +5,27 @@ All notable changes to the Clean-Core.io platform are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [v3.9.2] — 2026-12-30
+
+Engine 6. It finds more of the problems and rules a program holds, says why a decision is made, names points worth a conversation, and says whether SAP standard has a function for the task. New runs only: a signed run of an earlier engine keeps its findings, score, rules, route and contract. The figures are measured on programs the engine had not seen.
+
+### Added
+
+- **Could SAP standard already do this?** The engine names SAP standard functions that fit the task of the program, each with the lines that show the task, the source we know it from and what to check in your system. Of 37 main tasks it names the function for 20; 88 of 100 functions named are right. Where it knows none, it says so. Whether a function fits, is licensed and is set up is for you to check.
+- **More points worth a conversation**, each with its proof in the code: 48 of 100 expected ones, 30 in v3.9.1. The pages show them with v3.9.3.
+- The delivery package opens with a first page: what is done, what is open, and what is for you to test or decide. The answer on SAP standard stands below it.
+
+### Changed — what the engine reads
+
+- A finding marks the whole statement, also where it runs over several lines. 91 of 100 expected problem fields carry a finding; it was 85.
+- Findings also cover IDoc functions, field exits, output control, own lock objects and names chosen at run time.
+- The rule register names the record a program asks for and the period an own setting is valid in. Constants that are only passed on are no rules.
+
+### Changed — business wording
+
+- A decision says why it is made where the program says so, for example "Release indicator set (requisition is blocked for release)?". A message that only repeats the question is left out.
+- Quotations, contracts and more business objects are called by their names.
+
 ## [v3.9.1] — 2026-12-30
 
 What the engine reads became more complete, and the pages name it more clearly. New runs only: a signed run of an earlier engine keeps its findings, score, rules, route and contract.
