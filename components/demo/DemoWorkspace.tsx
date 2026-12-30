@@ -180,6 +180,7 @@ export default function DemoWorkspace({
         stage={stage}
         tools={{ steps: demo.rail, base: '/demo' }}
         projectName={demo.title}
+        opening={(stage === 'design' && sub !== 'requirements') || stage === 'documentation'}
         title={sub === 'requirements' ? 'Requirements specification' : undefined}
         eyebrow={
           <>
@@ -206,7 +207,7 @@ export default function DemoWorkspace({
           <DemoAnalyzeManagement demo={demo} source={management.source} itFindings={management.itFindings} />
         )}
         {stage === 'design' && sub === 'requirements' && <DemoRequirements demo={demo} data={design} />}
-        {stage === 'design' && sub !== 'requirements' && <Design demo={demo} data={design} state={state} patch={patch} />}
+        {stage === 'design' && sub !== 'requirements' && <DemoDesign demo={demo} data={design} economics={state.economics} />}
         {stage === 'transformation' && <Transformation demo={demo} />}
         {stage === 'documentation' && <Documentation demo={demo} source={source} />}
         {stage === 'testing' && <DemoTesting demo={demo} />}
@@ -272,28 +273,6 @@ function ModelHalfNotice({ what }: { what: string }) {
       {what} comes from a model in a real run. The demo calls none and never fakes one; what you see above is the
       engine&apos;s, with its line numbers.
     </CcMessageStrip>
-  );
-}
-
-function Design({
-  demo,
-  data,
-  state,
-  patch,
-}: {
-  demo: DemoProject;
-  data: DemoDesignData | null;
-  state: DemoState;
-  patch: (n: Partial<DemoState>) => void;
-}) {
-  // The tool a real project's Design stage is (owner direction B, canvas first).
-  return (
-    <DemoDesign
-      demo={demo}
-      data={data}
-      confirmed={state.targetConfirmed}
-      onConfirm={(targetConfirmed) => patch({ targetConfirmed })}
-    />
   );
 }
 
