@@ -293,7 +293,10 @@ function decides(known: Known, test: Test, at: number, divided: ReadonlySet<stri
   // A zero tested before a division by the same field keeps the program from failing, no more.
   if (divided.has(subject.up)) return false;
   // Above or below zero is a statement about an amount; empty or not, on or off, about the program's own mark.
-  return !(isOwnVariable(known, subject.up, at) && !(zero(value) && ORDERING.test(op)));
+  if (!isOwnVariable(known, subject.up, at)) return true;
+  if (!zero(value)) return false;
+  // From 3.9.1 an amount the program worked out counts when it is asked for zero too (`IF lv_sum <> 0.`): debit and credit differ.
+  return ORDERING.test(op) || (known.reads391 && !REPORTED.test(lastPart(subject.up)) && !/^['`]0{8}['`]$/.test(value!.text));
 }
 
 /**
@@ -320,7 +323,7 @@ function divisorsAfter(parsed: ParsedSource, s: Statement, wholeRoutine = false)
 const ROUTINE_EDGE = /^(?:Form|EndForm|Method|EndMethod|Function|EndFunction|Module|EndModule)$/;
 
 /** A return code or a message of SAP: what a call reported, not a value somebody decided. */
-const REPORTED = /(?:^|_)(?:SUBRC|RC|RETCODE|RETURN_CODE|MSG|MSGID|MSGNO|MSGTY|MSGTYP|MSGV\d|SIGN|OPTION)$/;
+const REPORTED = /(?:^|_)(?:SUBRC|RC|RETCO|RETCODE|RETURN_CODE|MSG|MSGID|MSGNO|MSGTY|MSGTYP|MSGV\d|SIGN|OPTION)$/;
 
 /**
  * Does the branch of this test give a field a fixed value written in the code (3.9.1)? Then the test decides that
@@ -778,9 +781,12 @@ export function decidingReading(parsed: ParsedSource, engineVersion: string | nu
         const before = asked ? `${bare(parsed.source.slice(asked.tokens[0].offset, s.tokens[0].offset))}|` : '';
         if (meaning) meanings.set(meaningKey(s.start.row, textOf(units.slice(1), parsed.source)), before + meaning);
       }
-      const divided = divisorsAfter(parsed, s);
+      // A branch that leaves the routine guards everything after it.
+      const leaves = reads391 && /^(?:Return|Exit)$/.test(list[s.index + 1]?.kind ?? '');
+      const divided = divisorsAfter(parsed, s, leaves);
       const tests = testsOf(units.slice(1));
-      const first = tests.find((t) => decides(known, t, s.index, divided))
+      const plainOne = reads391 && units.slice(1).some((u) => u.kind === 'name' && raisedToOne(parsed, s, u.up));
+      const first = (plainOne ? undefined : tests.find((t) => decides(known, t, s.index, divided)))
         ?? (reads391 && s.kind !== 'Check' ? settling(parsed, known, s, tests, divided) : undefined);
       add(s, s.kind === 'If' ? 'if' : s.kind === 'ElseIf' ? 'elseif' : 'check', units.slice(1), first ? [first] : []);
       continue;
