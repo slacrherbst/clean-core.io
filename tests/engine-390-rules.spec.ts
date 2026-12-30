@@ -64,6 +64,13 @@ test.describe('a condition without a fixed number is a rule', () => {
     });
   }
 
+  test('stays out: a switch that is a constant; the same test on the user\'s choice is a rule', () => {
+    const body = (name: string) => program(`IF ${name} <> 'X'.\n  PERFORM hold.\nENDIF.\nFORM hold.\n  WRITE 'x'.\nENDFORM.`,
+      'CONSTANTS gc_live TYPE c VALUE space.');
+    expect(labels(body('gc_live'))).toEqual([]);
+    expect(labels(body('p_post'))).toEqual(["p_post <> 'X'"]);
+  });
+
   test('a zero in front of the division it protects stays out, the same test without a division is a rule', () => {
     expect(labels(program('IF gs_ekpo-menge <> 0.\n  gv_qty = gs_ekbe-menge / gs_ekpo-menge.\nENDIF.'))).toEqual([]);
     expect(labels(program('IF gs_ekpo-menge <> 0.\n  PERFORM hold.\nENDIF.\nFORM hold.\nENDFORM.'))).toEqual(['gs_ekpo-menge <> 0']);
@@ -168,6 +175,16 @@ test.describe('what the readers of the register say', () => {
     expect(texts.find((t) => t.includes('without a fixed value'))).toMatch(/: .+; .+\.$/);
     expect(texts.find((t) => t.startsWith('The program reads only records where'))).toBe('The program reads only records where the plant is 1000.');
     expect(explained.questions.flatMap((q) => q.ruleIds).sort()).toEqual([...explained.baskets.business].sort());
+  });
+
+  test('the values of a list are one comparison: they hide no unread one, and no record has to hold them all', () => {
+    const scenariosOf = (where: string) => deriveCounterCheckScenariosFrom(
+      read(program(`SELECT * FROM ekpo INTO TABLE gt_ekpo WHERE ${where}.`)).set).scenarios.map((s) => [s.combination, s.blocked?.reason ?? null]);
+    expect(scenariosOf("pstyp IN ('0','3') AND werks = '1000'")).toEqual([['as-written', null], ['as-written', null]]);
+    expect(scenariosOf("pstyp IN ('0','3')")).toEqual([['any', null], ['all', null]]);
+    expect(scenariosOf("ebeln = ekko-ebeln AND pstyp IN ('0','3')")).toEqual([['as-written', 'condition-partly-read'], ['as-written', 'condition-partly-read']]);
+    // The counter-example: two fields with one value each still have to hold together.
+    expect(scenariosOf("pstyp = '3' AND werks = '1000'")).toEqual([['all', null], ['any', null]]);
   });
 
   test('a scenario without a value names the condition, a filter becomes a requirement on the records', () => {

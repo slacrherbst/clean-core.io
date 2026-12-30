@@ -25,6 +25,7 @@ import type { Token } from '../engine4/tokens';
  *     or a parameter of a function module (the user's or the caller's choice) and a field of a record (the data's own
  *     state) are not such a variable;
  *   - a test for zero in front of a division by the same field;
+ *   - a constant tested for blank, zero or on (`IF gc_live_probe <> 'X'`): a switch in the code, the same in every run;
  *   - in a `WHERE`, everything that only finds the matching record (`vbeln = ls_vbak-vbeln`), repeats the user's
  *     selection (`werks IN s_werks`), finds the record valid on a day (`datab <= d AND datbi >= d`), skips a blank mark
  *     (`loekz = space`) or asks for the type of a message: a filter decides where it names a fixed value, the date of
@@ -280,6 +281,8 @@ function decides(known: Known, test: Test, at: number, divided: ReadonlySet<stri
   // `'X' = lv_flag` asks what `lv_flag = 'X'` asks.
   const [subject, value] = l && r && (blank(l) || zero(l)) ? [r, l] : [l, r];
   if (subject?.kind !== 'name') return true;
+  // A constant tested for blank, on or empty (`gc_live_probe <> 'X'`) holds in every run or in none: it decides no case.
+  if (constantOf(known, subject.up, at) && (/INITIAL$/.test(op) || blank(value) || zero(value))) return false;
   if (!/INITIAL$/.test(op) && !blank(value) && !zero(value)) return true;
   if (subject.body || isContainer(known, subject.up, at)) return false;
   // A zero tested before a division by the same field keeps the program from failing, no more.
