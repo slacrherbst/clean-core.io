@@ -412,6 +412,7 @@ interface Context {
   /** From engine 3.9.0 (`builtNames`), per statement: the parameters of the FORM it stands in, or null. */
   formParameters: Array<ReadonlySet<string> | null>;
   schemas: NativeSchemas | null;
+  reads391: boolean;
   /** The class and interface definitions of the source, read once when `declaringDefinition` asks (`definitionsOf`). */
   definitions?: Map<string, TypeDefinition>;
 }
@@ -458,6 +459,8 @@ export interface TableDependencyOptions extends TokenizeOptions {
   builtNames?: boolean;
   /** From engine 3.9.0: the schemas the `EXEC SQL` blocks write (`nativeSchemas`), read before they are blanked. */
   schemas?: NativeSchemas;
+  /** From engine 3.9.1: a macro call too deep to expand is said to be open, and `MERGE … USING t` reads t. */
+  reads391?: boolean;
 }
 
 /**
@@ -580,6 +583,7 @@ function buildContext(source: string, options: TableDependencyOptions): Context 
     closedNames: options.builtNames ? closedNames(source) : null,
     formParameters: options.builtNames ? formParametersPerStatement(code, tablesNames) : [],
     schemas: options.schemas ?? null,
+    reads391: options.reads391 === true,
   };
 }
 
@@ -914,9 +918,11 @@ class Sink {
   readonly unresolved: UnresolvedTarget[] = [];
   readonly adbc: AdbcExecution[] = [];
   readonly readsSchemas: boolean;
+  readonly reads391: boolean;
 
   constructor(private readonly ctx: Context) {
     this.readsSchemas = ctx.closedNames !== null;
+    this.reads391 = ctx.reads391;
     this.buckets = ctx.statements.map(() => []);
   }
 
@@ -1094,6 +1100,10 @@ function readSqlText(sql: string, at: Anchor, sink: Sink, possibleTargetOf?: str
     ? bare.slice(write.index + write[0].length)
     : /^(?:SELECT|WITH)\b/i.test(bare) ? bare : '';
   for (const m of sources.matchAll(/\b(?:FROM|JOIN)\s+([^\s,()]+)/gi)) found.push({ raw: m[1], access: 'read' });
+  if (sink.reads391 && write && /^MERGE\b/i.test(bare)) {
+    // One-row system tables (`USING DUMMY`) hold no data.
+    for (const m of sources.matchAll(/\bUSING\s+(?!(?:SYS\.)?(?:DUMMY|DUAL)\b)([^\s,()]+)/gi)) found.push({ raw: m[1], access: 'read' });
+  }
   // `FROM MSEG M, MKPF K`: the join written as a list (from 3.9.0).
   if (sink.readsSchemas) {
     for (const list of sources.matchAll(/\bFROM\s+[^\s,()]+(?:\s+(?:AS\s+)?\w+)?((?:\s*,\s*[^\s,()]+(?:\s+(?:AS\s+)?\w+)?)+)/gi)) {
@@ -1180,8 +1190,7 @@ function readAdbc(text: string, code: string, at: Anchor, sink: Sink, ctx: Conte
   // only above the call: source order is not execution order in ABAP — a
   // report's FORMs stand below the event block that PERFORMs them, so the
   // assignment that builds the SQL is usually *below* the call
-  // (tests/abap-table-dependencies.spec.ts, 7a2f826bddf8 and d3ac29cc3e98,
-  // both refuted).
+  // (tests/abap-table-dependencies.spec.ts).
   const assigned = ctx.assignments.get(expression.toUpperCase()) ?? [];
   const texts = assigned.map(literalChainText);
   if (assigned.length === 0 || texts.some((t) => t === null)) {
@@ -1330,13 +1339,13 @@ function readStatement(text: string, at: Anchor, sink: Sink, ctx: Context, depth
   }
 
   // A macro call: the body, with its placeholders filled, at this call site.
-  if (depth < 4) {
+  if (depth < 4 || ctx.reads391) {
     const call = /^([\w/-]+)\s*(:?)\s*(.*)$/.exec(text.trim());
     const body = call ? ctx.macros.get(call[1].toUpperCase()) : undefined;
     if (call && body) {
       const argumentLists = call[2] ? splitTopLevel(call[3], ',') : [call[3]];
       const cost = argumentLists.length * body.length;
-      if (ctx.budget.left < cost) {
+      if (depth >= 4 || ctx.budget.left < cost) {
         sink.unresolved.push({
           statement: at.statement,
           line: at.line,

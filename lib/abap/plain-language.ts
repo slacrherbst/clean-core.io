@@ -360,7 +360,7 @@ export function plainContext(source: string, options: PlainOptions = {}): PlainC
     }
     const customer = reads310 && isCustomerTexts(options.customerTexts) ? options.customerTexts : undefined;
     let machine: StateMachine | null | undefined;
-    const stateMachine = () => (machine === undefined ? (machine = readStateMachine(lines.join('\n'))) : machine);
+    const stateMachine = () => (machine === undefined ? (machine = readStateMachine(lines.join('\n'), undefined, { reads391 })) : machine);
     const words = wordingEngine(options.engineVersion)
       ? { words: sourceWords(lines, statements, { constants, types, flags, sources }, reads391 ? [...selected] : null) } : {};
     return reads310

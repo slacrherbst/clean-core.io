@@ -834,6 +834,7 @@ function buildAbapEvidenceRead(
   // The engine every quoted text of a finding is redacted for (`redactCredentials`).
   const engine = engineVersion === undefined ? APP_VERSION : engineVersion;
   const reads390 = engineReads390Apply(engine);
+  const reads391 = engineReads391Apply(engine);
   // From 3.5.8 (`ENGINE_READS_358_FROM`, owner decisions of 13.12.2026): SAP's clean core skills on deprecated,
   // internal and partner objects, and Note 3578329's wording. The level rule of the run's own engine is passed to
   // every catalog lookup below, so a run of an older engine keeps the findings it signed whatever rule the release
@@ -935,7 +936,7 @@ function buildAbapEvidenceRead(
   const databaseWriteForms = engineReads350Apply(engine);
   const dependencies = readTableDependencies(code, {
     ...tokenizeOptions, scopedConstants, databaseWriteForms, declaringDefinition: databaseWriteForms,
-    ...(reads390 ? { builtNames: true, schemas: nativeSchemas(uploaded) } : {}),
+    ...(reads390 ? { builtNames: true, schemas: nativeSchemas(uploaded), reads391 } : {}),
   });
   const accessesAt = new Map<number, TableDependency[]>();
   // From 3.4.0 (`ENGINE_READS_340_FROM`, engine review of 22.11.2026): `INSERT REPORT`, `DELETE REPORT`,
@@ -1238,7 +1239,9 @@ function buildAbapEvidenceRead(
           lineStart: line,
           snippet: text,
           technicalDetail: `Direct modification statement on standard SAP table ${table}.${routeNote}${sapStates.releaseState === 'released' ? ' SAP has released this object — for use, which is the read. The release carries no permission to write its rows directly.' : ''}`,
-          cleanCoreImpact: 'Directly modifying standard SAP tables destroys system integrity, invalidates SAP guarantees, and blocks upgrades completely.',
+          cleanCoreImpact: reads391
+            ? 'A direct write to an SAP standard table bypasses the checks and follow-up updates of the SAP application, is not covered by SAP support, and can break when SAP changes the table.'
+            : 'Directly modifying standard SAP tables destroys system integrity, invalidates SAP guarantees, and blocks upgrades completely.',
           recommendation: `REPLACE IMMEDIATELY with official SAP released APIs (OData APIs, BAPIs) or RAP actions. Do NOT perform direct writes in S/4HANA.`,
           targetOptions: ['Developer Extensibility / RAP', 'Integration Suite'],
           sapReplacement: hasReplacement ? {
@@ -2130,7 +2133,7 @@ function buildAbapEvidenceRead(
     const adbcLines = dependencies.adbc.map((execution) => execution.line);
     // One reading of the statements for the three detectors.
     const read = readStatements(code);
-    for (const task of readSecurityReviewTasksFrom(code, read, { adbcLines, precisionFixes: fixes, engineReads: reads })) {
+    for (const task of readSecurityReviewTasksFrom(code, read, { adbcLines, precisionFixes: fixes, engineReads: reads, reads391 })) {
       addFinding({
         kind: 'security-review',
         title: `Security review: ${task.title}`,
@@ -2418,6 +2421,17 @@ function buildAbapEvidenceRead(
       }
       return at >= 0 ? statements[at] : null;
     };
+    /** From 3.9.1: of several statements on the line, the one that names the class. */
+    const statementNaming = (line: number, name: string) => {
+      const last = statementAt(line);
+      if (!reads391 || !last) return last;
+      const names = (s: { text: string }) => s.text.toUpperCase().includes(name.toUpperCase());
+      const at = statements.lastIndexOf(last);
+      for (let k = at; k >= 0 && statements[k].line === last.line; k--) if (names(statements[k])) return statements[k];
+      // The one before may still run into this line.
+      const before = statements.slice(0, at).reverse().find((s) => s.line < last.line);
+      return before && last.line === line && names(before) ? before : last;
+    };
     // In line order among the findings before it, as every statement-reading detector adds its own: appended at
     // the end, the finding of the first program in a concatenation stood after the second program's findings
     // (metamorphic P4, concatenation is union).
@@ -2459,8 +2473,8 @@ function buildAbapEvidenceRead(
     // references it signed.
     for (const ref of readSapClassReferences(code, catalogSnapshot, catalogOptions)) {
       if (named.has(ref.name)) continue;
-      const first = statementAt(ref.lines[0]);
-      const lines = [...new Set(ref.lines.map((l) => statementAt(l)?.line ?? l))];
+      const first = statementNaming(ref.lines[0], ref.name);
+      const lines = [...new Set(ref.lines.map((l) => statementNaming(l, ref.name)?.line ?? l))];
       const what = CLASS_KIND_WORDS[ref.kind];
       const where = lines.length === 1 ? `line ${lines[0]}` : `lines ${lines.join(', ')}`;
       // From 3.5.8: a deprecated class keeps its classification — said once, with the other deprecated objects.

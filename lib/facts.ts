@@ -57,7 +57,7 @@ export interface Facts {
   objectCount: number;
   /** Objects the merged catalog resolves to a released successor. */
   successorCount: number;
-  /** A–D census across everything SAP has published (not any customer's code). */
+  /** A–D census across the object types read from SAP's published files (not any customer's code). */
   levelDistribution: Record<CloudReadinessGrade, number>;
   /** Newer of the two artifacts' sync dates, YYYY-MM-DD — see getCatalogStats(). A file is rewritten only when SAP changed it, so this is the last change taken in. */
   catalogSyncDate: string;

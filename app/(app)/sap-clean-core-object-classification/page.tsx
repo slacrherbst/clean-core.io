@@ -192,17 +192,18 @@ export default function CleanCoreClassificationPage() {
           */}
           <section className="space-y-4">
             <h2 className={H2}>
-              A–D across everything SAP publishes
+              A–D across the objects SAP publishes a state for
             </h2>
             <p className={BODY}>
               Applying the rules above to SAP&rsquo;s own two repository files grades{' '}
-              <strong>{census.totalObjects.toLocaleString('en-US')}</strong> objects. This is a census of
+              <strong>{census.totalObjects.toLocaleString('en-US')}</strong> tables, views, CDS views, classes, interfaces, function modules and services; the files hold further
+              object types that are not counted here. This is a census of
               SAP&rsquo;s published data &mdash; <strong>not</strong> a benchmark of any customer&rsquo;s
               custom code, where the mix looks very different.
             </p>
             <div className="rounded-2xl border border-cc-line bg-cc-surface px-2 pt-3">
               <CcTable
-                caption="A–D across everything SAP publishes"
+                caption="A–D across the objects SAP publishes a state for"
                 columns={[
                   { key: 'level', label: 'Level' },
                   { key: 'state', label: 'SAP state' },

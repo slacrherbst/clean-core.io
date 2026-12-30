@@ -3,6 +3,8 @@ import { gapsOfRun } from './gaps-of-run';
 import { type CoverageReport, type UnassessedConstruct } from './coverage';
 import { RETIREMENT_WINDOW_DAYS, type UsageReport } from './usage-model';
 import type { AbapStatement } from './statement-reader';
+import { engineReads391Apply } from './engine-reads-391-gate';
+import { APP_VERSION } from '../version';
 
 /**
  * Roadmap 7.5 — *Review tasks instead of sham knowledge*: "a usage window that
@@ -158,7 +160,7 @@ export function deriveReviewTasksFrom(
   coverage: CoverageReport,
   options: ReviewTaskOptions = {},
 ): ReviewTasks {
-  const fromSource = [...includeTasks(facts.statements), ...dynamicCallTasks(facts, coverage)].sort(
+  const fromSource = [...includeTasks(facts.statements), ...dynamicCallTasks(facts, coverage, engineReads391Apply(options.engineVersion === undefined ? APP_VERSION : options.engineVersion))].sort(
     (a, b) => a.line - b.line,
   );
   return assemble(
@@ -248,7 +250,7 @@ const SHAPES: Record<string, DynamicShape> = {
  * and it is the same kind of absence — but it is a field access, not a call, and
  * 7.5 names calls. It is still recorded as unassessed where it always was.
  */
-function dynamicCallTasks(facts: ProcessFacts, coverage: CoverageReport): Draft[] {
+function dynamicCallTasks(facts: ProcessFacts, coverage: CoverageReport, reads391: boolean): Draft[] {
   const seen = new Set<string>();
   const out: Draft[] = [];
 
@@ -258,7 +260,8 @@ function dynamicCallTasks(facts: ProcessFacts, coverage: CoverageReport): Draft[
     // by the line alone, `CALL FUNCTION lv_first. CALL FUNCTION lv_second.` lost
     // its second task.
     const target = computedName(text);
-    const key = `${line}|${(target ?? '').toUpperCase()}`;
+    // From 3.9.1 the kind of call too: `CALL FUNCTION lv_x. CALL TRANSACTION lv_x.` are two questions.
+    const key = `${line}|${(target ?? '').toUpperCase()}${reads391 ? `|${shape.singular}` : ''}`;
     if (seen.has(key)) return;
     seen.add(key);
     const anchors: ReviewTaskAnchor[] = [lineAnchor(line, lineEnd)];
@@ -299,7 +302,7 @@ function dynamicCallTasks(facts: ProcessFacts, coverage: CoverageReport): Draft[
   }
   for (const construct of coverage.unassessed) {
     if (construct.gap !== 'dynamic-invocation') continue;
-    const shape = shapeOfStatement(construct);
+    const shape = shapeOfStatement(construct, reads391);
     if (!shape) continue;
     push(construct.line, construct.line, construct.snippet, shape, null);
   }
@@ -308,7 +311,7 @@ function dynamicCallTasks(facts: ProcessFacts, coverage: CoverageReport): Draft[
 }
 
 /** The shape of a statement `coverage.ts` recorded, read off its own text. */
-function shapeOfStatement(construct: UnassessedConstruct): DynamicShape | null {
+function shapeOfStatement(construct: UnassessedConstruct, reads391: boolean): DynamicShape | null {
   const upper = construct.snippet.toUpperCase().trim();
   if (/^CALL\s+FUNCTION\b/.test(upper)) return SHAPES['function-module'];
   if (/^PERFORM\b/.test(upper)) return SHAPES.perform;
@@ -316,6 +319,7 @@ function shapeOfStatement(construct: UnassessedConstruct): DynamicShape | null {
   if (/^SUBMIT\b/.test(upper)) return SHAPES.submit;
   // `CALL METHOD (lv_class)=>run`: the method is written, the class is not.
   if (/^CALL\s+METHOD\s*\(\s*[^)\s]+\s*\)\s*=>\s*[\w/~]/.test(upper)) return SHAPES.class;
+  if (reads391 && /^CALL\s+METHOD\s*\(\s*[^)\s]+\s*\)\s*->\s*[\w/~]/.test(upper)) return SHAPES.class;
   if (/^CALL\s+METHOD\b/.test(upper)) return SHAPES.method;
   if (/^CREATE\s+OBJECT\b/.test(upper)) return SHAPES.class;
   // `ASSIGN (lv_name)` and anything else this gap collects: not a call.

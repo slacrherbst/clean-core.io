@@ -57,8 +57,9 @@ import { engineVersionOfProject } from '@/lib/run-engine-version';
  * signed run or an audit pack, and nothing downstream may treat it as a verdict
  * about the source.
  *
- * Owner only, for reading as for writing: the quote is derived from the code,
- * and an administrator cannot read a project's code either.
+ * Reading is by membership (the owner and an invited reader), writing is the
+ * owner's: the quote is derived from the code, and an administrator cannot read
+ * a project's code either.
  */
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';

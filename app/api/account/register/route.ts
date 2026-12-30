@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { verifyRequestAuth, getAdminDb, activateAccount, mergeWhileProfileExists, QuotaError } from '@/lib/firebase-admin';
+import { accountErrorText, accountLogRef, verifyRequestAuth, getAdminDb, activateAccount, mergeWhileProfileExists, QuotaError } from '@/lib/firebase-admin';
 import { recordConsent } from '@/lib/consent';
 import { sendContractConfirmationMail } from '@/lib/contract-confirmation-mail';
 import { escapeHtml } from '@/lib/utils';
@@ -43,12 +43,14 @@ const REGISTER_BODY_LIMITS = { maxBytes: 64 * 1024, timeoutMs: 10_000 };
  *    address, never one supplied in the body (the F-13 rule the old routes had).
  */
 export async function POST(request: NextRequest) {
+  let account = '';
   try {
     const decodedToken = await verifyRequestAuth(request, { checkRevoked: true });
     if (!decodedToken) {
       return NextResponse.json({ error: 'Authentication required.' }, { status: 401 });
     }
     const uid = decodedToken.uid;
+    account = uid;
 
     // Privacy policy section 2, Variante B (owner decision 23.10.2026): the
     // picture address Google sent leaves the Auth record right after sign-up.
@@ -115,7 +117,7 @@ export async function POST(request: NextRequest) {
         });
         termsVersion = TERMS_VERSION;
       } catch (consentErr) {
-        console.error('[account/register] failed to record consent:', consentErr);
+        console.error('[account/register] failed to record consent:', accountErrorText(uid, consentErr));
         return NextResponse.json({ error: 'Could not record your consent. Please try again.' }, { status: 500 });
       }
       // C5 (Terms 1.3, T03): the contract confirmation, in the language version
@@ -222,14 +224,14 @@ export async function POST(request: NextRequest) {
       console.log('📬   [ACCOUNT ACTIVATED — MAILS SUPPRESSED, NO RESEND KEY]   📬');
       // No name, no address: this branch also runs on a deployment that lacks
       // the key, and its log is not a place for personal data.
-      console.log(`Account: ${uid}`);
+      console.log(`Account: ${accountLogRef(uid)}`);
       console.log(`Welcome subject: ${WELCOME_EMAIL_SUBJECT}`);
       console.log('======================================================\n');
     }
 
     return NextResponse.json({ ok: true, activated: true, status });
   } catch (error: any) {
-    console.error('Error in account/register API:', error);
+    console.error('Error in account/register API:', accountErrorText(account, error));
     const status = typeof error?.status === 'number' ? error.status : 500;
     return NextResponse.json(
       { error: status === 500 ? 'Internal Server Error' : error.message },

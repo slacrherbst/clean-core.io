@@ -3,6 +3,7 @@ import { containerAt, readBlocks, type Block, type BlockKind } from './block-str
 import { readControlFlowFrom, type Branch } from './control-flow';
 import { readGoldenMaster } from '../transformation/golden-master';
 import { APP_VERSION } from '../version';
+import { engineReads391Apply } from './engine-reads-391-gate';
 import { engineReads3020Apply } from './engine-reads-3020-gate';
 import { engineReads3021Apply } from './engine-reads-3021-gate';
 import { engineReads310Apply } from './engine-reads-310-gate';
@@ -100,7 +101,7 @@ export function readDemoSwitches(source: string, engineVersion: string | null = 
     if (m) parameters.set(norm(m[1]), s.lineStart);
   }
   const flagName = [...parameters.keys()].find((name) => DEMO_NAME.test(name));
-  if (!flagName) return reads3020 ? testDataSwitchByShape(statements, parameters, engineReads3021Apply(engineVersion), engineReads310Apply(engineVersion)) : null;
+  if (!flagName) return reads3020 ? testDataSwitchByShape(statements, parameters, engineReads3021Apply(engineVersion), engineReads310Apply(engineVersion), engineReads391Apply(engineVersion)) : null;
   const flag = { name: flagName, line: parameters.get(flagName)! };
 
   // Constants holding 'X' (or abap_true) stand for 'X' in a flag test.
@@ -403,6 +404,7 @@ function testDataSwitchByShape(
   parameters: Map<string, number>,
   reads3021 = false,
   reads310 = false,
+  reads391 = false,
 ): DemoSwitches | null {
   if (parameters.size === 0) return null;
   const structure = readBlocks(statements);
@@ -449,7 +451,8 @@ function testDataSwitchByShape(
     if (!whens.every((a) => INTEGER_ARM.test(statements[a.headerIndex].text.replace(/\s+/g, ' ').trim()))) continue;
     let filling = 0;
     const allTestData = branch.arms.every((arm, k) => {
-      const to = branch.arms[k + 1]?.headerIndex ?? branch.closeIndex;
+      // From 3.9.1: a CASE the source leaves open ends with its last statement, which belongs to the last arm.
+      const to = branch.arms[k + 1]?.headerIndex ?? (reads391 && !branch.terminated ? branch.closeIndex + 1 : branch.closeIndex);
       const body = statements.slice(arm.headerIndex + 1, to);
       const filled = new Set<string>();
       const read = body.map((s) => testDataStatement(s, filled));

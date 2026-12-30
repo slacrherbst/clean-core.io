@@ -980,7 +980,7 @@ export function getLevelRuleVersion(engineVersion?: string | null): LevelRuleVer
 }
 
 /**
- * A–D distribution across everything SAP has published, for the public
+ * A–D distribution across the objects the two synced files hold (`RELEVANT_TADIR`, not every type SAP lists), for the public
  * reference page. This is a census of SAP's own data, not of any customer's
  * code — labelled as such wherever it is shown.
  */

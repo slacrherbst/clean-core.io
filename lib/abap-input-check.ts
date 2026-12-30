@@ -14,6 +14,9 @@
 
 import { readStatements, type AbapStatement } from './abap/statement-reader';
 
+/** Some ABAP keywords are English verbs. An article or a possessive behind one is a sentence, not an operand. */
+const NOT_PROSE = String.raw`(?!\s+(?:the|this|these|your|our|my|their|please)\s)`;
+
 /**
  * Top-level constructs. One of them appearing at the start of a line is ABAP.
  * The indent is horizontal whitespace only: `^` already anchors at every line, and an indent that could also
@@ -23,7 +26,7 @@ const CONSTRUCTS = [
   /^[^\S\r\n]*REPORT\b/im,
   /^[^\S\r\n]*PROGRAM\b/im,
   /^[^\S\r\n]*(?:TYPE-POOL|TYPE-POOLS)\b/im,
-  /^[^\S\r\n]*INCLUDE\b/im,
+  new RegExp(String.raw`^[^\S\r\n]*INCLUDE\b${NOT_PROSE}`, 'im'),
   /^[^\S\r\n]*FUNCTION\b/im,
   /^[^\S\r\n]*FORM\b/im,
   /^[^\S\r\n]*MODULE\b/im,
@@ -32,16 +35,32 @@ const CONSTRUCTS = [
   /^[^\S\r\n]*START-OF-SELECTION\b/im,
   /^[^\S\r\n]*(?:INITIALIZATION|AT SELECTION-SCREEN|END-OF-SELECTION|TOP-OF-PAGE)\b/im,
   /^[^\S\r\n]*(?:DATA|TYPES|CONSTANTS|FIELD-SYMBOLS|STATICS|PARAMETERS|SELECT-OPTIONS|TABLES)\b/im,
-  /^[^\S\r\n]*SELECT\b/im,
-  /^[^\S\r\n]*(?:LOOP\s+AT|READ\s+TABLE|CALL\s+FUNCTION|CALL\s+METHOD|PERFORM|WRITE|MOVE-CORRESPONDING|MODIFY|INSERT|UPDATE|DELETE)\b/im,
+  new RegExp(
+    String.raw`^[^\S\r\n]*(?:LOOP\s+AT|READ\s+TABLE|CALL\s+FUNCTION|CALL\s+METHOD|PERFORM|WRITE|MOVE-CORRESPONDING|MODIFY|INSERT|UPDATE|DELETE)\b${NOT_PROSE}`,
+    'im',
+  ),
   /^[^\S\r\n]*(?:DEFINE\s+VIEW|@AbapCatalog|@EndUserText)\b/im,
 ];
+
+/** How far behind a SELECT its FROM is looked for: the longest field list a person writes, and a bound on the work. */
+const SELECT_REACH = 4000;
+const SELECT_FROM = new RegExp(String.raw`\bFROM${NOT_PROSE}\s+[@\w/(]`, 'i');
+
+/** A SELECT is a query when its statement names a source; `Select your delivery slot.` names none. */
+function hasSelectStatement(text: string): boolean {
+  for (const match of text.matchAll(/^[^\S\r\n]*SELECT\b/gim)) {
+    const rest = text.slice(match.index, match.index + SELECT_REACH);
+    const end = rest.search(/\.(?:\s|$)/);
+    if (SELECT_FROM.test(end < 0 ? rest : rest.slice(0, end))) return true;
+  }
+  return false;
+}
 
 export function looksLikeAbap(code: string | null | undefined): boolean {
   if (typeof code !== 'string') return false;
   const text = code.trim();
   if (text.length === 0) return false;
-  return CONSTRUCTS.some((rx) => rx.test(text));
+  return CONSTRUCTS.some((rx) => rx.test(text)) || hasSelectStatement(text);
 }
 
 /** Which construct answered — for messages that say what was recognised. */

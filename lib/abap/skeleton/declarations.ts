@@ -21,6 +21,8 @@ export interface DeclarationsInput {
   statements: AbapStatement[];
   structure: BlockStructure;
   control: ControlFlowReport;
+  /** Engine 3.9.1 (`SkeletonReadings.reads391`). */
+  reads391?: boolean;
 }
 
 /** One `METHOD name.` inside a `CLASS x IMPLEMENTATION` of this source (D2). */
@@ -241,8 +243,7 @@ function readMethodVisibility(input: DeclarationsInput, d: SourceDeclarations): 
     // beginning of the process, which is six sentences the source does not
     // write. A RAP handler is read below whatever its class is, because there
     // the `FOR …` clause is the evidence rather than the visibility.
-    if (block.kind === 'class'
-      && !/^CLASS\s+[\w/]+\s+DEFINITION\b[^.]*\bPUBLIC\b/i.test(opener.text)) {
+    if (block.kind === 'class' && !isGlobalClass(opener.text, input.reads391 === true)) {
       readRapHandlers(input, d, block);
       continue;
     }
@@ -276,6 +277,11 @@ function readMethodVisibility(input: DeclarationsInput, d: SourceDeclarations): 
       if (visible) d.externallyCallableMethods.set(keyOf(name[1].toUpperCase()), 'public');
     }
   }
+}
+
+/** `CLASS x DEFINITION PUBLIC`; from 3.9.1 the `PUBLIC` of `CREATE PUBLIC` says who may create it, not where it is known. */
+function isGlobalClass(opener: string, reads391: boolean): boolean {
+  return /^CLASS\s+[\w/]+\s+DEFINITION\b[^.]*\bPUBLIC\b/i.test(reads391 ? opener.replace(/\bCREATE\s+PUBLIC\b/gi, '') : opener);
 }
 
 /**
@@ -320,7 +326,7 @@ function readRedefinitions(input: DeclarationsInput, d: SourceDeclarations, bloc
   const cls = /^CLASS\s+([\w/]+)\s+DEFINITION\b/i.exec(opener)?.[1]?.toUpperCase();
   const superclass = cls ? d.superOf.get(cls) : undefined;
   if (!cls || !superclass || d.classNames.has(superclass)) return;
-  const global = /^CLASS\s+[\w/]+\s+DEFINITION\b[^.]*\bPUBLIC\b/i.test(opener);
+  const global = isGlobalClass(opener, input.reads391 === true);
   for (let i = block.openIndex + 1; i < block.closeIndex; i++) {
     const m = /^(?:CLASS-)?METHODS\s+([\w/~]+)\s+(?:FINAL\s+)?REDEFINITION\b/i.exec(input.statements[i].text);
     if (m) d.redefinedFromOutside.set(`${cls}=>${m[1].toUpperCase()}`, { superclass, global });

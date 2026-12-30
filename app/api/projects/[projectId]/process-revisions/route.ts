@@ -591,6 +591,10 @@ export async function POST(
     if (!body || typeof body !== 'object' || Array.isArray(body)) {
       return NextResponse.json({ error: 'Expected { xml, baseRevision }, or {} for the as-is process.', code: 'bad-request' }, { status: 400 });
     }
+    // Only `{}` asks for the as-is process: a body with a misspelled `xml` is a save that did not say what to save.
+    if (body.xml === undefined && Object.keys(body).length > 0) {
+      return NextResponse.json({ error: 'Expected { xml, baseRevision }, or {} for the as-is process.', code: 'bad-request' }, { status: 400 });
+    }
     const { db } = await getAdminDb();
 
     // A model that is refused is refused before anything is written: checked

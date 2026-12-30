@@ -8,7 +8,7 @@
 import type { CodeInventoryItem, DataCouplingEntry } from '@/lib/types';
 import { tablesOfRun } from './run-reading';
 import { type DependencyRoute } from './table-dependencies';
-import { maskComments, maskNonCode } from './statement-reader';
+import { maskComments, maskNonCode, readStatements } from './statement-reader';
 import { isSideBySideRoute } from '../sap-naming';
 import { successorInContext } from './sap-api-catalog';
 import { APP_VERSION } from '../version';
@@ -17,6 +17,7 @@ import { precisionFixesApply } from './precision-fixes-gate';
 import { readClaimsApply } from './read-claims-gate';
 import { engineReads359Apply } from './engine-reads-359-gate';
 import { engineReads390Apply } from './engine-reads-390-gate';
+import { engineReads391Apply } from './engine-reads-391-gate';
 import { isCustomerObject, isNamespacedObject } from './abcd-classification';
 
 // Well-known SAP standard tables and their recommended API/CDS replacements
@@ -569,7 +570,11 @@ export function computeCriticalityScore(code: string): number {
  * commented-out call is not a call, but `CALL FUNCTION 'MASTER_IDOC_DISTRIBUTE'`
  * is an IDoc call and not a sentence about one.
  */
-function calledFunctionModules(code: string): string[] {
+function calledFunctionModules(code: string, statementsOnly = false): string[] {
+  // From 3.9.1 only a statement calls: `|CALL FUNCTION 'RFC_READ_TABLE'|` is a text.
+  if (statementsOnly) {
+    return readStatements(code).filter((s) => !s.nativeSql).flatMap((s) => /^CALL\s+FUNCTION\s+'([\w/]+)'/i.exec(s.text)?.[1].toUpperCase() ?? []);
+  }
   const source = maskComments(code).toUpperCase();
   return [...source.matchAll(/\bCALL\s+FUNCTION\s+'([\w/]+)'/g)].map((m) => m[1]);
 }
@@ -659,7 +664,8 @@ export function recommendArchitecture(
   // The IDoc families the routing has always
   // meant are the function modules, which `isRfcOrIdocModule` already names;
   // the word added nothing but the declarations.
-  const calledModules = calledFunctionModules(code);
+  const reads391 = engineReads391Apply(engineVersion === undefined ? APP_VERSION : engineVersion);
+  const calledModules = calledFunctionModules(code, reads391);
   const hasRfcIdoc = calledModules.some(isRfcOrIdocModule);
   const idocModules = [...new Set(calledModules.filter((name) => /(?:^|_)IDOC(?:_|$)/.test(name)))];
   const hasEventPattern = /\b(EVENT\s+RAISED|RAISE\s+EVENT)\b/i.test(upper);
@@ -775,6 +781,8 @@ export function recommendArchitecture(
     standardTableWrites === 0 &&
     // …and a reserved-namespace write is a write too (45a8a7cf4a0c).
     unownedTableWrites === 0 &&
+    // From 3.9.1: code that reads business data does something a standard app would have to do instead.
+    !(reads391 && standardTableReads > 0) &&
     codeInventory.every((i) => i.criticality === 'Low')
   ) {
     return {
@@ -805,7 +813,9 @@ export function recommendArchitecture(
         ? `${unownedTableWrites} write(s) to a reserved-namespace object (/…/), whose owner the name alone does not `
           + 'establish — SAP, partner or customer. The route needs that ownership confirmed before it can be called '
           + 'On-Stack or Side-by-Side.'
-        : 'General analysis suggests On-Stack RAP extensibility based on standard table access patterns.',
+        : reads391
+          ? 'No table access, RFC or event was found that points to another architecture. Without a Side-by-Side deployment target, On-Stack RAP is the default.'
+          : 'General analysis suggests On-Stack RAP extensibility based on standard table access patterns.',
   };
 }
 

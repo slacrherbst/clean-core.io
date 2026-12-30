@@ -15,7 +15,7 @@ import {
  * Scope (core subset): INHERITING FROM, INTERFACES, ABSTRACT/FINAL, CREATE x,
  * visibility sections, METHODS/CLASS-METHODS/REDEFINITION, DATA/CLASS-DATA/
  * CONSTANTS, EVENTS, ALIASES, FRIENDS, statement chaining (KEYWORD: a, b.).
- * Long tail (TYPES, nested types, macros) is out of scope for hierarchy resolution.
+ * Not read: TYPES, nested types and macros. A relationship that only one of them states is missing from the result.
  */
 
 const norm = (s: string) => s.trim().toUpperCase();

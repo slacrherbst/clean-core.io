@@ -192,11 +192,8 @@ async function resolveKey(manifest) {
   // verification of the forger's own key. The key comes from the fixed origin
   // or from --key. A pack that names another address is noted, not followed.
   if (manifest.signingKeyUrl && manifest.signingKeyUrl !== TRUSTED_KEY_URL) {
-    // Quoted and stripped of control characters: the value is the pack's, and
-    // a pack that can name its own key document can also put a terminal escape
-    // or a newline in the name and write "Verified." on the line below.
-    const shown = JSON.stringify(String(manifest.signingKeyUrl).replace(/[\u0000-\u001f\u007f]/g, '').slice(0, 200));
-    console.log(c.warn(`WARNING   pack names ${shown} as its key document — ignored`));
+    // Through `shown`, like every other value of the pack.
+    console.log(c.warn(`WARNING   pack names "${shown(manifest.signingKeyUrl)}" as its key document — ignored`));
   }
   return fetchKey(TRUSTED_KEY_URL, wanted);
 }
@@ -301,7 +298,7 @@ function aiGenerationDefect(ai) {
     if (v !== null && (typeof v !== 'string' || v === '')) return `aiGeneration.${key} is neither a non-empty string nor null`;
   }
   const extra = Object.keys(ai).filter((k) => !AI_GENERATION_KEYS.includes(k));
-  if (extra.length > 0) return `aiGeneration carries a field the signature does not bind: ${extra.join(', ')}`;
+  if (extra.length > 0) return `aiGeneration carries a field the signature does not bind: ${shown(extra.join(', '))}`;
   return null;
 }
 
@@ -998,7 +995,7 @@ async function main() {
   let openLinks = 0;
   if (bindsCoverage(manifest.version) && Array.isArray(manifest.covers)) {
     const byStep = new Map(manifest.covers.map((x) => [String(x.step), x]));
-    console.log(`${c.dim('chain')}     Requirement -> Decision -> Receipt -> Delivery artefact`);
+    console.log(`${c.dim('chain')}     Requirement -> Decision -> Receipt -> Delivery artefact, as the manifest states it; its signature is checked below`);
     for (const step of CHAIN_STEPS) {
       const row = byStep.get(step);
       const coverage = String((row && row.coverage) ?? 'not-determined');
@@ -1026,7 +1023,7 @@ async function main() {
   // 3. The signature.
   if (!manifest.signatureEd25519) {
     console.log(
-      typeof manifest.signature === 'string' && manifest.signature
+      /^[0-9a-f]{64}$/i.test(typeof manifest.signature === 'string' ? manifest.signature : '')
         ? `${c.warn('SKIPPED')}   this pack carries only the HMAC signature, which cannot be checked ` +
             `without the\n          issuer's secret. Ask the issuing instance: POST /api/export/verify.`
         : `${c.warn('SKIPPED')}   this pack carries no signature. Nothing in it shows who issued it.`,

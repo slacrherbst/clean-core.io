@@ -7,6 +7,7 @@ import { assertRateLimit } from '@/lib/rate-limit';
 import { escapeHtml } from '@/lib/utils';
 import { mockMailAllowed } from '@/lib/mail-delivery-mode';
 import { wrapEmailDocument } from '@/lib/email-layout';
+import { readBoundedRequestJson, SMALL_REQUEST_BODY_LIMITS } from '@/lib/url-validation';
 import { buildTenantApprovalEmail, TENANT_APPROVAL_SUBJECT } from '@/lib/tenant-email';
 
 export async function POST(request: NextRequest) {
@@ -41,7 +42,9 @@ export async function POST(request: NextRequest) {
       throw rateErr;
     }
 
-    const body = await request.json();
+    const read = await readBoundedRequestJson(request, SMALL_REQUEST_BODY_LIMITS);
+    if (read.tooLarge) return NextResponse.json({ error: 'The request is too large.', code: 'too-large' }, { status: 413 });
+    const body = (read.body && typeof read.body === 'object' ? read.body : {}) as { uid?: unknown; name?: any };
     const { uid, name: rawName } = body;
 
     if (typeof uid !== 'string' || !uid || uid.length > 128 || !rawName) {

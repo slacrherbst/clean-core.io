@@ -60,6 +60,7 @@
 
 import { statementWords } from './business-statement-words';
 import { engineReads390Apply } from './engine-reads-390-gate';
+import { engineReads391Apply } from './engine-reads-391-gate';
 import { plainContext } from './plain-language';
 import { readStatements, withParsedSource, type AbapStatement, type SourceRange } from './statement-reader';
 import { genitivePhrase, isKnownField, nounPhrase, tableTerm, termFor, type BusinessTerm } from './business-glossary';
@@ -141,6 +142,13 @@ function escapeForRegExp(text: string): string {
 }
 
 /**
+ * Engine 3.9.1, set for the length of one `buildBusinessStatements` (synchronous, like `withParsedSource`): a constant
+ * is known where it is declared, a `SELECT` explains an empty table only on every way to the question, and a sentence
+ * about a change says that it reaches the rows that match.
+ */
+let reads391 = false;
+
+/**
  * Look up the value of an identifier in the supplied excerpt — step 1.
  *
  * Only what **is in the excerpt** is looked up: `CONSTANTS … VALUE 'X'` or
@@ -169,7 +177,7 @@ export function resolveValue(
       `^CONSTANTS\\s+${escapeForRegExp(needle)}\\b[^=]*VALUE\\s+('[^']*'|\`[^\`]*\`)`,
       'i',
     ).exec(text);
-    if (constant) {
+    if (constant && !(reads391 && !declaredFor(statements, position, before))) {
       const value = literalOf(constant[1]);
       if (value != null) return { value, from: 'constant', line: statement.lineStart };
     }
@@ -205,7 +213,25 @@ export function resolveValue(
   return found;
 }
 
+/** A constant a routine declares is known in that routine; one outside every routine is known everywhere. */
+function declaredFor(statements: readonly AbapStatement[], at: number, before: number): boolean {
+  const routineOf = (position: number) => (stacksOf(statements)[position] ?? []).find((b) => b.kind === 'routine')?.head ?? null;
+  const own = routineOf(at);
+  if (own === null) return true;
+  const use = statements.findIndex((s) => s.index >= before);
+  return use >= 0 && routineOf(use) === own;
+}
+
 const STACKS = new WeakMap<readonly AbapStatement[], Block[][]>();
+
+function stacksOf(statements: readonly AbapStatement[]): Block[][] {
+  let stacks = STACKS.get(statements);
+  if (!stacks) {
+    stacks = blockStacks(statements, selectLoops(statements));
+    STACKS.set(statements, stacks);
+  }
+  return stacks;
+}
 
 /**
  * Whether the assignment at position `from` reaches position `to` on every path:
@@ -213,11 +239,7 @@ const STACKS = new WeakMap<readonly AbapStatement[], Block[][]>();
  * a separate one), every loop, every routine — also encloses the asking position.
  */
 function assignmentReaches(statements: readonly AbapStatement[], from: number, to: number): boolean {
-  let stacks = STACKS.get(statements);
-  if (!stacks) {
-    stacks = blockStacks(statements, selectLoops(statements));
-    STACKS.set(statements, stacks);
-  }
+  const stacks = stacksOf(statements);
   const around = stacks[from] ?? [];
   const atUse = new Set(stacks[to] ?? []);
   return around.every((block) => atUse.has(block));
@@ -685,7 +707,7 @@ function elseSubject(previous: AbapStatement | undefined, reads390: boolean): st
   if (!previous) return 'Otherwise';
   // From 3.9.0: after an ELSEIF the ELSE is the opposite of every condition above it, not of the last one alone.
   if (reads390 && previous.keyword.toUpperCase() === 'ELSEIF') return 'Otherwise';
-  const { subject, term, comparison } = conditionSubject(previous.text);
+  const { term, comparison } = conditionSubject(previous.text);
   if (!term || !comparison || pluralSubject(previous.text) === null) return 'Otherwise';
   // The opposite keeps the boundary: after `< 100`, 100 belongs in the ELSE branch,
   // after `<= 100` it does not (like `CHECK_COMPLEMENT` for `CHECK`).
@@ -696,7 +718,6 @@ function elseSubject(previous: AbapStatement | undefined, reads390: boolean): st
   // From 3.9.0: the opposite of `<> x` is x itself, which the condition's own words say.
   if (reads390 && comparison === '<>') return 'Otherwise';
   return `Other ${term.plural}`;
-  void subject;
 }
 
 // ---------------------------------------------------------------------------
@@ -1463,7 +1484,7 @@ function lastWriteIsSelect(statements: readonly AbapStatement[], index: number, 
   );
   for (let i = index - 1; i >= 0; i -= 1) {
     const other = statements[i];
-    if (other.keyword.toUpperCase() === 'SELECT' && selectInto.test(other.text)) return true;
+    if (other.keyword.toUpperCase() === 'SELECT' && selectInto.test(other.text)) return !reads391 || assignmentReaches(statements, i, index);
     if (otherWrite.test(other.text) || writesVariable(other.text, needle)) return false;
   }
   return false;
@@ -2873,7 +2894,7 @@ function bodyFragment(statement: AbapStatement, origins: Map<string, ValueOrigin
   if (keyword === 'MESSAGE') return messageFragment(text);
   if (keyword === 'MODIFY') return 'a row is inserted or overwritten';
   if (keyword === 'APPEND') return 'a row is added';
-  if (keyword === 'UPDATE') return 'a row is changed';
+  if (keyword === 'UPDATE') return reads391 ? 'a matching row is changed' : 'a row is changed';
   if (keyword === 'PERFORM') {
     const name = /^PERFORM\s+([A-Za-z0-9_]+)/i.exec(text);
     return name ? `${name[1]} is called` : null;
@@ -3254,7 +3275,13 @@ export function buildBusinessStatements(source: string, options: { engineVersion
   // Engine 3.5.2 (`engine-reads-352-fixes-gate.ts`): the unit-of-work reading of the skeleton of that engine.
   const reads352Fixes = options.engineVersion !== undefined && engineReads352FixesApply(options.engineVersion);
   const reads390 = options.engineVersion !== undefined && engineReads390Apply(options.engineVersion);
-  const built = withParsedSource(() => buildBusinessStatementsRead(read, reads352Fixes, reads390));
+  reads391 = options.engineVersion !== undefined && engineReads391Apply(options.engineVersion);
+  let built: BusinessStatement[];
+  try {
+    built = withParsedSource(() => buildBusinessStatementsRead(read, reads352Fixes, reads390));
+  } finally {
+    reads391 = false;
+  }
   // Engine 3.9.0 (ADR-151): the same statements in business words. Only for a run that names its engine.
   if (!reads390) return built;
   const say = statementWords(plainContext(read, { engineVersion: options.engineVersion }), read);
@@ -3266,11 +3293,21 @@ export function buildBusinessStatements(source: string, options: { engineVersion
   });
 }
 
+/** Defining a macro runs nothing: its statements stay in the list, so every index holds, and say nothing. */
+function withoutMacroBodies(statements: AbapStatement[]): AbapStatement[] {
+  let inside = false;
+  return statements.map((s) => {
+    if (s.keyword.toUpperCase() === 'DEFINE') inside = true;
+    if (s.keyword.toUpperCase() === 'END-OF-DEFINITION') { inside = false; return s; }
+    return inside ? { ...s, keyword: '', text: '' } : s;
+  });
+}
+
 function buildBusinessStatementsRead(source: string, reads352Fixes: boolean, reads390: boolean): BusinessStatement[] {
-  const statements = readStatements(source);
+  const statements = reads391 ? withoutMacroBodies(readStatements(source)) : readStatements(source);
   // The same reading as in the skeleton: the sentence condenses the model's
   // effect status (2.12); it does not form one of its own.
-  const luw = readLuwStates(buildProcessFacts(source), { reads352Fixes });
+  const luw = readLuwStates(buildProcessFacts(source), { reads352Fixes, reads391 });
   const loops = selectLoops(statements);
   const stacks = blockStacks(statements, loops);
   const origins = originMap(statements);
@@ -3355,7 +3392,7 @@ function buildBusinessStatementsRead(source: string, reads352Fixes: boolean, rea
     }
     // A column that is already in the output list gets no
     // „x wird ausgegeben" sentence of its own beside it.
-    if (listed.has(statement.index) && !literalOf(writeBody(statement).replace(/\(\w{1,3}\)$/, ''))) continue;
+    if (listed.has(statement.index) && (reads391 || !literalOf(writeBody(statement).replace(/\(\w{1,3}\)$/, '')))) continue;
     const draft = sentenceFor(statement, statements, stack, origins, luw);
     if (draft) out.push(build(draft));
     const result = resultSentence(statement, statements);

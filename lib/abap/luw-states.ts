@@ -1,4 +1,4 @@
-import { maskLiterals, type AbapStatement, type SourceRange } from './statement-reader';
+import { createLiteralScanner, maskLiterals, type AbapStatement, type SourceRange } from './statement-reader';
 import { type Block } from './block-structure';
 import { type Branch } from './control-flow';
 import { type ProcessFacts } from './process-facts';
@@ -155,15 +155,17 @@ function isRegistration(statement: AbapStatement): boolean {
   return /^CALL\s+FUNCTION\b/i.test(statement.text) && UPDATE_TASK.test(maskLiterals(statement.text));
 }
 
-function andWaitOf(statement: AbapStatement, kind: LuwEventKind): boolean | null {
+function andWaitOf(statement: AbapStatement, kind: LuwEventKind, reads391: boolean): boolean | null {
   if (kind === 'rollback') return null;
   if (/^COMMIT\s+WORK\s+AND\s+WAIT\b/i.test(statement.text)) return true;
   if (/^CALL\s+FUNCTION\b/i.test(statement.text)) {
     // A literal or constant decides; a variable does not, and is reported as
     // undetermined rather than as "does not wait".
-    const wait = /\bWAIT\s*=\s*('[^']*'|[^\s.]+)/i.exec(statement.text);
+    // From 3.9.1 the parameter is looked for outside the literals, and its value read from the text at that place.
+    const wait = /\bWAIT\s*=\s*('[^']*'|[^\s.]+)/i.exec(reads391 ? maskLiterals(statement.text) : statement.text);
     if (!wait) return false;
-    const value = wait[1].toLowerCase();
+    const end = wait.index + wait[0].length;
+    const value = statement.text.slice(end - wait[1].length, end).toLowerCase();
     if (value === "'x'" || value === 'abap_true') return true;
     if (value === "' '" || value === "''" || value === 'abap_false' || value === 'space') return false;
     return null;
@@ -181,14 +183,17 @@ function tokenOf(statement: AbapStatement, kind: LuwEventKind): string {
 }
 
 /** Leaves the processing block, or the program, on this path. */
-function leaves(statement: AbapStatement, inLoop: boolean): boolean {
+function leaves(statement: AbapStatement, inLoop: boolean, reads391: boolean): boolean {
   const k = statement.keyword;
   const text = statement.text;
   if (k === 'RETURN' || k === 'STOP') return true;
   if ((k === 'EXIT' || k === 'CHECK' || k === 'CONTINUE') && !inLoop) return true;
   if (k === 'LEAVE') return !/^LEAVE\s+(TO\s+)?LIST-PROCESSING\b/i.test(text);
   if (k === 'RAISE') return !/^RAISE\s+EVENT\b/i.test(text);
-  if (k === 'SUBMIT') return !/\bAND\s+RETURN\b/i.test(text) && !/\bVIA\s+JOB\b/i.test(text);
+  if (k === 'SUBMIT') {
+    const code = reads391 ? maskLiterals(text) : text;
+    return !/\bAND\s+RETURN\b/i.test(code) && !/\bVIA\s+JOB\b/i.test(code);
+  }
   if (k === 'MESSAGE') {
     return /^MESSAGE\s+[eaxEAX]\d/.test(text) || /^MESSAGE\b[\s\S]*\bTYPE\s+'[EAXeax]'/.test(text);
   }
@@ -258,7 +263,7 @@ class LuwReader {
       if (statement.nativeSql) continue;
       const kind = luwKind(statement);
       if (!kind) continue;
-      const andWait = andWaitOf(statement, kind);
+      const andWait = andWaitOf(statement, kind, this.options.reads391 === true);
       events.push({
         kind,
         statementIndex: statement.index,
@@ -422,7 +427,11 @@ class LuwReader {
         });
         return { outcomes, covered: left == null, left, end: left == null ? 'covered' : 'left', at: i };
       }
-      if (leaves(statement, inLoop)) {
+      // Nothing behind an EXIT or a CONTINUE runs in this round; the path goes on after the loop or in its next round.
+      if (this.options.reads391 && inLoop && (statement.keyword === 'EXIT' || statement.keyword === 'CONTINUE')) {
+        return { outcomes, covered: false, left, end: 'left', at: i };
+      }
+      if (leaves(statement, inLoop, this.options.reads391 === true)) {
         if (statement.keyword === 'CHECK' && !inLoop) {
           // Some paths leave here, the others go on.
           if (left == null) left = i;
@@ -567,9 +576,11 @@ class LuwReader {
   private subrcReadAfter(index: number): boolean {
     const { statements } = this.facts;
     for (let i = index + 1; i <= index + 2 && i < statements.length; i++) {
+      // From 3.9.1 the name inside a literal is text the program shows, no read of the field.
+      const text = this.options.reads391 ? codeOf(statements[i].text) : statements[i].text;
       // Clearing the field discards the commit's code; it does not read it.
-      if (/^(?:CLEAR|FREE)\b[^.]*\bsy-subrc\b/i.test(statements[i].text)) return false;
-      if (/\bsy-subrc\b/i.test(statements[i].text)) return true;
+      if (/^(?:CLEAR|FREE)\b[^.]*\bsy-subrc\b/i.test(text)) return false;
+      if (/\bsy-subrc\b/i.test(text)) return true;
       if (!SUBRC_NEUTRAL.test(statements[i].text)) return false;
     }
     return false;
@@ -590,6 +601,14 @@ function dedupe(outcomes: OutcomeAtEvent[]): OutcomeAtEvent[] {
 export interface LuwReadOptions {
   /** Engine 3.5.2 (`engine-reads-352-fixes-gate.ts`): `IN PROGRAM` of a `PERFORM` is read outside its literals. */
   reads352Fixes?: boolean;
+  /** Engine 3.9.1: clauses and names are read outside literals, and an EXIT or CONTINUE ends the round of its loop. */
+  reads391?: boolean;
+}
+
+/** The statement without the text of its literals; what a string template embeds (`|{ sy-subrc }|`) stays, it is read. */
+function codeOf(text: string): string {
+  const scan = createLiteralScanner();
+  return [...text].map((ch) => (scan(ch) || scan.embedded() ? ch : ' ')).join('');
 }
 
 export function readLuwStates(facts: ProcessFacts, options: LuwReadOptions = {}): LuwModel {

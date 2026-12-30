@@ -10,10 +10,11 @@ export const REPORT_DEFAULT_FORMATS: ReadonlySet<HandoverFormat> = new Set<Hando
 const ORDER: readonly HandoverFormat[] = ['docx', 'pdf', 'bpmn', 'xlsx', 'csv', 'md', 'html', 'auditpack'];
 export const FORMAT_WORD: Readonly<Record<HandoverFormat, string>> = { docx: 'Word', pdf: 'PDF', bpmn: 'BPMN', xlsx: 'workbook', csv: 'CSV', md: 'Markdown', html: 'Confluence', auditpack: 'audit pack' };
 
-/** "Download Word + PDF" for one or two formats, else the count of saved files ("as ZIP" from three saved formats on) and the PDF. */
+/** The PDF comes from the print dialog, so alone it is no download. "Download Word + PDF" for one or two formats, else the count of saved files ("as ZIP" from three saved formats on) and the PDF. */
 export function downloadLabel(formats: ReadonlySet<HandoverFormat>): string {
   const chosen = ORDER.filter((f) => formats.has(f));
   if (!chosen.length) return 'Choose a format';
+  if (chosen.length === 1 && chosen[0] === 'pdf') return 'Print or save as PDF';
   if (chosen.length <= 2) return `Download ${chosen.map((f) => FORMAT_WORD[f]).join(' + ')}`;
   // Counted is what the browser saves; the PDF comes from the print dialog and is named beside it.
   const n = handoverFileCount(new Set(savedFormats(formats)));

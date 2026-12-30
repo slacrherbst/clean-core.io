@@ -1,6 +1,7 @@
 import { NextRequest } from 'next/server';
 import crypto from 'crypto';
 import { getAdminDb, QuotaError } from '@/lib/firebase-admin';
+import { errMessage, logger } from '@/lib/logger';
 
 // F-10: pepper used to pseudonymise the composite key into an opaque doc ID so the
 // rate_limits collection holds no durable PII (was `gemini:<uid>:<ip>` in cleartext).
@@ -41,6 +42,18 @@ function rateLimitDocId(key: string): string {
 }
 
 /**
+ * The counter could not be asked. Not a refusal of the limit: it carries 503 and a fixed sentence, so a route that
+ * answers a thrown error by its `status` says neither "too many requests" nor what the database said.
+ */
+export class RateLimitUnavailableError extends Error {
+  readonly status = 503;
+  constructor(cause: unknown) {
+    super('This request could not be processed right now. Please try again in a moment.', { cause });
+    this.name = 'RateLimitUnavailableError';
+  }
+}
+
+/**
  * Server-side rate limiter backed by Firestore rate_limits collection.
  * Each key gets a sliding window of `maxRequests` within `windowMs`.
  *
@@ -69,11 +82,27 @@ export async function takeRateLimitSlot(
   maxRequests: number,
   windowMs: number,
   refusal?: (retryAfterSeconds: number) => string,
+  open: () => Promise<{ db: any; FieldValue: any }> = getAdminDb,
 ): Promise<number | null> {
   // Skip rate limiting in emulator/test mode
   if (process.env.NEXT_PUBLIC_USE_FIREBASE_EMULATOR === 'true') return null;
+  try {
+    return await countRequest(key, maxRequests, windowMs, refusal, open);
+  } catch (err: unknown) {
+    if (err instanceof QuotaError) throw err;
+    logger.error('rate limit could not be checked', { error: errMessage(err) });
+    throw new RateLimitUnavailableError(err);
+  }
+}
 
-  const { db, FieldValue } = await getAdminDb();
+async function countRequest(
+  key: string,
+  maxRequests: number,
+  windowMs: number,
+  refusal: ((retryAfterSeconds: number) => string) | undefined,
+  open: () => Promise<{ db: any; FieldValue: any }>,
+): Promise<number> {
+  const { db, FieldValue } = await open();
   const ref = db.collection('rate_limits').doc(rateLimitDocId(key));
 
   return db.runTransaction(async (tx: any): Promise<number> => {

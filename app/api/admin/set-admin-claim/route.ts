@@ -10,7 +10,7 @@ import { isFirestoreId } from '@/lib/firestore-id';
  * Admin-only. Sets or revokes the `admin` custom claim on a target user, and
  * mirrors the boolean to users/{uid}.isAdmin for UI display.
  *
- * Body: { uid: string, isAdmin?: boolean }   // isAdmin defaults to true
+ * Body: { uid: string, isAdmin: boolean }   // both required: true grants, false revokes
  *
  * Note: after a grant the target user must refresh their ID token (re-login or
  * getIdToken(true)) before the new claim takes effect in the Firestore rules

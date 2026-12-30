@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { mfaRefusal, verifyRequestAuth, deleteUserDataAndAccount, assertMfaStepUp } from '@/lib/firebase-admin';
+import { accountErrorText, mfaRefusal, verifyRequestAuth, deleteUserDataAndAccount, assertMfaStepUp } from '@/lib/firebase-admin';
 import { isRecentLogin } from '@/lib/recent-login';
 
 /**
@@ -14,6 +14,7 @@ import { isRecentLogin } from '@/lib/recent-login';
  */
 
 export async function POST(req: NextRequest) {
+  let uid = '';
   try {
     // Checked against the account: a token outlives the erasure it started.
     const decodedToken = await verifyRequestAuth(req, { checkRevoked: true });
@@ -40,10 +41,11 @@ export async function POST(req: NextRequest) {
       }, { status: 403 });
     }
 
-    await deleteUserDataAndAccount(decodedToken.uid);
+    uid = decodedToken.uid;
+    await deleteUserDataAndAccount(uid);
     return NextResponse.json({ success: true });
   } catch (error: any) {
-    console.error('[account-delete] Error during user account erasure:', error);
+    console.error('[account-delete] Error during user account erasure:', accountErrorText(uid, error));
     
     // Check if error is due to requires-recent-login from Firebase Auth
     if (error.code === 'auth/requires-recent-login' || error.message?.includes('requires-recent-login')) {

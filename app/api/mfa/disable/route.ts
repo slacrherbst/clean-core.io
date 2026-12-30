@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { verifyRequestAuth, getAdminAuth, assertMfaStepUp, assertRecentAuth, QuotaError } from '@/lib/firebase-admin';
+import { accountErrorText, verifyRequestAuth, getAdminAuth, assertMfaStepUp, assertRecentAuth, QuotaError } from '@/lib/firebase-admin';
 import { OWN_KEY_BLOCKS_MFA_REMOVAL, mfaRemovalBlockedByOwnKey } from '@/lib/mfa-gate';
 import { releaseFactorRemoval, reserveFactorRemoval, retireSecondFactor } from '@/lib/mfa-disable';
 
@@ -22,12 +22,14 @@ import { releaseFactorRemoval, reserveFactorRemoval, retireSecondFactor } from '
  * here: recent sign-in and the factor on the token, before anything is touched.
  */
 export async function POST(request: NextRequest) {
+  let account = '';
   try {
     const decodedToken = await verifyRequestAuth(request, { checkRevoked: true });
     if (!decodedToken) {
       return NextResponse.json({ error: 'Authentication required.' }, { status: 401 });
     }
     const uid = decodedToken.uid;
+    account = uid;
 
     const auth = await getAdminAuth();
     const record = await auth.getUser(uid);
@@ -69,14 +71,14 @@ export async function POST(request: NextRequest) {
     if (!outcome.ok) {
       // Nothing was removed, or a factor is back: this request's reservation goes, and only that one. A failure to
       // lift it is over-strict (own-key saves wait for MFA_REMOVAL_MARKER_TTL_MS) and does not change the answer.
-      if (reservation && !outcome.reservationHeld) await releaseFactorRemoval(uid, reservation.token).catch((err) => console.error('[mfa/disable] reservation not lifted:', err));
+      if (reservation && !outcome.reservationHeld) await releaseFactorRemoval(uid, reservation.token).catch((err) => console.error('[mfa/disable] reservation not lifted:', accountErrorText(uid, err)));
       // Not lifted after a removal call that did not answer (`reservationHeld`): it may still land.
       return NextResponse.json({ error: outcome.error }, { status: outcome.status });
     }
 
     return NextResponse.json({ success: true, removedFactor: outcome.removedFactor });
   } catch (error) {
-    console.error('[mfa/disable] Error:', error);
+    console.error('[mfa/disable] Error:', accountErrorText(account, error));
     return NextResponse.json({ error: 'Internal Server Error' }, { status: 500 });
   }
 }

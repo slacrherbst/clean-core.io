@@ -563,7 +563,7 @@ function reachedSkeleton(text: string, facts: ProcessFacts, contracts: SkeletonB
   const drawn = withParsedSource(() => {
     const structure = reached.statements.size ? readBlocks(statements) : facts.structure;
     const control = reached.statements.size ? readControlFlowFrom(statements, structure) : facts.control;
-    const calls = readCallGraphFrom(statements, structure, { programRead: true });
+    const calls = readCallGraphFrom(statements, structure, { programRead: true, reads391 });
     const labels = new SkeletonBuilder(statements, structure, control, calls, true, true, true, true, true, reads391).build();
     const limits = { macrosEndAt: macroExpansionEnds(statements, structure), candidates: CANDIDATES_READ };
     return engine4ProcessSkeleton(reached.reached, statements, labels, contracts, limits, true, reads391);
@@ -760,7 +760,7 @@ class SkeletonBuilder {
   }
 
   build(): ProcessSkeleton {
-    const d = readDeclarations({ statements: this.statements, structure: this.structure, control: this.control });
+    const d = readDeclarations({ statements: this.statements, structure: this.structure, control: this.control, reads391: this.reads391 });
     this.localData = d.localData;
     this.batchInput = d.batchInput;
     this.blockAt = d.blockAt;
@@ -888,7 +888,7 @@ class SkeletonBuilder {
     // Roadmap 2.12, after every pass that can still drop a node.
     const luw = attachLuwStates(this.graph, {
       statements: this.statements, structure: this.structure, control: this.control, calls: this.calls,
-      reads352Fixes: this.reads352Fixes,
+      reads352Fixes: this.reads352Fixes, reads391: this.reads391,
     });
 
     return {

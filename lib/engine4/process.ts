@@ -37,6 +37,7 @@ import { effectSummary, type EffectSummary } from './effects';
 import { dialogFlow, type DialogFlow } from './flow';
 import { MacroBodies, NodeIds, gradesByLimit, messageType } from './process-lookups';
 import { references, type Reference } from './references';
+import { callbackBody, waitsForEach } from './parallel-join';
 import { kindInfo, unitsOf } from './statement-kinds';
 import type { Statement } from './statements';
 import { lookup } from './symbols';
@@ -527,15 +528,7 @@ class ProcessBuilder {
 
   /** `PERFORMING f ON END OF TASK` / `CALLING m ON END OF TASK` whose routine takes the result (`RECEIVE RESULTS`). */
   private receivesResults(s: Statement): boolean {
-    const u = unitsOf(s.tokens);
-    const k = u.findIndex((w) => w === 'PERFORMING' || w === 'CALLING');
-    if (k < 0) return false;
-    const name = (u[k + 1] ?? '').replace(/^'|'$/g, '').replace(/^ME->/, '');
-    const r = this.graph.routines.find((x) => (x.kind === 'form' || x.kind === 'method') && x.name === name);
-    const b = r ? this.blockById.get(r.block) : undefined;
-    if (!b) return false;
-    for (let i = b.first; i <= b.last; i++) if (this.list[i].kind === 'Receive') return true;
-    return false;
+    return callbackBody(s, this.graph, this.blockById, this.list).some((x) => x.kind === 'Receive');
   }
 
   private isCloser(s: Statement): boolean {
@@ -997,7 +990,7 @@ class ProcessBuilder {
       const s = this.list[c.index];
       if (s.context === 'abap' && !this.executable(s)) continue;
       const u = unitsOf(s.tokens);
-      if (s.kind === 'Wait' && (u.includes('UNTIL') || (u[1] === 'FOR' && u[2] === 'ASYNCHRONOUS'))) { join = s; j = w + 1; }
+      if (s.kind === 'Wait' && ((u.includes('UNTIL') && (!this.reads391 || waitsForEach(u, members.map((m) => callbackBody(m, this.graph, this.blockById, this.list))))) || (u[1] === 'FOR' && u[2] === 'ASYNCHRONOUS'))) { join = s; j = w + 1; }
       break;
     }
     if (!join && !members.some((m) => this.receivesResults(m))) return null;

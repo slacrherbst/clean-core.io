@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server';
 import { verifyRequestAuth } from '@/lib/firebase-admin';
+import { readBoundedRequestJson, SMALL_REQUEST_BODY_LIMITS } from '@/lib/url-validation';
 
 export async function POST(request: Request) {
   try {
@@ -20,8 +21,9 @@ export async function POST(request: Request) {
       );
     }
 
-    const body = await request.json();
-    const { requisitionIds, companyCode } = body;
+    const read = await readBoundedRequestJson(request, SMALL_REQUEST_BODY_LIMITS);
+    if (read.tooLarge) return NextResponse.json({ error: 'The request is too large.' }, { status: 413 });
+    const { requisitionIds } = (read.body ?? {}) as { requisitionIds?: unknown };
 
     if (!requisitionIds || !Array.isArray(requisitionIds) || requisitionIds.length === 0) {
       return NextResponse.json(

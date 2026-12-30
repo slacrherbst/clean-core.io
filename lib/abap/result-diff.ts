@@ -25,8 +25,9 @@ function initialize(v: unknown, key: string, dateFields: string[], numericFields
   if (v === null || v === undefined) {
     // A target outer join returns null where ABAP holds the initial value of
     // the field's type: 0 for a number, not ''.
-    if (numericFields.has(key.toUpperCase())) return 0;
-    return isDate ? '00000000' : '';
+    // A named date comes first: a date held as the number 20260617 is still a date.
+    if (isDate) return '00000000';
+    return numericFields.has(key.toUpperCase()) ? 0 : '';
   }
   if (typeof v === 'number' && Number.isNaN(v)) return 0;
   if (isDate) {
