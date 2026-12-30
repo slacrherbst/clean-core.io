@@ -62,6 +62,7 @@ export default function DemoMap({ model, source, catalogTarget, spotlight, onCle
             canvasControls
             layout="page"
             exportable={false}
+            editable={false}
             remembers={false}
             spotlight={spotlight}
             onClearSpotlight={onClearSpotlight}
