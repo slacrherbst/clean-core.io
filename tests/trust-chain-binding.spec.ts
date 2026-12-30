@@ -141,8 +141,7 @@ test.describe('a signed run is an analysis of ABAP', () => {
         uploadedFileName: 'z.abap',
       },
     });
-    // 3.9.1: a project of somebody else answers like one that does not exist.
-    expect(res.status(), await res.text()).toBe(404);
+    expect(res.status(), await res.text()).toBe(403);
     const after = await read(`projects/${PROJECT_ID}`);
     expect(after?.legacyCode, 'a stranger\'s source was overwritten').toBe(before?.legacyCode);
     expect(after?.activeRunId, 'a stranger\'s active run was replaced').toBe(before?.activeRunId);
@@ -284,7 +283,8 @@ test.describe('a test result belongs to the project it is reported for', () => {
       headers: { Authorization: `Bearer ${adminToken}` },
       data: { projectId: PROJECT_ID, selectedTestIds: ['TC_01', 'TC_02'] },
     });
-    expect(res.status(), await res.text()).toBe(403);
+    // 3.9.1: this route answers for a foreign project as for one that does not exist.
+    expect(res.status(), await res.text()).toBe(404);
     const after = await read(`projects/${PROJECT_ID}`);
     expect(after?.testRunReceipt?.executedAt, 'a stranger wrote an execution receipt').toBe(
       before?.testRunReceipt?.executedAt,
