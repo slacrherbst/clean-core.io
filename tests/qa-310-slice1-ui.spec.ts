@@ -57,7 +57,7 @@ test('the process map is keyed by the engine version too, so a version change is
 
 test('the home example button names the ran-before mark in its accessible name', () => {
   const src = read('components/StarterExamples.tsx');
-  expect(src).toContain('aria-label={startLabel(account, item.example.name)}');
+  expect(src).toContain('label={startLabel(account, name)}');
   expect(src).toMatch(/cost\.free \? `Start \$\{name\}` : `Start \$\{name\} \(\$\{cost\.badge\}\)`/);
 });
 

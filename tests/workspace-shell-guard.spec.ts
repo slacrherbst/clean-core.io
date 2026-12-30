@@ -150,7 +150,7 @@ test.describe('there is no switch any more (roadmap 3.0.1, ADR-061)', () => {
     const demo = fs.readFileSync(path.join(root, 'components', 'demo', 'DemoWorkspaceShell.tsx'), 'utf8');
     expect(demo).toContain('const enabled = profile != null;');
     expect(demo, 'the workspace demo reads an admin flag again').not.toMatch(/isAdmin/);
-    for (const rel of ['components/workspace/NewProject.tsx', 'components/workspace/OwnCodeImport.tsx']) {
+    for (const rel of ['components/workspace/NewProjectIntro.tsx', 'components/workspace/OwnCodeImport.tsx']) {
       const src = fs.readFileSync(path.join(root, rel), 'utf8');
       expect(src, `${rel}: "New project" is the list's own action, and the list is every account's`).not.toMatch(/isAdmin/);
     }

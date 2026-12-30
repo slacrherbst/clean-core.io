@@ -718,9 +718,10 @@ test('My workspace carries the way into the portfolio, for every account', () =>
   expect(at).toBeGreaterThan(-1);
   expect(src.indexOf('data-workspace-portfolio=""', at + 1)).toBe(-1);
   expect(src.slice(Math.max(0, at - 120), at)).toContain('href="/portfolio"');
-  const modes = src.indexOf("{mode === 'list' ? (");
-  expect(modes).toBeGreaterThan(-1);
-  expect(at).toBeGreaterThan(src.indexOf('</section>', modes));
+  // In the closing card of the page (3.9.3), after the programs, outside the tiles-or-list choice.
+  const closing = src.lastIndexOf('<Closing', at);
+  expect(closing).toBeGreaterThan(src.indexOf('<ProgramTable'));
+  expect(src.slice(closing, at)).not.toContain('</Closing>');
   expect(read('components/workspace/WorkspaceListReport.tsx')).toContain('<WorkspaceTiles');
   // AB-14a: an account with no project yet sees the first view instead of the
   // list — the way in is there too, outside any condition.

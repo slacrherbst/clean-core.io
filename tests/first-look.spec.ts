@@ -306,7 +306,7 @@ test.describe('the quota line is the one the product already has', () => {
   });
 
   test('and neither screen carries a literal copy of them', () => {
-    for (const rel of ['components/StarterExamples.tsx', 'components/workspace/NewProject.tsx']) {
+    for (const rel of ['components/StarterExamples.tsx', 'components/workspace/OwnCodeImport.tsx']) {
       const src = fs.readFileSync(path.join(ROOT, rel), 'utf8');
       expect(src, `${rel} writes the badge itself instead of reading the rule`).not.toContain(
         STARTER_BADGE_FREE,

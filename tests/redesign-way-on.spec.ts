@@ -232,8 +232,8 @@ test.describe('the way on leads through Re-design (ADR-143)', () => {
     const tiles = code('components/workspace/WorkspaceTiles.tsx');
     // Since 3.5.6 a tile's action and target are the one rule table's (`programNextStep`, `programNextHref`): the
     // decision on the Decide page while it waits, the tool the step is taken in once it is taken.
-    expect(tiles).toContain('<ActionLink href={programNextHref(tile.href, step)} data-tile-action={step.kind}>');
-    expect(tiles).toContain('const goHref = programNextHref(tile.href, programNextStep(next.tile));');
+    expect(tiles).toContain('<UiButton href={programNextHref(tile.href, step)} iconEnd={icon} data-tile-action={step.run ? \'run\' : step.kind}');
+    expect(tiles).toContain('const goHref = programNextHref(tile.href, step);');
     expect(tiles).toContain('router.push(redesignHref(redesignChoice.tile));');
     expect(code('components/analyze/RouteCard.tsx')).toMatch(/>\s*Decide\s*</);
     expect(code('components/analyze/RouteCard.tsx')).not.toContain('Re-design');

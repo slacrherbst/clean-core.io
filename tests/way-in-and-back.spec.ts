@@ -188,7 +188,7 @@ test.describe('(4) a new invited reader: the invitation path survives the confir
 
   test('signed in, it says which account, offers another, and accepting opens the project directly', () => {
     const src = read('app/(app)/invitation/[projectId]/[invitationId]/page.tsx');
-    expect(src).toMatch(/Signed in as <span[^>]*>\{user\.email \?\? 'this account'\}<\/span>/);
+    expect(src).toMatch(/Signed in as <b>\{user\.email \?\? 'this account'\}<\/b>/);
     expect(src).toMatch(/data-invitation-switch=""[\s\S]{0,400}Use another account/);
     const switchAccount = src.slice(src.indexOf('const switchAccount'), src.indexOf('}, [router, here]);'));
     expect(switchAccount).toContain('await signOut(getAuth())');
@@ -309,20 +309,16 @@ test.describe('(12) the start names the target as one line, and the own-code foo
     expect(choice).toMatch(/export function targetEditionTitle\(value: TargetEdition\): string \{\s*return \(TARGET_EDITION_OPTIONS\.find/);
   });
 
-  test('both start screens fold the target to "Assessed against … · Change"; the preselection keeps the one-click start', () => {
-    expect(wt('tgt.assessedAgainst')).toBe('Assessed against');
-    expect(wt('tgt.changeAtStart')).toBe('Change');
+  test('both start screens ask for the target openly, once per page, with Private preselected (3.9.3)', () => {
     for (const file of ['components/StarterExamples.tsx', 'components/workspace/OwnCodeImport.tsx']) {
       const src = read(file);
-      const use = src.slice(src.indexOf('<TargetEditionChoice'), src.indexOf('/>', src.indexOf('<TargetEditionChoice')));
-      expect(use, file).toMatch(/\n\s*folded\n/);
+      expect(src, file).toContain('<TargetEditionChoice');
       expect(src, file).toContain("useState<TargetEdition>('private')");
     }
+    // Two cards to pick from, never a folded line: what the choice changes stands under each name.
     const choice = read('components/TargetEditionChoice.tsx');
-    const folded = choice.slice(choice.indexOf('if (folded && !open)'), choice.indexOf('  return (\n    <div data-target-edition-choice="" data-target-edition={value} className'));
-    expect(folded).toContain('data-target-edition-folded=""');
-    expect(folded).toContain("{wt('tgt.assessedAgainst')} <b className=\"font-semibold text-cc-ink\">{targetEditionTitle(value)}</b>");
-    expect(folded).toContain('onClick={() => setOpen(true)}');
+    expect(choice).toContain('<PickCards');
+    expect(choice).not.toMatch(/\bfolded\b\s*[?&=]|setOpen\(/);
     // The "Change target" dialog in the workspace keeps the full choice.
     expect(read('components/workspace/TargetChange.tsx')).toContain('<TargetEditionChoice value={edition} onChange={chooseEdition} />');
   });
@@ -410,8 +406,9 @@ test.describe('(2) the quota has one name — analysis runs, counted as left', (
     const layout = read('app/(app)/layout.tsx');
     expect(layout).toContain('{runsLeftLabel(profile)}');
     const settings = read('app/(app)/settings/page.tsx');
-    expect(settings).toContain('title={QUOTA_NAME}');
-    expect(settings).toMatch(/data-settings-quota=""[\s\S]{0,200}runsLeftLabel\(profile\)/);
+    // 3.9.3: a fact of the opening card, with the same count and the same noun.
+    expect(settings).toContain('const runsLeft = runsLeftLabel(profile);');
+    expect(settings).toMatch(/title: runsLeft === 'Unlimited' \? 'Unlimited analysis runs' : runsLeft,[^\n]*'data-settings-quota': ''/);
     expect(read('app/(app)/first-run/page.tsx')).toContain('"5 of 5 runs left"');
   });
 });
@@ -421,7 +418,7 @@ test.describe('(3) the way to an own key links every hop', () => {
     expect(OWN_KEY_HREF).toBe('/settings#own-key');
     expect(OWN_KEY_ACTION).toBe('Add your own key');
     const starter = read('components/StarterExamples.tsx');
-    const strip = starter.slice(starter.indexOf('headline="Limit reached."'), starter.indexOf('</CcMessageStrip>', starter.indexOf('headline="Limit reached."')));
+    const strip = starter.slice(starter.indexOf('title="Limit reached."'), starter.indexOf('</Strip>', starter.indexOf('title="Limit reached."')));
     expect(strip).toContain('href={OWN_KEY_HREF}');
     expect(strip).toContain('{OWN_KEY_ACTION}');
     const dashboard = read('app/(app)/dashboard/LegacyDashboard.tsx');
@@ -433,7 +430,7 @@ test.describe('(3) the way to an own key links every hop', () => {
     // My workspace as every active account sees it (the list report, 3.0.1)
     // says the runs are spent where the account lands, with the same link.
     const list = read('components/workspace/WorkspaceListReport.tsx');
-    const listStrip = list.slice(list.indexOf("headline={wt('myWorkspace.limitReached')}"), list.indexOf('</CcMessageStrip>', list.indexOf("headline={wt('myWorkspace.limitReached')}")));
+    const listStrip = list.slice(list.indexOf("title={wt('myWorkspace.limitReached')}"), list.indexOf('</Strip>', list.indexOf("title={wt('myWorkspace.limitReached')}")));
     expect(list).toContain('quotaExhausted(profile) ?');
     expect(listStrip).toContain('href={OWN_KEY_HREF}');
     expect(listStrip).toContain('{OWN_KEY_ACTION}');
@@ -443,11 +440,13 @@ test.describe('(3) the way to an own key links every hop', () => {
     const settings = read('app/(app)/settings/page.tsx');
     expect(settings).toContain("const OWN_KEY_ID = OWN_KEY_HREF.slice(OWN_KEY_HREF.indexOf('#') + 1);");
     expect(settings).toContain("const SIGN_IN_SECURITY_ID = 'sign-in-security';");
-    expect(settings).toMatch(/title="Your own model key \(BYOK\)"\s*\n\s*id=\{OWN_KEY_ID\}/);
-    expect(settings).toContain('<CcCard level={2} title="Sign-in security" id={SIGN_IN_SECURITY_ID}>');
-    expect(settings).toMatch(/<a href=\{`#\$\{SIGN_IN_SECURITY_ID\}`\} data-own-key-mfa-link=""[^>]*>\s*set it up under Sign-in security/);
-    // The card component carries the anchor on its own element.
-    expect(read('components/cc/Card.tsx')).toMatch(/<section\s+id=\{id\}/);
+    expect(settings).toMatch(/<SplitCard\s+id=\{OWN_KEY_ID\}/);
+    expect(settings).toContain('Your own model key (BYOK)');
+    expect(settings).toContain('<Section id={SIGN_IN_SECURITY_ID} title="Sign-in security"');
+    expect(settings).toMatch(/<WordLink external href=\{`#\$\{SIGN_IN_SECURITY_ID\}`\} data-own-key-mfa-link=""[^>]*>\s*set it up under Sign-in security/);
+    // The kit's card and section carry the anchor on their own element.
+    expect(read('components/ui393/Forms.tsx')).toMatch(/export function SplitCard[\s\S]{0,400}id=\{id\}/);
+    expect(read('components/ui393/Parts.tsx')).toMatch(/export function Section[\s\S]{0,400}id=\{id\}/);
   });
 
   test('after two-factor is turned on, the new sign-in comes back to the key', () => {

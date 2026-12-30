@@ -43,11 +43,11 @@ export function ProgramCards({ children, ...data }: { children: React.ReactNode 
   );
 }
 
-export function ProgramCardView({ card }: { card: ProgramCard }) {
+export function ProgramCardView({ card: { picture, ...card } }: { card: ProgramCard }) {
   const titleId = `program-${card.id}`;
   return (
     <article aria-labelledby={titleId} data-program-tile={card.id} className="u3-card u3-program">
-      <div className="u3-program-map">{card.picture}</div>
+      <div className="u3-program-map">{picture}</div>
       <div className="u3-program-head">
         <div className="min-w-0">
           <h3 id={titleId}>{card.title}</h3>

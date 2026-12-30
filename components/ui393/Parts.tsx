@@ -161,9 +161,9 @@ export function TalkCards({ items }: { items: readonly TalkItem[] }) {
   const wide = items.length % 3 === 0 ? 0 : items.length % 3 === 2 ? 2 : items.length === 1 ? 1 : 4;
   return (
     <div className="u3-talk">
-      {items.map((t, i) => (
+      {items.map(({ picture, ...t }, i) => (
         <article key={t.title} data-wide={i < wide ? '' : undefined} className="u3-card u3-t">
-          {t.picture}
+          {picture}
           <h3>{t.title}</h3>
           <p>
             <WithLines text={t.text} lines={t.lines} />
@@ -196,9 +196,9 @@ export function Figures({ items, children }: { items: ReadonlyArray<{ value: str
 }
 
 /** One folded line that opens in place. `note` stands at the right end (a count). Several in one card: `FoldList`. */
-export function Fold({ title, note, open, id, children, ...data }: { title: React.ReactNode; note?: React.ReactNode; open?: boolean; id?: string; children: React.ReactNode } & Data) {
+export function Fold({ title, note, open, id, onToggle, children, ...data }: { title: React.ReactNode; note?: React.ReactNode; open?: boolean; id?: string; onToggle?: (open: boolean) => void; children: React.ReactNode } & Data) {
   return (
-    <details {...data} id={id} open={open} className="u3-fold">
+    <details {...data} id={id} open={open} onToggle={onToggle ? (e) => onToggle(e.currentTarget.open) : undefined} className="u3-fold">
       <summary>
         <ChevronRight size={16} aria-hidden={true} />
         <span>{title}</span>

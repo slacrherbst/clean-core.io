@@ -51,7 +51,7 @@ export default function HomeFirstView({ userId, profile }: { userId: string; pro
           data-home-from-demo=""
           actions={
             <>
-              <UiButton onClick={() => setClosed(true)}>Close</UiButton>
+              <UiButton onClick={() => setClosed(true)}>{wt('home.close')}</UiButton>
               <UiButton variant="primary" onClick={() => starter.current?.startRecommended()} data-home-from-demo-run="">
                 {wt('home.demoRunDo')}
               </UiButton>

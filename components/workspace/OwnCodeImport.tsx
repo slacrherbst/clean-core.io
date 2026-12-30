@@ -74,6 +74,24 @@ type From = 'file' | 'paste' | 'example';
 
 let fileSeq = 0;
 
+const INTRO_STORAGE_KEY = 'cc.newProject.introSeen';
+
+function readIntroSeen(): boolean {
+  try {
+    return window.localStorage.getItem(INTRO_STORAGE_KEY) === 'yes';
+  } catch {
+    return false;
+  }
+}
+
+function markIntroSeen(): void {
+  try {
+    window.localStorage.setItem(INTRO_STORAGE_KEY, 'yes');
+  } catch {
+    /* private window or blocked site data: the introduction opens again, which is fine */
+  }
+}
+
 function readOne(file: File): Promise<OwnCodeFile> {
   return readUploadedFile(file, `f${++fileSeq}`);
 }
@@ -134,6 +152,13 @@ export default function OwnCodeImport({ intro }: {
   const [namingSaving, setNamingSaving] = useState(false);
   const [namingError, setNamingError] = useState('');
   const [startTried, setStartTried] = useState(false);
+  // The introduction stands open the first time and is one line after it was closed (DESIGN.md §6.1.1).
+  const [introOpen, setIntroOpen] = useState(false);
+  useEffect(() => setIntroOpen(!readIntroSeen()), []);
+  const onIntroToggle = (open: boolean) => {
+    if (!open && introOpen) markIntroSeen();
+    setIntroOpen(open);
+  };
   const inputRef = useRef<HTMLInputElement>(null);
   const [pasted, setPasted] = useState('');
 
@@ -571,7 +596,11 @@ export default function OwnCodeImport({ intro }: {
             </p>
           </Fold>
           <TrustFold />
-          {intro ? <Fold title={wt('add.newToCleanCore')} data-new-project-intro="">{intro}</Fold> : null}
+          {intro ? (
+            <Fold title={wt('add.newToCleanCore')} open={introOpen} onToggle={onIntroToggle} data-new-project-intro={introOpen ? 'open' : 'folded'}>
+              {intro}
+            </Fold>
+          ) : null}
         </FoldList>
       </Section>
 

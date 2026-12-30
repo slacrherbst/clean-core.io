@@ -65,7 +65,6 @@ const BAR_CALLERS = [
   'components/demo/DemoDesign.tsx',
   'components/tco/EconomicsObjectPage.tsx', // Economics and its demo (ADR-128)
   'components/workspace/ItAnswers.tsx', // the IT view (ADR-086)
-  'app/(app)/settings/page.tsx', // Profile settings in the tools' family (ADR-139 (3))
   'components/analyze/AnalyzeManagement.tsx', // Analyze, Management (AB-10, ADR-143)
   'components/demo/DemoAnalyzeManagement.tsx', // its demo twin (journey review Q8, 26.11.2026)
 ];
@@ -131,9 +130,11 @@ test.describe('one bar', () => {
     // A hand-made anchor bar marks its link `aria-current="location"`; only the
     // one bar may (the landing page's process explorer is a breadcrumb).
     const ownBars = files.filter(
-      (f) => f !== 'components/PageAnchorBar.tsx' && !f.startsWith('components/landing/') && /aria-current=\{[^}]*'location'/.test(code(f)),
+      (f) => f !== 'components/PageAnchorBar.tsx' && f !== 'components/ui393/AnchorChips.tsx' && !f.startsWith('components/landing/') && /aria-current=\{[^}]*'location'/.test(code(f)),
     );
     expect(ownBars, 'a tool draws an anchor bar of its own').toEqual([]);
+    // The kit's row of section links is for a page outside the tools (DESIGN.md §2.13): Profile settings, and nobody else yet.
+    expect(files.filter((f) => /<AnchorChips\b/.test(code(f)))).toEqual(['app/(app)/settings/page.tsx']);
     for (const gone of ['components/testing/SectionAnchorBar.tsx']) expect(fs.existsSync(path.resolve(ROOT, gone)), gone).toBe(false);
     expect(code('components/delivery/DeliveryObjectPage.tsx')).not.toContain('DeliveryAnchorBar');
 

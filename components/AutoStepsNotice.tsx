@@ -12,7 +12,7 @@ import {
 } from '@/lib/auto-steps-notice';
 import { CONSENT_TEXTS, consentText } from '@/lib/legal/consent-texts';
 import { FieldError, Strip, SwitchLine, UiButton } from '@/components/ui393';
-import { Bot } from 'lucide-react';
+import { PencilLine } from 'lucide-react';
 
 /**
  * C14 — the one-time notice before the first automatic model call (3.0.21,
@@ -101,7 +101,7 @@ export default function AutoStepsNotice({ model, reader = false }: { model: Mode
   return (
     <section data-auto-steps-notice={on ? 'on' : 'off'} aria-label={consentText(t.title, 'en')}>
       <Strip
-        icon={<Bot size={24} aria-hidden={true} />}
+        icon={<PencilLine size={24} aria-hidden={true} />}
         title={consentText(t.title, 'en')}
         actions={
           <UiButton onClick={() => void dismiss()} disabled={saving} data-auto-steps-notice-dismiss="">

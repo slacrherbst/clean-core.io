@@ -202,6 +202,7 @@ export const WORKSPACE_PAGE_MESSAGES = {
   'home.title': 'What do you want to do with your Z program?',
   'home.lead':
     'Start with Analyze: it says what the program does, in plain words. If you then want to replace it, Re-design takes over from there.',
+  'home.close': 'Close',
   'home.go': 'Analyze my program',
   'home.goExample': 'Take an example first',
   'home.steps': 'Two steps',

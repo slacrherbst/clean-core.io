@@ -4,10 +4,11 @@ import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { useUserProfile } from '@/hooks/useUserProfile';
 import { useRouter } from 'next/navigation';
 import {
-  ArrowRight, Ban, Bot, CheckCircle2, Copy, Edit2, Eye, EyeOff, Gauge, Key, Loader2,
+  ArrowRight, Ban, CheckCircle2, Copy, Edit2, Eye, EyeOff, Gauge, Key, Loader2, PencilLine,
   LockKeyhole, LockKeyholeOpen, Server, ShieldCheck, Smartphone, Trash2, User,
 } from 'lucide-react';
 import { serverTimestamp } from 'firebase/firestore';
+import { formatTextDate } from '@/lib/format';
 import { createWithinCeiling } from '@/lib/write-ceiling';
 import { getDb, getAuth, handleFirestoreError, OperationType } from '@/lib/firebase';
 import {
@@ -1286,7 +1287,7 @@ export default function SettingsPage() {
   const twoFactorOn = !!profile?.mfaEnabled && enrolledFactorCount !== 0;
   const mayConnect = !!(profile?.s4TenantAccessAllowed || profile?.isAdmin);
   const modelName = PROVIDER_LABEL[keyAvailability.provider ?? PLATFORM_PROVIDER];
-  const validUntil = profile?.accessUntil ? ` Valid until ${profile.accessUntil.toDate().toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' })}.` : '';
+  const validUntil = profile?.accessUntil ? ` Valid until ${formatTextDate(profile.accessUntil.toDate())}.` : '';
   const infoMail = <WordLink external href="mailto:info@clean-core.io">info@clean-core.io</WordLink>;
 
   return (
@@ -1323,7 +1324,7 @@ export default function SettingsPage() {
           },
           { icon: <Gauge size={20} aria-hidden={true} />, title: runsLeft === 'Unlimited' ? 'Unlimited analysis runs' : runsLeft, text: `${tierInfo.label}. ${tierInfo.text}${validUntil}`, data: { 'data-settings-quota': '' } },
           {
-            icon: <Bot size={20} aria-hidden={true} />,
+            icon: <PencilLine size={20} aria-hidden={true} />,
             title: keyAvailability.keySource === 'byok' ? 'AI steps run on your key' : keyAvailability.keySource === 'community' ? 'AI steps run on our key' : 'AI steps',
             text: `${keyAvailability.keySource ? `${modelName}. ` : ''}Findings, route and score never use a model.`,
           },

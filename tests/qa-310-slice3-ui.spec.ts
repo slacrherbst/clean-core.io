@@ -147,8 +147,8 @@ test('pasted code enters the same assembly as an uploaded file; an empty paste a
 
   const importer = read('components/workspace/OwnCodeImport.tsx');
   // Add: the trimmed text as a file, through the one `addFiles` every upload takes; empty is refused twice.
-  expect(importer).toMatch(/const text = \(pasted \?\? ''\)\.trim\(\);\s*if \(!text\) return;\s*void addFiles\(\[new File\(\[text\], pastedFileName\(text\)/);
+  expect(importer).toMatch(/const text = pasted\.trim\(\);\s*if \(!text\) return;\s*void addFiles\(\[new File\(\[text\], pastedFileName\(text\)/);
   expect(importer).toContain("disabled={pasted.trim() === ''} data-own-code-paste-add");
   // The home page's paste handoff opens the field; a file handoff is read as a drop.
-  expect(importer).toMatch(/if \(handoff\.kind === 'files'\) void addFiles\(handoff\.files\);\s*else setPasted\(''\);/);
+  expect(importer).toMatch(/if \(handoff\.kind === 'files'\) void addFiles\(handoff\.files\);\s*else setFrom\('paste'\);/);
 });
