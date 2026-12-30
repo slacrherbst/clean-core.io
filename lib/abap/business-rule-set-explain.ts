@@ -11,7 +11,7 @@ import { engineReads3020Apply } from './engine-reads-3020-gate';
 import { engineReads3021Apply } from './engine-reads-3021-gate';
 import { engineReads310Apply } from './engine-reads-310-gate';
 import { businessValueOf } from '../business-language/fields';
-import { readableDate } from '../business-language/context-words';
+import { limitWords, readableDate } from '../business-language/context-words';
 import { customerTextProvenance, type CustomerTexts } from './customer-texts';
 
 /**
@@ -270,6 +270,19 @@ function numberWords(value: string): string {
   return new Intl.NumberFormat('en', { minimumFractionDigits: decimals, maximumFractionDigits: decimals }).format(n);
 }
 
+/** 3.9.0: "20,210,101" in a sentence is the date the code compares with: 2021-01-01. */
+function withDates<T>(value: T): T {
+  if (typeof value === 'string') {
+    return value.replace(/\b\d{2},\d{3},\d{3}\b(?!\.\d)/g, (n) => {
+      const date = readableDate(n.replace(/,/g, ''));
+      return date.includes('-') ? date : n;
+    }) as T;
+  }
+  if (Array.isArray(value)) return value.map(withDates) as T;
+  if (value && typeof value === 'object') return Object.fromEntries(Object.entries(value).map(([k, v]) => [k, withDates(v)])) as T;
+  return value;
+}
+
 /** The value beside a limit, in the code's own precision: `500000` +1 → `500001`, `50000.00` +1 → `50000.01`. */
 function beside(value: string, direction: 1 | -1): string {
   const decimals = (value.split('.')[1] ?? '').length;
@@ -324,6 +337,10 @@ function straightened(p: RuleParameter): RuleParameter {
   const [, op, right] = /^\S+\s+([<>]=?)\s+(\S+)/.exec(p.conditionText.slice(p.valueOffset)) ?? [];
   return op === operatorOf(p) && right?.toLowerCase() === p.subject.toLowerCase() ? { ...p, operator: mirrored } : p;
 }
+
+/** Whether the constant a test reads names the currency of its value (`gc_tol_eur`): then the code does say it. */
+const statesCurrency = (p: RuleParameter, words: NonNullable<PlainContext['words']>): boolean =>
+  !!p.viaConstant && /^[A-Z]{3} /.test(limitWords(p.viaConstant, '1', words).value);
 
 /** Whether a test is one field against one value — `sy-datum - erdat > days` tests a difference, `NOT a > b` the opposite. */
 function comparesPlainly(p: RuleParameter): boolean {
@@ -1071,7 +1088,10 @@ function headlineOf(rc: RuleContext, technical: boolean, ctx: PlainContext, hold
   const subject = t ? ucFirst(t.subject) : name;
   if (technical) return `${subject}: ${valueWords(value)} (technical setting)`;
   if (t && OPERATOR_WORDS[t.op] && t.op !== '=' && t.op !== '<>' && isNumeric(value)) {
-    return `${subject} ${OPERATOR_WORDS[t.op]} ${numberWords(value)}`;
+    // 3.9.0: with the unit the constant's name states (`gc_tol_eur`): "Difference above EUR 100.00".
+    const limit = ctx.words && decl.subject && !/\b(?:days?|percentage|percent|hours?|weeks?|months?|years?)\b/i.test(subject)
+      ? limitWords(decl.subject, numberWords(value), ctx.words).value : numberWords(value);
+    return `${subject} ${OPERATOR_WORDS[t.op]} ${limit}`;
   }
   // A test that stops every case but one value names the one value it lets through.
   if (t && t.op === '<>') return holdsStops ? `Only ${t.subject} ${valueWords(value)}` : `${subject} other than ${valueWords(value)}`;
@@ -1704,8 +1724,9 @@ export function explainBusinessRules(
     hasDemo,
   };
   const asked: QuestionInput[] = [];
+  const words = ctx.words;
   const rules: RuleExplanation[] = set.rules.map((derived) => {
-    const rule = ctx.words ? { ...derived, parameters: derived.parameters.map(straightened) } : derived;
+    const rule = words ? { ...derived, parameters: derived.parameters.map((p) => straightened(statesCurrency(p, words) ? { ...p, caveat: undefined } : p)) } : derived;
     const rc = contextOf(rule, facts, ctx, reads3020, reads3021);
     const technical = technicalOf(rc, demoIds.has(rule.id));
     const sides = sidesOf(rc, facts, ctx);
@@ -1755,7 +1776,9 @@ export function explainBusinessRules(
   const order = ordered.flatMap((t) => t.ruleIds);
   const baskets: Record<RuleBasket, string[]> = { business: [], technical: [], undetermined: [] };
   for (const id of order) baskets[byId.get(id)!.basket.kind].push(id);
-  const questions = questionsOf(asked, ctx);
+  const asWritten = questionsOf(asked, ctx);
+  const questions = ctx.words ? withDates(asWritten) : asWritten;
+  if (ctx.words) rules.splice(0, rules.length, ...withDates(rules));
   if (!texts) return { rules, order, topics: ordered, baskets, questions };
   // 3.1.0 (H5b): a title or a question that says a customer text carries its provenance.
   const markedRules = rules.map((r) => {

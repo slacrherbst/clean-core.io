@@ -1,7 +1,7 @@
 import {
   businessTableTerm, humaniseField, messageWordsAt, ruleConditionText, stepWords, UNKNOWN_STEP, type PlainContext,
 } from './plain-language';
-import { authorizationWords, readableDate, reportWords, valueWords, variableWordsOrUnknown } from '../business-language/context-words';
+import { authorizationWords, limitWords, readableDate, reportWords, valueWords, variableWordsOrUnknown } from '../business-language/context-words';
 import { isEnglish, isThing, libraryFieldTerm, libraryTableTerm, pluralPhrase, singularPhrase, UNKNOWN_FLAG, UNKNOWN_VALUE, wordsOfVariable } from '../business-language/resolver';
 import { ENGINE_READS_390_FROM } from './engine-reads-390-gate';
 
@@ -62,6 +62,12 @@ class StatementWords {
     if (/^sy-uname$/i.test(name)) return 'the user';
     // A constant asked for itself (`c_active = 'X'`) is what it is called, not its value.
     const constant = this.ctx.words && this.ctx.constants.has(name.toLowerCase());
+    const held = this.ctx.constants.get(name.toLowerCase()) ?? '';
+    // A limit is said with what it is: "the tolerance (EUR 100.00)".
+    if (constant && this.ctx.words && /^-?\d+[.,]\d+$|^\d{1,5}$/.test(held) && !/^0\d/.test(held)) {
+      const limit = limitWords(name, held, this.ctx.words);
+      if (limit.name && isThing(limit.name)) return `the ${lc(limit.name)} (${limit.value})`;
+    }
     const words = constant ? variableWordsOrUnknown(name, this.ctx.words as NonNullable<PlainContext['words']>) : humaniseField(name, this.ctx);
     if (words === UNKNOWN_VALUE || words === UNKNOWN_FLAG || /^Unexplained/.test(words)) return `an ${lc(words)}`;
     if (/^\d|^[A-Z0-9]{1,4}$/.test(words)) return words;

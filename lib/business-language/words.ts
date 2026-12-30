@@ -747,7 +747,6 @@ cmp|compare
 mrg|merge
 filt|filter
 srch|search
-exec|carry out
 execute|carry out
 run|run
 hndl|handle
