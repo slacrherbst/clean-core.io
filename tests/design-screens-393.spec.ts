@@ -258,6 +258,9 @@ test.describe('one figure and one reading for every page', () => {
 test('a macro the engine reads is no unread place, and a view that only reads replaces no change', () => {
   const source = "REPORT zx.\nDATA gt TYPE TABLE OF string.\nDEFINE add_log.\n  APPEND &1 TO gt.\nEND-OF-DEFINITION.\nadd_log 'A'.\nDELETE FROM bseg WHERE belnr = '1'.\n";
   expect(unreadOf(source, APP_VERSION)).toEqual([]);
+  // Every step says something about today, also one that only makes a dynamic call.
+  const dynamic = "REPORT zy.\nPARAMETERS p_m TYPE string.\nPERFORM read_items.\nPERFORM dispatch.\nFORM read_items.\n  SELECT COUNT(*) FROM ekpo.\nENDFORM.\nFORM dispatch.\n  DATA lo TYPE REF TO object.\n  CALL METHOD lo->(p_m).\nENDFORM.\n";
+  for (const s of designOf(dynamic).reading.steps) expect(s.today, s.name).not.toBe('');
   // An older run keeps the reading it was made with, and the page says what the place is.
   const older = unreadOf(source, '3.8.0').filter((u) => /^DEFINE\b/i.test(u.what));
   for (const u of older) expect(unreadWords(u).text).toContain('macro');
