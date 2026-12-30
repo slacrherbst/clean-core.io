@@ -10,6 +10,10 @@ import { APP_VERSION } from '../version';
 import { engineReads3020Apply } from './engine-reads-3020-gate';
 import { engineReads3021Apply } from './engine-reads-3021-gate';
 import { engineReads310Apply } from './engine-reads-310-gate';
+import { sourceForEngine } from './input-hygiene';
+import { readReachability } from './reachability';
+import { tablesOfRun } from './run-reading';
+import { reachesAChange } from './value-reach';
 import { customerTextProvenance, type CustomerTexts } from './customer-texts';
 import { dateValuesOf, datesInWords, declaredScalarTypes } from './date-values';
 import { engineReads390Apply } from './engine-reads-390-gate';
@@ -581,10 +585,11 @@ function conditionFor(rule: BusinessRule, p: RuleParameter): string {
  * LOOP, a DELETE or an UPDATE, a READ TABLE … WITH KEY); `sets` — the program writes it into what it creates or
  * changes (an assignment, a component of a VALUE #( … ), a SET of an UPDATE). From 3.9.0 `filter` means the statement
  * reads the rows that equal the constant; `selects` is every other WHERE — `<> c`, `> c`, one side of an OR, the rows
- * of a DELETE or UPDATE.
+ * of a DELETE or UPDATE; and `sets` stands only where the value demonstrably reaches a statement that changes data or a
+ * call (`reachesAChange`), otherwise the program `assigns` it to a field.
  */
 export interface ConstantUse extends SourceRange {
-  kind: 'filter' | 'sets' | 'selects';
+  kind: 'filter' | 'sets' | 'selects' | 'assigns';
   /** The routine the statement stands in, upper case, or null at program level. */
   routine: string | null;
 }
@@ -602,20 +607,36 @@ function routineAround(statements: readonly AbapStatement[], line: number): Sour
   return null;
 }
 
+/** What a run of the source reaches, and the lines on which it changes a table. */
+export interface RunFacts {
+  reached(line: number): boolean;
+  changes: ReadonlySet<number>;
+}
+
+/** The run facts from engine 3.9.0; null before. */
+export function runFactsOf(source: string, engineVersion: string | null): RunFacts | null {
+  if (!engineReads390Apply(engineVersion)) return null;
+  const { at } = readReachability(sourceForEngine(source, engineVersion));
+  const changes = new Set(tablesOfRun(source, engineVersion).dependencies.filter((d) => d.access === 'write').map((d) => d.line));
+  return { reached: (line) => at(line) === null, changes };
+}
+
 /** Literals blanked, so a name inside a text does not count. */
 const withoutLiterals = (text: string) => text.replace(/'(?:[^']|'')*'|`(?:[^`]|``)*`|\|(?:[^|\\]|\\.)*\|/g, "''");
 
 /**
  * Where the constant `name` (declared on `declaredAt`) filters what the program reads or sets what it writes. A
  * constant read only by a condition is a rule of its own and not looked at here; one passed to a call or shown in a
- * list is neither and is not listed. Pure — statements in, places out.
+ * list is neither and is not listed. Pure — statements in, places out. `run`: from engine 3.9.0 what a run reaches and
+ * changes; a use no run reaches is no use.
  */
-export function constantUsesOf(statements: readonly AbapStatement[], name: string, declaredAt: number, reads390 = false): ConstantUse[] {
+export function constantUsesOf(statements: readonly AbapStatement[], name: string, declaredAt: number, run?: RunFacts | null): ConstantUse[] {
   const n = name.toLowerCase().replace(/[.*+?^${}()|[\]\\/]/g, '\\$&');
   const named = new RegExp(`(?<![\\w\\-~>/])@?${n}(?![\\w/])`, 'i');
   const out: ConstantUse[] = [];
   let routine: string | null = null;
   // From 3.9.0: a constant declared inside a routine is known in that routine only.
+  const reads390 = !!run;
   const home = reads390 ? routineAround(statements, declaredAt) : null;
   const equals = new RegExp(`(?:=|\\bEQ)\\s*@?${n}(?![\\w/])`, 'i');
   const moved = new RegExp(`^MOVE\\s+${n}\\s+TO\\b`, 'i');
@@ -626,7 +647,7 @@ export function constantUsesOf(statements: readonly AbapStatement[], name: strin
     if (keyword === 'ENDFORM' || keyword === 'ENDMETHOD') routine = null;
     if (s.lineStart === declaredAt || /^(?:CONSTANTS|DATA|TYPES|STATICS|CLASS-DATA|IF|ELSEIF|WHEN|CHECK|WHILE|CASE)$/.test(keyword)) continue;
     const text = withoutLiterals(s.text);
-    if (!named.test(text)) continue;
+    if (!named.test(text) || (run && !run.reached(s.lineStart))) continue;
     const at = { lineStart: s.lineStart, lineEnd: s.lineEnd, routine };
     // A filter: the name after the statement's WHERE or WITH (TABLE) KEY.
     const where = /\bWHERE\b|\bWITH\s+(?:TABLE\s+)?KEY\b/i.exec(text);
@@ -640,8 +661,10 @@ export function constantUsesOf(statements: readonly AbapStatement[], name: strin
     // not the constant itself and outside a WHERE.
     const head = where ? text.slice(0, where.index) : text;
     const assigned = new RegExp(`[\\w\\-~>)]\\s*=\\s*@?${n}(?![\\w/])`, 'i');
-    if (reads390 && moved.test(text.trim())) out.push({ ...at, kind: 'sets' });
-    else if (assigned.test(head) && !new RegExp(`^${n}\\s*=`, 'i').test(head.trim())) out.push({ ...at, kind: 'sets' });
+    const wholeMove = reads390 && moved.test(text.trim());
+    if (wholeMove || (assigned.test(head) && !new RegExp(`^${n}\\s*=`, 'i').test(head.trim()))) {
+      out.push({ ...at, kind: run && !reachesAChange(statements, s, name, run.changes) ? 'assigns' : 'sets' });
+    }
   }
   return out;
 }
@@ -678,7 +701,8 @@ interface RuleContext {
 /** What a statement does with the records its `WHERE` selects: "reads", "goes through", "deletes", "changes". */
 const RECORDS: Readonly<Record<string, string>> = { LOOP: 'goes through', DELETE: 'deletes', UPDATE: 'changes', MODIFY: 'changes' };
 
-function contextOf(rule: BusinessRule, facts: ExplainFacts, ctx: PlainContext, reads3020 = false, reads3021 = false, reads390 = false): RuleContext {
+function contextOf(rule: BusinessRule, facts: ExplainFacts, ctx: PlainContext, reads3020 = false, reads3021 = false, run: RunFacts | null = null): RuleContext {
+  const reads390 = run !== null;
   const tests = testsOf(rule);
   const first = tests[0] ?? rule.parameters[0];
   const stems = [...new Set(rule.parameters.map((p) => fieldStem(p.subject)).filter(Boolean))];
@@ -693,7 +717,7 @@ function contextOf(rule: BusinessRule, facts: ExplainFacts, ctx: PlainContext, r
   // 3.0.21 (owner decision 22.10.2026): a constant that filters what is read or sets what is written is a business
   // decision, not "declared, not used". Only a constant that reaches no condition, WHERE or write stays as it was.
   const decl = rule.parameters[0];
-  const uses = reads3021 && declarationOnly && decl?.subject && operatorOf(decl) === 'VALUE' ? constantUsesOf(facts.statements, decl.subject, decl.lineStart, reads390) : [];
+  const uses = reads3021 && declarationOnly && decl?.subject && operatorOf(decl) === 'VALUE' ? constantUsesOf(facts.statements, decl.subject, decl.lineStart, run) : [];
   return {
     rule,
     tests,
@@ -728,6 +752,7 @@ function constantWhat(uses: readonly ConstantUse[]): string {
   const filter = uses.some((u) => u.kind === 'filter');
   const sets = uses.some((u) => u.kind === 'sets');
   const selects = uses.some((u) => u.kind === 'selects');
+  if (!filter && !sets && !selects) return 'is set by the program';
   return [filter ? 'decides which data the program reads' : '', selects ? 'decides which data the program works on' : '', sets ? 'is written into what the program creates' : ''].filter(Boolean).join(' and ');
 }
 
@@ -744,6 +769,7 @@ function constantDoes(rc: RuleContext): ExplainedSentence {
   if (selects.length) parts.push(`The program compares ${rc.subject} with ${value} to choose the data it works on (${usesLines(selects)}).`);
   if (filters.length) parts.push(`The program reads only data with ${rc.subject} ${value} (${usesLines(filters)}); data with any other ${rc.subject} is never read, so it is never processed.`);
   if (sets.length) parts.push(`${parts.length ? 'It also writes' : 'The program writes'} ${rc.subject} ${value} into what it creates or changes (${usesLines(sets)}).`);
+  if (!parts.length) parts.push(`The program sets ${rc.subject} to ${value} (${usesLines(rc.uses)}); the code does not show the value in anything it creates or changes.`);
   return { text: parts.join(' '), anchors: usesAnchors(rc.uses) };
 }
 
@@ -916,6 +942,9 @@ function exampleOf(rc: RuleContext, siblings: ReadonlyMap<string, string[]>, ctx
     const Subject = ucFirst(rc.subject);
     const selects = rc.uses.find((u) => u.kind === 'selects');
     if (!filter && selects) return { text: `With another value than ${v}, the program works on other data (line ${selects.lineStart}).`, anchors: [range(selects.lineStart, selects.lineEnd)] };
+    if (rc.uses.every((u) => u.kind === 'assigns')) {
+      return { text: `${Subject} is ${v} after line ${rc.uses[0].lineStart}, whatever the case; another ${rc.subject} needs a change of the program.`, anchors: [range(rc.uses[0].lineStart, rc.uses[0].lineEnd)] };
+    }
     return filter
       ? { text: `${Subject} ${v}: read and processed. Any other ${rc.subject}: not read at all (line ${filter.lineStart}).`, anchors: [range(filter.lineStart, filter.lineEnd)] }
       : { text: `Every record the program writes there gets ${rc.subject} ${v} (line ${rc.uses[0].lineStart}); another ${rc.subject} needs a change of the program.`, anchors: [range(rc.uses[0].lineStart, rc.uses[0].lineEnd)] };
@@ -1154,6 +1183,7 @@ function impactOf(rc: RuleContext, technical: boolean, sides: ReturnType<typeof 
       points += 1;
       because.push('sets what is written');
     }
+    if (rc.uses.every((u) => u.kind === 'assigns')) because.push('fixes a value in the code');
     const places = new Set(rc.uses.map((u) => u.lineStart)).size;
     if (places > 1) {
       points += 1;
@@ -1736,6 +1766,7 @@ export function explainBusinessRules(
 ): RuleSetExplanation {
   const reads3020 = engineReads3020Apply(engineVersion);
   const reads3021 = engineReads3021Apply(engineVersion);
+  const run = runFactsOf(source, engineVersion);
   const texts = engineReads310Apply(engineVersion) && customerTexts ? customerTexts : null;
   const ctx = plainContext(source, { engineVersion, ...(texts ? { customerTexts: texts } : {}) });
   const hasInclude = facts.statements.some((s) => s.keyword.toUpperCase() === 'INCLUDE' && !/^INCLUDE\s+(?:TYPE|STRUCTURE)\b/i.test(s.text));
@@ -1764,7 +1795,7 @@ export function explainBusinessRules(
   };
   const asked: QuestionInput[] = [];
   const explained: RuleExplanation[] = set.rules.map((rule) => {
-    const rc = contextOf(rule, facts, ctx, reads3020, reads3021, engineReads390Apply(engineVersion));
+    const rc = contextOf(rule, facts, ctx, reads3020, reads3021, run);
     const technical = technicalOf(rc, demoIds.has(rule.id));
     const sides = sidesOf(rc, facts, ctx);
     const { where, parents } = whereOf(rc, facts, ctx);

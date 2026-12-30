@@ -1,8 +1,8 @@
 import { withParsedSource, type AbapStatement, type SourceRange } from './statement-reader';
 import { sourceForEngine } from './input-hygiene';
-import { type Block, type BlockStructure } from './block-structure';
-import { type Branch, type ControlFlowReport } from './control-flow';
-import { type CallGraphReport } from './call-graph';
+import { readBlocks, type Block, type BlockStructure } from './block-structure';
+import { readControlFlowFrom, type Branch, type ControlFlowReport } from './control-flow';
+import { readCallGraphFrom, type CallGraphReport } from './call-graph';
 import { buildProcessFacts, sourceOfFacts, type ProcessFacts } from './process-facts';
 import { type LuwEvent, type UpdateRegistration } from './luw-states';
 import { type BatchInputCall } from './batch-input';
@@ -10,6 +10,8 @@ import { engineReads310Apply } from './engine-reads-310-gate';
 import { engineReads320Apply } from './engine-reads-320-gate';
 import { engineReads350Apply } from './engine-reads-350-gate';
 import { engineReads360Apply } from './engine-reads-360-gate';
+import { engineReads390Apply } from './engine-reads-390-gate';
+import { readReachability } from './reachability';
 import { engine4ProcessSkeleton, type Engine4Contracts } from './engine4-process';
 import { engineReads352FixesApply } from './engine-reads-352-fixes-gate';
 import { APP_VERSION } from '../version';
@@ -511,6 +513,11 @@ export function buildProcessSkeletonFrom(facts: ProcessFacts, options: SkeletonB
     // Engine 3.6.0: engine 4 draws the map from the source the facts were read from (`engine4-process.ts`).
     const text = sourceOfFacts(facts);
     if (text === undefined) throw new Error('buildProcessSkeletonFrom: engine 3.6.0 needs facts built by buildProcessFacts (they carry their source).');
+    if (reads.reads390) {
+      const drawn = reachedSkeleton(text, facts, options.engine4Contracts);
+      readFor.set(drawn, reads);
+      return drawn;
+    }
     // Today's map of the same facts lends engine 4 its labels (`relabel`): the words every consumer reads stay.
     const labels = withParsedSource(() => new SkeletonBuilder(facts.statements, facts.structure, facts.control, facts.calls, reads.reads310, reads.reads320, reads.reads350, reads.reads352Fixes).build());
     const drawn = engine4ProcessSkeleton(text, facts.statements, labels, options.engine4Contracts);
@@ -536,6 +543,35 @@ export function buildProcessSkeletonFrom(facts: ProcessFacts, options: SkeletonB
   return skeleton;
 }
 
+/**
+ * From engine 3.9.0: the map of what a run reaches (`reachability.ts`). Code no run reaches — behind a gate constants
+ * close, after a statement that always leaves, in a routine whose only call stands there — draws no step and opens no
+ * sub-process; its routines are listed under `notDrawn.unreached`. The statements keep their numbers, so every node still
+ * points into `facts.statements`.
+ */
+function reachedSkeleton(text: string, facts: ProcessFacts, contracts: SkeletonBuildOptions['engine4Contracts']): ProcessSkeleton {
+  const reached = readReachability(text);
+  const statements = reached.statements.size
+    // The frame of a FORM stays: it ends the event block before it.
+    ? facts.statements.map((s) => (reached.statements.has(s.index) && !/^(?:END)?FORM\b/i.test(s.text) ? { ...s, keyword: '', text: '' } : s))
+    : facts.statements;
+  const drawn = withParsedSource(() => {
+    const structure = reached.statements.size ? readBlocks(statements) : facts.structure;
+    const control = reached.statements.size ? readControlFlowFrom(statements, structure) : facts.control;
+    const calls = readCallGraphFrom(statements, structure, { programRead: true });
+    const labels = new SkeletonBuilder(statements, structure, control, calls, true, true, true, true).build();
+    return engine4ProcessSkeleton(reached.reached, statements, labels, contracts, true);
+  });
+  // A FORM something the source leaves open may perform is not said to be unreached; a screen module keeps its own rule.
+  const unreached = drawn.notDrawn.unreached.filter((u) => u.kind === 'module');
+  // With an include missing, nothing is called dead; that no call stands in this source is still said, as before.
+  if (reached.includeMissing) unreached.push(...drawn.notDrawn.unreached.filter((u) => u.kind === 'form' && !reached.routines.some((r) => r.name === u.name)));
+  for (const r of reached.routines) unreached.push({ name: r.name, kind: 'form', lineStart: r.lineStart, lineEnd: r.lineEnd });
+  drawn.notDrawn.unreached = unreached.sort((a, b) => a.lineStart - b.lineStart);
+  drawn.notDrawn.unreachedLines = unreached.reduce((sum, u) => sum + u.lineEnd - u.lineStart + 1, 0);
+  return drawn;
+}
+
 /** Which gated readings a build for `engineVersion` carries; absent, this release's. */
 function readsOf(engineVersion: string | null | undefined): SkeletonReadings {
   const version = engineVersion === undefined ? APP_VERSION : engineVersion;
@@ -545,11 +581,12 @@ function readsOf(engineVersion: string | null | undefined): SkeletonReadings {
     reads350: engineReads350Apply(version),
     reads360: engineReads360Apply(version),
     reads352Fixes: engineReads352FixesApply(version),
+    reads390: engineReads390Apply(version),
   };
 }
 
 function sameReadings(a: SkeletonReadings, b: SkeletonReadings): boolean {
-  return a.reads310 === b.reads310 && a.reads320 === b.reads320 && a.reads350 === b.reads350 && a.reads352Fixes === b.reads352Fixes && a.reads360 === b.reads360;
+  return a.reads310 === b.reads310 && a.reads320 === b.reads320 && a.reads350 === b.reads350 && a.reads352Fixes === b.reads352Fixes && a.reads360 === b.reads360 && a.reads390 === b.reads390;
 }
 
 /** The readings each skeleton built here was drawn with — kept beside it, so the skeleton's own shape is unchanged. */
@@ -684,7 +721,7 @@ class SkeletonBuilder {
   /** The gated readings of this build, as the passes take them. */
   private readings(): SkeletonReadings {
     // This builder draws engines before 3.6.0 only; from 3.6.0 engine 4 draws the map (`buildProcessSkeletonFrom`).
-    return { reads310: this.reads310, reads320: this.reads320, reads350: this.reads350, reads352Fixes: this.reads352Fixes, reads360: false };
+    return { reads310: this.reads310, reads320: this.reads320, reads350: this.reads350, reads352Fixes: this.reads352Fixes, reads360: false, reads390: false };
   }
 
   build(): ProcessSkeleton {

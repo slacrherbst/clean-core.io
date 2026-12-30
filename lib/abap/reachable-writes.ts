@@ -1,6 +1,9 @@
 import type { AbapStatement, SourceRange } from './statement-reader';
 import type { CallGraphReport } from './call-graph';
 import { readConstantGates, isUnreachableLine } from './constant-gates';
+import { engineReads390Apply } from './engine-reads-390-gate';
+import { sourceForEngine } from './input-hygiene';
+import { readReachability } from './reachability';
 
 /**
  * What a program writes, read from what a run reaches (roadmap 3.0.21, external code audit of 22.10.2026).
@@ -63,9 +66,15 @@ export function reachableWrites(facts: {
   source: string;
   statements: readonly AbapStatement[];
   graph: Pick<CallGraphReport, 'databaseWrites' | 'functionModules' | 'transactions' | 'forms' | 'unreachable' | 'reachabilityCertain'>;
+  /** The engine the facts are read for. From 3.9.0 the shared reading (`reachability.ts`) decides; left out, the reading before. */
+  engineVersion?: string | null;
 }): ProgramWrite[] {
   const all = programWrites(facts);
   if (all.length === 0) return all;
+  if (engineReads390Apply(facts.engineVersion)) {
+    const { at } = readReachability(sourceForEngine(facts.source, facts.engineVersion ?? null));
+    return all.filter((w) => at(w.lineStart) === null);
+  }
   const hasEntry = facts.statements.some((s) => /^\s*(?:REPORT|PROGRAM)\b/i.test(s.text));
   const dead = hasEntry && facts.graph.reachabilityCertain ? facts.graph.forms.filter((f) => facts.graph.unreachable.includes(f.name)) : [];
   const gates = readConstantGates(facts.source, { engineReads: true });

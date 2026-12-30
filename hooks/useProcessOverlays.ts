@@ -76,14 +76,13 @@ export function useProcessOverlays(
     let cancelled = false;
 
     const build = async () => {
-      const [tablesModule, callsModule, evidenceModule] = await Promise.all([
-        import('@/lib/abap/table-dependencies'),
-        import('@/lib/abap/call-graph'),
+      const [runModule, evidenceModule] = await Promise.all([
+        import('@/lib/abap/run-reading'),
         import('@/lib/abap/evidence-model'),
       ]);
       if (cancelled) return;
-      const calls = callsModule.readCallGraph(source);
-      const sites = objectSites(tablesModule.readTableDependencies(source), calls);
+      const calls = runModule.callsOfRun(source, engineVersion);
+      const sites = objectSites(runModule.tablesOfRun(source, engineVersion), calls);
       const findings = evidenceModule.buildAbapEvidence(source, fileName, undefined, undefined, engineVersion).findings;
       if (cancelled) return;
       setHeld({ key, value: { sites, findings, calls } });

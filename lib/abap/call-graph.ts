@@ -490,15 +490,34 @@ function findCycles(edges: Array<{ from: string; to: string }>): string[][] {
   return cycles;
 }
 
-export function readCallGraph(source: string): CallGraphReport {
+/** `programRead` (from engine 3.9.0): the program a `PERFORM … IN PROGRAM` names is read, see `readProgramOf`. */
+export interface CallGraphOptions {
+  programRead?: boolean;
+}
+
+/**
+ * `PERFORM f IN PROGRAM sy-repid` (or `sy-cprog`, or this program's name) is a local call; `IN PROGRAM (p)` with any
+ * other `p` names a program the statement leaves open, so it is no sure call of the FORM of that name here.
+ */
+function readProgramOf(call: PerformCall, programName: string | null): void {
+  const named = /\b(?:IN|OF)\s+PROGRAM\s*\(?\s*['`]?([\w/<>-]+)/i.exec(call.text)?.[1].toUpperCase() ?? call.program;
+  if (!named) return;
+  if (/^SY-(?:REPID|CPROG)$/.test(named) || named === programName?.toUpperCase()) {
+    delete call.program;
+    if (call.target) call.dynamic = false;
+  } else call.program = named;
+}
+
+export function readCallGraph(source: string, options: CallGraphOptions = {}): CallGraphReport {
   const statements = readStatements(source);
-  return readCallGraphFrom(statements, readBlocks(statements));
+  return readCallGraphFrom(statements, readBlocks(statements), options);
 }
 
 /** The same reading, for a caller that already holds the statements. */
 export function readCallGraphFrom(
   statements: AbapStatement[],
   structure: BlockStructure,
+  options: CallGraphOptions = {},
 ): CallGraphReport {
   const constants = collectConstants(statements);
   const containers = structure.containers;
@@ -600,6 +619,7 @@ export function readCallGraphFrom(
     }
   }
 
+  if (options.programRead) for (const p of performs) readProgramOf(p, programName);
   const edges: CallEdge[] = performs
     .filter((p) => p.target && !p.program && defined.has(p.target))
     .map((p) => ({

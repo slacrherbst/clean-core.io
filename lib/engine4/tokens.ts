@@ -2,11 +2,12 @@
  * Engine 4.0, layer L0: the vocabulary the lexer hands upward.
  *
  * Pure: no imports. This module tree (`lib/engine4/`) imports nothing from
- * `lib/abap/` (ADR-125). The product reads it in three places, each named by
+ * `lib/abap/` (ADR-125). The product reads it in five places, each named by
  * `tests/engine4-layer-guard.spec.ts`: the parse-once statement reader
  * (`lib/abap/statement-reader.ts`, ADR-133), the class gap
  * (`lib/abap/sap-class-references.ts`, ADR-141) and, from engine 3.6.0, the
- * process map (`lib/abap/engine4-process.ts`).
+ * process map (`lib/abap/engine4-process.ts`); from 3.9.0 also what a run
+ * reaches (`reachability.ts`) and which texts a name can hold (`closed-names.ts`).
  *
  * Every token stands on one line. A construct that spans lines — a string
  * template whose embedded expression breaks across lines, a native SQL body —

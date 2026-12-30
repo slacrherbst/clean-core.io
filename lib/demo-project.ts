@@ -28,7 +28,7 @@ import { applyNaming, namingContextOf } from '@/lib/process-naming';
 import { buildProcessMapModel, type ProcessMapModel } from '@/lib/process-map';
 import { buildNavigation } from '@/lib/process-navigation';
 import { deriveBusinessRules } from '@/lib/abap/business-rule-set';
-import { readTableDependencies } from '@/lib/abap/table-dependencies';
+import { callsOfRun, tablesOfRun } from '@/lib/abap/run-reading';
 import { objectSites, sitesByElement } from '@/lib/process-overlays';
 import { buildProcessDocumentation } from '@/lib/process-documentation-build';
 import type { ProcessDocumentation } from '@/lib/process-documentation';
@@ -415,8 +415,8 @@ function demoProcess(source: string): DemoProject['documentation']['process'] {
       fileName: DEMO_SOURCE_FILE,
     });
     const nav = buildNavigation(full);
-    const calls = readCallGraph(source);
-    const sites = sitesByElement(full, nav, objectSites(readTableDependencies(source), calls), calls);
+    const calls = callsOfRun(source, APP_VERSION);
+    const sites = sitesByElement(full, nav, objectSites(tablesOfRun(source, APP_VERSION), calls), calls);
     const engine = buildProcessDocumentation({ source, map: full, engineVersion: APP_VERSION });
     const handbook = buildProcessHandbook({
       model: full,

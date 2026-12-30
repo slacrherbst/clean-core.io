@@ -11,7 +11,7 @@ import { extractCodeInventory } from '../lib/abap/code-assessment';
 import { readStatedRequirements } from '../lib/abap/stated-requirements';
 import { deriveReviewTasks } from '../lib/abap/review-tasks';
 import { buildBusinessStatements } from '../lib/abap/business-statement';
-import { constantUsesOf } from '../lib/abap/business-rule-set-explain';
+import { constantUsesOf, runFactsOf } from '../lib/abap/business-rule-set-explain';
 import { joinUsageWithEvidence } from '../lib/abap/usage-join';
 import { routeExtensibility } from '../lib/abap/extensibility-router';
 import { conditionToQuestion, plainContext } from '../lib/abap/plain-language';
@@ -197,7 +197,10 @@ test.describe('the sentence of an ELSE', () => {
 });
 
 test.describe('what a constant does', () => {
-  const uses = (reads390: boolean, ...lines: string[]) => constantUsesOf(readStatements(abap('REPORT z.', "CONSTANTS c_x TYPE c VALUE 'X'.", ...lines)), 'c_x', 2, reads390).map((u) => u.kind);
+  const uses = (reads390: boolean, ...lines: string[]) => {
+    const source = abap('REPORT z.', "CONSTANTS c_x TYPE c VALUE 'X'.", ...lines);
+    return constantUsesOf(readStatements(source), 'c_x', 2, runFactsOf(source, reads390 ? NOW : BEFORE)).map((u) => u.kind);
+  };
   test('only a comparison for equality limits a read to the value', () => {
     expect(uses(true, 'SELECT * FROM vbak INTO TABLE lt WHERE loekz = c_x.')).toEqual(['filter']);
     expect(uses(true, 'SELECT * FROM vbak INTO TABLE lt WHERE loekz <> c_x.')).toEqual(['selects']);
@@ -205,12 +208,15 @@ test.describe('what a constant does', () => {
     expect(uses(false, 'SELECT * FROM vbak INTO TABLE lt WHERE loekz <> c_x.')).toEqual(['filter']);
   });
   test('MOVE writes it', () => {
-    expect(uses(true, 'MOVE c_x TO ls-flag.')).toEqual(['sets']);
+    expect(uses(true, 'MOVE c_x TO ls-flag.', 'INSERT ztab FROM ls.')).toEqual(['sets']);
+    // Nothing writes the field: the program sets it, and no more is said.
+    expect(uses(true, 'MOVE c_x TO ls-flag.')).toEqual(['assigns']);
     expect(uses(false, 'MOVE c_x TO ls-flag.')).toEqual([]);
   });
   test('a local constant is known in its routine only', () => {
-    const code = readStatements(abap('REPORT z.', 'FORM a.', "CONSTANTS c_x TYPE c VALUE 'X'.", 'ls-a = c_x.', 'ENDFORM.', 'FORM b.', 'ls-b = c_x.', 'ENDFORM.'));
-    expect(constantUsesOf(code, 'c_x', 3, true).map((u) => u.lineStart)).toEqual([4]);
+    const source = abap('REPORT z.', 'FORM a.', "CONSTANTS c_x TYPE c VALUE 'X'.", 'ls-a = c_x.', 'ENDFORM.', 'FORM b.', 'ls-b = c_x.', 'ENDFORM.', 'START-OF-SELECTION.', 'PERFORM a.', 'PERFORM b.');
+    const code = readStatements(source);
+    expect(constantUsesOf(code, 'c_x', 3, runFactsOf(source, NOW)).map((u) => u.lineStart)).toEqual([4]);
     expect(constantUsesOf(code, 'c_x', 3).map((u) => u.lineStart)).toEqual([4, 7]);
   });
 });

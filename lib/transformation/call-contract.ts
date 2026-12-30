@@ -54,6 +54,10 @@ export function contractGuardsOf(plan: Pick<UnitPlan, 'guards' | 'notCarried'>):
       out.carried.push(g.id);
       continue;
     }
+    if (g.unreached) {
+      out.notApplicable[g.id] = `the check at L${g.line} ${g.unreached}, so the package does not carry it`;
+      continue;
+    }
     const at = plan.notCarried.find((n) => g.line >= n.lineStart && g.line <= n.lineEnd);
     const where = at ? `${at.routine} (L${at.lineStart}–L${at.lineEnd})` : '';
     out.notApplicable[g.id] =

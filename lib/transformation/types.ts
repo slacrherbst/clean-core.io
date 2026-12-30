@@ -396,6 +396,8 @@ export interface PlanGuard {
   decision: RuleDecision;
   /** False for a check of a dropped rule, a fixture or an unreachable routine. */
   carried: boolean;
+  /** Why no run comes to the check, in words (engine 3.9.0). */
+  unreached?: string;
   /**
    * Refuses the whole input (an error message, RAISE, LEAVE, STOP, a CHECK at event level), stops the step
    * (RETURN, EXIT outside a loop, a CHECK in a FORM/METHOD/FUNCTION/MODULE outside a loop — it leaves the routine and
