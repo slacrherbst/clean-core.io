@@ -170,7 +170,7 @@ const DIFFERENCE_PICTURES: Readonly<Record<Difference['key'], React.ReactNode>> 
 };
 
 const OUTCOME: Readonly<Record<CheckOutcome, { word: string; tone: PillTone }>> = {
-  passed: { word: 'Passed here', tone: 'proven' },
+  passed: { word: 'No error here', tone: 'proven' },
   failed: { word: 'Check failed', tone: 'error' },
   'not-run': { word: 'Not checked', tone: 'neutral' },
   running: { word: 'Running', tone: 'info' },
@@ -431,7 +431,7 @@ export default function TransformationObjectPage(p: TransformationObjectPageProp
           label="How far the draft is"
           items={[
             { icon: <PencilLine size={20} aria-hidden={true} />, title: state === 'running' ? 'Draft being written' : generated && !step.done ? cap(step.text) : 'Draft written', text: state === 'running' ? 'Nothing is stored yet.' : plainDash(step.note), done: step.done },
-            { icon: <ScanSearch size={20} aria-hidden={true} />, title: 'Checked on this site', text: state === 'stored' ? `${checks.passed} passed, ${checks.failed} failed.` : 'After the draft is written.', done: state === 'stored' && !!p.checks && checks.failed === 0 },
+            { icon: <ScanSearch size={20} aria-hidden={true} />, title: 'Checked on this site', text: state === 'stored' ? `${checks.failed} of ${plural(checks.passed + checks.failed, 'check')} failed.` : 'After the draft is written.', done: state === 'stored' && !!p.checks && checks.failed === 0 },
             { icon: <MonitorCheck size={20} aria-hidden={true} />, title: abap ? 'Activated in SAP' : 'Started in your environment', text: 'Not done. Your developers do this.', done: false },
           ]}
         />
