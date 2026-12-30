@@ -165,7 +165,7 @@ test.describe('the page, rendered in the workspace', () => {
     await expect(answer.locator('[data-analyze-score-value]')).toHaveText('62');
     await expect(answer).toContainText('of 100');
     await expect(answer).toContainText('not a compliance percentage');
-    await expect(answer.locator('[data-facet="findings"]')).toContainText(/\d+/);
+    await expect(answer.locator('[data-facet="risk"]')).toContainText(/\d+ findings? in all/);
 
     // The answer stands above the findings; what is not determined stands
     // beside them, in the page's side column (ADR-140 A10), and nowhere else.

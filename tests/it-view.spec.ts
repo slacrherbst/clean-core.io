@@ -413,8 +413,8 @@ test.describe('the IT view on a real project', () => {
     // IT shows only its own content (ADR-086): no layer bar, no first look, no map.
     await expect(page.locator('[data-workspace-layers]')).toHaveCount(0);
     await expect(page.locator('[data-first-look], [data-around-the-map]')).toHaveCount(0);
-    // Four figures under the answer (ADR-140): findings, levels, route, not determined.
-    for (const id of ['findings', 'levels', 'route', 'not-determined']) {
+    // Four figures under the answer (ADR-140, 3.9.1): risk, coverage, levels, route.
+    for (const id of ['risk', 'coverage', 'levels', 'route']) {
       await expect(answer.locator(`[data-facet="${id}"]`)).toHaveCount(1);
     }
     // The anchor bar under the answer; findings before the objects the code touches.

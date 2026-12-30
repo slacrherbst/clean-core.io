@@ -281,7 +281,7 @@ test.describe('the demo is operable, and its state never leaves the browser', ()
     await expect(page.locator('[data-score-breakdown="shown"]')).toBeVisible();
     await expect(head.locator('[data-score-total]')).toContainText(String(demo.analyze.cleanCoreScore));
     // The finding count of a real run of the same example: one per pattern and object.
-    await expect(page.locator('[data-analysis-facet="Findings"]')).toContainText(String(demo.analyze.distinctFindings));
+    await expect(page.locator('[data-analysis-facet="Risk"]')).toContainText(`${demo.analyze.distinctFindings} findings in all`);
     // The levels were looked up on the server — a demo never waits on the catalog.
     await expect(page.locator('[data-analysis-facet="Clean core levels"] [data-level-bar]')).toBeVisible();
     // The model's part is said to be missing, not filled in.

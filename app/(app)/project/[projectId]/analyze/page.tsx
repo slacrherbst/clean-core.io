@@ -124,7 +124,8 @@ import { useAbcdCatalogLookup } from '@/hooks/useAbcdCatalogLookup';
 // downloaded by this page (owner decision 30.09.2026).
 import { EVIDENCE_UNREAD, previewRunEvidence, useProjectEvidence } from '@/hooks/useProjectEvidence';
 import { gradeKey, type CloudReadinessGrade } from '@/lib/abap/abcd-classification';
-import { accessUseOfKind, findingRows, levelFacetCounts, processStepBands, SEVERITY_ORDER } from '@/lib/findings-view';
+import { accessUseOfKind, findingRows, levelFacetCounts, processStepBands } from '@/lib/findings-view';
+import { missingParts, statementsRead } from '@/lib/run-readings';
 import { scoreBreakdown } from '@/lib/clean-core-score';
 import { scoreRuleFor, signedEngineVersionOf } from '@/lib/score-rule';
 import { readProcess } from '@/lib/first-look';
@@ -1267,6 +1268,7 @@ function AnalyzeScorePage() {
   });
   const findingCounts = useMemo(() => countFindings(groupEvidenceFindings(evidenceFindings)), [evidenceFindings]);
   const sourceLines = countSourceLines(legacyCode ?? '');
+  const missing = useMemo(() => missingParts(missingDeps, evidenceReport?.coverage), [missingDeps, evidenceReport]);
 
   /**
    * The score hero's figures (ADR-093), the same in every kind of report. The
@@ -1299,8 +1301,8 @@ function AnalyzeScorePage() {
         catalog: catalog && catalog.includes('@') ? catalog.split(' + ')[0] : catalog,
         target: targetStatusValue(project),
       },
-      severities: SEVERITY_ORDER.map((key) => ({ key, count: evidenceRows.filter((r) => r.finding.severity === key).length })),
       findingCount: findingCounts.total,
+      missingParts: missing,
       levels: levelFacet,
       decideHref,
       questionsHref: pid ? '#not-determined' : null,
@@ -1561,7 +1563,6 @@ function AnalyzeScorePage() {
         inShort={inShortSentence}
         addEvidence={addEvidenceMenu}
         exportMenu={exportMenu}
-        missingObjects={missingDeps.length}
         // The findings the page already read, so the card asks the server once more only when that read failed.
         publicCloudFit={<PublicCloudFitPanel project={project} findings={evidenceReport ? evidenceFindings : undefined} />}
       />
@@ -1746,6 +1747,7 @@ function AnalyzeScorePage() {
           score={signedCleanCoreScore}
           route={project.extensibilityRoute ?? null}
           routeChosenByReader={false}
+          statements={statementsRead(legacyCode, signedEngineVersionOf(project))}
           {...heroProps()}
         />
         {/* What this record does not hold, as IT's open questions say it for every other project (ADR-081). */}

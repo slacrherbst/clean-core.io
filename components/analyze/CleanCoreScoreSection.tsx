@@ -18,6 +18,7 @@ import {
 } from '@/lib/clean-core-score';
 import { lineAnchorText } from '@/lib/analyze-it';
 import { editionName, type Edition, type HeroDeduction, type OtherEditionFigure, type ScoreHeroModel } from '@/lib/score-hero';
+import { READ_SIDE_BY_SIDE } from '@/lib/run-readings';
 
 /**
  * The Clean Core Score as the hero of Analyze (ADR-093, owner approval
@@ -165,7 +166,7 @@ export function ScoreFigure({
 
       <p className="m-0 mt-4 cc-text-meta font-medium text-cc-ink-muted" data-score-nature="">
         A grade for this one piece of code, higher is better —{' '}
-        <b className="font-semibold text-cc-ink">not a compliance percentage and not an SAP measure</b>.{' '}
+        <b className="font-semibold text-cc-ink">not a compliance percentage and not an SAP measure</b>. It does not measure risk.{' '}
         <span className="hidden sm:inline">{SCORE_BANDS_SOURCE}. </span>
         <Link href="/clean-core-score" className="font-semibold text-cc-ink underline underline-offset-2">
           How the score is computed
@@ -426,7 +427,8 @@ export function ScoreDeductions({
       ) : (
         <>
           <p className="m-0 mt-1 cc-text-cell text-cc-ink-muted">
-            Every deduction of the score&rsquo;s table, the largest first.{onOpenLine ? ' A line chip opens the source at that line.' : ''}
+            Every deduction of the score&rsquo;s table, the largest first.{onOpenLine ? ' A line chip opens the source at that line.' : ''}{' '}
+            {READ_SIDE_BY_SIDE}
           </p>
           <DeductionTable
             model={model}

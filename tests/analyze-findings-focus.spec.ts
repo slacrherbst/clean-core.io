@@ -39,10 +39,10 @@ test('focus first, groups by kind, progressive disclosure, calm titles', async (
   expect(new Set(kinds).size, 'one card per kind').toBe(kinds.length);
 
   // The pictures carry their figures as text. The severity mix is drawn once,
-  // as the Findings facet's bar — the side column's donut said it again and
-  // went on 10.10.2026 (DESIGN.md §2.11). Since 3.5.0 the facet is the family answer card's (ADR-140), and it says the
-  // mix in words, the figures as text.
-  await expect(page.locator('[data-analysis-answer] [data-facet="findings"]')).toContainText(/Critical \d+/);
+  // as the findings facet's bar — the side column's donut said it again and
+  // went on 10.10.2026 (DESIGN.md §2.11). Since 3.5.0 the facet is the family answer card's (ADR-140); since 3.9.1 it is *Risk*:
+  // the Critical and High count in words, one slim bar by class with its figures as text.
+  await expect(page.locator('[data-analysis-answer] [data-facet="risk"]')).toContainText(/\d+ Critical/);
   await expect(list.locator('[data-severity-bar]')).toHaveCount(0);
 
   // Groups: critical/high open, the others closed.
