@@ -2602,15 +2602,17 @@ function buildAbapEvidenceRead(
 
   // From 3.9.2 (`ENGINE_READS_392_FROM`): a finding about one statement marks all of its lines. A read that starts on
   // line 78 and names its tables, joins and conditions down to line 86 pointed at line 78 alone. A finding with several
-  // places (`lines`) keeps them, and a statement of a chain or a macro is not guessed.
+  // places (`lines`) keeps them, a chain (`WRITE: a, b.`) is marked to the end of its first part, and a macro is not guessed.
   if (reads392) {
     const plain = (text: string): string => text.replace(/\s+/g, ' ').replace(/\s*\.\s*$/, '').trim();
     const endOf = new Map<string, number>();
+    const chainEnd = new Map<number, number>();
+    for (const s of fixesRead ?? []) if (s.fromChain && s.chainHeadLine !== undefined && !chainEnd.has(s.chainHeadLine)) chainEnd.set(s.chainHeadLine, s.lineEnd);
     for (const s of fixesRead ?? []) endOf.set(`${s.lineStart}|${plain(redactCredentials(s.text, engine))}`, s.lineEnd);
     for (const finding of findings) {
       if (finding.lineEnd !== undefined || finding.lines) continue;
-      const end = endOf.get(`${finding.lineStart}|${plain(finding.snippet)}`);
-      if (end !== undefined && end > finding.lineStart) finding.lineEnd = end;
+      const end = endOf.get(`${finding.lineStart}|${plain(finding.snippet)}`) ?? (/^\s*[\w-]+(?:\s+[\w-]+)?\s*:/.test(finding.snippet) ? chainEnd.get(finding.lineStart) : undefined);
+      if (end !== undefined && end >= finding.lineStart) finding.lineEnd = end;
     }
   }
 
