@@ -127,7 +127,7 @@ const NEW_RUN = new Set([
   'lib/demo-project.ts#buildDemoProject',
   'lib/demo-project.ts#demoProcess',
   'lib/demo-workspace.ts#buildDemoWorkspace',
-  'components/demo/DemoDesign.tsx#DemoDesign',
+  'app/(app)/demo/[stage]/page.tsx#DemoStagePage', // 3.9.3: the demo's Documentation, read on the server by this engine
   'components/demo/DemoTesting.tsx#DemoTesting', // 3.5.0 (ADR-131 S12): the demo's rules and acceptance checks, by this engine
   'components/demo/DemoAnalyzeManagement.tsx#DemoAnalyzeManagement', // 26.11.2026 (Q8): the demo's Management view, by this engine
   'scripts/diagnose-design-pipeline.ts#main', // a diagnostic over this engine
@@ -395,7 +395,7 @@ test.describe('Engine version — every caller names it (3.0.12)', () => {
   test('the guard sees the callers it is about', () => {
     // A guard that finds nothing proves nothing: a rename would empty it.
     const names = new Set(calls.map((c) => c.name));
-    for (const name of ['buildAbapEvidence', 'findingsOf', 'buildArchitectureContract', 'architectureCanvasModel', 'engineDesignContext']) {
+    for (const name of ['buildAbapEvidence', 'findingsOf', 'buildArchitectureContract', 'readDesign', 'engineDesignContext']) {
       expect(names.has(name), `no call of ${name} found outside tests/`).toBe(true);
     }
     expect(calls.filter((c) => c.name === 'buildAbapEvidence').length).toBeGreaterThanOrEqual(10);

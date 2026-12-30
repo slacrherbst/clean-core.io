@@ -96,22 +96,6 @@ export const PAGE_ANCHOR_IDS = {
     import: 'import-into-sap',
     timeline: 'timeline',
   },
-  /**
-   * Design (ADR-130, G12): each view and decision case names its own sections (`designAnchors` in
-   * `lib/design-views.ts`), in this order, at most six.
-   */
-  design: {
-    answer: 'design-answer',
-    board: 'design-board',
-    questions: 'design-questions',
-    next: 'design-next',
-    canvas: 'design-canvas',
-    contract: 'design-contract',
-    objects: 'design-objects',
-    dependencies: 'design-dependencies',
-    notRead: 'design-not-read',
-    requirements: 'design-requirements',
-  },
 } as const;
 
 /** The accessible name of each tool's bar — what a screen reader announces before the links. */
@@ -121,7 +105,6 @@ export const PAGE_ANCHOR_LABELS = {
   testing: 'Sections of Testing',
   economics: 'Sections of Economics',
   delivery: 'Sections of Delivery',
-  design: 'Sections of Design',
 } as const;
 
 const n = (count: number) => String(count);

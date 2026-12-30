@@ -641,11 +641,12 @@ test.describe('the places (source guards)', () => {
   test('the full register is in IT; the questions stand in the Business view of Design; open questions lead there', () => {
     expect(shell).toContain('<ItRuleRegister project={project} projectId={projectId} reading={reading} />');
     const design = read('app/(app)/project/[projectId]/design/page.tsx');
-    expect(design.indexOf('<RuleQuestions')).toBeGreaterThan(-1);
-    // ADR-130 (3.5.0): the Business view's section, built once and mounted in every view.
-    expect(design).toContain('const questionsPanel = <RuleQuestions ');
-    expect(design).toContain('id="design-questions"');
-    expect(design).toContain('{questionsPanel}');
+    // Since 3.9.3 the page reads the questions once, for every view, and the Business view draws them.
+    expect(design).toContain('const rules = useRuleQuestions({ project, projectId: projectId as string, onAnswers: setBusinessAnswers });');
+    expect(design).toContain('<DesignView view={view} screen={screen} />');
+    const asked = read('components/design/DesignBusiness.tsx');
+    expect(asked).toContain('id="design-questions"');
+    expect(asked).toContain('RULE_QUESTIONS_ID');
     const oq = read('components/workspace/OpenQuestions.tsx');
     expect(oq).toMatch(/case 'confirm-rules':[\s\S]{0,200}path: 'design'[\s\S]{0,80}RULE_QUESTIONS_ID/);
   });

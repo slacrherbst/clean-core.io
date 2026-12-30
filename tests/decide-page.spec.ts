@@ -18,7 +18,6 @@ import { initialCostAssumptions } from '../components/tco/OptionComparison';
 import { proposeEffort, proposeMaintenanceBaseline } from '../lib/cost-assumptions';
 import { typicalPatch } from '../lib/typical-assumptions';
 import type { StandardTouch } from '../lib/standard-touch';
-import { designAnchors } from '../lib/design-views';
 import { ANALYZE_BUSINESS_MESSAGES } from '../lib/messages/analyze-business';
 import { CAPABILITIES } from '../lib/clean-core-capabilities';
 
@@ -244,10 +243,9 @@ test.describe('the page: no button without effect, nothing pre-selected, no mode
 // QA review of 335438bcd04f: the words around Decide promise only what the decision does.
 test('the words around Decide: no second confirmation in Design, questions and a draft only for a rebuild, costs priced or simulated', () => {
   // Design, Management after a recorded Keep, Retire or Move to standard asks for no confirmation the flow removed.
-  for (const c of ['keep', 'retire', 'standard'] as const) {
-    const label = designAnchors('management', c, { open: 0, objects: 0, steps: 0 })[0].label;
-    expect(label, c).not.toMatch(/^Ready to/);
-  }
+  const management = fs.readFileSync(path.join(__dirname, '..', 'components', 'design', 'DesignManagement.tsx'), 'utf8');
+  expect(management).not.toMatch(/Ready to (?:confirm|sign)|Confirm target/);
+  expect(management).toContain('This page records nothing.');
   // Analyze's ending: the business questions and Design's draft belong to a rebuild; the other options build nothing.
   const happens = ANALYZE_BUSINESS_MESSAGES['abiz.redesignHappens'];
   expect(happens).toContain('For a rebuild it asks the program’s business questions');

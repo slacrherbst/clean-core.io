@@ -83,7 +83,7 @@ function useAnswer(item: RuleItem, rules: DesignRules) {
     label: o.label,
     text: o.text,
     onPick: rules.owner ? () => (o.answer === 'change' ? setAsking('change') : record(o.answer, '')) : undefined,
-    data: { 'data-question-pick': o.answer },
+    data: rules.owner ? { 'data-question-pick': o.answer } : undefined,
   }));
   const field = asking ? (
     <AnswerField
@@ -397,16 +397,18 @@ export default function DesignBusiness({ ctx, board }: { ctx: DesignViewContext;
       </Section>
 
       <Section id="design-board" title="Old way and new way, side by side" sub={words.sub}>
-        <WayPicker<DesignWay>
-          label="The four ways"
-          value={way}
-          onPick={setWay}
-          options={(['rebuild', 'standard', 'keep', 'retire'] as const).map((w) => ({
-            value: w,
-            title: WAY_WORDS[w].title,
-            text: decision.case === w ? 'Decided' : w === 'rebuild' ? (decided ? 'Not chosen' : 'The code points here') : w === 'standard' ? 'Not checked yet' : w === 'keep' ? 'Nothing is built' : 'If nobody needs it',
-          }))}
-        />
+        <div id="architect-sign-off">
+          <WayPicker<DesignWay>
+            label="The four ways"
+            value={way}
+            onPick={setWay}
+            options={(['rebuild', 'standard', 'keep', 'retire'] as const).map((w) => ({
+              value: w,
+              title: WAY_WORDS[w].title,
+              text: decision.case === w ? 'Decided' : w === 'rebuild' ? (decided ? 'Not chosen' : 'The code points here') : w === 'standard' ? 'Not checked yet' : w === 'keep' ? 'Nothing is built' : 'If nobody needs it',
+            }))}
+          />
+        </div>
         {lines.length > 0 ? (
           <CompareTable
             data-design-compare={way}

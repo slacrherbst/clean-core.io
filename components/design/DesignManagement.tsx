@@ -106,6 +106,7 @@ export default function DesignManagement({ ctx, board, decisions }: { ctx: Desig
 
   return (
     <>
+      <div id="architect-sign-off" />
       <Opening
         data-design-opening="management"
         data-design-outside={outside ? '' : undefined}

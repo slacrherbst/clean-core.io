@@ -3,7 +3,8 @@ import fs from 'fs';
 import path from 'path';
 import { buildAbapEvidence } from '../lib/abap/evidence-model';
 import { routeExtensibility } from '../lib/abap/extensibility-router';
-import { architectureCanvasModel, type CanvasFinding } from '../lib/architecture-canvas';
+import { designObjects } from '../lib/design-views';
+import type { ItFindingRow } from '../lib/it-findings';
 import { buildArchitectureContract } from '../lib/architecture-contract';
 import { analysisRunInputs, buildInputManifest } from '../lib/input-manifest';
 import { itAnswer } from '../lib/analyze-it';
@@ -41,12 +42,13 @@ test.describe('texts say what was read', () => {
     expect(itAnswer({ score: 40, model: hero([15, 12, 12, 11, 10], 40), findings: 5 }).answer).toContain('are the largest deductions');
   });
 
-  test('a gap on the canvas names every operation, not the first one times all', () => {
-    const f = (id: string, kind: string, lineStart: number) => ({ id, kind, objectName: 'EKKO', successor: null, lineStart }) as unknown as CanvasFinding;
+  test('an object of the design names every operation, not the first one times all', () => {
+    const f = (id: string, kind: string, lineStart: number) => ({ id, kind, objectName: 'EKKO', successor: null, lineStart }) as unknown as ItFindingRow;
     const kinds = ['standard-table-read', 'standard-table-read', 'standard-table-write'];
-    const model = architectureCanvasModel({ contract: null, findings: kinds.map((k, i) => f(`F${i}`, k, i + 1)) });
-    expect(JSON.stringify(model)).toMatch(/read ×2, [^"]*write/);
-    expect(JSON.stringify(model)).not.toContain('×3');
+    const { rows } = designObjects(kinds.map((k, i) => f(`F${i}`, k, i + 1)));
+    expect(rows).toHaveLength(1);
+    expect(rows[0].uses).toEqual(['standard-table-read', 'standard-table-write']);
+    expect(rows[0].lines).toEqual([1, 2, 3]);
   });
 
   test('from engine 3.9.0 "no write found" is not "no persistence needed"; an earlier contract keeps its words', () => {

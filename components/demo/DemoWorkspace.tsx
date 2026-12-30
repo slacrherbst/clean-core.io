@@ -97,8 +97,6 @@ function readState(): DemoState {
   }
 }
 
-const lead = 'm-0 mb-3 cc-text-cell text-cc-ink-muted';
-
 export default function DemoWorkspace({
   demo,
   stage,

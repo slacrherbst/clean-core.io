@@ -6,8 +6,7 @@ import type { DesignReading } from '@/lib/design-reading';
 import type { ItFindingRow } from '@/lib/it-findings';
 
 /** The Design reading of a project's source, made in this browser. The engine part is loaded only here. */
-export function useDesignReading(input: { source: string | null; engineVersion: string | null; findings: readonly ItFindingRow[] | null; contract: ArchitectureContract | null }): { reading: DesignReading | null; state: 'reading' | 'ready' | { reason: string } } {
-  const { source, engineVersion, findings, contract } = input;
+export function useDesignReading({ source, engineVersion, findings, contract }: { source: string | null; engineVersion: string | null; findings: readonly ItFindingRow[] | null; contract: ArchitectureContract | null }): { reading: DesignReading | null; state: 'reading' | 'ready' | { reason: string } } {
   const [reading, setReading] = useState<DesignReading | null>(null);
   const [failed, setFailed] = useState(false);
   useEffect(() => {

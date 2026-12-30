@@ -144,7 +144,7 @@ function formats(p: DocumentationViewProps): FormatItem[] {
 }
 
 export default function DocumentationView(p: DocumentationViewProps) {
-  const { page, document: doc, title, analyzeHref } = p;
+  const { page, document: doc, analyzeHref } = p;
   const reading = p.reading === 'failed' ? null : p.reading;
   const [open, setOpen] = useState<number | null>(null);
   const root = useRef<HTMLDivElement | null>(null);

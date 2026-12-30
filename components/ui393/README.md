@@ -65,6 +65,13 @@ out and keeps the title block.
 | `BeforeAfter` | `code`, `after` | today's code and what replaces it |
 | `Fold`, `FoldList` | `title`, `note` | details one click away |
 | `Honest`, `Why` | `title`, `text`, `lines`, `next` / `reasons` | missing, unreadable, not possible: say it, never drop the block |
+| `Meter`, `Questions`, `Question`, `AnswerField`, `RestHead`, `AnswerRow` | `options[{key,label,text,onPick}]`, `picked`, `effect` | numbered questions with two or three answers; without `onPick` the options are shown to read, not to choose |
+| `WayPicker`, `CompareTable` | `options`, `value`, `onPick` / `heads`, `rows` | today and new side by side, one row per step |
+| `LaneDiagram` | `lanes[{title,parts,ground}]`, `start` | what is built, in layers, one part explained at a time |
+| `CheckList`, `GainLoss` | `groups[{title,items}]` / `gain`, `loss` | what stands before a go-ahead; what is won and what is given up |
+| `SolutionCards`, `DefList`, `NoteRows` | `items`, `rows` | today's statement with its replacement and the open point; terms; notes with an icon |
+| `Reader`, `Chapter`, `KeyValues`, `Figure`, `StepList`, `FoldingTable`, `SapName`, `Appendix` | see `Reader.tsx` | a document with contents, find in page and SAP names on demand |
+| `FormatPicker`, `ContainsFree` | `items` / `contains`, `free` | the formats a document can be taken away in |
 | `Closing`, `FootNotes` | `title`, `text`, `actions` / `items` | end of every page |
 | `ViewSwitch`, `ViewGuide` | drawn by `StageHeader`; the guide by the page | the three views |
 

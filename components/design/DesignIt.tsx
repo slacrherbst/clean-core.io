@@ -6,6 +6,7 @@ import { ChipButton, Closing, DefList, Fold, FoldList, FootNotes, GroupedTable, 
 import type { DesignReading, DesignObjectRow } from '@/lib/design-reading';
 import { WAY_WORDS, listWords, solutionLines, unreadWords, type ArchitectDecision, type RuleBoard } from '@/lib/design-view';
 import { calmText, reasonParts } from '@/lib/design-contract-words';
+import { CURATED_SUCCESSOR_STAMP, successorSource, successorSourceNote } from '@/lib/successor-source';
 import type { DesignViewContext } from './design-screen';
 
 const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
@@ -37,7 +38,7 @@ function lanesOf(r: DesignReading, board: RuleBoard, decisions: readonly Archite
   const ground: LanePart[] = [];
   if (named.length > 0)
     ground.push(
-      part('api', <BadgeCheck aria-hidden={true} />, 'Released successors', `${new Set(named.map((o) => o.successor)).size}, named by the catalog`, [], {
+      part('api', <BadgeCheck aria-hidden={true} />, 'Released successors', `${new Set(named.map((o) => o.successor)).size}, ${named.every((o) => successorSource(o.confidence) === 'sap') ? 'named by the SAP catalog' : 'not all from SAP, marked below'}`, [], {
         text: 'They replace the direct access to SAP tables and calls.',
         artefact: 'OData APIs and CDS views released by SAP',
         ...lines(named.flatMap((o) => o.lines).sort((a, b) => a - b)),
@@ -169,6 +170,12 @@ const LEVELS = [
   { key: 'none', tone: 'neutral', title: 'Without a level', note: 'Your own objects, and what the catalog does not grade.' },
 ] as const;
 
+/** A successor SAP does not name itself says so beside its name. */
+const sourceMark = (o: DesignObjectRow) => {
+  const source = successorSource(o.confidence);
+  return source === 'sap' ? null : ` ${source === 'curated' ? 'curated' : successorSourceNote(o.confidence)}`;
+};
+
 const ROWS = 12;
 function ObjectTable({ reading, decisions }: { reading: DesignReading; decisions: readonly ArchitectDecision[] }) {
   const [only, setOnly] = useState<'all' | 'gap'>('all');
@@ -176,6 +183,7 @@ function ObjectTable({ reading, decisions }: { reading: DesignReading; decisions
   const gap = (o: DesignObjectRow) => !o.own && o.level !== 'none' && !o.successor && !COMMIT.test(o.name);
   const rows = reading.objects.filter((o) => only === 'all' || gap(o));
   const shown = new Set((all ? rows : rows.length > ROWS * 2 ? rows.slice(0, ROWS * 2) : rows).map((o) => o.name));
+  const curated = rows.some((o) => shown.has(o.name) && o.successor && successorSource(o.confidence) === 'curated');
   const decisionOf = (o: DesignObjectRow) => decisions.findIndex((d) => d.object === o.name);
   return (
     <>
@@ -210,7 +218,7 @@ function ObjectTable({ reading, decisions }: { reading: DesignReading; decisions
                     <code key="o">{o.name}</code>,
                     <WithLines key="u" text={upper(calmText(o.uses)) || 'Used'} lines={o.lines.slice(0, 3).map(at)} />,
                     <React.Fragment key="s">
-                      {o.successor ? <To>{o.successor}</To> : o.own ? 'Yours' : COMMIT.test(o.name) ? 'None needed, the save does it' : <None>None named.</None>}{' '}
+                      {o.successor ? <><To>{o.successor}</To>{sourceMark(o)}</> : o.own ? 'Yours' : COMMIT.test(o.name) ? 'None needed, the save does it' : <None>None named.</None>}{' '}
                       {n >= 0 ? <TextButton onClick={() => jumpTo(`decision-${decisions[n].key}`)}>Decision {n + 1}</TextButton> : null}
                     </React.Fragment>,
                     o.method ? <code key="m">{o.method}</code> : n >= 0 ? 'Stays empty in the logic' : 'None needed',
@@ -220,10 +228,15 @@ function ObjectTable({ reading, decisions }: { reading: DesignReading; decisions
           };
         }).filter((g) => g.rows.length > 0)}
         more={
-          rows.length > shown.size ? (
-            <p className="u3-qq-more">
-              <TextButton onClick={() => setAll(true)}>Show all {rows.length} objects</TextButton>
-            </p>
+          rows.length > shown.size || curated ? (
+            <>
+              {curated ? (
+                <p className="u3-sub" data-curated-stamp="">
+                  {CURATED_SUCCESSOR_STAMP}.
+                </p>
+              ) : null}
+              {rows.length > shown.size ? <TextButton onClick={() => setAll(true)}>Show all {rows.length} objects</TextButton> : null}
+            </>
           ) : undefined
         }
       />
@@ -334,7 +347,18 @@ export default function DesignIt({ ctx, board, decisions }: { ctx: DesignViewCon
       ) : null}
 
       {build && contract ? (
-        <Section id="design-where" title="What is built where, and why" sub="The router reads this from the code. It cannot judge what your SAP standard covers.">
+        <Section
+          id="design-where"
+          title="What is built where, and why"
+          sub="The router reads this from the code. It cannot judge what your SAP standard covers."
+          side={
+            <div id="architect-sign-off">
+              <UiButton href={hrefs.decide} variant="secondary" icon={<Route aria-hidden={true} />}>
+                {decision.confirmed ? 'Open the decision' : 'Take the decision'}
+              </UiButton>
+            </div>
+          }
+        >
           <IconRows
             label="Where each part is built"
             columns={['Part', 'Where', 'Why']}
@@ -513,7 +537,7 @@ export default function DesignIt({ ctx, board, decisions }: { ctx: DesignViewCon
           </UiButton>
         }
       />
-      <FootNotes items={['Levels and successors from the SAP catalog, to be confirmed for your release.', 'Nothing here was activated in an SAP system.']} />
+      <FootNotes items={['Levels from the SAP catalog. Every successor has to be confirmed for your release.', 'Nothing here was activated in an SAP system.']} />
     </>
   );
 }

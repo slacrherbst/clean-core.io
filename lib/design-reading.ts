@@ -65,6 +65,8 @@ export interface DesignObjectRow {
   uses: string;
   lines: number[];
   successor: string | null;
+  /** The engine's word for how sure the successor is (`successorSource`). */
+  confidence?: string | null;
   /** The method of the access class that would take it over, as the scaffold names it; null where it needs none. */
   method: string | null;
   own: boolean;
@@ -308,6 +310,7 @@ export function readDesign({ source: raw, engineVersion, findings, contract, doc
       uses: o.uses.join(', '),
       lines: o.lines,
       successor: o.successor,
+      confidence: o.confidence,
       method: methodAt(o.name, o.lines),
       own: CUSTOMER.test(o.name),
     })),

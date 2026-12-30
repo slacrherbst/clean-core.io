@@ -215,7 +215,7 @@
     font: inherit;
     font-size: 14px;
   }
-  .u3-qq-more {
+  .u3-qs p.u3-qq-more {
     display: flex;
     flex-wrap: wrap;
     gap: 6px 18px;
@@ -1568,7 +1568,7 @@
   .u3-toc,
   .u3-formats,
   .u3-field,
-  .u3-qq-more {
+  .u3-qs p.u3-qq-more {
     display: none;
   }
   .u3-doc {
