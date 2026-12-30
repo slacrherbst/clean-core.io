@@ -280,7 +280,7 @@ export async function handleMessage(message: unknown, hooks: Hooks = {}): Promis
       return { response: rpcResult(id, { tools: TOOLS }), log: { method, outcome: 'ok' } };
     case 'tools/call': {
       const name = params.name;
-      const tool = typeof name === 'string' && name in ALLOWED_ARGS ? name : null;
+      const tool = typeof name === 'string' && Object.hasOwn(ALLOWED_ARGS, name) ? name : null;
       if (!tool) {
         return { response: rpcError(id, RPC.INVALID_PARAMS, 'Unknown tool. Call tools/list for the available tools.'), log: { method, outcome: 'unknown-tool' } };
       }

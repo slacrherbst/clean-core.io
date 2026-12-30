@@ -169,7 +169,7 @@ export default function DemoDelivery({
                 { k: 'Input fingerprint', v: 'None — a demo is not signed' },
                 { k: 'Design target', v: state.targetConfirmed ? `${route} — Confirmed here, in this browser only` : `${route} — Pending sign-off` },
                 { k: 'Engine', v: `${APP_VERSION} · catalog ${catalogForReader(demo.catalogVersion)}` },
-                { k: 'Model', v: 'No model — deterministic evidence only' },
+                { k: 'Model', v: 'No model took part in the signed analysis' },
               ]}
             />
             <p className="m-0 mt-3 cc-text-meta text-cc-ink-muted">

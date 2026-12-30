@@ -731,27 +731,31 @@ export function lowerReportBlock(b: ReportBlock): DocBlock[] {
 
 /* ------------------------------------------------------------------ the cover and the closing words */
 
+/** Whether appendix A prints a code excerpt: chosen, the appendix is in this edition, and a finding carries one. */
+const printsExcerpts = (input: Pick<HandoverInput, 'findings'>, options: HandoverOptions): boolean =>
+  options.excerpts && editionChapters(options).has('appendix') && handoverFindings(input.findings).some((r) => r.excerpts.length > 0);
+
 /** What the edition holds, as the file says it — never for whom (`About this document`). */
-export function editionWords(input: Pick<HandoverInput, 'narrative' | 'source'>, options: HandoverOptions): string {
+export function editionWords(input: Pick<HandoverInput, 'narrative' | 'source' | 'findings'>, options: HandoverOptions): string {
   const has = editionChapters(options);
   const numbers = HANDOVER_CHAPTER_SPECS.filter((c) => has.has(c.key) && c.key !== 'about').map((c) => c.number);
   if (aiIncluded(input, options)) numbers.splice(numbers.indexOf('7') + 1, 0, '8');
   const all = HANDOVER_CHAPTER_SPECS.every((c) => has.has(c.key));
   return [
     all ? `The complete report: chapters ${numbers.join(', ')}.` : `Chapters ${numbers.join(', ')} of the complete report.`,
-    options.excerpts ? 'Code excerpts are in appendix A, with literals that look like personal data masked.' : `Code excerpts: left out; line numbers point into ${input.source.fileName}.`,
+    printsExcerpts(input, options) ? 'Code excerpts are in appendix A, with literals that look like personal data masked.' : `Code excerpts: ${options.excerpts && has.has('appendix') ? 'none on record' : 'left out'}; line numbers point into ${input.source.fileName}.`,
     'Program literals that look like personal data (e-mail, phone, IBAN) are masked.',
     aiIncluded(input, options) ? 'The stored AI-written narrative is chapter 8, marked.' : 'No AI-written text.',
   ].join(' ');
 }
 
 /** What the edition left out — every chapter not chosen, the excerpts, the AI text (3.5.5's cover line, kept). */
-export function leftOutWords(input: Pick<HandoverInput, 'narrative'>, options: HandoverOptions): string {
+export function leftOutWords(input: Pick<HandoverInput, 'narrative' | 'findings'>, options: HandoverOptions): string {
   const parts: string[] = [];
   const has = editionChapters(options);
   const off = HANDOVER_CHAPTER_SPECS.filter((c) => !has.has(c.key));
   if (off.length) parts.push(`Chapters left out: ${off.map((c) => `${c.number} ${c.title}`).join('; ')}.`);
-  parts.push(options.excerpts ? 'Code excerpts are in the appendix, with literals that look like personal data masked.' : 'Code excerpts (line numbers only).');
+  parts.push(printsExcerpts(input, options) ? 'Code excerpts are in the appendix, with literals that look like personal data masked.' : 'Code excerpts (line numbers only).');
   parts.push(aiIncluded(input, options) ? 'The stored AI-written narrative is in chapter 8, marked.' : 'No AI-written text in this document.');
   return parts.join(' ');
 }
@@ -867,7 +871,7 @@ export function handoverDocument(input: HandoverInput, options: HandoverOptions 
   const withAi = aiIncluded(input, options);
   const name = `${input.program} · ${DOCUMENT_TITLE}`;
   const displayTitle = input.title && input.title !== input.program ? input.title : input.program;
-  const runningHead = displayTitle !== input.program ? `${displayTitle} · ${input.program} · ${DOCUMENT_TITLE}` : `${input.program} · ${DOCUMENT_TITLE}`;
+  const runningHead = mask(displayTitle !== input.program ? `${displayTitle} · ${input.program} · ${DOCUMENT_TITLE}` : `${input.program} · ${DOCUMENT_TITLE}`);
   const rows = handoverFindings(input.findings);
   const objects = handoverObjects(input);
   const dist = levelDistribution(input);
@@ -923,7 +927,7 @@ export function handoverDocument(input: HandoverInput, options: HandoverOptions 
     b.push({ k: 'lead', text: answerSentence(input) });
     b.push(
       input.inShort.length
-        ? { k: 'p', text: input.inShort.join(' ') }
+        ? { k: 'p', text: input.inShort.slice(0, 3).join(' ') }
         : { k: 'p', text: `What it does: not determined — the code does not say in a sentence what this program does.${has.has('process') ? ` ${capital(ref('process')!)} shows it step by step.` : ''}` },
     );
     const sev = (s: string) => rows.filter((r) => r.severity === s).length;
@@ -945,12 +949,16 @@ export function handoverDocument(input: HandoverInput, options: HandoverOptions 
     if (input.signedScore !== null) {
       b.push({ k: 'sub', text: `From 100 to ${input.signedScore} — what carries the distance`, mark: 'signed' });
       if (bd) {
+        // One sheet holds the summary: the largest deductions by name, the rest as one row (3.9.0, more kinds of finding).
+        const shown = bd.lines.length > 4 ? bd.lines.slice(0, 3) : bd.lines;
+        const folded = bd.lines.slice(shown.length);
         b.push({
           k: 'waterfall',
           start: 100,
           score: bd.score,
           rows: [
-            ...bd.lines.map((l) => ({ label: kindLabel(l.kind, l.count), sub: whereWords(ofKind(input, l.kind)), points: l.points })),
+            ...shown.map((l) => ({ label: kindLabel(l.kind, l.count), sub: whereWords(ofKind(input, l.kind)), points: l.points })),
+            ...(folded.length ? [{ label: `${folded.length} smaller deductions`, sub: plural(folded.reduce((n, l) => n + l.count, 0), 'finding'), points: folded.reduce((n, l) => n + l.points, 0) }] : []),
             ...(bd.unassessedPoints ? [{ label: 'Statements not assessed', sub: `${plural(bd.unassessedKinds, 'kind')} · never counted as clean`, points: bd.unassessedPoints, hatched: true }] : []),
           ],
           note: [
@@ -1372,7 +1380,7 @@ export const LEVEL_ADVICE: Readonly<Record<'A' | 'B' | 'C' | 'D', string>> = Obj
 
 /**
  * The blocks every document format prints — cover, contents, the chosen chapters — screened: a literal that looks
- * like personal data or a secret is masked in every text, the figure's markup aside (it is our own, escaped).
+ * like personal data or a secret is masked in every text, the labels inside a figure's drawing included.
  */
 export function handoverBlocks(doc: HandoverDocument): DocBlock[] {
   const all: DocBlock[] = [...doc.cover, ...doc.contents, ...doc.chapters.flatMap((c) => c.blocks)];
@@ -1417,9 +1425,16 @@ function screenBlock(b: DocBlock): DocBlock {
       return { ...b, items: b.items.map(([k, v]) => [mask(k), mask(v)] as [string, string]), ...(b.title !== undefined ? { title: mask(b.title) } : {}) };
     case 'stats':
       return { ...b, items: b.items.map((i) => ({ value: mask(i.value), label: mask(i.label) })) };
+    case 'figure':
+      return { ...b, caption: mask(b.caption), parts: b.parts.map((p) => ({ ...p, caption: mask(p.caption), svg: maskSvgTexts(p.svg) })) };
     default:
       return b;
   }
+}
+
+/** The labels a drawing writes, masked; its markup and styles stay as drawn. */
+function maskSvgTexts(svg: string): string {
+  return svg.replace(/<style[\s\S]*?<\/style>|>([^<>]+)(?=<)/g, (whole, text?: string) => (text?.trim() ? `>${mask(text)}` : whole));
 }
 
 /** Every text of a value masked — the keys that hold our own markup or a fixed word aside. */

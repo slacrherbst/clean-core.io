@@ -117,6 +117,8 @@ export type SaveRevisionRefusal =
   | 'run-unverified'
   | 'source-moved'
   | 'format-version'
+  /** The project holds as many revisions as one project keeps. */
+  | 'revision-limit'
   | 'unreachable';
 
 export type SaveRevisionOutcome =
@@ -175,6 +177,7 @@ export const SAVE_REVISION_REFUSALS: readonly SaveRevisionRefusal[] = Object.fre
   'run-unverified',
   'source-moved',
   'format-version',
+  'revision-limit',
   'unreachable',
 ] as SaveRevisionRefusal[]);
 
@@ -230,6 +233,9 @@ export function revisionOutcomeSentence(outcome: SaveRevisionOutcome): string {
       return 'The source changed since the run signed it. Analyze it again before a revision is kept.';
     case 'format-version':
       return 'The first revision of this process was written in a shape this build cannot read, so nothing was saved.';
+    case 'revision-limit':
+      return 'This project holds as many revisions of its process as one project keeps, so nothing was saved.'
+        + ' Export the draft as a BPMN file to keep it.';
     case 'unreachable':
       // Two states share this code: the request never arrived, and it arrived
       // and was refused for a reason this build has no word for. The sentence

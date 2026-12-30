@@ -1,3 +1,4 @@
+import { MATERIAL_RULE } from '../lib/model-material-rule';
 import { test, expect } from '@playwright/test';
 import fs from 'fs';
 import path from 'path';
@@ -243,13 +244,14 @@ test.describe('the proxy routes by provider', () => {
     expect(out.usage).toMatchObject({ promptTokenCount: 10, candidatesTokenCount: 5, totalTokenCount: 15 });
   });
 
-  test('JSON without a schema asks for JSON in a system line; plain text asks for nothing extra', () => {
+  test('JSON without a schema asks for JSON in a system line; plain text carries only the rule on quoted material', () => {
     const json = claudeRequestBody({ model: OWN_CLAUDE_MODEL, prompt: 'p', jsonResponse: true });
     expect(json.system).toMatch(/JSON value only/);
     expect(json).not.toHaveProperty('output_config');
     const text = claudeRequestBody({ model: OWN_CLAUDE_MODEL, prompt: 'p', jsonResponse: false });
+    expect(text.system).toBe(MATERIAL_RULE);
     // 3.0.21: the data region travels on every call, plain text included.
-    expect(Object.keys(text).sort()).toEqual(['inference_geo', 'max_tokens', 'messages', 'model']);
+    expect(Object.keys(text).sort()).toEqual(['inference_geo', 'max_tokens', 'messages', 'model', 'system']);
   });
 
   test('the schema adaptation adds additionalProperties:false everywhere and drops what structured outputs refuse', () => {
@@ -327,7 +329,7 @@ test.describe('who answered is recorded', () => {
     expect(analysisModelLine(none)).toMatch(/^None — /);
     expect(analysisModelLine(null)).toBe('Not recorded');
     const src = read('lib/delivery-package.ts');
-    expect(src).toContain("if (facts.run.model !== undefined) row('Language model', analysisModelLine(facts.run.model));");
+    expect(src).toContain("if (facts.run.model !== undefined) row('Language model in the signed analysis', analysisModelLine(facts.run.model));");
   });
 
   test('per stage, the account sees who answered last, and the record is written only when it changes', () => {

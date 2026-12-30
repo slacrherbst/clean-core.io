@@ -265,7 +265,7 @@ export function noResultAnswer(legacyCode: string | undefined): { text: string; 
  * code's branches. "Decision" alone is this; "decision point", "decide" and "branch" are the code's.
  */
 export const PROGRAM_DECISION_QUESTION =
-  /\b(?:decided|keep|rebuild|retire|re-?design|move to (?:sap )?standard)\b|\bdecision\b(?!\s+points?\b)/i;
+  /\b(?:decided|(?:we|you|i|or) keep|keep (?:it|this|or|the program|the code)|rebuild|retire|re-?design|move to (?:sap )?standard)\b|\bdecision\b(?!\s+points?\b)/i;
 
 /** A question about the route the engine recommends. */
 const ROUTE_QUESTION = /\b(?:route|routes|routing|rap|cap|extensib\w*|side-by-side|in-app|key[- ]user|target architecture|where to)\b/i;

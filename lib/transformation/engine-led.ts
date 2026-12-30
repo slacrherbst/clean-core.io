@@ -20,7 +20,7 @@
  * clone). Pure: no network, no React, no Firestore.
  */
 
-import { deriveEngineCases } from '../testing-engine-cases';
+import { engineCasesOfFacts } from '../engine-case-provenance';
 import { LEASED_PROMPT_MAX_CHARS, bundleFills } from './fill-prompt';
 import { bodyGuards, FINAL_PERIOD_NOTE, markForeignLineRefs, repairFinalPeriod, spliceBodies } from './markers';
 import { buildNodeScaffold } from './scaffold-node';
@@ -162,7 +162,7 @@ export function prepareEngineLed(req: EngineLedRequest, now: () => number = () =
     const engineVersion = engineVersionOfProject(req.project);
     const facts = readEngineFacts(req.source, engineVersion);
     const plan = planUnits(req.source, { decisions: req.decisions, program: req.program, keyUser: req.keyUser ?? null, engineVersion }, facts);
-    const cases = deriveEngineCases(facts.source, facts.ruleSet.rules);
+    const cases = engineCasesOfFacts(facts);
     const against = req.against ?? null;
     const scaffold = req.track === 'node' ? buildNodeScaffold(plan, facts, { cases, against }) : buildRapScaffold(plan, facts, { cases, against });
     const regionIds = new Set(scaffold.regions.map((r) => r.regionId));

@@ -144,10 +144,12 @@ export function itAnswer(input: { score: number | null; model: ScoreHeroModel | 
   const top = model.deductions.filter((d) => d.points > 0).slice(0, 2);
   const why = top.map<ItAnswerPart>((d) => ({ text: lower(d.label), points: d.points, ...firstRun(d.lines) }));
   const nd = model.notAssessed?.points ?? 0;
+  // "Most" only where the named deductions are more than half of what is missing to 100; else they are the largest.
+  const most = top.reduce((sum, d) => sum + d.points, 0) * 2 > 100 - score;
   let tail = '';
   if (top.length === 0 && nd > 0) tail = ' What the engine could not assess carries the distance.';
-  else if (top.length === 1) tail = ` ${capital(why[0].text)} carries most of the distance.`;
-  else if (top.length === 2) tail = ` ${capital(why[0].text)} and ${why[1].text} carry most of the distance.`;
+  else if (top.length === 1) tail = ` ${capital(why[0].text)} ${most ? 'carries most of the distance' : 'is the largest deduction'}.`;
+  else if (top.length === 2) tail = ` ${capital(why[0].text)} and ${why[1].text} ${most ? 'carry most of the distance' : 'are the largest deductions'}.`;
   else tail = ' Nothing the code does costs points.';
   return { answer: `${head}${tail}`, why, notAssessedPoints: nd };
 }

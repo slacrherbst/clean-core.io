@@ -155,6 +155,8 @@ test.describe('"Ask this case" for a business reader, as a pure function', () =>
     expect(plain.length).toBeGreaterThan(0);
     for (const sentence of plain) expect(sentence).not.toMatch(ABAP_TOKENS);
     expect(answer.question).toMatch(/^What happens when IF /);
+    // The 5 % price tolerance, as the owner asked (03.10.2026) — not the check at L308 that the reference price is above 0.
+    expect(answer.plainQuestion).toBe('What happens at the decision point “Deviation percent above 5?”');
     expect(answer.anchor).toMatch(/^L\d+/);
     // A rule with a plain name stands on it — the business choice, not a sy-subrc check.
     expect(answer.rules.length).toBeGreaterThan(0);
@@ -309,8 +311,8 @@ test.describe('the Business view on screen', () => {
 
     // The Business view says the rules in one sentence, with the way into Design.
     const line = page.locator('[data-around-questions] [data-rule-basket-line]');
-    await expect(line).toHaveAttribute('data-questions', '1', { timeout: 60_000 });
-    await expect(line).toContainText('1 question for the business');
+    await expect(line).toHaveAttribute('data-questions', '2', { timeout: 60_000 });
+    await expect(line).toContainText('2 questions for the business');
     await noRuleDecisionInBusiness(page);
     // One primary on the page: the invitation. Since 3.2.0 (AB-4) the "Next step" bar is gone; the two endings that
     // replaced it are both secondary.
@@ -327,11 +329,11 @@ test.describe('the Business view on screen', () => {
     await expect(register.locator('[data-rules-edit]')).toHaveText(/Review rules/);
     await expect(page.getByRole('button', { name: /Confirm the rule/ })).toHaveCount(0);
 
-    // Design reads the same answers: the one question is answered.
+    // Design reads the same answers: both questions are answered (3.9.0 names the total against the limit as a rule too).
     await page.goto(`/project/${ids.confirmed}/design#rule-questions`, { waitUntil: 'domcontentloaded' });
     const questions = page.locator('#rule-questions[data-rule-questions]');
-    await expect(questions).toHaveAttribute('data-total', '1', { timeout: 90_000 });
-    await expect(questions).toHaveAttribute('data-answered', '1', { timeout: 60_000 });
+    await expect(questions).toHaveAttribute('data-total', '2', { timeout: 90_000 });
+    await expect(questions).toHaveAttribute('data-answered', '2', { timeout: 60_000 });
     await expect(questions.locator('[data-questions-all-answered]')).toBeVisible();
   });
 
@@ -343,8 +345,8 @@ test.describe('the Business view on screen', () => {
 
     // One sentence and one quiet way into Design — never a decision in the first insights.
     const line = page.locator('[data-around-questions] [data-rule-basket-line]');
-    await expect(line).toHaveAttribute('data-questions', '1', { timeout: 60_000 });
-    await expect(line).toContainText('1 question for the business');
+    await expect(line).toHaveAttribute('data-questions', '2', { timeout: 60_000 });
+    await expect(line).toContainText('2 questions for the business');
     const toDesign = line.locator('[data-rule-basket-design]');
     await expect(toDesign).toHaveText(/Answer them in Design/);
     await expect(toDesign).toHaveAttribute('href', `/project/${encodeURIComponent(ids.open)}/design#rule-questions`);
@@ -360,16 +362,16 @@ test.describe('the Business view on screen', () => {
     await expect(page.locator('[data-workspace-layer="need"]')).toHaveCount(0);
     await expect(page.locator('[data-workspace-layer-process]')).toHaveCount(0);
 
-    // The way in lands on the question flow in Design: one open question, four answers.
+    // The way in lands on the question flow in Design: two open questions, four answers each.
     await toDesign.click();
     await expect(page).toHaveURL(new RegExp(`/project/${ids.open}/design#rule-questions$`), { timeout: 60_000 });
     const questions = page.locator('#rule-questions[data-rule-questions]');
-    await expect(questions).toHaveAttribute('data-total', '1', { timeout: 90_000 });
+    await expect(questions).toHaveAttribute('data-total', '2', { timeout: 90_000 });
     await expect(questions).toHaveAttribute('data-answered', '0');
     const question = questions.locator('[data-question]');
-    await expect(question).toHaveCount(1);
+    await expect(question).toHaveCount(2);
     for (const answer of ['yes', 'change', 'drop', 'unsure']) {
-      await expect(question.locator(`[data-question-pick="${answer}"]`)).toBeVisible();
+      await expect(question.first().locator(`[data-question-pick="${answer}"]`)).toBeVisible();
     }
   });
 

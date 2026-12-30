@@ -1,5 +1,6 @@
 import { buildProcessFacts, type ProcessFacts } from './process-facts';
-import { assessCoverage, type CoverageReport, type UnassessedConstruct } from './coverage';
+import { gapsOfRun } from './gaps-of-run';
+import { type CoverageReport, type UnassessedConstruct } from './coverage';
 import { RETIREMENT_WINDOW_DAYS, type UsageReport } from './usage-model';
 import type { AbapStatement } from './statement-reader';
 
@@ -128,6 +129,8 @@ export interface ReviewTasks {
 export interface ReviewTaskOptions {
   /** The usage import, when one was made. */
   usage?: UsageReport | null;
+  /** The engine of the project's signed run (`engineVersionOfProject`); this release when absent. */
+  engineVersion?: string | null;
 }
 
 /* ------------------------------------------------------------ entry points */
@@ -138,7 +141,7 @@ export function deriveReviewTasks(source: string, options: ReviewTaskOptions = {
   if (!hasSource) {
     return assemble([], usageTask(options.usage ?? null), true, Boolean(options.usage));
   }
-  return deriveReviewTasksFrom(buildProcessFacts(source), assessCoverage(source), options);
+  return deriveReviewTasksFrom(buildProcessFacts(source), gapsOfRun(source, options.engineVersion), options);
 }
 
 /**
@@ -179,7 +182,8 @@ function includeTasks(statements: readonly AbapStatement[]): Draft[] {
   const out: Draft[] = [];
   for (const statement of statements) {
     if (statement.keyword !== 'INCLUDE') continue;
-    if (/^INCLUDE\s+STRUCTURE\b/i.test(statement.text)) continue;
+    // `INCLUDE STRUCTURE` and `INCLUDE TYPE` take the fields of a structure into a type; they name no source.
+    if (/^INCLUDE\s+(?:STRUCTURE|TYPE)\b/i.test(statement.text)) continue;
 
     const name = /^INCLUDE\s+([\w/]+)/i.exec(statement.text)?.[1]?.toUpperCase() ?? null;
     const named = name ? `the include ${name}` : 'an include';
@@ -310,6 +314,8 @@ function shapeOfStatement(construct: UnassessedConstruct): DynamicShape | null {
   if (/^PERFORM\b/.test(upper)) return SHAPES.perform;
   if (/^CALL\s+TRANSACTION\b/.test(upper)) return SHAPES.transaction;
   if (/^SUBMIT\b/.test(upper)) return SHAPES.submit;
+  // `CALL METHOD (lv_class)=>run`: the method is written, the class is not.
+  if (/^CALL\s+METHOD\s*\(\s*[^)\s]+\s*\)\s*=>\s*[\w/~]/.test(upper)) return SHAPES.class;
   if (/^CALL\s+METHOD\b/.test(upper)) return SHAPES.method;
   if (/^CREATE\s+OBJECT\b/.test(upper)) return SHAPES.class;
   // `ASSIGN (lv_name)` and anything else this gap collects: not a call.

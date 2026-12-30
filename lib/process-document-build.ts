@@ -1,10 +1,13 @@
 import type { CustomerTexts } from '@/lib/abap/customer-texts';
+import { APP_VERSION } from './version';
+import { engineReads390Apply } from './abap/engine-reads-390-gate';
 import { aiModelWords, UNRECORDED_AI } from '@/lib/ai-marking';
-import { readCallGraph, type CallGraphReport } from '@/lib/abap/call-graph';
-import { readTableDependencies } from '@/lib/abap/table-dependencies';
+import type { CallGraphReport } from '@/lib/abap/call-graph';
+import { reachedSource } from '@/lib/abap/reachability';
+import { callsOfRun, reachedLineOf, tablesOfRun } from '@/lib/abap/run-reading';
 import { deriveBusinessRules, type BusinessRuleSet } from '@/lib/abap/business-rule-set';
 import { readDemoSwitches } from '@/lib/abap/demo-switches';
-import { assessCoverage } from '@/lib/abap/coverage';
+import { gapsOfRun } from '@/lib/abap/gaps-of-run';
 import { buildProcessSkeleton, type LaneEvidence, type ProcessSkeleton } from '@/lib/abap/process-skeleton';
 import { readDataScope, type DataScopeReport } from '@/lib/abap/data-scope';
 import { readInputUse, type InputIssue } from '@/lib/abap/input-use';
@@ -13,9 +16,9 @@ import { tableTerm, termFor } from '@/lib/abap/business-glossary';
 import { decisionTableViews } from '@/lib/decision-tables';
 import { anchorNarrative, engineLineAnchors } from '@/lib/abap/narrative-anchors';
 import { TABLE_TERMS_EN, TRANSACTION_TERMS_EN } from '@/lib/abap/plain-glossary';
-import { humaniseField, plainContext } from '@/lib/abap/plain-language';
+import { businessTableTerm, humaniseField, plainContext, wordingEngine } from '@/lib/abap/plain-language';
 import { callWord, plainOf, plainStepLine, readerQuestions, tablesPhrase, tableWord, thirdPerson, type RawQuestion } from '@/lib/process-document-words';
-import { isCustomerObject } from '@/lib/abap/abcd-classification';
+import { isCustomerLockModule, isCustomerObject } from '@/lib/abap/abcd-classification';
 import { buildRequirementSet, type RequirementSet } from '@/lib/functional-requirements';
 import { buildNfrSet, type NfrSet, NFR_OWNER_LABEL } from '@/lib/non-functional-requirements';
 import { buildProcessDocumentation } from '@/lib/process-documentation-build';
@@ -347,10 +350,16 @@ export function buildProcessDocument(input: ProcessDocumentInput): ProcessDocume
   const lines = source.replace(/\r\n?/g, '\n').split('\n');
   const engine = input.engine ?? buildProcessDocumentation({ source, map, engineVersion: input.engineVersion, customerTexts: input.customerTexts ?? null });
   const nav = buildNavigation(map);
-  const calls = readCallGraph(source);
-  const tables = readTableDependencies(source);
+  const engineVersion = input.engineVersion === undefined ? APP_VERSION : input.engineVersion;
+  const calls = callsOfRun(source, engineVersion);
+  const tables = tablesOfRun(source, engineVersion);
   const allSites = objectSites(tables, calls);
   const sites = sitesByElement(map, nav, allSites, calls);
+  // Engine 3.9.0 (ADR-151): the business language library beside the glossary.
+  const inWords = engineReads390Apply(input.engineVersion === undefined ? APP_VERSION : input.engineVersion);
+  const tableMeaning = (name: string): string | null => (wordingEngine(input.engineVersion)
+    ? businessTableTerm(name, { engineVersion: input.engineVersion })
+    : TABLE_TERMS_EN[name.toLowerCase()])?.singular ?? null;
   const skeleton: ProcessSkeleton = buildProcessSkeleton(source, { engineVersion: input.engineVersion });
   let ruleSet: BusinessRuleSet | null = null;
   try {
@@ -372,7 +381,7 @@ export function buildProcessDocument(input: ProcessDocumentInput): ProcessDocume
   }
   const coverage = (() => {
     try {
-      return assessCoverage(source).unassessed;
+      return gapsOfRun(source, input.engineVersion).unassessed;
     } catch {
       return [];
     }
@@ -392,10 +401,10 @@ export function buildProcessDocument(input: ProcessDocumentInput): ProcessDocume
   const byId = new Map(map.elements.map((e) => [e.id, e]));
   const routines = routinesOf(calls);
   const unreachable = new Set(calls.unreachable.map((r) => r.toUpperCase()));
-  const reachedLine = (line: number) => {
+  const reachedLine = reachedLineOf(source, engineVersion, (line) => {
     const r = routineAt(routines, line);
     return !r || !unreachable.has(r.name);
-  };
+  });
   const statementById = new Map(engine.statements.map((s) => [s.id, s]));
   const sentenceAt = new Map(engine.steps.map((s) => [s.id, s.statementId]));
   const program = (/^\s*(?:REPORT|PROGRAM|FUNCTION-POOL)\s+([\w/]+)/im.exec(source)?.[1] ?? map.processName.replace(/\.\w+$/, '')).toUpperCase();
@@ -667,7 +676,7 @@ export function buildProcessDocument(input: ProcessDocumentInput): ProcessDocume
       const seen = new Map<string, HandbookObject>();
       for (const s of [...touched].sort((a, b) => a.line - b.line)) {
         if (!keep(s) || seen.has(s.name)) continue;
-        seen.set(s.name, { name: s.name, plain: s.kind === 'table' ? TABLE_TERMS_EN[s.name.toLowerCase()]?.singular ?? null : null, line: s.line });
+        seen.set(s.name, { name: s.name, plain: s.kind === 'table' ? tableMeaning(s.name) : null, line: s.line });
       }
       return [...seen.values()];
     };
@@ -676,7 +685,7 @@ export function buildProcessDocument(input: ProcessDocumentInput): ProcessDocume
     const writes = distinct((s) => s.kind === 'table' && s.use === 'write');
     const called = distinct((s) => s.kind !== 'table');
     const facts = summaryOf(reads, writes, called, early);
-    const line = plainStepLine(reads, writes, called, early);
+    const line = plainStepLine(reads, writes, called, early, input.engineVersion);
 
     const does: PdText[] = [];
     for (const x of ids) {
@@ -687,7 +696,7 @@ export function buildProcessDocument(input: ProcessDocumentInput): ProcessDocume
       const statement = statementId ? statementById.get(statementId) : undefined;
       if (!statement) continue;
       const key = sentenceKey(statement.text);
-      if (usedSentences.has(key) || !isBusinessStatement(statement.text)) continue;
+      if (usedSentences.has(key) || !isBusinessStatement(statement.text, inWords)) continue;
       usedSentences.add(key);
       does.push({ text: statement.text, anchors: statement.anchors.map(copy) });
       if (does.length >= 2) break;
@@ -751,7 +760,7 @@ export function buildProcessDocument(input: ProcessDocumentInput): ProcessDocume
   // INITIALIZATION (`s_bedat-low = sy-datum - 365`).
   const scope: DataScopeReport = (() => {
     try {
-      return readDataScope(source);
+      return readDataScope(source, input.engineVersion);
     } catch {
       return { reads: [], derived: [], defaults: [] };
     }
@@ -760,7 +769,7 @@ export function buildProcessDocument(input: ProcessDocumentInput): ProcessDocume
     const set = scope.defaults.filter((d) => d.from === 'initialization' && d.name.toUpperCase() === name.toUpperCase() && d.value);
     return set.length ? set.map((d) => `${d.part === 'value' ? '' : `${d.part} `}${d.value}`).join(', ') : null;
   };
-  const inputs: PdInput[] = selectionInputs(source).map((field) => {
+  const inputs: PdInput[] = selectionInputs(source, input.engineVersion).map((field) => {
     const text = lines[field.line - 1] ?? '';
     const statementTail = lines.slice(field.line - 1, field.line + 1).join(' ');
     const own = new RegExp(`${field.name.replace(/[^\w/]/g, '')}\\b([^,.]*)`, 'i').exec(statementTail)?.[1] ?? text;
@@ -819,7 +828,7 @@ export function buildProcessDocument(input: ProcessDocumentInput): ProcessDocume
     }
     dataMap.set(s.name, {
       name: s.name,
-      meaning: TABLE_TERMS_EN[s.name.toLowerCase()]?.singular ?? null,
+      meaning: tableMeaning(s.name),
       owner: isCustomerObject(s.name) ? 'Customer' : 'SAP',
       anchors: [anchor(s.line)],
     });
@@ -853,7 +862,7 @@ export function buildProcessDocument(input: ProcessDocumentInput): ProcessDocume
     }
     writeMap.set(s.name, {
       name: s.name,
-      meaning: TABLE_TERMS_EN[s.name.toLowerCase()]?.singular ?? null,
+      meaning: tableMeaning(s.name),
       owner: isCustomerObject(s.name) ? 'Customer' : 'SAP',
       anchors: [anchor(s.line)],
     });
@@ -866,7 +875,7 @@ export function buildProcessDocument(input: ProcessDocumentInput): ProcessDocume
   // the variable names as the source column.
   const plainCtx = (() => {
     try {
-      return plainContext(source);
+      return plainContext(source, { engineVersion: wordingEngine(input.engineVersion) });
     } catch {
       return undefined;
     }
@@ -937,7 +946,7 @@ export function buildProcessDocument(input: ProcessDocumentInput): ProcessDocume
     const phrase = effectPhrase(r.statement);
     const engineWords = presentTense(phrase);
     const objects = r.objects.map((o) => o.name);
-    const plain = plainOf(engineWords, objects);
+    const plain = plainOf(engineWords, objects, input.engineVersion);
     return {
       kind: effectKind(phrase),
       what: plain.text,
@@ -1038,9 +1047,9 @@ export function buildProcessDocument(input: ProcessDocumentInput): ProcessDocume
     }
     const effect = effectFor(name);
     const element = elementFor(line, caller);
-    const known = callWord(name);
+    const known = callWord(name, input.engineVersion);
     const purpose = effect
-      ? plainOf(presentTense(effectPhrase(effect.statement)), effect.objects.map((o) => o.name)).text
+      ? plainOf(presentTense(effectPhrase(effect.statement)), effect.objects.map((o) => o.name), input.engineVersion).text
       : known && element
         ? `${cap(thirdPerson(known))} in the step ${q(nameOf(element))}.`
         : element
@@ -1299,7 +1308,7 @@ export function buildProcessDocument(input: ProcessDocumentInput): ProcessDocume
   }
   // Worded for the reader, near-duplicates asked once, grouped and numbered
   // (owner 04.10.2026: "far too complex, long, not visualised and boring").
-  const questions = readerQuestions(raw, QUESTION_THEMES.map((t) => t.key as PdQuestionTheme));
+  const questions = readerQuestions(raw, QUESTION_THEMES.map((t) => t.key as PdQuestionTheme), input.engineVersion);
 
   /* -------------------------------------------------- 1. purpose and scope */
 
@@ -1320,7 +1329,7 @@ export function buildProcessDocument(input: ProcessDocumentInput): ProcessDocume
   const glanceSummary: PdText[] = [];
   const plainEffects = rankedEffects.slice(0, 3).map((r) => {
     const objects = r.objects.map((o) => o.name);
-    const plain = plainOf(presentTense(effectPhrase(r.statement)), objects);
+    const plain = plainOf(presentTense(effectPhrase(r.statement)), objects, input.engineVersion);
     return { text: lc(plain.text), names: plain.names, anchor: r.anchors[0] };
   });
   if (plainEffects.length) {
@@ -1337,7 +1346,7 @@ export function buildProcessDocument(input: ProcessDocumentInput): ProcessDocume
   }
   if (data.length) {
     glanceSummary.push({
-      text: `It reads ${tablesPhrase(data.map((d) => d.name))}.`,
+      text: `It reads ${tablesPhrase(data.map((d) => d.name), 2, input.engineVersion)}.`,
       anchors: distinctAnchors(data.slice(0, 3).map((d) => d.anchors[0])),
       detail: data.map((d) => d.name).join(', '),
     });
@@ -1427,7 +1436,7 @@ export function buildProcessDocument(input: ProcessDocumentInput): ProcessDocume
       }
     : { text: 'Customizing and master data in the tables it reads.', anchors: [] });
   outOfScope.push({ text: 'Jobs, variants and schedules that start it, and manual steps around a run.', anchors: [] });
-  const sapCalls = integrations.filter((i) => !/^\(/.test(i.name) && !isCustomerObject(i.name));
+  const sapCalls = integrations.filter((i) => !/^\(/.test(i.name) && !isCustomerObject(i.name) && !(inWords && isCustomerLockModule(i.name)));
   if (sapCalls.length) {
     outOfScope.push({
       text: sapCalls.length === 1 ? 'What the SAP function it calls does inside SAP.' : `What the ${sapCalls.length} SAP functions and transactions it calls do inside SAP.`,
@@ -1455,7 +1464,8 @@ export function buildProcessDocument(input: ProcessDocumentInput): ProcessDocume
   // The 3–5 points a reader must know: the weightiest rules (a threshold
   // first), then what the code shows as a risk — SAP data changed directly,
   // values fixed in the code, changes saved in several places.
-  const ruleRank = (r: PdRule) => (/\b(?:above|below|at most|at least|more than|less than|over|under)\b/i.test(r.condition) ? 0 : 1);
+  // Above or below zero is no threshold somebody set.
+  const ruleRank = (r: PdRule) => (/\b(?:above|below|at most|at least|more than|less than|over|under)\b(?! 0(?![.,]?\d))/i.test(r.condition) ? 0 : 1);
   const weighty = rules
     .map((r, i) => ({ r, i }))
     .filter(({ r }) => /^BR-\d+$/.test(r.ref) && !/^Always/.test(r.condition))
@@ -1469,7 +1479,7 @@ export function buildProcessDocument(input: ProcessDocumentInput): ProcessDocume
     risks.push({
       kind: 'risk',
       ref: null,
-      text: `Changes SAP data directly: ${[...new Set(names.map((n) => tableWord(n) ?? 'an SAP table'))].join(', ')}.`,
+      text: `Changes SAP data directly: ${[...new Set(names.map((n) => tableWord(n, input.engineVersion) ?? 'an SAP table'))].join(', ')}.`,
       detail: names.join(', '),
       anchors: distinctAnchors(sapWrites.slice(0, 3).map((s) => anchor(s.line))),
     });
@@ -1535,6 +1545,7 @@ export function buildProcessDocument(input: ProcessDocumentInput): ProcessDocume
   const appendix = technicalTrace(engine, {
     routines,
     unreachable,
+    listUnreached: engineReads390Apply(engineVersion),
     labelOf: (routine) => {
       const e = map.elements.find((x) => x.technicalName.toUpperCase() === routine && !isEvent(x));
       return e ? nameOf(e) : null;
@@ -1571,7 +1582,7 @@ export function buildProcessDocument(input: ProcessDocumentInput): ProcessDocume
     questions,
     appendix,
     // Owner 11.10.2026: what the program can do — the business page says from it what it does not.
-    facts: capabilityFactsOf(source, skeleton, { calls, tables }),
+    facts: capabilityFactsOf(reachedSource(source, engineVersion), skeleton, { calls, tables }),
   });
 }
 
@@ -1589,6 +1600,8 @@ function effectRank(phrase: string): number {
 export interface TraceContext {
   routines: ReadonlyArray<{ name: string; lineStart: number; lineEnd: number }>;
   unreachable: ReadonlySet<string>;
+  /** From engine 3.9.0: a routine no run reaches gets its marked group although no statement is formed from it. */
+  listUnreached?: boolean;
   labelOf?: (routine: string) => string | null;
   /** Event blocks of the main program, with their first line. */
   entries?: ReadonlyArray<{ label: string; line: number }>;
@@ -1645,6 +1658,12 @@ export function technicalTrace(engine: ProcessDocumentation, ctx: TraceContext):
       groups.set(g.routine, group);
     }
     group.statements.push({ text: statement.text, anchors: statement.anchors.map(copy) });
+  }
+  // A routine no run reaches is said once, here and marked: its statements are no statements about the program (3.9.0).
+  if (ctx.listUnreached) {
+    for (const r of ctx.routines) {
+      if (ctx.unreachable.has(r.name) && !groups.has(r.name)) groups.set(r.name, { routine: r.name, label: ctx.labelOf?.(r.name) ?? null, anchor: anchor(r.lineStart, r.lineEnd), reached: false, statements: [] });
+    }
   }
   const ordered = [...groups.values()].sort((a, b) => (a.anchor?.lineStart ?? 0) - (b.anchor?.lineStart ?? 0));
 

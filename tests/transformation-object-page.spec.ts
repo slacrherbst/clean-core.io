@@ -107,7 +107,7 @@ test.describe('the figures are counts of what the engine and the package hold', 
     expect(planByKind(f).reduce((n, k) => n + k.total, 0)).toBe(units.length);
   });
 
-  test('the demo figures are the release file’s: 24 findings at 27 places in the code (v3.4.0)', () => {
+  test('the demo figures are the release file’s: 31 findings at 39 places in the code (v3.9.0)', () => {
     const fig = transformationFigures(buildDemoProject().analyze.findings);
     expect(fig.findings).toBe(DEMO_RELEASE.figures.distinctFindings);
     expect(fig.places).toBe(DEMO_RELEASE.figures.findings);

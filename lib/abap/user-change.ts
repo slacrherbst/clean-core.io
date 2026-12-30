@@ -22,6 +22,8 @@ import {
 import type { ObjectStatusValue } from '../object-status';
 import type { ProvenanceValue } from '../provenance';
 import { APP_VERSION } from '../version';
+import { engineReads390Apply } from './engine-reads-390-gate';
+import { callsOfRun } from './run-reading';
 
 /**
  * What changes for the people who use the step — roadmap 7.6, mockup screen `s3`.
@@ -911,9 +913,10 @@ function userChangeFrom(
   const catalog: CatalogLookup | null = options.catalog ?? null;
   const statements = readStatements(source);
   const structure = readBlocks(statements);
-  const calls = readCallGraphFrom(statements, structure);
+  // A carrier no run comes to is in the source, so it is in the table, with the reason (`notDrawn`): it is asked for too.
+  const calls = engineReads390Apply(engineVersion) ? callsOfRun(source, engineVersion, { unreachedToo: true }) : readCallGraphFrom(statements, structure);
   const skeleton = buildProcessSkeleton(source, { engineVersion });
-  const coverage: StandardCoverage = deriveStandardCoverageFrom(source, ruleSet, options);
+  const coverage: StandardCoverage = deriveStandardCoverageFrom(source, ruleSet, options, engineVersion);
 
   // Which routines each capability's rules stand in. `capabilityKeyOf` is the
   // one answer to "which capability is this", exported by 7.2 for exactly this.

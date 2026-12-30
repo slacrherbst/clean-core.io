@@ -275,7 +275,23 @@ test.describe('the business rules of a large source', () => {
       'Z_MM_PO_APPROVAL.abap': '6b93640b4b874f4ad3ea6ba6766e197eb299380594512a9f5d9bfa25b2c381cd',
     };
     for (const [name, digest] of Object.entries(pinned310)) {
-      expect(sha(deriveBusinessRules(read(name))), `${name} reads differently now (engine 3.1.0)`).toBe(digest);
+      expect(sha(deriveBusinessRules(read(name), '3.8.0')), `${name} reads differently now (engine 3.1.0 to 3.8.0)`).toBe(digest);
+    }
+    // **Engine 3.9.0 moved seven**: conditions without a fixed value and the filters of the reads are rules, a constant
+    // is told in the rule that asks it, and code no run comes to is marked. Rules per program, in the order below:
+    // 17 → 32, 0 → 1, 1 → 2, 0 → 1, 3 → 4, 12 → 26, 1 → 1; `Z_SALES_ORDER_CREATOR` has none and reads as before.
+    const pinned390: Record<string, string> = {
+      ...pinned310,
+      'ZLEGACY_ORDER_FULFILLMENT_AUDIT_1000LOC.abap': 'eda062166944a8387eb5e70d6def94945915a688c601a0c14c3672df8d870e08',
+      'Z_BUSINESS_PARTNER_SYNC.txt': '496353ef9ff88f6441cb7887383954dcb8f7a5b6a1e817fc74a92e7d6b45e4ec',
+      'Z_EMPLOYEE_EXPENSE_VAL.txt': '0205a07837144e2bc4e96729dfccd864af6a86f5c382146f885671e9d79a148d',
+      'Z_INVOICE_EXTRACTOR.txt': 'a3390d9418761dc88c3f97db81ac799294a5c4771048056c107f5bd82d3b0dc5',
+      'Z_MATERIAL_STOCK_CALC.txt': 'b2bb39edee833f1329eb4365d598bf964088f127b8ae544f4201f3ec4ca0170d',
+      'Z_MM_PO_APPROVAL.abap': 'bf24d47bf4e70f04b0ccd3659f2d5cc0c64fb4caf3ee07199ae0fd19ee437c9d',
+      'Z_ORDER_INTEGRITY_CHECK.txt': 'edd82067f5d01799f26d1faebfc64fc540ab74454855d455ade92e43e14df115',
+    };
+    for (const [name, digest] of Object.entries(pinned390)) {
+      expect(sha(deriveBusinessRules(read(name))), `${name} reads differently now (engine 3.9.0)`).toBe(digest);
     }
   });
 
@@ -294,9 +310,13 @@ test.describe('the business rules of a large source', () => {
     expect(sha(set)).toBe('727819f3cffaf92ab889d4ff2c2246de461c5fc90983add243abcc98acc46f53');
     // Engine 3.1.0: the same 818 rules, and the digest moved for the one reason the test above names — two rules of
     // the 1.000-line program at its head name the flag steps of L425 and L428 among their process elements.
-    const set310 = deriveBusinessRules(composite);
+    const set310 = deriveBusinessRules(composite, '3.8.0');
     expect(set310.rules).toHaveLength(818);
     expect(sha(set310)).toBe('5d1498f14ebf7c733dc940dd9d285814c94b003907f48a6ff1e961c591934f30');
+    // Engine 3.9.0: the conditions without a fixed value and the filters of the reads of that program are rules too.
+    const set390 = deriveBusinessRules(composite);
+    expect(set390.rules).toHaveLength(833);
+    expect(sha(set390)).toBe('94e18b7a2ab148cba33670afb8e7b2530f4be761fa71841c28ec2b9481e9f5d0');
   });
 });
 

@@ -80,7 +80,6 @@ test('the named routes no longer parse a request body without a bound', () => {
     'app/api/projects/[projectId]/process-revisions/route.ts',
     'app/api/projects/[projectId]/requirements-spec/route.ts',
     'app/api/model-stages/route.ts',
-    'app/api/fetch-s4-metadata/route.ts',
     'app/api/portfolio/selections/route.ts',
     'app/api/portfolio/selections/[selectionId]/route.ts',
     'app/api/portfolio/selections/[selectionId]/invitations/route.ts',
@@ -92,6 +91,15 @@ test('the named routes no longer parse a request body without a bound', () => {
     'app/api/secrets/gemini/test/route.ts',
     // And the catalog lookup.
     'app/api/abcd-classify/route.ts',
+    // 3.9.0: the account and administrator routes, and the audit pack.
+    'app/api/account/register/route.ts',
+    'app/api/consent/route.ts',
+    'app/api/community-mail/route.ts',
+    'app/api/audit-pack/create/route.ts',
+    'app/api/admin/approve-tenant/route.ts',
+    'app/api/admin/console-action/route.ts',
+    'app/api/admin/content-holds/route.ts',
+    'app/api/admin/set-admin-claim/route.ts',
   ];
   for (const rel of routes) {
     const src = read(rel).replace(/\r\n/g, '\n');
@@ -99,7 +107,7 @@ test('the named routes no longer parse a request body without a bound', () => {
     expect(src, `${rel} reads no body through the bounded reader`).toMatch(/readBoundedRequestJson\(req|readBoundedBody\(req/);
     // Reading under a bound is only half: the very next statement refuses an oversized body with 413, before the
     // body is used at all.
-    const reads = [...src.matchAll(/const (\w+) = await readBoundedRequestJson\(req\b[^;]*;\s*\n([^\n]*)/g)];
+    const reads = [...src.matchAll(/const (\w+) = await readBoundedRequestJson\(req(?:uest)?\b[^;]*;\s*\n([^\n]*)/g)];
     // The raw reader's refusal may wrap: `if (raw === null || …) {` with its `return` on the next line.
     const raw = [...src.matchAll(/const (\w+) = await readBoundedBody\(req\b[^;]*;\s*\n([^\n]*\{[ \t]*\n[^\n]*|[^\n]*)/g)];
     expect(reads.length + raw.length, `${rel} reads the body in a shape this guard does not know`).toBeGreaterThan(0);

@@ -1,11 +1,11 @@
-import { createHmac, timingSafeEqual } from 'crypto';
+import { linkSignatureValid, signLink } from '@/lib/link-signature';
 
 /**
  * Centralised approval-token logic (audit P2).
  *
  * Replaces the previous `HMAC(secret, uid)` scheme. Tokens are now bound to
  * uid + requestType + action and carry an expiry. Verification is timing-safe
- * and FAIL-CLOSED — there is no hardcoded fallback secret.
+ * and FAIL-CLOSED — there is no hardcoded fallback secret (`lib/link-signature.ts`).
  *
  * One-time use (UX-152, Sonny 24.09.2026): a token may carry a nonce. The nonce
  * is stored server-side when the links are minted and consumed — in one
@@ -22,19 +22,6 @@ const DEFAULT_TTL_MS = 7 * 24 * 60 * 60 * 1000; // 7 days
 /** What a nonce looks like: 16–64 lowercase hex characters. Nothing else is signed into that slot. */
 const NONCE = /^[a-f0-9]{16,64}$/;
 
-function getSecret(): string {
-  const s = process.env.PILOT_APPROVAL_SECRET;
-  if (!s || s.length < 16) {
-    // Never fall back to a hardcoded secret — fail closed.
-    throw new Error('PILOT_APPROVAL_SECRET is not configured (minimum 16 characters).');
-  }
-  return s;
-}
-
-function sign(payload: string): string {
-  return createHmac('sha256', getSecret()).update(payload).digest('hex');
-}
-
 /** Create a token bound to uid + requestType + action (+ nonce, when given), valid for `ttlMs`. */
 export function createApprovalToken(
   uid: string,
@@ -49,7 +36,7 @@ export function createApprovalToken(
   const exp = Date.now() + ttlMs;
   const payload = nonce ? `${uid}.${requestType}.${action}.${exp}.${nonce}` : `${uid}.${requestType}.${action}.${exp}`;
   const b64 = Buffer.from(payload).toString('base64url');
-  return `${b64}.${sign(payload)}`;
+  return `${b64}.${signLink('approval', payload)}`;
 }
 
 /**
@@ -73,10 +60,7 @@ export function verifyApprovalToken(
     throw new Error('Invalid verification token: Malformed approval token.');
   }
 
-  const expectedSig = sign(payload);
-  const a = Buffer.from(sig);
-  const b = Buffer.from(expectedSig);
-  if (a.length !== b.length || !timingSafeEqual(a, b)) {
+  if (!linkSignatureValid('approval', payload, sig)) {
     throw new Error('Invalid verification token: Invalid approval token signature.');
   }
 

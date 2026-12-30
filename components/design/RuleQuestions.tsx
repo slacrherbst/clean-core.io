@@ -46,6 +46,7 @@ import { plainModelEnabled, rulePlainSentences, type PlainWordingRecord, type Wo
 import type { Project } from '@/lib/types';
 import { itProposals, questionsAnsweredOf, questionsChangeTarget, questionsLater, questionsWithoutImpact, wt, type WorkspaceMessageKey } from '@/lib/workspace-messages';
 import { engineVersionOfProject } from '@/lib/run-engine-version';
+import { wordingEngine } from '@/lib/abap/plain-language';
 import { questionRuleCountsOf, questionsCoverRules } from '@/lib/rule-counts';
 
 /**
@@ -517,7 +518,7 @@ export default function RuleQuestions({
       return null;
     }
   }, [reading, source, engineVersion, customerTexts]);
-  const rules = useMemo(() => (reading ? editorRules(reading.ruleSet, plainWordingFor(source, reading.skeleton)) : []), [reading, source]);
+  const rules = useMemo(() => (reading ? editorRules(reading.ruleSet, plainWordingFor(source, reading.skeleton, wordingEngine(engineVersion))) : []), [reading, source, engineVersion]);
   const availability = useModelAvailability();
   const sentences = useMemo(() => (explanation ? rulePlainSentences(explanation) : null), [explanation]);
   const wording = usePlainWording({

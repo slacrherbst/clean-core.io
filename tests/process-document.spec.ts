@@ -28,6 +28,7 @@ import { blocksMarkdown, blocksDocxParts } from '../lib/requirements-export';
 import { escapeHtml } from '../lib/export-safety';
 import { figureCaption, figureParts, processFigure, processFigureSvg } from '../lib/process-figure';
 import { EXAMPLES_DIR, pinnedExamplePath } from './helpers/starter-example-files';
+import { since390 } from './helpers/reads-390';
 
 /**
  * The process description of the Documentation stage — as data, over the two
@@ -286,7 +287,7 @@ test.describe('Z_MM_PO_APPROVAL reads like a process description', () => {
     // 23.10.2026: shortened, not the limit raised). It was 408; the answer on S/4HANA no longer repeats the change
     // line word for word, and the caveat lines say once what they said twice. Pinned exactly, so it cannot grow unnoticed.
     expect(wordCount(page), 'the business page is one page').toBeLessThanOrEqual(400);
-    expect(wordCount(page), 'the whole 3.0.21 business page').toBe(378);
+    expect(wordCount(page), 'the whole 3.0.21 business page').toBe(since390(377, 378));
     // What it changes stands once on the page: under "What it does", and the S/4HANA answer points to it.
     const changes = 'It creates purchase orders (BAPI_PO_CREATE1)';
     expect(page.split(changes).length - 1, 'the change line stands once').toBe(1);
@@ -654,8 +655,13 @@ test.describe('owner review 10.10.2026: chapters, shared questions, appendix sum
   test('an open question on several rows of a table is said once above it; a row keeps only its own', async () => {
     const { doc } = documentOf('Z_MM_PO_APPROVAL.abap');
     const lines = (anchors: Array<{ lineStart: number }>) => anchors.map((a) => ({ label: 'x', why: 'y', anchor: `L${a.lineStart}` }));
-    const many = doc.integrations.slice(0, 4);
-    const one = doc.integrations[5];
+    // By name: from 3.9.0 the list also holds the enqueue at L281. It stands in a FORM nothing in the source performs,
+    // but an include is missing that may, and the lock has a row of its own among the controls.
+    expect(doc.integrations.map((i) => i.name)).toEqual([
+      'GUI_UPLOAD', 'CONVERT_TO_LOCAL_CURRENCY', 'ENQUEUE_EMEBANE', '(name computed at run time)', 'SAP_WAPI_CREATE_EVENT', 'BAPI_PO_CREATE1', 'BAPI_TRANSACTION_COMMIT', 'ME21N',
+    ]);
+    const many = doc.integrations.filter((_, i) => [0, 1, 3, 4].includes(i));
+    const one = doc.integrations[6];
     const group = (action: string, title: string, l: Array<{ label: string; why: string; anchor: string }>) => ({
       action, owner: 'IT', title, resolves: 'Import it.', blocksDecision: false, count: l.length, lines: l,
       end: 'open', evidence: null, answer: null, outdated: null, basis: '', catalogPending: false,

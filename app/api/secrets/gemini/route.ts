@@ -41,6 +41,20 @@ import { GEMINI_TEST_REAL_MODEL_HEADER, GEMINI_TEST_STUB_HEADER, geminiTestStubA
 import { readBoundedRequestJson, SMALL_REQUEST_BODY_LIMITS } from '@/lib/url-validation';
 
 /**
+ * The audit row of a key change that has already happened. Its failure is an
+ * operator's alarm, not the caller's: the key is stored or deleted either way,
+ * and an error answer would say it is not.
+ */
+async function auditDone(uid: string, action: 'BYOK_SAVE' | 'BYOK_DELETE'): Promise<void> {
+  try {
+    const { db } = await getAdminDb();
+    await logAuditEvent(db, uid, action, uid);
+  } catch (err: unknown) {
+    logger.critical('byok audit row not written for a completed key change', { route: 'api/secrets/gemini', action, error: providerErrorShape(err) });
+  }
+}
+
+/**
  * POST /api/secrets/gemini
  *
  * Saves the account's own model key securely. The path keeps its name from
@@ -168,8 +182,7 @@ export async function POST(req: NextRequest) {
     }
 
     // 3. Security Audit Logging
-    const { db } = await getAdminDb();
-    await logAuditEvent(db, decodedToken.uid, 'BYOK_SAVE', decodedToken.uid);
+    await auditDone(decodedToken.uid, 'BYOK_SAVE');
 
     // The account's copy of the proof log (T03), best effort, to the verified address.
     if (metadata.agreementReplaced) await sendAgreementEndedMail(decodedToken.email, decodedToken.uid, 'replaced');
@@ -228,8 +241,7 @@ export async function DELETE(req: NextRequest) {
     const { agreementEnded } = await deleteOwnModelKey(decodedToken.uid, { ending: 'settings' });
 
     // 3. Security Audit Logging
-    const { db } = await getAdminDb();
-    await logAuditEvent(db, decodedToken.uid, 'BYOK_DELETE', decodedToken.uid);
+    await auditDone(decodedToken.uid, 'BYOK_DELETE');
     if (agreementEnded) await sendAgreementEndedMail(decodedToken.email, decodedToken.uid, 'settings');
 
     return NextResponse.json({ ok: true, agreementEnded });

@@ -60,8 +60,7 @@ export function engine4Claims(list: readonly Statement[], tree: BlockTree): Engi
   // An instantiation of a class the reading named: it runs that class's constructor, or none when the class has none.
   for (const r of table.references) if (r.use === 'instantiation' && r.name) calls.add(r.statement);
 
-  const effected = new Set<number>();
-  for (const r of effects.routines.values()) for (const e of r.direct) effected.add(e.statement);
+  const effected = new Set<number>(effects.effected);
   const macros = new Set(tree.blocks.filter((b) => b.kind === 'define' && b.name).map((b) => b.name!));
   for (const s of list) if (s.kind === 'MacroCall' && s.context === 'abap' && macros.has(s.tokens[0]?.text.toUpperCase() ?? '')) effected.add(s.index);
 

@@ -148,10 +148,7 @@ export default function Dashboard() {
 
 
   useEffect(() => {
-    console.log('[DASHBOARD LOG] useEffect auth listener mounted. auth.currentUser:', auth.currentUser ? auth.currentUser.email : 'null');
-
     if (auth.currentUser) {
-      console.log('[DASHBOARD LOG] Synchronous auth.currentUser found, initializing immediately');
       setUser(auth.currentUser);
       setLoadingAuth(false);
     }
@@ -163,27 +160,22 @@ export default function Dashboard() {
     // onAuthStateChanged may fire before the component mounts.
     const safetyTimer = setTimeout(() => {
       if (auth.currentUser) {
-        console.log('[DASHBOARD LOG] Safety timeout (8s): auth.currentUser exists, force-resolving loadingAuth');
         setUser(auth.currentUser);
         setLoadingAuth(false);
       }
     }, 8000);
 
     const unsubscribe = onAuthStateChanged(auth, (currentUser) => {
-      console.log('[DASHBOARD LOG] onAuthStateChanged fired. currentUser:', currentUser ? currentUser.email : 'null');
       if (!currentUser) {
         // Grace period: Firebase Auth may need time to restore the session token from IndexedDB
         // after a page load. Delay the redirect to avoid premature logout on slow CI runners.
-        console.log('[DASHBOARD LOG] No currentUser detected, waiting 3s for token restoration...');
         redirectTimer = setTimeout(() => {
           // Double-check: auth.currentUser might have been set synchronously after the listener fired
           if (auth.currentUser) {
-            console.log('[DASHBOARD LOG] Grace period expired but auth.currentUser now exists, setting auth state');
             setUser(auth.currentUser);
             setLoadingAuth(false);
           } else {
             // To the sign-in, with the way back here (roadmap 3.0.21 (1)) — not the bare landing page.
-            console.log('[DASHBOARD LOG] Grace period expired, no user restored. Redirecting to sign-in');
             router.push(signInLinkFor('/dashboard'));
           }
         }, 3000);
@@ -193,7 +185,6 @@ export default function Dashboard() {
           clearTimeout(redirectTimer);
           redirectTimer = null;
         }
-        console.log('[DASHBOARD LOG] Valid user found, setting auth state');
         setUser(currentUser);
         setLoadingAuth(false);
       }
@@ -371,11 +362,7 @@ export default function Dashboard() {
     setProjectStatusFilter('');
   }, []);
 
-  // Diagnostic: log which flag is blocking render (helps debug CI hangs)
   if (!mounted || !auth || !db || loadingAuth || loadingProfile) {
-    if (typeof window !== 'undefined') {
-      console.log(`[DASHBOARD LOG] Blocked by loading guard: mounted=${mounted}, auth=${!!auth}, db=${!!db}, loadingAuth=${loadingAuth}, loadingProfile=${loadingProfile}`);
-    }
     return (
       <div className="cc mx-auto flex max-w-[1280px] flex-col gap-4 px-4 py-6 sm:px-6">
         <CcSkeleton shape="header" label="workspace" />

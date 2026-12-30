@@ -148,8 +148,8 @@ test.describe('the reader presets (page state, never in the file)', () => {
     expect([...REPORT_DEFAULT_FORMATS].sort()).toEqual(['docx', 'pdf']);
     expect(downloadLabel(REPORT_DEFAULT_FORMATS)).toBe('Download Word + PDF');
     expect(downloadLabel(new Set<HandoverFormat>(['md']))).toBe('Download Markdown');
-    expect(downloadLabel(new Set<HandoverFormat>(['docx', 'pdf', 'bpmn', 'xlsx']))).toBe('Download 4 files as ZIP');
-    expect(downloadLabel(new Set<HandoverFormat>(['docx', 'pdf', 'csv']))).toBe('Download 5 files');
+    expect(downloadLabel(new Set<HandoverFormat>(['docx', 'pdf', 'bpmn', 'xlsx']))).toBe('Download 3 files as ZIP + PDF');
+    expect(downloadLabel(new Set<HandoverFormat>(['docx', 'pdf', 'csv']))).toBe('Download 4 files + PDF');
     expect(downloadLabel(new Set())).toBe('Choose a format');
   });
 });

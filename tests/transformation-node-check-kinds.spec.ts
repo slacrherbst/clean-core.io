@@ -100,8 +100,9 @@ test.describe('a CHECK leaves what it stands in, and the engine writes a conditi
     const inRoutine = guardAt(p, ROUTINE_CHECK);
     const inLoop = guardAt(p, LOOP_CHECK);
     const atEvent = guardAt(p, EVENT_CHECK);
-    expect([inRoutine.outcome, inRoutine.helper]).toEqual(['stops', `stop_G${String(ROUTINE_CHECK).padStart(4, '0')}`]);
-    expect([inLoop.outcome, inLoop.helper]).toEqual(['skips', `skip_G${String(LOOP_CHECK).padStart(4, '0')}`]);
+    // Named after the rule each carries: 3.9.0 reads a condition without a fixed value as a rule.
+    expect([inRoutine.outcome, inRoutine.helper]).toEqual(['stops', `stop_BR_002_G${String(ROUTINE_CHECK).padStart(4, '0')}`]);
+    expect([inLoop.outcome, inLoop.helper]).toEqual(['skips', `skip_BR_003_G${String(LOOP_CHECK).padStart(4, '0')}`]);
     expect(atEvent.outcome).toBe('refuses');
     expect(atEvent.helper).toMatch(/^guard_/);
 

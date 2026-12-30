@@ -838,12 +838,17 @@ jobs:
         env:
           S4_HOST_ALLOWLIST: ${{ secrets.S4_HOST_ALLOWLIST }}
           STAGE_MODELS: ${{ steps.env-ctx.outputs.gemini_stage_models }}
+          RETIRED_KEYS: ${{ secrets.AUDIT_SIGNING_PUBLIC_KEYS_RETIRED }}
         run: |
           s4="$(printf '%s' "$S4_HOST_ALLOWLIST" | sed 's/,/\\,/g')"
           echo "::add-mask::$s4"
           stages="$(printf '%s' "$STAGE_MODELS" | sed 's/,/\\,/g')"
+          # Public keys, one per line or comma; a line end becomes a comma, because an output is one line.
+          retired="$(printf '%s' "$RETIRED_KEYS" | tr -d '\r' | tr '\n' ',' | sed 's/,/\\,/g')"
+          if [ -n "$retired" ]; then echo "::add-mask::$retired"; fi
           {
             printf 's4_host_allowlist=%s\n' "$s4"
+            printf 'retired_keys=%s\n' "$retired"
             printf 'gemini_stage_models=%s\n' "$stages"
           } >> "$GITHUB_OUTPUT"
 
@@ -902,8 +907,9 @@ jobs:
             BYOK_ENCRYPTION_KEY=${{ secrets.BYOK_ENCRYPTION_KEY }}
             S4_HOST_ALLOWLIST=${{ steps.kv-escape.outputs.s4_host_allowlist }}
             AUDIT_SIGNING_KEY=${{ secrets.AUDIT_SIGNING_KEY }}
+            AUDIT_SIGNING_KEY_RETIRED=${{ secrets.AUDIT_SIGNING_KEY_RETIRED }}
             AUDIT_SIGNING_PRIVATE_KEY=${{ secrets.AUDIT_SIGNING_PRIVATE_KEY }}
-            AUDIT_SIGNING_PUBLIC_KEYS_RETIRED=${{ secrets.AUDIT_SIGNING_PUBLIC_KEYS_RETIRED }}
+            AUDIT_SIGNING_PUBLIC_KEYS_RETIRED=${{ steps.kv-escape.outputs.retired_keys }}
             RATE_LIMIT_PEPPER=${{ secrets.RATE_LIMIT_PEPPER }}
             PSEUDONYM_PEPPER=${{ secrets.PSEUDONYM_PEPPER }}
             PILOT_APPROVAL_SECRET=${{ secrets.PILOT_APPROVAL_SECRET }}

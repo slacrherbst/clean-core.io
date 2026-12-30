@@ -1,4 +1,4 @@
-import { buildProcessFactsFor } from '@/lib/abap/process-facts';
+import { buildProcessFactsFor, factsWithCalls } from '@/lib/abap/process-facts';
 import {
   buildProcessSkeletonFrom,
   type ProcessSkeleton,
@@ -6,7 +6,6 @@ import {
   type SkeletonNode,
 } from '@/lib/abap/process-skeleton';
 import { deriveBusinessRulesFrom, type BusinessRule } from '@/lib/abap/business-rule-set';
-import { readTableDependencies } from '@/lib/abap/table-dependencies';
 import { enclosingBranches, negateCondition, type EnclosingBranch } from '@/lib/abap/enclosing-branches';
 import {
   conditionToPhrase,
@@ -17,10 +16,13 @@ import {
   ruleToSentence,
   type PlainContext,
   type PlainLabels,
+  wordingEngine,
 } from '@/lib/abap/plain-language';
 import { sha256Hex } from '@/lib/artefact-digest';
-import { constantUsesOf } from '@/lib/abap/business-rule-set-explain';
+import { constantUsesOf, runFactsOf, type RunFacts } from '@/lib/abap/business-rule-set-explain';
 import { engineReads3021Apply } from '@/lib/abap/engine-reads-3021-gate';
+import { engineReads390Apply } from '@/lib/abap/engine-reads-390-gate';
+import { callsOfRun, tablesOfRun } from '@/lib/abap/run-reading';
 import { APP_VERSION } from '@/lib/version';
 
 /**
@@ -299,6 +301,12 @@ interface Ctx {
   consumed: Set<string>;
   /** From engine 3.0.21: a constant no condition tests is read for where it filters or sets (`constantUsesOf`). */
   reads3021: boolean;
+  /**
+   * From engine 3.9.0: what a run reaches and changes; null before. With it only a comparison for equality is read as
+   * the filter "only this value"; a CHECK ends the step where it does not hold; "otherwise" names no step behind a
+   * further decision, and a rule no ending behind one.
+   */
+  run: RunFacts | null;
 }
 
 function anchorOf(ctx: Ctx, range: { lineStart: number; lineEnd: number } | null | undefined): RequirementAnchor | null {
@@ -354,6 +362,17 @@ function reach(ctx: Ctx, start: string): string[] {
 interface Arm {
   edge: SkeletonEdge;
   nodes: SkeletonNode[];
+}
+
+/** The arm up to its next decision: what runs whenever the arm is taken. */
+function certainPart(ctx: Ctx, arm: Arm): Arm {
+  const certain = new Set<string>();
+  for (let id: string | undefined = arm.edge.to; id && !certain.has(id);) {
+    certain.add(id);
+    const outs: SkeletonEdge[] = (ctx.outs.get(id) ?? []).filter((e) => e.kind !== 'boundary' && e.kind !== 'loop-back');
+    id = outs.length === 1 ? outs[0].to : undefined;
+  }
+  return { edge: arm.edge, nodes: arm.nodes.filter((n) => certain.has(n.id)) };
 }
 
 /** The arms of a decision, each with the nodes it runs before the paths meet again. */
@@ -477,6 +496,13 @@ function ruleCondition(ctx: Ctx, rule: BusinessRule): string {
     return `${lcFirst(subject)} is ${values.map((v) => `'${v}'`).join(' or ')}`;
   }
   const phrase = ruleToSentence({ condition: first.conditionText }, ctx.plain).trim();
+  // 3.9.0: a `WHERE` the plain wording cannot read whole (`lifnr = gs_eban-flief AND ekorg = c_purch_org`): the values
+  // it asks for say which records are processed; the key fields only find them. A comparison without a value stays code.
+  if (first.origin === 'where' && (NEUTRAL_PHRASES.has(phrase.toLowerCase()) || /\b(?:and|or) \d+ more\b/.test(phrase)) && !/\s(?:OR|NOT|BETWEEN)\s/i.test(first.conditionText)) {
+    const own = rule.parameters.filter((p) => p.lineStart === first.lineStart && p.conditionText === first.conditionText);
+    const said = own.map((p) => (p.subject && p.values.length === 1 ? conditionPhrase(ctx, `${p.subject} ${p.operator} ${p.literal}`) : null));
+    if (said.every((s) => s !== null)) return joinAnd(said.map((s) => lcFirst(s!)));
+  }
   if (NEUTRAL_PHRASES.has(phrase.toLowerCase()) || phrase.length < 3) return `the code condition ${first.conditionText} holds`;
   return lcFirst(phrase);
 }
@@ -518,7 +544,7 @@ function ruleDraft(ctx: Ctx, rule: BusinessRule): Draft | null {
       : `The system shall keep the fixed value ${p?.literal ?? ''} for ${lcFirst(humaniseField(name, ctx.plain))}.`;
     // 3.0.21 (owner decision 22.10.2026): where the constant filters what is read, the requirement says so with the
     // lines, as the rule baskets do — Design and Documentation agree; "to be confirmed" only where nothing is found.
-    const filters = ctx.reads3021 && p?.subject ? constantUsesOf(ctx.facts.statements, p.subject, p.lineStart).filter((u) => u.kind === 'filter') : [];
+    const filters = ctx.reads3021 && p?.subject ? constantUsesOf(ctx.facts.statements, p.subject, p.lineStart, ctx.run).filter((u) => u.kind === 'filter') : [];
     if (filters.length > 0) {
       const at = filters.slice(0, 4).map((u) => `L${u.lineStart}`).join(', ');
       const filterAnchors = distinctAnchors(filters.slice(0, 8).map((u) => anchorOf(ctx, u)));
@@ -568,25 +594,36 @@ function ruleDraft(ctx: Ctx, rule: BusinessRule): Draft | null {
   const tested = testedParameter(rule);
   const cond = `${ruleCondition(ctx, rule)}${tested && tested.origin !== 'constant' ? withinWords(ctx, tested.lineStart) : ''}`;
   const isControl = rule.type === 'control';
+  // 3.9.0: `CHECK p_file IS NOT INITIAL` leaves the step where the condition does NOT hold.
+  const leavesUnless = ctx.run && rule.typeBasis.length > 0 && rule.typeBasis.every((b) => b.basis === 'check-leaves');
 
   let whenPhrase: string | null = null;
   let otherwise: string | null = null;
   const opened: Array<RequirementStep | null> = [step];
-  const arms = gateway ? armsOf(ctx, gateway.nodeId) : null;
+  // 3.9.0: a `WHERE` says which records are processed; it opens no branch.
+  const selects = tested?.origin === 'where';
+  const arms = gateway && !selects ? armsOf(ctx, gateway.nodeId) : null;
   if (arms) {
     const target = normaliseCond(testedParameter(rule)?.conditionText ?? '');
-    const holds = arms.find((a) => a.edge.condition && target && normaliseCond(a.edge.condition).includes(target))
+    const isNegated = (a: Arm) => ctx.run && normaliseCond(a.edge.condition ?? '') === `not ( ${target} )`;
+    const holds = arms.find((a) => a.edge.condition && target && !isNegated(a) && normaliseCond(a.edge.condition).includes(target))
+      ?? (arms.length === 2 && arms.some(isNegated) ? arms.find((a) => !isNegated(a)) : undefined)
       ?? arms.find((a) => a.edge.condition) ?? arms[0];
-    whenPhrase = armPhrase(ctx, holds, step);
+    // 3.9.0: `IF p_upd = 'X'. IF sy-subrc <> 0. MESSAGE e001.` — the message needs the inner decision as well.
+    const certain = ctx.run ? new Set(certainPart(ctx, holds).nodes) : null;
+    const ends = (n: SkeletonNode) => n.kind === 'end-error' || isEarlyEnd(n);
+    whenPhrase = armPhrase(ctx, certain ? { edge: holds.edge, nodes: holds.nodes.filter((n) => !ends(n) || certain.has(n)) } : holds, step);
     if (arms.length === 2) {
       const other = arms.find((a) => a !== holds)!;
-      otherwise = armPhrase(ctx, other, step);
+      if (ctx.run) arms[arms.indexOf(other)] = certainPart(ctx, other);
+      otherwise = armPhrase(ctx, arms.find((a) => a !== holds)!, step);
     }
+    // 3.9.0: what the other arm changes keeps its own requirement — it is not this rule's consequence.
     for (const a of arms) for (const n of a.nodes) {
-      ctx.consumed.add(n.id);
+      if (!ctx.run || a === holds) ctx.consumed.add(n.id);
       if (n.expandsTo) opened.push(ctx.stepOfRegion.get(n.expandsTo) ?? null);
     }
-  } else {
+  } else if (!selects) {
     const branch = rule.processElements.filter((e) => e.relation === 'branch');
     const names = [...new Set(branch.map((e) => {
       const n = ctx.byId.get(e.nodeId);
@@ -594,11 +631,15 @@ function ruleDraft(ctx: Ctx, rule: BusinessRule): Draft | null {
     }))];
     if (names.length) whenPhrase = `run ${joinAnd(names.slice(0, 3))}`;
   }
-  if (isControl && whenPhrase && step && !/\bend\b|\bstop\b/.test(whenPhrase)) whenPhrase = `${whenPhrase} and end ${q(step.label)}`;
+  if (isControl && !leavesUnless && whenPhrase && step && !/\bend\b|\bstop\b/.test(whenPhrase + (ctx.run && otherwise ? otherwise : ''))) whenPhrase = `${whenPhrase} and end ${q(step.label)}`;
 
   const where = step ? q(step.label) : 'this step';
   let statement: string;
-  if (whenPhrase) {
+  if (leavesUnless) {
+    statement = `The system shall end ${where} unless ${cond}.`;
+  } else if (selects) {
+    statement = `The system shall process only the records where ${cond} in ${where}.`;
+  } else if (whenPhrase) {
     statement = `The system shall ${whenPhrase} when ${cond}${otherwise ? `; otherwise it shall ${otherwise}` : ''}.`;
   } else if (isControl) {
     statement = `The system shall end ${where} when ${cond}.`;
@@ -607,14 +648,17 @@ function ruleDraft(ctx: Ctx, rule: BusinessRule): Draft | null {
   }
 
   const when = `${where} runs`;
-  const acceptance: AcceptanceCriterion[] = [
-    { given: capFirst(cond), when, then: `the system ${whenPhrase ? thirdPerson(whenPhrase) : isControl ? `ends ${where}` : 'takes the path the code writes for this case'}` },
+  const acceptance: AcceptanceCriterion[] = leavesUnless ? [
+    { given: capFirst(cond), when, then: `the system goes on with ${where}` },
+    { given: 'the condition does not hold', when, then: `the system ends ${where}` },
+  ] : [
+    { given: capFirst(cond), when, then: selects ? 'the record is processed' : `the system ${whenPhrase ? thirdPerson(whenPhrase) : isControl ? `ends ${where}` : 'takes the path the code writes for this case'}` },
     {
       given: `the condition does not hold`,
       when,
       then: otherwise
         ? `the system ${thirdPerson(otherwise)}`
-        : 'the system does not take this path',
+        : selects ? 'the record is left out' : 'the system does not take this path',
     },
   ];
   const boundary = boundaryCriterion(ctx, rule, when);
@@ -630,7 +674,7 @@ function ruleDraft(ctx: Ctx, rule: BusinessRule): Draft | null {
     acceptance,
     priority: 'must',
     priorityReason: isControl
-      ? `A hard-coded control: the code ends the flow when it holds (${basisLine ? lineRef(basisLine) : firstLine}).`
+      ? `A hard-coded control: the code ends the flow when it ${leavesUnless ? 'does not hold' : 'holds'} (${basisLine ? lineRef(basisLine) : firstLine}).`
       : `A hard-coded business rule decides the path (${firstLine}).`,
     objects: objectsFor(ctx, opened),
   };
@@ -691,7 +735,7 @@ function decisionDrafts(ctx: Ctx, coveredGateways: Set<string>): Draft[] {
 
 /* ---- early ends */
 
-const OUTCOME = /^(Stop|Stopped|Rejected)(?::\s*(.+?))?(?:\s*\(([A-Z0-9]+)\))?$/;
+const OUTCOME = /^(Stop|Stopped|Ends early|Rejected)(?::\s*(.+?))?(?:\s*\(([A-Z0-9]+)\))?$/;
 
 function exitDrafts(ctx: Ctx, coveredLines: Set<number>): Draft[] {
   const groups = new Map<string, { nodes: SkeletonNode[]; outcome: string }>();
@@ -988,12 +1032,15 @@ function openItems(ctx: Ctx, rules: BusinessRule[], unreachable: string[], formR
         anchors: distinctAnchors([anchorOf(ctx, caveat)]),
       });
     }
-    if (rule.withoutProcessElement?.reason === 'unreached') {
+    // From 3.9.0 a condition without a fixed value and a filter are rules too. In a routine nothing reaches they are asked
+    // about once, with the routine (`unreached-code` below); a value somebody fixed keeps its own question.
+    const askedWithRoutine = ctx.run && rule.parameters.every((p) => p.origin === 'constant' || p.origin === 'where' || p.values.length === 0);
+    if (rule.withoutProcessElement?.reason === 'unreached' && !askedWithRoutine) {
       const routine = rule.sources[0]?.routine;
       out.push({
         topic: 'unreached-rule',
         question: `Is ${rule.id} (${rule.label}) still a requirement?`,
-        why: `It stands in ${routine ?? 'a routine'}, which no entry point of the program reaches.`,
+        why: ctx.run && /^No run comes here/.test(rule.withoutProcessElement.detail) ? rule.withoutProcessElement.detail : `It stands in ${routine ?? 'a routine'}, which no entry point of the program reaches.`,
         anchors: distinctAnchors(rule.sentences.flatMap((s) => s.anchors.map((a) => anchorOf(ctx, a)))).slice(0, 3),
       });
     }
@@ -1010,7 +1057,7 @@ function openItems(ctx: Ctx, rules: BusinessRule[], unreachable: string[], formR
     const listed = (names: string[]) => `${names.slice(0, 4).join(', ')}${names.length > 4 ? ', …' : ''}`;
     const parts = [
       never.length ? `${listed(never)} — never performed` : '',
-      onlyFrom.length ? `${listed(onlyFrom)} — performed only from ${never.length ? 'those' : 'routines no entry point reaches'}` : '',
+      onlyFrom.length ? `${listed(onlyFrom)} — performed only ${ctx.run ? 'in code no run reaches' : `from ${never.length ? 'those' : 'routines no entry point reaches'}`}` : '',
     ].filter(Boolean);
     out.push({
       topic: 'unreached-code',
@@ -1058,11 +1105,15 @@ function openItems(ctx: Ctx, rules: BusinessRule[], unreachable: string[], formR
 export function buildRequirementSet(input: RequirementInput): RequirementSet {
   const source = input.source.replace(/^﻿/, '').replace(/\r\n?/g, '\n');
   const lines = sourceLines(source);
-  const facts = buildProcessFactsFor(source, input.engineVersion);
-  const skeleton = buildProcessSkeletonFrom(facts, { engineVersion: input.engineVersion });
+  const engineVersion = input.engineVersion === undefined ? APP_VERSION : input.engineVersion;
+  const reads390 = engineReads390Apply(engineVersion);
+  const read = buildProcessFactsFor(source, input.engineVersion);
+  const skeleton = buildProcessSkeletonFrom(read, { engineVersion: input.engineVersion });
+  // From 3.9.0 a requirement stands on what a run reaches (`reachability.ts`); the rest is one open question.
+  const facts = reads390 ? factsWithCalls(read, callsOfRun(source, engineVersion)) : read;
   const ruleSet = deriveBusinessRulesFrom(source, facts, skeleton, input.engineVersion);
-  const plain = plainContext(source);
-  const labels = plainLabels(skeleton, source);
+  const plain = plainContext(source, { engineVersion: wordingEngine(input.engineVersion) });
+  const labels = plainLabels(skeleton, source, { engineVersion: wordingEngine(input.engineVersion) });
 
   const byId = new Map(skeleton.nodes.map((n) => [n.id, n]));
   const outs = new Map<string, SkeletonEdge[]>();
@@ -1166,7 +1217,7 @@ export function buildRequirementSet(input: RequirementInput): RequirementSet {
     return level === 'A' || level === 'B' || level === 'C' || level === 'D' ? level : null;
   };
   const allObjects: RequirementObject[] = [];
-  const tables = readTableDependencies(source);
+  const tables = tablesOfRun(source, engineVersion);
   for (const d of tables.dependencies) {
     // A `TYPE` reference names a structure, not data the process touches.
     if (d.possibleTargetOf || d.access === 'reference') continue;
@@ -1201,7 +1252,7 @@ export function buildRequirementSet(input: RequirementInput): RequirementSet {
   }
   for (const s of steps) s.objects = objectsByStep.get(s.id) ?? [];
 
-  const ctx: Ctx = { source, facts, lines, plain, labels, skeleton, byId, outs, ins, stepOfRegion, steps, stepOfLine, objectsByStep, consumed: new Set(), reads3021: engineReads3021Apply(input.engineVersion === undefined ? APP_VERSION : input.engineVersion) };
+  const ctx: Ctx = { source, facts, lines, plain, labels, skeleton, byId, outs, ins, stepOfRegion, steps, stepOfLine, objectsByStep, consumed: new Set(), reads3021: engineReads3021Apply(engineVersion), run: runFactsOf(source, engineVersion) };
 
   const drafts: Draft[] = [];
   const coveredGateways = new Set<string>();
@@ -1225,9 +1276,10 @@ export function buildRequirementSet(input: RequirementInput): RequirementSet {
   const dropped: RequirementSet['dropped'] = [];
   const kept: Draft[] = [];
   for (const d of drafts) {
-    const holding = d.anchors.filter((a) => anchorHolds(a, lines));
+    const held = d.anchors.filter((a) => anchorHolds(a, lines));
+    const holding = ctx.run ? held.filter((a) => ctx.run!.reached(a.lineStart)) : held;
     if (!holding.length) {
-      dropped.push({ ref: d.basis.ref ?? d.basis.kind, reason: 'No line anchor of it holds in the source.' });
+      dropped.push({ ref: d.basis.ref ?? d.basis.kind, reason: held.length ? 'No run reaches the lines it rests on.' : 'No line anchor of it holds in the source.' });
       continue;
     }
     kept.push({ ...d, anchors: holding });

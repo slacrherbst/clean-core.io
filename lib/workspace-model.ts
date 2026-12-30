@@ -41,7 +41,9 @@ import { outsideReading } from './sap-test-results';
 import type { ObjectStatusValue } from './object-status';
 import type { ProvenanceValue } from './provenance';
 import { INPUT_IDS, type InputManifest } from './input-manifest';
-import { assessCoverage, type UnassessedConstruct } from './abap/coverage';
+import type { UnassessedConstruct } from './abap/coverage';
+import { gapsOfRun } from './abap/gaps-of-run';
+import { engineVersionOfProject } from './run-engine-version';
 import type { BusinessRuleSet } from './abap/business-rule-set';
 import type { ProcessSummary } from './process-summary';
 import { pricedOptions } from './economics-record';
@@ -889,7 +891,7 @@ export interface NotDetermined {
  * *"The doubt is answered at once."* This area is the reason to trust the
  * rest of the screen, so it is a thing with its own place and not an absence.
  *
- * The source is `assessCoverage`, which already answers exactly this question:
+ * The source is `gapsOfRun`, which already answers exactly this question:
  * which constructs in the code fall outside what the detectors judge, and why.
  * Three states, and they are three different sentences:
  *
@@ -903,7 +905,7 @@ export function notDetermined(project: Project | null): NotDetermined {
   const source = typeof project?.legacyCode === 'string' ? project.legacyCode : '';
   if (!source.trim()) return { items: [], count: 0, noSource: true };
 
-  const report = assessCoverage(source);
+  const report = gapsOfRun(source, engineVersionOfProject(project));
   const items = report.unassessed.map((u: UnassessedConstruct) => ({
     label: u.label,
     why: u.why,

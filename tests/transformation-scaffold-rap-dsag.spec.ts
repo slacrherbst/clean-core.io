@@ -143,7 +143,10 @@ test.describe('B4 — the access layer', () => {
     const { scaffold, plan } = rap(poDemo());
     const intf = file(scaffold, 'zif_mm_po_approv_access.intf.abap');
     expect(intf).toContain('INTERFACE zif_mm_po_approv_access PUBLIC.');
-    expect(intf).toMatch(/"! Reads EBAN where the original does, L\d+.*\n {2}METHODS read_eban\n {4}IMPORTING\n {6}is_selection TYPE zif_mm_po_approv_access=>ty_run_selection OPTIONAL\n {4}CHANGING\n {6}ct_rows TYPE STANDARD TABLE\n {4}RAISING zcx_mm_po_approv_access\./);
+    // Scaffold version 28: one method per SELECT, with the values of its WHERE and its one row — until 27 it was
+    // `read_eban( is_selection OPTIONAL CHANGING ct_rows )`, which read the whole table.
+    expect(intf).toContain('SELECT SINGLE ekgrp FROM eban WHERE banfn = p_banfn AND bnfpo = p_bnfpo.');
+    expect(intf).toMatch(/"! Reads EBAN where the original does, L\d+.*\n {2}METHODS read_eban_by_banfn_bnfpo\n {4}IMPORTING\n {6}iv_banfn TYPE zif_mm_po_approv_access=>ty_banfn\n {6}iv_bnfpo TYPE zif_mm_po_approv_access=>ty_bnfpo\n {4}CHANGING\n {6}cs_row TYPE zif_mm_po_approv_access=>ty_eban_row\n {6}cv_found TYPE abap_bool OPTIONAL\n {4}RAISING zcx_mm_po_approv_access\./);
     const impl = file(scaffold, 'zcl_mm_po_approv_access.clas.abap');
     expect(impl).toContain('INTERFACES zif_mm_po_approv_access.');
     expect(impl).toContain(`" ${OPEN_MARKER} ACCESS: the original reads EBAN at L`);
@@ -153,10 +156,13 @@ test.describe('B4 — the access layer', () => {
     expect(logic).toContain('METHODS constructor IMPORTING io_access TYPE REF TO zif_mm_po_approv_access OPTIONAL.');
     expect(logic).toContain('mo_access = COND #( WHEN io_access IS BOUND THEN io_access ELSE NEW zcl_mm_po_approv_access( ) ).');
     // Fills may call the layer; ABAP Unit gets a double.
-    for (const u of plan.units) expect(scaffold.available[u.id]).toContain('mo_access');
+    // Scaffold version 28: the list-only unit is written by the engine; it has no fill, so nothing is offered for one.
+    const fills = plan.units.filter((u) => scaffold.regions.some((r) => r.regionId === u.id));
+    expect(plan.units.filter((u) => !fills.includes(u)).map((u) => u.routine)).toEqual(['WRITE_RESULT_LIST']);
+    for (const u of fills) expect(scaffold.available[u.id]).toContain('mo_access');
     // Scaffold version 11: every method implemented, empty — PARTIALLY IMPLEMENTED crashed every case at the first access call.
     expect(file(scaffold, '.testclasses.abap')).toContain('    INTERFACES zif_mm_po_approv_access.\n');
-    expect(file(scaffold, '.testclasses.abap')).toContain('  METHOD zif_mm_po_approv_access~read_eban.\n');
+    expect(file(scaffold, '.testclasses.abap')).toContain('  METHOD zif_mm_po_approv_access~read_eban_by_banfn_bnfpo.\n');
     // A program that touches no SAP object and reads no customer table gets no layer.
     const plain = rap(fs.readFileSync(path.join(FIXTURES, 'conservation-shape.abap'), 'utf8')).scaffold;
     expect(plain.files.some((f) => f.path.includes('_access'))).toBe(false);
@@ -206,8 +212,12 @@ test.describe('B3 — an Application Job where the original runs in the backgrou
     expect(job).toContain("( selname = 'S_DATE' kind = if_apj_dt_exec_object=>select_option");
     expect(job).toContain('mandatory_ind = abap_true');
     expect(job).toContain(`${OPEN_MARKER} JOB: check type and length of P_BUKRS, S_DATE`);
-    expect(job).toContain('DATA(ls_result) = NEW zcl_fx_nightly_c_logic( )->run( is_selection = ls_sel ).');
-    expect(job).toContain("ls_sel-p_bukrs = ls_par-low.");
+    // The original updates a table: since scaffold version 27 the job runs the action, so the saver writes and the run is
+    // recorded. Called directly, the logic class prepared the record and nobody stored it.
+    expect(job).toContain('EXECUTE run_process');
+    expect(job).toContain('COMMIT ENTITIES.');
+    expect(job).not.toContain('_logic( )->run(');
+    expect(job).toContain("ls_param-p_bukrs = ls_par-low.");
     expect(job).toContain('their method signatures are');
     const setup = file(scaffold, '_job_setup.clas.abap');
     expect(setup).toContain("CONSTANTS lc_catalog TYPE cl_apj_dt_create_content=>ty_catalog_name VALUE 'ZFX_NIGHTLY_C_JOB_CAT'.");
@@ -287,7 +297,7 @@ test.describe('B5 — abaplint under ABAP Cloud syntax, recorded as passed, fail
     // The table is read in abapGit's XML form since scaffold version 3.
     expect(r.checked).toBe(scaffold.files.filter((f) => /\.(?:clas|intf)(?:\.\w+)?\.abap$|\.ddls\.asddls$|\.tabl\.xml$/.test(f.path)).length);
     const unread = r.notRun.map((n) => n.path.split('.').slice(-2).join('.')).sort();
-    expect(unread).toEqual(['bdef.asbdef', 'dcls.asdcls', 'dcls.asdcls', 'srvb.xml', 'srvd.srvdsrv']);
+    expect(unread).toEqual(['bdef.asbdef', 'bdef.asbdef', 'dcls.asdcls', 'dcls.asdcls', 'srvb.xml', 'srvd.srvdsrv']);
     // 3.0.13: the semantic check runs too, and the scaffold passes it — 0 parser, 0 syntax errors in its own objects.
     expect(r.checksNotRun).toEqual([]);
     expect(r.activation).toMatchObject({ config: 'shipped', parserErrors: 0, syntaxErrors: 0, activatable: true });

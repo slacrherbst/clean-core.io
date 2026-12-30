@@ -1,5 +1,7 @@
 import { NextResponse } from 'next/server';
 import { verifyRequestAuth } from '@/lib/firebase-admin';
+import { refuseInactiveAccount } from '@/lib/account-read-gate';
+import { logger, errMessage } from '@/lib/logger';
 import {
   assertSnapshot,
   CatalogSnapshotNotShipped,
@@ -92,6 +94,14 @@ const CLASSIFY_BODY_LIMITS = { maxBytes: 256 * 1024, timeoutMs: 10_000 };
 export async function POST(req: Request) {
   const auth = await verifyRequestAuth(req);
   if (!auth) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+  // A suspended account is answered nothing here, as on every other route.
+  try {
+    const inactive = await refuseInactiveAccount(auth.uid);
+    if (inactive) return inactive;
+  } catch (err: unknown) {
+    logger.error('abcd-classify account check failed', { route: 'api/abcd-classify', error: errMessage(err) });
+    return NextResponse.json({ error: 'The account could not be checked. Please try again.' }, { status: 500 });
+  }
 
   const read = await readBoundedRequestJson(req, CLASSIFY_BODY_LIMITS);
   if (read.tooLarge) return NextResponse.json({ error: 'The request is too large.', code: 'too-large' }, { status: 413 });

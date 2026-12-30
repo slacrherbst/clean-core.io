@@ -114,21 +114,40 @@ test.describe('what the engine says about the shipped examples since 3.0.18 (pri
   // the class gap (ER-03, owner decision 22.11.2026), `unreleased-class` CL_MM_INTERNAL at L845, one finding for the
   // whole file and one more row (26 -> 27 findings, 23 -> 24 rows). It costs no score points; score, route and
   // rules stay. No other example names a class SAP grades C or D.
+  // Engine 5 (3.9.0), read finding by finding on 30.12.2026. New findings: the statements ABAP Cloud does not have
+  // (selection screen, MESSAGE, list output: five points for the first, one for each more, twelve at most), the commit
+  // and rollback BAPIs, a function module SAP does not list, and the runtime risks, which are free. In exchange list
+  // output and local calls are no longer "not assessed" (five points a kind), so every score moves by less than its
+  // new findings, and Z_SALES_ORDER_CREATOR gains: its commit is read now. The 1,000-line example loses one finding, the
+  // "checks display only" at L200: the change check for the update run stands at L208. The routes stay. More rules:
+  // conditions without a fixed value and filters of a read are rules too.
   const EXPECTED: Record<string, { findings: number; rows: number; score: number; route: string; rules: number }> = {
-    'Z_MATERIAL_STOCK_CALC.txt': { findings: 3, rows: 3, score: 91, route: 'In-App (ABAP Cloud)', rules: 3 },
-    'Z_INVOICE_EXTRACTOR.txt': { findings: 6, rows: 5, score: 83, route: 'In-App (ABAP Cloud)', rules: 0 },
-    'Z_SALES_ORDER_CREATOR.txt': { findings: 1, rows: 1, score: 90, route: 'In-App (ABAP Cloud)', rules: 0 },
+    'Z_MATERIAL_STOCK_CALC.txt': { findings: 5, rows: 5, score: 90, route: 'In-App (ABAP Cloud)', rules: 4 },
+    'Z_INVOICE_EXTRACTOR.txt': { findings: 10, rows: 8, score: 80, route: 'In-App (ABAP Cloud)', rules: 1 },
+    'Z_SALES_ORDER_CREATOR.txt': { findings: 5, rows: 5, score: 94, route: 'In-App (ABAP Cloud)', rules: 0 },
     // 3.0.19, the key-user example; what the key-user engine reads of it is pinned in tests/key-user-3019.spec.ts.
-    'Z_SD_DELIVERY_PRIORITY.abap': { findings: 3, rows: 3, score: 93, route: 'In-App (ABAP Cloud)', rules: 1 },
-    'Z_MM_PO_APPROVAL.abap': { findings: 27, rows: 24, score: 40, route: 'In-App (ABAP Cloud)', rules: 12 },
+    'Z_SD_DELIVERY_PRIORITY.abap': { findings: 5, rows: 5, score: 92, route: 'In-App (ABAP Cloud)', rules: 5 },
+    'Z_MM_PO_APPROVAL.abap': { findings: 39, rows: 31, score: 38, route: 'In-App (ABAP Cloud)', rules: 21 },
     // Side-by-side since 3.8.0 by the operating requirement its header states, no longer by its RFC.
-    'Z_SD_FREIGHT_RATE_CHECK.abap': { findings: 10, rows: 10, score: 82, route: 'Side-by-Side (SAP BTP)', rules: 14 },
+    'Z_SD_FREIGHT_RATE_CHECK.abap': { findings: 19, rows: 16, score: 78, route: 'Side-by-Side (SAP BTP)', rules: 19 },
     // On-stack since 3.8.0: its RFC and its batch input are work on either target and choose no route.
-    [LEGACY]: { findings: 40, rows: 32, score: 40, route: 'In-App (ABAP Cloud)', rules: 30 },
+    [LEGACY]: { findings: 54, rows: 38, score: 34, route: 'In-App (ABAP Cloud)', rules: 63 },
+  };
+
+  /** What a run signed by 3.8.0 keeps: findings, rows, score, rules. */
+  const AT_380: Record<string, [number, number, number, number]> = {
+    'Z_MATERIAL_STOCK_CALC.txt': [3, 3, 91, 3],
+    'Z_INVOICE_EXTRACTOR.txt': [6, 5, 83, 0],
+    'Z_SALES_ORDER_CREATOR.txt': [1, 1, 90, 0],
+    'Z_SD_DELIVERY_PRIORITY.abap': [3, 3, 93, 1],
+    'Z_MM_PO_APPROVAL.abap': [27, 24, 40, 12],
+    'Z_SD_FREIGHT_RATE_CHECK.abap': [10, 10, 82, 14],
+    [LEGACY]: [40, 32, 40, 30],
   };
 
   test('one row per shipped example', () => {
     expect(Object.keys(EXPECTED).sort()).toEqual(STARTER_EXAMPLES.map((e) => e.file).sort());
+    expect(Object.keys(AT_380).sort()).toEqual(Object.keys(EXPECTED).sort());
   });
 
   for (const [file, want] of Object.entries(EXPECTED)) {
@@ -143,6 +162,10 @@ test.describe('what the engine says about the shipped examples since 3.0.18 (pri
         route: route.recommendedRoute,
         rules: readSource(source).ruleSet.rules.length,
       }).toEqual(want);
+      const before = buildAbapEvidence(source, file, 'private', undefined, '3.8.0');
+      const route380 = routeExtensibility(before, 'private', '3.8.0');
+      expect(route380.recommendedRoute).toBe(want.route);
+      expect([before.findings.length, findingRows(before.findings).length, route380.cleanCoreScore, readSource(source, '3.8.0').ruleSet.rules.length]).toEqual(AT_380[file]);
     });
   }
 });

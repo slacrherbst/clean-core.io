@@ -85,11 +85,11 @@ test.describe('RAP 1 — a batch input the original builds stays a typed structu
 /* ------------------------------------------------------------------ RAP 2 */
 
 test.describe('RAP 2 — a customer table the original reads is read through the access layer', () => {
-  test('the PO demo: read_zmm_vend_block in the interface; a SELECT on it is refused naming that method; the method call is not', () => {
+  test('the PO demo: read_zmm_vend_block_by_lifnr in the interface; a SELECT on it is refused naming that method; the method call is not', () => {
     const p = prep(poDemo(), 'rap');
     const intf = p.scaffold.files.find((f) => /zif_\w+_access\.intf\.abap$/.test(f.path))!.content;
     expect(intf).toMatch(/"! Reads ZMM_VEND_BLOCK \(a customer table of the original system, not in this package\) where the original does, L\d+/);
-    expect(intf).toContain('METHODS read_zmm_vend_block');
+    expect(intf).toContain('METHODS read_zmm_vend_block_by_lifnr\n    IMPORTING\n      iv_lifnr ');
     const impl = p.scaffold.files.find((f) => /zcl_\w+_access\.clas\.abap$/.test(f.path))!.content;
     expect(impl).toContain('the original reads ZMM_VEND_BLOCK, a customer table this package does not ship');
     const check = abapCheck(p.scaffold.files);
@@ -104,8 +104,11 @@ test.describe('RAP 2 — a customer table the original reads is read through the
     const ctx = guardContextOf(p, unit.id);
     const selected = bodyGuards('DATA lv_lifnr TYPE c LENGTH 10.\nSELECT SINGLE lifnr FROM zmm_vend_block INTO @lv_lifnr WHERE lifnr = @lv_lifnr.', ctx);
     const refusal = selected.find((r) => r.code === 'customer-select');
-    expect(refusal?.message).toContain('ZMM_VEND_BLOCK (read it with mo_access->read_zmm_vend_block( ))');
-    const through = bodyGuards('DATA lt_rows TYPE STANDARD TABLE OF string WITH EMPTY KEY.\nmo_access->read_zmm_vend_block( CHANGING ct_rows = lt_rows ).', ctx);
+    expect(refusal?.message).toContain('ZMM_VEND_BLOCK (read it with mo_access->read_zmm_vend_block_by_lifnr( ))');
+    // Scaffold version 28: the method takes the value of the SELECT's condition and hands back its one row; without the value the call is refused.
+    const through = bodyGuards('DATA ls_block TYPE zmm_vend_block.\nmo_access->read_zmm_vend_block_by_lifnr( EXPORTING iv_lifnr = gs_eban-flief CHANGING cs_row = ls_block ).', ctx);
+    expect(through.map((r) => r.code)).not.toContain('access-condition');
+    expect(bodyGuards('mo_access->read_zmm_vend_block_by_lifnr( CHANGING cs_row = gs_eban ).', ctx).map((r) => r.code)).toContain('access-condition');
     expect(through.map((r) => r.code)).not.toContain('customer-select');
     expect(through.map((r) => r.code)).not.toContain('unknown-name');
     // The prompt says it.
@@ -175,10 +178,11 @@ test.describe('Node 3–6 — faithful bodies compile against the package they l
     const step = p.scaffold.files.find((f) => f.path.includes('add-amount'))!.content;
     expect(step).toContain('ivAmount: string;');
     expect(step).toContain('cvTotal: { value: string };');
+    // The two checks carry their rule in the name since 3.9.0 reads a condition without a fixed value as a rule.
     const sumClaims = [
       "let lvSum = '0.00';",
       'for (const lsClaim of st.local.gtClaims) {',
-      '  if (skip_G0023(sel, st, null, { lsClaimCid: lsClaim.cid })) continue;',
+      '  if (skip_BR_001_G0023(sel, st, null, { lsClaimCid: lsClaim.cid })) continue;',
       '  lvSum = dec.add(lvSum, lsClaim.amount, 2);',
       // GV_COUNT TYPE i: a whole number is a number since 3.0.14 (item 1), counted as one.
       '  st.local.gvCount = st.local.gvCount + 1;',
@@ -186,7 +190,7 @@ test.describe('Node 3–6 — faithful bodies compile against the package they l
       'const parsed = dec.parse(lvSum);',
       'if (parsed) lvSum = dec.round(parsed, 2);',
       'lvSum = dec.format(lvSum, 2);',
-      'const r = guard_G0029(sel, st, null, { lvSum });',
+      'const r = guard_BR_002_G0029(sel, st, null, { lvSum });',
       'if (r) return r;',
       'const total = { value: st.local.gvTotal };',
       'addAmount(sel, st, { ivAmount: lvSum, cvTotal: total });',

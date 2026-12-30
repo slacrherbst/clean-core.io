@@ -10,17 +10,17 @@ import type { ItFindingsSource } from '@/lib/it-findings';
  * reaches a 4.3 MB catalog that has no business in a browser (`lib/first-look.ts`).
  *
  * `undefined` while the read is in flight, `null` when it failed or was refused, the answer when it answered — `null`
- * is not "none". A client navigation that changes `projectId` reads again; an answer of the previous project is never
- * returned for the next. Read by Analyze's IT view (AB-9) and the demo's IT answers.
+ * is not "none". A client navigation that changes `projectId`, and a new analysis of the same project (`runId`), read
+ * again; an answer of the previous project or run is never returned for the next. Read by Analyze's IT view (AB-9) and the demo's IT answers.
  */
-export function useItFindings(projectId: string, enabled: boolean): ItFindingsSource | null | undefined {
-  const [loaded, setLoaded] = useState<{ projectId: string; source: ItFindingsSource | null } | null>(null);
+export function useItFindings(projectId: string, enabled: boolean, runId = ''): ItFindingsSource | null | undefined {
+  const [loaded, setLoaded] = useState<{ projectId: string; runId: string; source: ItFindingsSource | null } | null>(null);
 
   useEffect(() => {
     if (!projectId || !enabled) return;
     let cancelled = false;
     const setSource = (value: ItFindingsSource | null) => {
-      if (!cancelled) setLoaded({ projectId, source: value });
+      if (!cancelled) setLoaded({ projectId, runId, source: value });
     };
     (async () => {
       try {
@@ -46,7 +46,7 @@ export function useItFindings(projectId: string, enabled: boolean): ItFindingsSo
     return () => {
       cancelled = true;
     };
-  }, [projectId, enabled]);
+  }, [projectId, enabled, runId]);
 
-  return loaded && loaded.projectId === projectId ? loaded.source : undefined;
+  return loaded && loaded.projectId === projectId && loaded.runId === runId ? loaded.source : undefined;
 }

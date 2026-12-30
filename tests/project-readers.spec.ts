@@ -130,7 +130,8 @@ test.describe('the rules keep the shape the emulator test depends on', () => {
     expect(text).not.toContain('exists(/databases/');
     // SEC-2026-758, SEC-2026-764 admit a second one, and only on a create: the
     // caller's own write ceiling, read as it stands *after* the request
-    // (getAfter/existsAfter), never on a read or a list query.
+    // (getAfter/existsAfter) and, behind exists(), as it stood before it,
+    // never on a read or a list query.
     // SEC-2026-980 admits a third, and only on the profile's own create: the
     // caller's erasure marker, behind exists(), never on a read or a list query.
     const paths = [...text.matchAll(/\/databases\/\$\(database\)\/documents\/[^;\n]*/g)].map((m) => m[0].trim());
@@ -142,6 +143,7 @@ test.describe('the rules keep the shape the emulator test depends on', () => {
     const gets = [...text.matchAll(/\b(get|exists|getAfter|existsAfter)\((\w+)\(\)\)/g)].map((m) => `${m[1]}(${m[2]})`);
     expect(new Set(gets), 'every get()/exists() reads one of those paths').toEqual(new Set([
       'exists(callerProfilePath)', 'get(callerProfilePath)', 'existsAfter(ceilingPath)', 'getAfter(ceilingPath)',
+      'exists(ceilingPath)', 'get(ceilingPath)',
       'exists(erasedMarkerPath)', 'get(erasedMarkerPath)',
     ]));
     const marker = text.slice(text.indexOf('function erasedRecently()'), text.indexOf('function userClientCreateKeys()'));
@@ -155,6 +157,8 @@ test.describe('the rules keep the shape the emulator test depends on', () => {
     expect(ceiling.indexOf('existsAfter(ceilingPath()) &&'), 'the ceiling is read behind existsAfter()')
       .toBeGreaterThan(-1);
     expect(ceiling.indexOf('existsAfter(ceilingPath()) &&')).toBeLessThan(ceiling.indexOf('getAfter(ceilingPath())'));
+    expect(ceiling.indexOf('!exists(ceilingPath()) ||'), 'the ceiling before the request is read behind exists()').toBeGreaterThan(-1);
+    expect(ceiling.indexOf('!exists(ceilingPath()) ||')).toBeLessThan(ceiling.indexOf(' get(ceilingPath())'));
     expect([...text.matchAll(/ceilingTaken\('/g)].length, 'only the two create rules ask for the ceiling').toBe(2);
     // The guard comes first, and it is a requirement rather than a way out: a
     // missing profile is an inactive account, as on the server — erasure

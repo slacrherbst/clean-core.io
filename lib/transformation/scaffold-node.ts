@@ -24,17 +24,19 @@
  * model.
  */
 
+import { engineReads390Apply } from '../abap/engine-reads-390-gate';
 import type { AbapStatement } from '../abap/statement-reader';
 import { sha256Hex } from '../artefact-digest';
 // The cases the scaffold writes are branded the one way a case is: recomputed and matched (QA round 3).
-import { engineCaseProvenance } from '../engine-case-provenance';
+import { engineCasesOfFacts, engineCaseProvenance } from '../engine-case-provenance';
+import { unknownGuardsOf } from '../../scripts/acceptance/child/engine-cases-core.mjs';
 import { ENGINE_RUNTIME_JS } from '../test-sandbox/engine-runtime';
-import { deriveEngineCases, ENGINE_CASES_FILE, engineCasesFile, type EngineCaseDerivation } from '../testing-engine-cases';
+import { ENGINE_CASES_FILE, engineCasesFile, type EngineCaseDerivation } from '../testing-engine-cases';
 import { NUMERIC_SYSTEM_FIELDS, readAbapShapes, shapeComment, type AbapScalar, type AbapShapes, type ShapeField } from './abap-shapes';
 import { withDraftHeader, type AgainstDecision } from './decision-header';
 import { originalDemoCases, type OriginalDemoCases } from './golden-master';
 import { nodeDemoFiles } from './node-demo';
-import { acceptanceAdapter, contractModel } from './call-contract';
+import { acceptanceAdapter, contractGuardsOf, contractModel } from './call-contract';
 import { capShellFiles } from './cap-shell';
 import { INPUT_READ_TAG, inputListsOf, listOfPath, readPlacementsOf, withListPaths, workAreasOf, type InputList, type ReadPlacement } from './input-lists';
 import { fillProbeConfigs } from './fill-probes';
@@ -1810,8 +1812,9 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
 }
 `;
 
-function engineContractFile(plan: UnitPlan, lists: readonly InputList[], statements: readonly AbapStatement[], shapes: AbapShapes, requestLists: readonly string[] = lists.map((l) => l.key)): string {
+function engineContractFile(plan: UnitPlan, lists: readonly InputList[], statements: readonly AbapStatement[], shapes: AbapShapes, requestLists: readonly string[] = lists.map((l) => l.key), engineVersion: string | null = null): string {
   const model = contractModel(plan, requestLists);
+  if (engineReads390Apply(engineVersion)) model.guards = contractGuardsOf(plan);
   // A work area the original reads an input table's rows into (LOOP AT gt_raw INTO ls_raw) names that list's
   // columns: LS_RAW-KNOWN_AT is raw[].knownAt, not the first structure's KNOWN_AT (scaffold version 7).
   for (const [area, list] of workAreasOf(statements, lists)) {
@@ -2091,7 +2094,7 @@ for (const c of cases) {
  * fail-closed seam; the case with `authority: 'denied'` withdraws the grant and expects the refusal. Only this test
  * process is granted: the service reads its own environment and stays fail closed.
  */
-function casesTestMjs(authority: boolean): string {
+function casesTestMjs(authority: boolean, declaresGuards: boolean): string {
   const grant = authority
     ? [
         "// The original's AUTHORITY-CHECKs: srv/lib/authority.ts denies every check (fail closed) unless CC_AUTHORITY_DEMO=grant.",
@@ -2100,7 +2103,30 @@ function casesTestMjs(authority: boolean): string {
         "console.log('# authorization: every AUTHORITY-CHECK of the original is granted for this test run (CC_AUTHORITY_DEMO=grant, test only); one case runs without the grant and expects the refusal');",
       ].join('\n')
     : '';
-  return CASES_TEST_MJS.replace('/*@cc-authority-grant*/\n', grant ? `${grant}\n` : '');
+  // Engine 3.9.0: the package knows every check its cases ask (`CONTRACT.guards`), and its own run ends on one it does not.
+  const text = !declaresGuards
+    ? CASES_TEST_MJS
+    : CASES_TEST_MJS.replace('createEngineState, runEngineCase }', 'createEngineState, runEngineCase, unknownGuardSentence, unknownGuardsOf }')
+        .replace(
+          'const state = createEngineState();\n',
+          `const state = createEngineState();
+
+// A case that asks a check this package does not know ends the run here: it is never left out in silence.
+const unknown = unknownGuardsOf(contract.CONTRACT, cases);
+if (unknown.length > 0) throw new Error(unknownGuardSentence(unknown));
+`,
+        )
+        .replace(
+          "    if (r.status === 'Not run') {\n",
+          `    if (r.cause === 'not-applicable') {
+      // The package leaves this check out on purpose, and says why.
+      t.skip('NOT APPLICABLE - ' + r.reason);
+      return;
+    }
+    if (r.status === 'Not run') {
+`,
+        );
+  return text.replace('/*@cc-authority-grant*/\n', grant ? `${grant}\n` : '');
 }
 
 /* ----------------------------------------------------------------- misc */
@@ -2154,7 +2180,7 @@ export function ruleRevisionOf(plan: Pick<UnitPlan, 'rules'>): string {
 /** The Node.js scaffold of a plan — see the file comment. */
 export function buildNodeScaffold(plan: UnitPlan, facts: EngineFacts, options: NodeScaffoldOptions = {}): Scaffold {
   const contextDigest = options.contextDigest ?? null;
-  const cases = options.cases ?? deriveEngineCases(facts.source, facts.ruleSet.rules);
+  const cases = options.cases ?? engineCasesOfFacts(facts);
   const name = packageNameOf(plan.program);
   const files: ScaffoldFile[] = [];
   const available: Record<string, string[]> = {};
@@ -2242,7 +2268,7 @@ export function buildNodeScaffold(plan: UnitPlan, facts: EngineFacts, options: N
   files.push({ path: 'srv/simulate.ts', content: SIMULATE_TS, owner: 'engine' });
   files.push({ path: 'srv/app.ts', content: APP_TS, owner: 'engine' });
   files.push({ path: 'srv/server.ts', content: SERVER_TS, owner: 'engine' });
-  files.push({ path: 'srv/engine-contract.ts', content: engineContractFile(plan, lists, facts.statements, shapes, allLists.map((l) => l.key)), owner: 'engine' });
+  files.push({ path: 'srv/engine-contract.ts', content: engineContractFile(plan, lists, facts.statements, shapes, allLists.map((l) => l.key), facts.engineVersion ?? null), owner: 'engine' });
   // The original's demo cases (3.0.13, A4): the golden master as data, a loader that runs one case through the
   // process with the case's tables as the run's globals, and a test that runs them all (`node-demo.ts`).
   files.push(...nodeDemoFiles(plan, shapes, originalDemo));
@@ -2252,8 +2278,14 @@ export function buildNodeScaffold(plan: UnitPlan, facts: EngineFacts, options: N
     content: engineCasesFile(engineCaseProvenance(cases.cases as unknown as Array<Record<string, unknown>>, cases).verified) ?? `${JSON.stringify({ format: 'clean-core.engine-cases/1', cases: [] }, null, 2)}\n`,
     owner: 'engine',
   });
+  if (engineReads390Apply(facts.engineVersion)) {
+    // The cases and the contract are built here, from one plan: a check only one of them knows is a defect of the
+    // engine, and it stops the generation instead of leaving cases out later.
+    const unknown = unknownGuardsOf({ guards: contractGuardsOf(plan) }, cases.cases.map((c) => ({ id: c.id, examples: c.engineCase.examples })));
+    if (unknown.length > 0) throw new Error(`The engine cases ask checks this plan does not know: ${unknown.map((u) => `${u.id} asks ${u.guard}`).join(', ')}`);
+  }
   files.push({ path: 'test/engine-runtime.mjs', content: ENGINE_RUNTIME_JS, owner: 'engine' });
-  files.push({ path: 'test/engine-cases.test.mjs', content: casesTestMjs(checks.length > 0), owner: 'engine' });
+  files.push({ path: 'test/engine-cases.test.mjs', content: casesTestMjs(checks.length > 0, engineReads390Apply(facts.engineVersion)), owner: 'engine' });
   files.push({ path: 'test/acceptance-shims.ts', content: SHIMS_TS, owner: 'engine' });
   files.push({ path: 'Dockerfile', content: DOCKERFILE, owner: 'engine' });
 

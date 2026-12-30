@@ -189,7 +189,7 @@ test("the formats check fails what abapGit's reader and deserializers, as their 
   // A binding of a service definition that is not in the package.
   expect(failed(replace('.srvb.xml', (s) => s.replace('<NAME>ZFX_CO_ALLOC_SRVD</NAME>', '<NAME>ZNOWHERE_SRVD</NAME>')))).toHaveLength(1);
   // A metadata file without its source.
-  expect(failed(scaffold.files.filter((f) => !f.path.endsWith('.bdef.asbdef'))).map((r) => r.path)).toEqual(['src/zfx_co_alloc_r.bdef.xml']);
+  expect(failed(scaffold.files.filter((f) => !f.path.endsWith('.bdef.asbdef'))).map((r) => r.path)).toEqual(['src/zfx_co_alloc_r.bdef.xml', 'src/zfx_co_alloc_c.bdef.xml']); // the projection's behavior since scaffold version 27
   // A description longer than 60 characters.
   expect(failed(replace('_nofill.clas.xml', (s) => s.replace(/<DESCRIPT>[^<]*</, `<DESCRIPT>${'d'.repeat(61)}<`)))).toHaveLength(1);
   // A table field with neither a data element nor a built-in type; a table name over 16 characters.

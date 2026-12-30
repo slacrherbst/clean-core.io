@@ -12,7 +12,7 @@
       "if (d) return d;"
     ],
     "U01": [
-      "if (stop_G0039(sel, st, null)) {",
+      "if (stop_BR_002_G0039(sel, st, null)) {",
       "  st.local.gtComp = [];",
       "  return;",
       "}",
@@ -31,7 +31,7 @@
       "const status: string[] = [];",
       "let short = 0;",
       "for (const r of st.local.gtComp) {",
-      "  if (skip_G0053(sel, st, r)) continue;",
+      "  if (skip_BR_003_G0053(sel, st, r)) continue;",
       "  const open = dec.sub(r.bdmng, r.enmng, 3);",
       "  const s = dec.compare(r.labst, open) >= 0 ? 'G' : 'R';",
       "  if (s === 'R') short += 1;",
@@ -47,7 +47,7 @@
       "const status = (st.local.status as string[] | undefined) ?? [];",
       "st.local.gtComp.forEach((r, i) => {",
       "  const line = { ...r, status: status[i] ?? ' ' };",
-      "  if (skip_G0068(sel, st, line as typeof r)) return;",
+      "  if (skip_BR_005_G0068(sel, st, line as typeof r)) return;",
       "  st.rows.push({ matnr: r.matnr, bdmng: r.bdmng, labst: r.labst, status: line.status });",
       "});"
     ],

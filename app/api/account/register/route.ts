@@ -12,8 +12,13 @@ import { CONTACT_EMAIL, TERMS_VERSION, USER_MAIL_FROM } from '@/lib/constants';
 // turned `&szlig;` into a space, so the welcome imprint read "Hellerstra e 9".
 import { htmlToText } from '@/lib/mail-text';
 import { recordEmailSent } from '@/lib/email-events';
+import { inviterNameForMail } from '@/lib/invitation-email';
 import { resendFailureSummary } from '@/lib/transactional-mail';
 import { removeProfilePictureAddress } from '@/lib/profile-picture';
+import { readBoundedRequestJson } from '@/lib/url-validation';
+
+/** The sign-up form: names, language, the two confirmations and a motivation cut at 2,000 characters below. */
+const REGISTER_BODY_LIMITS = { maxBytes: 64 * 1024, timeoutMs: 10_000 };
 
 /**
  * POST /api/account/register
@@ -63,7 +68,9 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: 'Authenticated account has no valid email.' }, { status: 400 });
     }
 
-    const body = await request.json().catch(() => ({} as any));
+    const read = await readBoundedRequestJson(request, REGISTER_BODY_LIMITS);
+    if (read.tooLarge) return NextResponse.json({ error: 'The request is too large.', code: 'too-large' }, { status: 413 });
+    const body = read.body as any;
     const motivationRaw = typeof body?.motivation === 'string' ? body.motivation.slice(0, 2000) : '';
     const acceptedTerms = body?.acceptedTerms === true;
     const acceptedPrivacy = body?.acceptedPrivacy === true;
@@ -92,10 +99,13 @@ export async function POST(request: NextRequest) {
       .trim();
     const rawName = (bodyName || profileName || (decodedToken as any).name || rawEmail).slice(0, 200);
 
-    // Consent: record it once, server-side, only where it was actually given.
-    // An account that already carries an acceptance is not asked again here.
+    // Consent: recorded server-side, only where it was actually given, once per
+    // version of the Terms. An acceptance of an earlier version does not stand in
+    // for the current one the person has just ticked.
     let termsVersion: string | null = profile.termsVersionAccepted || null;
-    if (acceptedTerms && acceptedPrivacy && !termsVersion) {
+    if (acceptedTerms && acceptedPrivacy && termsVersion !== TERMS_VERSION) {
+      // An account with an earlier acceptance is accepting an amendment (Terms 10.2), as in /api/consent.
+      const occasion = termsVersion ? 'amendment' : 'sign-up';
       let recorded: Awaited<ReturnType<typeof recordConsent>>;
       try {
         recorded = await recordConsent({
@@ -105,6 +115,8 @@ export async function POST(request: NextRequest) {
           locale: typeof body?.locale === 'string' ? body.locale : null,
           // T02: the contract language chosen in the sign-up dialog (C1).
           termsLanguage: body?.termsLanguage,
+          occasion,
+          previousVersion: termsVersion,
         });
         termsVersion = TERMS_VERSION;
       } catch (consentErr) {
@@ -119,9 +131,11 @@ export async function POST(request: NextRequest) {
       await sendContractConfirmationMail({
         to: rawEmail,
         uid,
-        occasion: 'sign-up',
+        occasion,
         language: recorded.termsLanguage,
-        firstName: (typeof body?.firstName === 'string' && body.firstName.trim() ? body.firstName.trim() : profile.firstName) || null,
+        firstName: inviterNameForMail((typeof body?.firstName === 'string' && body.firstName.trim() ? body.firstName.trim() : profile.firstName) || '') || null,
+        acceptedAt: recorded.acceptedAt,
+        effectiveAt: recorded.effectiveAt,
       });
     }
 
@@ -144,7 +158,13 @@ export async function POST(request: NextRequest) {
     const { activated, status } = await activateAccount(uid);
 
     if (!activated) {
-      // Already active, or suspended — either way nothing to announce.
+      // Already active, or suspended — either way nothing to announce. A retry
+      // after an activation whose registration record was never written finds
+      // that record still pending: it is brought in line, without a second mail.
+      const requestRef = db.collection('registration_requests').doc(uid);
+      if (status === 'approved' && (await requestRef.get()).data()?.status === 'pending') {
+        await mergeWhileProfileExists(uid, requestRef, { status: 'approved', activatedAt: FieldValue.serverTimestamp() }, { db });
+      }
       return NextResponse.json({ ok: true, activated: false, status });
     }
 
@@ -163,7 +183,8 @@ export async function POST(request: NextRequest) {
       { db },
     );
 
-    const name = escapeHtml(rawName);
+    // The mails repeat the name as the invitation mail does (SEC-02): plain text, or the address when it is none.
+    const name = escapeHtml(inviterNameForMail(rawName) || rawEmail);
     const recipient = escapeHtml(rawEmail);
     const welcomeHtml = wrapEmailDocument(buildWelcomeEmail({ name, recipient }));
     const adminHtml = wrapEmailDocument(
@@ -179,7 +200,7 @@ export async function POST(request: NextRequest) {
 
     const resendApiKey = process.env.RESEND_API_KEY;
     if (resendApiKey) {
-      await sendMail(resendApiKey, {
+      if (await welcomeMailDue(getClientIp(request))) await sendMail(resendApiKey, {
         from: USER_MAIL_FROM,
         to: rawEmail,
         subject: WELCOME_EMAIL_SUBJECT,
@@ -219,6 +240,20 @@ export async function POST(request: NextRequest) {
       { error: status === 500 ? 'Internal Server Error' : error.message },
       { status },
     );
+  }
+}
+
+/** Welcome mails per network and day: more than a full training room signs up from one address. */
+const WELCOME_MAILS_PER_NETWORK_AND_DAY = 50;
+
+/** Past the network's daily number the account is active all the same; only the welcome mail is left out. */
+async function welcomeMailDue(ip: string): Promise<boolean> {
+  try {
+    await assertRateLimit(`welcome-mail:${ip}`, WELCOME_MAILS_PER_NETWORK_AND_DAY, 24 * 60 * 60 * 1000);
+    return true;
+  } catch {
+    console.warn('[account/register] welcome mail left out: daily number for this network reached');
+    return false;
   }
 }
 

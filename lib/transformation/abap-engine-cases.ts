@@ -182,6 +182,8 @@ interface Setter {
 /** Why an example has no machine form: for a check, the condition the engine reads no single input value from. */
 function noForm(c: EngineTestCase): string {
   const t = c.engineCase.trace;
+  if (c.engineCase.family === 'rule') return 'the decision stands inside a written method, not in a predicate of its own; assert it in an ABAP Unit test with these inputs';
+  if (c.engineCase.family === 'dependency') return 'the failing call is behind the access layer; assert it in an ABAP Unit test with a double that fails that call';
   if (c.engineCase.family !== 'guard') return 'the engine names no value for it';
   const at = t.lines[0] ? `L${t.lines[0].start}` : 'the check';
   return `the engine derives no single input value from the condition at ${at} (${(t.quote ?? '').slice(0, 70)})`;
@@ -428,9 +430,12 @@ export function abapEngineCaseMethods(cases: readonly EngineTestCase[], ctx: Aba
     let ran = 0;
     let usesCut = false;
     variable = 0;
-    const channel = CHANNEL_WHY[c.engineCase.kind];
+    // A rule's branch or a failing call (engine 3.9.0) has one reason for all its examples; the lines of the original it
+    // quotes are marked as such, so no reader (and no check for commented-out code) takes them for code of this class.
+    const inside = c.engineCase.family === 'rule' || c.engineCase.family === 'dependency';
+    const channel = CHANNEL_WHY[c.engineCase.kind] ?? (inside ? noForm(c) : undefined);
     for (const [index, e] of c.engineCase.examples.entries()) {
-      body.push(`    " given/when: ${comment(e.input).slice(0, 200)}`, `    " then: ${comment(e.expected).slice(0, 200)}`);
+      body.push(`    " given/when: ${comment(e.input).slice(0, 200)}`, `    " then: ${comment(e.expected).slice(0, 200)}${inside ? ' (as the original does it)' : ''}`);
       if (channel) continue;
       const what = `${shortInput(e.input)} - ${e.expected}`;
       const own = !e.call && c.engineCase.family === 'guard' ? fromCondition(c, ctx.guards, ctx.constants)?.[index] : undefined;

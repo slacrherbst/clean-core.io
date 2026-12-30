@@ -148,6 +148,51 @@ test.describe('signed out, the SDK stays unloaded', () => {
   );
 });
 
+test.describe('a header that could not load the SDK', () => {
+  test(
+    'waits again, and a sign-in on this page loads it once more although the hint was there already',
+    withWindow(async (win) => {
+      setSignedInHint(false); // a new page: nothing announced yet
+      win.localStorage.setItem(SIGNED_IN_HINT_KEY, '1');
+      const user = { uid: 'u1' } as never;
+      const seen: unknown[] = [];
+      let loads = 0;
+      const leave = subscribeToAuth((u) => seen.push(u), async () => {
+        loads += 1;
+        if (loads === 1) throw new Error('ChunkLoadError');
+        return sdkFor(user);
+      });
+      await settle();
+      expect(seen).toEqual([null]);
+      setSignedInHint(true);
+      await settle();
+      expect(loads).toBe(2);
+      expect(seen).toEqual([null, user]);
+      leave();
+    }),
+  );
+
+  test('hears the sign-in where storage is blocked', async () => {
+    const g = globalThis as { window?: unknown };
+    const before = g.window;
+    g.window = Object.defineProperties(new EventTarget(), {
+      localStorage: { get: () => { throw new Error('SecurityError'); } },
+      sessionStorage: { get: () => { throw new Error('SecurityError'); } },
+    });
+    try {
+      const user = { uid: 'u1' } as never;
+      const seen: unknown[] = [];
+      const leave = subscribeToAuth((u) => seen.push(u), async () => sdkFor(user));
+      setSignedInHint(true);
+      await settle();
+      expect(seen).toEqual([null, user]);
+      leave();
+    } finally {
+      g.window = before;
+    }
+  });
+});
+
 test.describe('the first-party marks', () => {
   test(
     'the signed-in hint follows Firebase and announces only a new sign-in',

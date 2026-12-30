@@ -200,7 +200,8 @@ test.describe('T03 — the contract confirmation C5', () => {
 
   test('sent after sign-up, after an amendment and after the agreement — best effort, to the verified address', () => {
     const register = read('app/api/account/register/route.ts');
-    expect(register).toMatch(/sendContractConfirmationMail\(\{\s*to: rawEmail,\s*uid,\s*occasion: 'sign-up',\s*language: recorded\.termsLanguage,/);
+    expect(register).toContain("const occasion = termsVersion ? 'amendment' : 'sign-up';");
+    expect(register).toMatch(/sendContractConfirmationMail\(\{\s*to: rawEmail,\s*uid,\s*occasion,\s*language: recorded\.termsLanguage,/);
     const consent = read('app/api/consent/route.ts');
     expect(consent).toContain("const occasion = typeof profile.termsVersionAccepted === 'string' && profile.termsVersionAccepted ? 'amendment' : 'sign-up';");
     expect(consent).toMatch(/sendContractConfirmationMail\(\{\s*to: email,/);

@@ -34,7 +34,7 @@ import type { ProcessSkeleton, SkeletonNode } from '@/lib/abap/process-skeleton'
 import type { BusinessRuleSet } from '@/lib/abap/business-rule-set';
 import { explainBusinessRules, type ExplainFacts, type RuleSetExplanation } from '@/lib/abap/business-rule-set-explain';
 import { engineReads3020Apply } from '@/lib/abap/engine-reads-3020-gate';
-import { plainLabels } from '@/lib/abap/plain-language';
+import { plainLabels, UNKNOWN_AUTHORIZATION } from '@/lib/abap/plain-language';
 import type { CustomerTexts } from '@/lib/abap/customer-texts';
 import { anchorLabel } from '@/lib/first-look';
 import { firstLookBrief, IN_SHORT_WORDS, isNegativeClause } from '@/lib/first-look-brief';
@@ -185,7 +185,7 @@ export function doesOf(lines: readonly SummaryLine[], proposal: string | null, l
     engine = lead.sentences.slice(0, DOES_SENTENCES).map((s) => ({ text: period(s.text), anchor: s.anchor }));
     if (engine.length === 1) {
       // What it creates or changes; a "A read-only report on …" head says less than what comes out.
-      const head = said.find((s) => !/^A /.test(s.text) && !isNegativeClause(s.text));
+      const head = said.find((s) => !/^An? /.test(s.text) && !isNegativeClause(s.text));
       const resultSaid = result ? sentencesOfLine(result)[0] : undefined;
       // What comes out, unless it only repeats the lead's output ("… to the application server"); then who starts it.
       const trigger = lines.find((l) => l.key === 'trigger');
@@ -324,7 +324,7 @@ export function whoOf(skeleton: ProcessSkeleton, startedBy: { text: string; anch
     const word = laneName(lane);
     out.push({
       role: 'The person who runs it',
-      text: word ? `needs the ${lower(word)}.` : `needs the authorization ${lane.name}.`,
+      text: word === UNKNOWN_AUTHORIZATION ? 'must pass an authorization check of the program.' : word ? `needs the ${lower(word)}.` : `needs the authorization ${lane.name}.`,
       anchor: labelOf(lane.anchor),
     });
   }

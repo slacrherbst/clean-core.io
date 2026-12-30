@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
+import type { DocumentReference, Transaction } from 'firebase-admin/firestore';
 import { logger, errMessage } from '@/lib/logger';
 import {
   mfaRefusal,
@@ -195,6 +196,13 @@ async function openProject(
   return { ok: true, uid: decodedToken.uid, legacyCode: project.legacyCode, projectId, engineVersion: engineVersionOfProject(project) };
 }
 
+function sourceMoved(): NextResponse {
+  return NextResponse.json(
+    { error: 'The source changed since this process was read. Open it again and ask for names again.', code: 'source-moved' },
+    { status: 409 },
+  );
+}
+
 /** A Firestore Timestamp, a Date or an ISO string, as ISO. */
 function isoOf(value: unknown): string {
   if (typeof value === 'string') return value;
@@ -277,13 +285,7 @@ export async function POST(
       return NextResponse.json({ error: NAMING_PAUSED_REASON, code: NAMING_PAUSED_CODE }, { status: 403 });
     }
     if (body.digest !== context.digest) {
-      return NextResponse.json(
-        {
-          error: 'The source changed since this process was read. Open it again and ask for names again.',
-          code: 'source-moved',
-        },
-        { status: 409 },
-      );
+      return sourceMoved();
     }
 
     const key = getAuditSigningKey();
@@ -338,10 +340,16 @@ export async function POST(
     // `set` without merge: a new naming replaces the old one whole. Keeping a
     // lane of the previous answer next to the names of this one would be a
     // record no model call produced.
-    await db
-      .collection('projects').doc(gate.projectId)
-      .collection(COLLECTION).doc(DOC)
-      .set({ ...record, requestedBy: gate.uid });
+    // Stored only while the project is still the one the names were checked
+    // against: the source and engine read above, and the project itself.
+    const projectRef: DocumentReference = db.collection('projects').doc(gate.projectId);
+    const stored = await db.runTransaction(async (tx: Transaction) => {
+      const now = (await tx.get(projectRef)).data();
+      if (!now || now.userId !== gate.uid || now.legacyCode !== gate.legacyCode || engineVersionOfProject(now) !== gate.engineVersion) return false;
+      tx.set(projectRef.collection(COLLECTION).doc(DOC), { ...record, requestedBy: gate.uid });
+      return true;
+    });
+    if (!stored) return sourceMoved();
 
     return NextResponse.json({ record });
   } catch (err: unknown) {

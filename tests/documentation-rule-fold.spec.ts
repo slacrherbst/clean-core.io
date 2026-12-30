@@ -5,6 +5,7 @@ import { buildProcessMapModel } from '../lib/process-map';
 import { buildProcessDocumentation } from '../lib/process-documentation-build';
 import { processDocumentationToMarkdown } from '../lib/process-documentation';
 import { businessStatementView } from '../lib/abap/business-statement-kind';
+import { since390 } from './helpers/reads-390';
 
 /**
  * CO review of the 3.0.10 delivery package, F01 (12.10.2026): the business
@@ -21,6 +22,7 @@ import { businessStatementView } from '../lib/abap/business-statement-kind';
  * deterministic engine writes the same sentences. Server-free: no page, no
  * model call.
  */
+// The two checks are performed since 3.9.0: the documentation says nothing any more about a FORM no run reaches.
 const CO_SOURCE = `REPORT zco_fold_pairs.
 PARAMETERS: p_demo AS CHECKBOX DEFAULT 'X',
             p_csv  AS CHECKBOX.
@@ -42,9 +44,13 @@ TYPES: BEGIN OF ty_master,
        END OF ty_out.
 DATA: gv_blocked   TYPE i,
       gv_run_state TYPE c LENGTH 20,
-      gs_out       TYPE ty_out.
+      gs_out       TYPE ty_out,
+      gs_master    TYPE ty_master,
+      gs_driver    TYPE ty_driver.
 
 START-OF-SELECTION.
+  PERFORM check_master USING gs_master gv_blocked CHANGING gv_run_state.
+  PERFORM check_driver USING gv_blocked gc_x gs_driver CHANGING gv_run_state.
   PERFORM simulate_all_periods.
   PERFORM build_output.
   IF p_csv = gc_x.
@@ -132,6 +138,9 @@ const PAIRS: Array<[string, string]> = [
   ['ZERO_PLAN_ZERO_COST', 'ON_PLAN'],
 ];
 
+/** How a sentence says the code or routine: since engine 3.9.0 in its words, the name itself in the source only. */
+const said = (code: string) => since390(({ ZERO_PLAN_ZERO_COST: 'Zero planned zero cost', export_visible_csv: 'Export visible CSV' } as Record<string, string>)[code] ?? `${code[0].toUpperCase()}${code.slice(1).toLowerCase().replace(/_/g, ' ')}`, code);
+
 const lineOf = (source: string, needle: string) => source.split('\n').findIndex((l) => l.includes(needle)) + 1;
 
 test.describe('the business list never folds rules that differ (CO review F01)', () => {
@@ -139,35 +148,35 @@ test.describe('the business list never folds rules that differ (CO review F01)',
     const doc = documentationOf(CO_SOURCE);
     const view = businessStatementView(doc.statements);
     for (const [one, other] of PAIRS) {
-      const entryOf = (word: string) => view.groups.filter((g) => g.text.includes(word));
+      const entryOf = (word: string) => view.groups.filter((g) => g.text.includes(said(word)));
       const ones = entryOf(one);
       const others = entryOf(other);
       expect(ones.length, `an entry says ${one}`).toBeGreaterThan(0);
       expect(others.length, `an entry says ${other}`).toBeGreaterThan(0);
       for (const g of ones) {
         // Neither the sentence of the other rule nor its line stands in this entry.
-        expect(g.text, `${one} and ${other} in one sentence`).not.toContain(other);
-        expect(g.similar.join('\n'), `${other} folded into ${one}`).not.toContain(other);
+        expect(g.text, `${one} and ${other} in one sentence`).not.toContain(said(other));
+        expect(g.similar.join('\n'), `${other} folded into ${one}`).not.toContain(said(other));
         const otherLine = lineOf(CO_SOURCE, other === 'demo_text' ? 'PERFORM demo_text' : `'${other}'`);
         expect(g.anchors.some((a) => a.lineStart <= otherLine && otherLine <= a.lineEnd), `${one} carries L${otherLine} of ${other}`).toBe(false);
       }
-      for (const g of others) expect(g.similar.join('\n'), `${one} folded into ${other}`).not.toContain(one);
+      for (const g of others) expect(g.similar.join('\n'), `${one} folded into ${other}`).not.toContain(said(one));
     }
   });
 
   test('two "otherwise" branches of different decisions are never one entry', () => {
     const view = businessStatementView(documentationOf(CO_SOURCE).statements);
-    const credit = view.groups.find((g) => g.text.includes('UNPLANNED_CREDIT'));
+    const credit = view.groups.find((g) => g.text.includes(said('UNPLANNED_CREDIT')));
     expect(credit, 'an entry says UNPLANNED_CREDIT').toBeTruthy();
-    expect(`${credit!.text}\n${credit!.similar.join('\n')}`).not.toContain('WITHIN_THRESHOLD');
+    expect(`${credit!.text}\n${credit!.similar.join('\n')}`).not.toContain(said('WITHIN_THRESHOLD'));
   });
 
   test('the Markdown rules list prints each of the ten sentences with its own line, never "stands for" another rule', () => {
     const md = processDocumentationToMarkdown(documentationOf(CO_SOURCE));
     const rules = md.slice(md.indexOf('### Rules'), md.indexOf('## 3.'));
     for (const [one, other] of PAIRS) {
-      for (const line of rules.split('\n').filter((l) => l.includes(one))) {
-        expect(line, line).not.toContain(other);
+      for (const line of rules.split('\n').filter((l) => l.includes(said(one)))) {
+        expect(line, line).not.toContain(said(other));
         const otherLine = lineOf(CO_SOURCE, other === 'demo_text' ? 'PERFORM demo_text' : `'${other}'`);
         expect(line, line).not.toMatch(new RegExp(`\\bL${otherLine}\\b`));
       }

@@ -75,6 +75,10 @@ test.describe('what the code uses, derived on the server', () => {
     const built = findingsOf(SALES_ORDER, 'Z_SALES_ORDER_CREATOR.abap', 'private', 'pce-latest');
     expect(built.rows.map((r) => [r.kind, r.objectName, r.level])).toEqual([
       ['classic-api', 'BAPI_SALESORDER_CREATEFROMDAT2', 'B'],
+      // From engine 3.9.0 the commit and the rollback of the caller, and the list output (WRITE), are findings too.
+      ['commit-work', 'BAPI_TRANSACTION_ROLLBACK', 'C'],
+      ['classic-statement', null, null],
+      ['commit-work', 'BAPI_TRANSACTION_COMMIT', 'C'],
     ]);
     expect(itState({ source: built, hasSource: true, signed: true })).toBe('findings');
     const use = (built.uses ?? []).find((u) => u.object === 'BAPI_SALESORDER_CREATEFROMDAT2')!;
@@ -110,9 +114,21 @@ test.describe('what the code uses, derived on the server', () => {
     const gaps = (built.coverage?.gaps ?? []).reduce((sum, g) => sum + g.count, 0);
     const open = notDetermined({ legacyCode: SALES_ORDER } as Project);
     // The browser reads without SAP's catalog; the server says how many local
-    // calls the catalog answered (3.0.6), and the page subtracts them.
-    const shown = open.count - (built.coverage?.answered ?? 0);
-    expect(shown).toBe(gaps);
+    // calls it answered (3.0.6), and the page subtracts them.
+    expect(open.count - (built.coverage?.answered ?? 0)).toBe(gaps);
+    // From 3.9.0 the list and the calls of this program are findings: nothing is left open, on neither side.
+    expect(gaps).toBe(0);
+    for (const file of ['Z_MM_PO_APPROVAL.abap', 'ZLEGACY_ORDER_FULFILLMENT_AUDIT_1000LOC.abap']) {
+      const src = read(`public/starter-examples/${file}`);
+      const other = findingsOf(src, file, 'private', 'pce-latest');
+      const left = (other.coverage?.gaps ?? []).reduce((sum, g) => sum + g.count, 0);
+      expect(left, file).toBeGreaterThan(0);
+      expect(notDetermined({ legacyCode: src } as Project).count - (other.coverage?.answered ?? 0), file).toBe(left);
+    }
+    const signed = findingsOf(SALES_ORDER, 'Z_SALES_ORDER_CREATOR.abap', 'private', 'pce-latest', '3.8.0');
+    const before = { legacyCode: SALES_ORDER, activeRunId: 'r', analyzerVersion: 'v3.8.0' } as unknown as Project;
+    const shown = notDetermined(before).count - (signed.coverage?.answered ?? 0);
+    expect(shown).toBe((signed.coverage?.gaps ?? []).reduce((sum, g) => sum + g.count, 0));
     expect(shown).toBeGreaterThan(0);
     // The reason under a clean headline names that count rather than hiding it.
     const opening = itOpening('clean', built, shown);
@@ -203,7 +219,8 @@ test.describe('the IT view after a signed run of Z_SALES_ORDER_CREATOR', () => {
 
     // (2) The open questions are one list (ADR-081), in IT's side column, and it keeps no more lines than the engine
     // stepped over.
-    const engine = notDetermined({ legacyCode: SALES_ORDER } as Project).count;
+    // The seeded run names no engine, so the page reads it as an earlier one.
+    const engine = notDetermined({ legacyCode: SALES_ORDER, activeRunId: RUN_ID } as Project).count;
     const list = page.locator('#not-determined [data-open-questions]');
     await expect(list).toBeVisible({ timeout: 30000 });
     expect(await page.locator('#not-determined [data-not-determined-item]').count()).toBeLessThanOrEqual(engine);

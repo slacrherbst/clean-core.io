@@ -26,6 +26,12 @@ import { FIXTURES, fixture, planOf, poDemo } from './helpers/transformation-scaf
  */
 
 const contractShape = () => fs.readFileSync(path.join(FIXTURES, 'contract-shape.abap'), 'utf8');
+/** The same program with its live probe switched on: from 3.9.0 the read of VBAK behind the closed switch is not built. */
+const contractShapeProbing = () => {
+  const on = contractShape().replace('gc_live_probe TYPE ty_flag VALUE space', "gc_live_probe TYPE ty_flag VALUE 'X'");
+  if (on === contractShape()) throw new Error('the fixture no longer closes its live probe with a constant');
+  return on;
+};
 
 function rap(source: string): Scaffold {
   const { facts, plan } = planOf(source);
@@ -74,7 +80,7 @@ test('the list holds DATE_CHECK_PLAUSIBILITY, and every entry says why it is exa
 
 test.describe('DATE_CHECK_PLAUSIBILITY in the access layer', () => {
   test('the default access writes the check itself: no @cc-open stub that refuses every run', () => {
-    const s = rap(contractShape());
+    const s = rap(contractShapeProbing());
     const cls = file(s, /_access\.clas\.abap$/);
     const body = method(cls, 'call_date_check_plausibility');
     expect(body).toContain(`${ENGINE_COUNTERPART_TAG} DATE_CHECK_PLAUSIBILITY`);
@@ -90,8 +96,8 @@ test.describe('DATE_CHECK_PLAUSIBILITY in the access layer', () => {
     // Not an unfinished method any more; the SAP read beside it still is.
     const open = abapUnfinishedMethods(cls).map((m) => m.method);
     expect(open.some((m) => /call_date_check_plausibility/.test(m))).toBe(false);
-    expect(open.some((m) => /read_vbak/.test(m))).toBe(true);
-    expect(method(cls, 'read_vbak')).toContain('@cc-open ACCESS');
+    expect(open.some((m) => /read_vbak_by_vbeln/.test(m))).toBe(true);
+    expect(method(cls, 'read_vbak_by_vbeln')).toContain('@cc-open ACCESS');
     expect(engineCounterpartsIn(cls)).toEqual(['DATE_CHECK_PLAUSIBILITY']);
   });
 
@@ -131,11 +137,11 @@ test.describe('DATE_CHECK_PLAUSIBILITY in the access layer', () => {
   });
 
   test('the test double runs the same counterpart, so a test of an implausible date sees the refusal', () => {
-    const s = rap(contractShape());
+    const s = rap(contractShapeProbing());
     const include = file(s, /\.clas\.testclasses\.abap$/);
     const double = /CLASS ltd_access IMPLEMENTATION\.([\s\S]*?)ENDCLASS\./.exec(include)![1];
     expect(method(double, 'call_date_check_plausibility')).toMatch(/CAST zif_\w+_access\( NEW zcl_\w+_access\( \) \)->call_date_check_plausibility\( date = date \)\./);
-    expect(method(double, 'read_vbak')).toContain('No SAP in a test');
+    expect(method(double, 'read_vbak_by_vbeln')).toContain('No SAP in a test');
   });
 
   test('the package tests its own claim: ltc_counterparts asks the counterpart for every listed value in ABAP Unit', () => {

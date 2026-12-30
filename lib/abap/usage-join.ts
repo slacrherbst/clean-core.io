@@ -71,8 +71,10 @@ export function joinUsageWithEvidence(
 
   // Build usage lookup: objectName → UsageRecord
   const usageMap = new Map<string, UsageRecord>();
+  const uncounted = new Set<string>();
   for (const r of usage.records) {
     const key = r.objectName.toUpperCase();
+    if (r.callCount === null) uncounted.add(key);
     const existing = usageMap.get(key);
     if (existing) {
       // Merge: sum call counts, keep latest lastUsed. Two records that both
@@ -88,6 +90,9 @@ export function joinUsageWithEvidence(
       usageMap.set(key, { ...r });
     }
   }
+
+  // A zero beside a record without a count is no measured zero: the unread part may hold every call.
+  for (const [key, record] of usageMap) if (record.callCount === 0 && uncounted.has(key)) record.callCount = null;
 
   // Compute percentile thresholds for bucketing — over the per-object totals
   // the buckets are then read against, not over the raw rows: ten rows of 1 for

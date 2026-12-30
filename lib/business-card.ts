@@ -33,6 +33,8 @@ import type { BusinessRule, BusinessRuleSet } from './abap/business-rule-set';
 import type { ProcessSkeleton } from './abap/process-skeleton';
 import type { ProcessFacts } from './abap/process-facts';
 import {
+  businessTableTerm,
+  wordingEngine,
   conditionToPhrase,
   humaniseField,
   plainContext,
@@ -115,7 +117,8 @@ export function plainWordingFor(source: string, skeleton: ProcessSkeleton, engin
 
   return {
     table: (name) => {
-      const term = TABLE_TERMS_EN[name.toLowerCase()];
+      const engine = wordingEngine(engineVersion);
+      const term = engine ? businessTableTerm(name, { engineVersion: engine }) : TABLE_TERMS_EN[name.toLowerCase()];
       return term ? lcFirst(term.plural) : null;
     },
     ruleSentence: (rule) => {
@@ -387,7 +390,7 @@ export function summaryWithoutTables(inputs: ProgramInputs | null): CardSummary 
       ? `It works with ${joinList(parts)}${list ? `, and ${list}` : ''}.`
       : list
         ? `It ${list}.`
-        : 'Its inputs and calls are not visible in the code either.';
+        : 'The code shows no input, no named function module call, no call of another program and no list output.';
   const technical = [
     inputs.parameters.length > 0 ? `inputs ${inputs.parameters.join(', ')}` : null,
     inputs.functionModules.length > 0 ? `calls ${inputs.functionModules.join(', ')}` : null,

@@ -105,6 +105,8 @@ import { PUBLIC_TARGET_ASSUMPTION, PUBLIC_TARGET_RULE_ASSUMPTION, routeDrivers, 
 import { APP_VERSION } from './version';
 import { engineReads359Apply } from './abap/engine-reads-359-gate';
 import { engineReads380Apply } from './abap/engine-reads-380-gate';
+import { engineReads390Apply } from './abap/engine-reads-390-gate';
+import { reachedFindings } from './abap/reached-findings';
 import { EDITION_CATALOG_KEY } from './assessment-profile';
 import {
   FINGERPRINTED_PLATFORM_NAME as FORMER_NAME,
@@ -678,7 +680,7 @@ export function buildArchitectureContract(args: {
   }
   const chosen: TargetRoute = deviation ? deviation.chosen : recommended;
 
-  const findings = evidence.findings || [];
+  const findings = reachedFindings(evidence.findings || [], args.engineVersion === undefined ? APP_VERSION : args.engineVersion);
   const byKind = (kind: string) => findings.filter((f) => f.kind === kind);
   const modifications = byKind('modification');
   const customWrites = byKind('custom-table-write');
@@ -811,7 +813,10 @@ export function buildArchitectureContract(args: {
       fields.push({
         key: 'persistence',
         label: CONTRACT_FIELD_LABELS.persistence,
-        statement: 'No database write in the assessed source. The target needs no persistence of its own.',
+        // Gated: the statement is part of the contract's digest, and a contract of an earlier engine keeps its words.
+        statement: engineReads390Apply(args.engineVersion === undefined ? APP_VERSION : args.engineVersion)
+          ? 'No database write in the assessed source. Whether the target stores data of its own is a design decision.'
+          : 'No database write in the assessed source. The target needs no persistence of its own.',
         notDeterminedReason: null,
         basis: 'evidence',
         provenance: 'proven',

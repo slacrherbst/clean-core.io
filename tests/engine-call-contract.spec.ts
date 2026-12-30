@@ -165,10 +165,11 @@ test.describe('every runnable example carries its machine form', () => {
 
   test('guards: a refusal names its rule or line and no other rule; a skip is measured by the record count', () => {
     const noReceivers = find('guard-breaks-one', (c) => c.engineCase.trace.lines[0].start === 18);
+    // Engine 3.9.0 reads one refusal more as a rule, BR-002; the case names every rule that must not be the one.
     expect(noReceivers.engineCase.examples[0].call).toEqual({
       op: 'simulate',
       set: [{ field: 'GT_RECEIVERS', to: { special: 'empty' } }],
-      expect: { kind: 'refused', rule: 'L18', field: 'GT_RECEIVERS', notRules: ['BR-001'] },
+      expect: { kind: 'refused', rule: 'L18', field: 'GT_RECEIVERS', notRules: ['BR-001', 'BR-002'] },
       check: { guard: 'G-0018', holds: true, field: 'GT_RECEIVERS' },
     });
     const sender = find('guard-breaks-one', (c) => c.engineCase.trace.lines[0].start === 30);

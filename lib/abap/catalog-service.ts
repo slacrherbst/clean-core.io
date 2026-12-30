@@ -26,12 +26,14 @@ import {
   isNamespacedObject,
   type GradedObject,
   type LevelRuleOptions,
+  isCustomerLockModule,
   type ObjectUse,
   type SapObjectStates,
   type CloudReadinessGrade,
 } from './abcd-classification';
 import { enumerateLevelRule, fingerprintLevelRule } from './level-rule-version';
 import { engineReads358Apply } from './engine-reads-358-gate';
+import { engineReads390Apply } from './engine-reads-390-gate';
 import { APP_VERSION } from '../version';
 import type { PartnerClassificationRef } from './partner-classification';
 
@@ -420,7 +422,11 @@ export interface CatalogLookupOptions {
  * goes live with the release that carries it.
  */
 export function levelRuleFor(engineVersion?: string | null): LevelRuleOptions {
-  return engineReads358Apply(engineVersion ?? APP_VERSION) ? { rule358: true } : {};
+  const version = engineVersion ?? APP_VERSION;
+  return {
+    ...(engineReads358Apply(version) ? { rule358: true } : {}),
+    ...(engineReads390Apply(version) ? { ownLocks: true } : {}),
+  };
 }
 
 function ruleOf(options: CatalogLookupOptions | undefined): LevelRuleOptions {
@@ -481,12 +487,13 @@ export function getSapObjectStates(objectName: string, snapshot?: string, option
   // neither artifact is unknown provenance — claiming either is SAP-internal
   // would be a grade we cannot support.
   const listed = Boolean(release || classification);
+  const own = isCustomerObject(key) || (!listed && Boolean(ruleOf(options).ownLocks) && isCustomerLockModule(key));
   return {
     releaseState: release?.state,
     classificationState: classification?.state,
     hasSuccessor: Boolean(release?.successors?.length || classification?.successors?.length),
-    isSapObject: !isCustomerObject(key) && (listed || !isNamespacedObject(key)),
-    isCustomerObject: isCustomerObject(key),
+    isSapObject: !own && (listed || !isNamespacedObject(key)),
+    isCustomerObject: own,
   };
 }
 

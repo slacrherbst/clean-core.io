@@ -19,18 +19,22 @@ import { APP_VERSION } from '../lib/version';
  * Until engine 3.0.18 this was dataset I/O. Since 03f0ffe6 (E7, behind
  * ENGINE_READS_FROM) OPEN/READ/TRANSFER/DELETE DATASET is a `dataset-io`
  * finding and no longer a coverage gap, so it stopped being an unassessed
- * construct; a macro body still is (`coverage.ts`, gap `macro`).
+ * construct. From 3.9.0 a macro is read where it is used, so its own body is no
+ * gap either; a macro whose definition is not in the source still is
+ * (`coverage.ts`, gap `macro`).
  */
 const UNASSESSED = [
   'REPORT z_macro_use.',
   'DATA: lv_total TYPE i.',
-  'DEFINE add_to_total.',
-  '  lv_total = lv_total + &1.',
-  'END-OF-DEFINITION.',
   'START-OF-SELECTION.',
   '  add_to_total 5.',
   '  add_to_total 7.',
 ].join('\n');
+
+/** The same program with the macro it uses: unassessed until 3.8.0, read completely since. */
+const WITH_MACRO = UNASSESSED.replace('START-OF-SELECTION.', [
+  'DEFINE add_to_total.', '  lv_total = lv_total + &1.', 'END-OF-DEFINITION.', 'START-OF-SELECTION.',
+].join('\n'));
 
 /** Ordinary, fully assessed code with a real finding in it. */
 const ASSESSED = [
@@ -42,8 +46,8 @@ const ASSESSED = [
 /**
  * Ordinary code the engine reads completely and finds nothing in.
  *
- * No `WRITE: /` — classic list output is itself one of the unassessed
- * constructs, which is the point of the whole exercise.
+ * No `WRITE: /` — classic list output is a finding (3.9.0; an unassessed
+ * construct before).
  */
 const CLEAN = [
   'REPORT z_local_only.',
@@ -63,7 +67,14 @@ test('an unassessed construct is reported as unassessed', () => {
   const evidence = buildAbapEvidence(UNASSESSED, 'unassessed.abap');
   expect(evidence.findings.length, 'no detector claims a macro body').toBe(0);
   expect(evidence.coverage.complete, 'and the coverage report says so').toBe(false);
-  expect(evidence.coverage.gaps.length).toBeGreaterThan(0);
+  expect(evidence.coverage.gaps.map((g) => [g.gap, g.count])).toEqual([['macro', 2]]);
+});
+
+test('a macro the source defines: unassessed until 3.8.0, read where it is used from 3.9.0', () => {
+  const before = buildAbapEvidence(WITH_MACRO, 'macro.abap', undefined, undefined, '3.8.0');
+  expect([before.findings.length, before.coverage.complete]).toEqual([0, false]);
+  const now = buildAbapEvidence(WITH_MACRO, 'macro.abap');
+  expect([now.findings.length, now.coverage.complete]).toEqual([0, true]);
 });
 
 test('no findings plus incomplete coverage is not a trivial extension', () => {

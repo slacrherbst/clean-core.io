@@ -293,7 +293,14 @@ async function exerciseTouch(page: Page, cdp: CDPSession, probe: MapProbe, opts:
   const viewport = page.viewportSize()!;
   const top = Math.max(box.y, 0);
   const bottom = Math.min(box.y + box.height, viewport.height);
-  const c = { x: box.x + box.width / 2, y: (top + bottom) / 2 };
+  // Where a finger meets the map: a drawing taller than a phone in landscape runs under the sticky bars.
+  const x = box.x + box.width / 2;
+  const free = await surface.evaluate((el, [cx, from, to]) => {
+    const hit: number[] = [];
+    for (let y = Math.ceil(from) + 2; y < to - 2; y += 4) if (el.contains(document.elementFromPoint(cx, y))) hit.push(y);
+    return hit;
+  }, [x, top, bottom] as const);
+  const c = { x, y: free.length ? free[Math.floor(free.length / 2)] : (top + bottom) / 2 };
 
   // 1. A sideways swipe pans the map, not the page.
   let before = await probe.read();

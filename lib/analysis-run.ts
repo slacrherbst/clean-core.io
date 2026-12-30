@@ -2,6 +2,7 @@ import { getAuth } from '@/lib/firebase';
 import { callGeminiWithReceipt } from '@/lib/gemini';
 import type { ModelReceipt } from '@/lib/model-receipt';
 import { buildAnalysisPrompt } from '@/lib/analysis-prompt';
+import { programFactsOrNull } from '@/lib/program-summary-facts';
 import { buildAbapEvidence } from '@/lib/abap/evidence-model';
 import { findingsWorklist } from '@/lib/findings-worklist';
 import { AnalysisRunCancelled } from './analysis-run-basics';
@@ -196,6 +197,7 @@ export async function runAnalysis(input: AnalysisRunInput): Promise<AnalysisRunR
         evidenceReport,
         routeReport,
         code: legacyCode,
+        programFacts: programFactsOrNull(legacyCode, APP_VERSION),
       });
       const generated = await callGeminiWithReceipt(prompt, PRODUCT_GEMINI_MODEL, true, 'analyze', signal);
       if (aborted(signal)) throw new AnalysisRunCancelled();
@@ -244,9 +246,9 @@ export async function runAnalysis(input: AnalysisRunInput): Promise<AnalysisRunR
   // 3. The signed run. The server recomputes the evidence and signs its own
   //    canonical payload; what goes up is the input, not the verdict.
   move('sign', 'running');
-  const idToken = await getAuth().currentUser?.getIdToken();
   let response: Response;
   try {
+    const idToken = await getAuth().currentUser?.getIdToken();
     response = await fetch('/api/runs/create', {
       method: 'POST',
       headers: {
@@ -292,7 +294,12 @@ export async function runAnalysis(input: AnalysisRunInput): Promise<AnalysisRunR
     throw new Error(errData.error || 'The run could not be recorded.');
   }
 
-  const runResult = await response.json();
+  const runResult = await response.json().catch(() => null);
+  if (typeof runResult?.runId !== 'string') {
+    // The server answered with success, so the run exists; only its answer did not arrive whole.
+    move('sign', 'failed');
+    throw new Error('The run was recorded, but its answer could not be read. Reload the page to see it before you run the analysis again.');
+  }
   move('sign', 'done', `Clean Core Score ${routeReport.cleanCoreScore}`);
 
   return {

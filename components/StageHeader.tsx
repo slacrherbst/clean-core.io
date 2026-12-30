@@ -110,6 +110,7 @@ export type StageHeaderProject = Parameters<typeof familyTitleOf>[0] & {
   userId?: string | null;
   /** The staged code and the hand-over, for the one next step (`lib/next-step-rule.ts`). */
   legacyCode?: unknown;
+  activeRunId?: unknown;
   auditMetadata?: { auditPackExportedAt?: unknown } | null;
 };
 
@@ -230,6 +231,7 @@ export default function StageHeader({
     projectId,
     demo,
     loaded: demo || Boolean(project),
+    runId: typeof project?.activeRunId === 'string' ? project.activeRunId : '',
     hasSource: project ? typeof project.legacyCode === 'string' && project.legacyCode.trim().length > 0 : undefined,
     exportedAt: typeof project?.auditMetadata?.auditPackExportedAt === 'string' ? project.auditMetadata.auditPackExportedAt : null,
   });

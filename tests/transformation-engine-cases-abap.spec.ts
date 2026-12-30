@@ -5,7 +5,7 @@ import { buildRapScaffold } from '../lib/transformation';
 import { abaplintPackageCheck } from '../lib/transformation/abaplint-check';
 import { goldenMasterForScaffold } from '../lib/transformation/golden-master';
 import { SCAFFOLD_VERSION, type Scaffold } from '../lib/transformation/types';
-import { deriveEngineCases } from '../lib/testing-engine-cases';
+import { engineCasesOfFacts } from '../lib/engine-case-provenance';
 import { abapEngineCaseMethods } from '../lib/transformation/abap-engine-cases';
 import { abapTestEvidence, countAbapUnitTests } from '../lib/testing-abap-unit';
 import { fixture, planOf, poDemo } from './helpers/transformation-scaffold';
@@ -28,7 +28,7 @@ const GM_FIXTURE = path.join(__dirname, 'fixtures', 'golden-master', 'three-case
 
 function rap(source: string, options: Parameters<typeof buildRapScaffold>[2] = {}) {
   const { facts, plan } = planOf(source);
-  return { scaffold: buildRapScaffold(plan, facts, options), cases: deriveEngineCases(facts.source, facts.ruleSet.rules).cases };
+  return { scaffold: buildRapScaffold(plan, facts, options), cases: engineCasesOfFacts(facts).cases };
 }
 const include = (s: Scaffold) => s.files.find((f) => f.path.endsWith('.clas.testclasses.abap'))!.content;
 /** The body of one test method of the include. */
@@ -161,7 +161,9 @@ test.describe('(7) the engine cases run in ABAP', () => {
         return [name, `${cases.length - skipped}/${cases.length}`];
       }),
     );
-    expect(counts).toEqual({ 'co-shape': '32/41', 'pp-shape': '26/30', 'sd-shape': '20/25', 'PO demo': '24/27' });
+    // 3.9.0 adds two kinds of case the logic class alone cannot run, each skipped with its reason: the original's branch
+    // at the boundary of a rule, and a failing call nothing checks. Every case that ran before still runs.
+    expect(counts).toEqual({ 'co-shape': '32/41', 'pp-shape': '26/32', 'sd-shape': '20/26', 'PO demo': '24/38' });
   });
 
   test('deterministic: the same source gives the same include', () => {

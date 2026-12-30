@@ -206,7 +206,7 @@ test.describe('a catalogue link is worth at most E1', () => {
     // Measured, not chosen: eleven decisions in the purchase-requisition
     // example, three of them standing in routines that read a table SAP has
     // published a successor for.
-    const po = deriveStandardCoverage(example(PO), { catalog: REAL_CATALOG });
+    const po = deriveStandardCoverage(example(PO), { catalog: REAL_CATALOG }, '3.8.0');
     expect(po.program).toBe('Z_MM_PO_APPROVAL');
     expect(po.counts.capabilities).toBe(11);
     expect(po.counts.byLevel).toEqual({ E0: 8, E1: 3, E2: 0, E3: 0, E4: 0 });
@@ -216,11 +216,25 @@ test.describe('a catalogue link is worth at most E1', () => {
     // rounding three catalogue pointers up into a fit.
     expect(po.counts.notDetermined).toBe(11);
 
-    const legacy = deriveStandardCoverage(example(LEGACY), { catalog: REAL_CATALOG });
+    const legacy = deriveStandardCoverage(example(LEGACY), { catalog: REAL_CATALOG }, '3.8.0');
     expect(legacy.counts.capabilities).toBe(15);
     expect(legacy.counts.byLevel).toEqual({ E0: 11, E1: 4, E2: 0, E3: 0, E4: 0 });
     // Two thresholds on one field are one capability with two rules in it.
     expect(capabilityOf(legacy, 'LV_DAYS_OLD').ruleIds).toEqual(['BR-009', 'BR-010']);
+
+    // 3.9.0 reads more decisions: conditions without a fixed value, and the filters of the reads, which stand on the
+    // table they filter. The budget check of the first example adds two fields up, so its subject stays unnamed.
+    const po390 = deriveStandardCoverage(example(PO), { catalog: REAL_CATALOG });
+    expect(po390.counts.byLevel).toEqual({ E0: 15, E1: 7, E2: 0, E3: 0, E4: 0 });
+    expect([po390.counts.capabilities, po390.counts.withCandidate, po390.counts.notDetermined]).toEqual([22, 7, 22]);
+    expect(po390.unassigned.map((u) => `${u.ruleId} ${u.reason}`)).toEqual(['BR-020 subject-not-derivable']);
+    // In the 1,000-line example the four pointers of before stood on a read of VBAK at L703, which no run comes to.
+    const legacy390 = deriveStandardCoverage(example(LEGACY), { catalog: REAL_CATALOG });
+    expect(legacy390.counts.byLevel).toEqual({ E0: 26, E1: 3, E2: 0, E3: 0, E4: 0 });
+    expect(legacy390.capabilities.filter((c) => c.level === 'E1').map((c) => [c.key, c.candidates.map((x) => x.object)])).toEqual([
+      ['ERDAT', ['VBAK']], ['BUKRS', ['KNA1', 'KNB1']], ['<FS_ITEM>-LABST', ['MARD']],
+    ]);
+    expect(capabilityOf(legacy390, 'LV_DAYS_OLD').ruleIds).toEqual(['BR-009', 'BR-010']);
   });
 });
 
@@ -405,9 +419,16 @@ test.describe('what a capability is built from', () => {
     // There is something to exclude: the program declares nine objects up top.
     expect(new Set(referenced.map((d) => d.table)).size).toBeGreaterThanOrEqual(9);
 
-    const coverage = deriveStandardCoverage(source, { catalog: REAL_CATALOG });
-    for (const key of ['C_DOC_TYPE', 'C_RELEASE_GROUP', 'C_PURCH_ORG']) {
-      const cap = capabilityOf(coverage, key);
+    // Until 3.8.0 the three constants of the example were declarations nothing read. From 3.9.0 each belongs to the read
+    // it filters, so it has the objects of that read; a constant nothing reads still has none.
+    const now = deriveStandardCoverage(source, { catalog: REAL_CATALOG });
+    expect(['C_DOC_TYPE', 'C_RELEASE_GROUP', 'C_PURCH_ORG'].map((key) => capabilityOf(now, key).candidates.map((c) => `${c.object} ${c.anchor}`))).toEqual([
+      ['EKKO L361', 'EKPO L361'], [], ['LFA1 L146', 'LFM1 L153', 'EINA L260', 'EINE L268'],
+    ]);
+    const unread = deriveStandardCoverage(HIT.replace('DATA: gs_eban', "CONSTANTS c_old_type TYPE esart VALUE 'NB'.\nDATA: gs_eban"), { catalog: REAL_CATALOG });
+    const coverage = deriveStandardCoverage(source, { catalog: REAL_CATALOG }, '3.8.0');
+    for (const [from, key] of [[coverage, 'C_DOC_TYPE'], [coverage, 'C_RELEASE_GROUP'], [coverage, 'C_PURCH_ORG'], [unread, 'C_OLD_TYPE']] as const) {
+      const cap = capabilityOf(from, key);
       expect(cap.objects, `${key} was handed the program's declaration block`).toEqual([]);
       expect(cap.candidates, `${key} was handed a candidate it never reads`).toEqual([]);
       expect(cap.level).toBe('E0');
@@ -435,9 +456,12 @@ test.describe('what a capability is built from', () => {
       expect(coverage.counts.capabilities).toBe(0);
     }
     // A program with no decisions in it is the other thing, and says so.
-    const empty = deriveStandardCoverage(example('Z_INVOICE_EXTRACTOR.txt'), { catalog: REAL_CATALOG });
+    const empty = deriveStandardCoverage(example('Z_SALES_ORDER_CREATOR.txt'), { catalog: REAL_CATALOG });
     expect(empty.noSource).toBe(false);
     expect(empty.capabilities).toEqual([]);
+    // Z_INVOICE_EXTRACTOR was such a program until 3.8.0; 3.9.0 reads its filter on the billing date.
+    expect(deriveStandardCoverage(example('Z_INVOICE_EXTRACTOR.txt'), { catalog: REAL_CATALOG }, '3.8.0').capabilities).toEqual([]);
+    expect(deriveStandardCoverage(example('Z_INVOICE_EXTRACTOR.txt'), { catalog: REAL_CATALOG }).capabilities.map((c) => c.key)).toEqual(['H~FKDAT']);
   });
 
   test('the same source and catalogue give the same table', () => {

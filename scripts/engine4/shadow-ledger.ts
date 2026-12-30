@@ -67,6 +67,8 @@ export function runLedgerShadow(corpus: CorpusFile[]): LedgerShadow {
       const ev = buildAbapEvidence(file.source, `${file.name.replace(/[^\w.]/g, '_')}`, 'private', undefined, APP_VERSION);
       complete = ev.coverage.complete;
       for (const f of ev.findings) for (let l = f.lineStart; l <= (f.lineEnd ?? f.lineStart); l++) if (l < judged.length) judged[l] = 1;
+      // From 3.9.0 one construct finding stands for several statements of a routine and names every line of them.
+      for (const f of ev.findings) for (const l of f.lines ?? []) if (l < judged.length) judged[l] = 1;
       for (const u of ev.coverage.unassessed) if (u.line < judged.length) judged[u.line] = 1;
       // Today's skeleton: the last builder before engine 4 draws the map (3.6.0), whatever this release is.
       const sk = buildProcessSkeleton(file.source, { engineVersion: '3.5.8' });

@@ -23,6 +23,7 @@ import { processDocumentationToMarkdown } from '../lib/process-documentation';
 import { processSummaryOf } from '../lib/process-summary';
 import { programFactsBlock } from '../lib/analysis-prompt';
 import { corpusFiles, examplePath } from './helpers/starter-example-files';
+import { since390 } from './helpers/reads-390';
 
 /**
  * "In short" — what a Z program is for, one text model for First insights,
@@ -38,6 +39,8 @@ import { corpusFiles, examplePath } from './helpers/starter-example-files';
 
 const read = (rel: string) => fs.readFileSync(path.join(process.cwd(), rel), 'utf8').replace(/\r\n/g, '\n');
 const DEMO = read('public/starter-examples/Z_MM_PO_APPROVAL.abap');
+/** The line engine 3.9.0 adds to the purpose of a program that works on sales orders. */
+const ORDER_TO_CASH = since390(['Business process: sales and billing (order to cash).'], []);
 const BM028 = read('tests/prozess-benchmark/cases/BM-028/source.abap');
 
 /** A CO-shaped program: selection texts set in INITIALIZATION, four segments fixed in the code, read-only. */
@@ -119,10 +122,17 @@ test.describe('the slots, in order, from engine facts only', () => {
     // Roadmap 3.0.21, "First insights becomes the strongest page" (owner decision 22.10.2026): from that engine the
     // purpose the program's names support stands before the purpose line whenever it exists.
     const current = summaryOf(DEMO).summary;
-    expect(current.lines.map((l) => l.key)).toEqual(['purpose', 'purpose', 'changes', 'reads', 'result', 'trigger', 'rules', 'limits']);
+    expect(current.lines.map((l) => l.key)).toEqual(['purpose', 'purpose', ...since390(['purpose'], []), 'changes', 'reads', 'result', 'trigger', 'rules', 'limits']);
     expect(current.lines[0]).toMatchObject({ aim: true, text: 'Covers the approval of purchase orders and purchase requisitions.' });
     expect(current.lines[0].anchors.length).toBeGreaterThan(0);
-    expect(current.lines.slice(1).map((l) => l.text)).toEqual(summaryOf(DEMO, BEFORE_3021).summary.lines.map((l) => l.text));
+    // Engine 3.9.0 names the business process the program works in, from the SAP data it touches.
+    expect(current.lines.filter((l) => l.area).map((l) => l.text)).toEqual(since390(['Business process: purchasing and supplier invoices (purchase to pay).'], []));
+    // It reads the names of the company's own tables, so they count with the others instead of standing as codes.
+    const own = '5 more tables, tables ZMM_VEND_BLOCK, ZMM_DEPT_HEAD and ZMM_NOTIFY_CFG and a file';
+    const earlier = summaryOf(DEMO, BEFORE_3021).summary.lines.map((l) => l.text);
+    expect(earlier.some((t) => t.includes(own))).toBe(true);
+    expect(current.lines.slice(1).filter((l) => !l.area).map((l) => l.text)).toEqual(earlier.map((t) => t.replace(own, since390('8 more tables and a file', own)).replace(/^12(?= business rules)/, since390('21', '12'))));
+    expect(summaryOf(DEMO, '3.8.0').summary.lines.slice(1).map((l) => l.text)).toEqual(summaryOf(DEMO, BEFORE_3021).summary.lines.map((l) => l.text));
 
     const { summary } = summaryOf(DEMO, BEFORE_3021);
     expect(summary.lines.map((l) => l.key)).toEqual(['purpose', 'changes', 'reads', 'result', 'trigger', 'rules', 'limits']);
@@ -165,6 +175,7 @@ test.describe('the slots, in order, from engine facts only', () => {
     expect(slot(summary, 'purpose')).toEqual([
       'A read-only report on cost centers (CSKS) and cost totals (COSP, COSS), selected by controlling area, fiscal year, period range and plan version.',
       'Four segments are fixed in the code — pools “FAC”, “IT”, “QA” and “ENG” — each with its own driver: “AREA”, “HEAD”, “UNITS” and “HOURS”.',
+      ...since390(['Business process: accounting and controlling (record to report).'], []),
     ]);
     expect(slot(summary, 'changes')).toEqual(['It does not post or change data in SAP.']);
     expect(managementInShort(summary, facts)).toContain('For the decision: it posts and changes nothing in SAP');
@@ -458,6 +469,7 @@ test.describe('a display cockpit whose changes wait for a user (SD review, 12.10
     expect(slot(now.summary, 'purpose')).toEqual([
       'Lists sales orders.',
       'A report on sales orders (VBAK), sales order items (VBAP) and customers (KNA1), selected by creation date, shown as a list or on a screen.',
+      ...ORDER_TO_CASH,
     ]);
     expect(slot(now.summary, 'changes')).toEqual(slot(summary, 'changes'));
     const nowShort = businessInShortText(now.summary, { codes: false });
@@ -498,11 +510,11 @@ ENDFORM.
     // program's names support ("zsd_list") stands first whenever it exists; the reading of the flow is unchanged.
     const onListNow = summaryOf(listCommand);
     expect(onListNow.facts.writes.map((w) => w.onCommand)).toEqual([true]);
-    expect(slot(onListNow.summary, 'purpose')).toEqual(['Lists sales orders.', 'A report on sales orders (VBAK), selected by creation date, shown as a list.']);
+    expect(slot(onListNow.summary, 'purpose')).toEqual(['Lists sales orders.', 'A report on sales orders (VBAK), selected by creation date, shown as a list.', ...ORDER_TO_CASH]);
     expect(slot(onListNow.summary, 'changes')[0]).toBe("On a user's command it can also change sales order items (VBAP) in SAP.");
     const bothNow = summaryOf(bothSource);
     expect(bothNow.facts.writes.map((w) => w.onCommand ?? false)).toEqual([false]);
-    expect(slot(bothNow.summary, 'purpose')).toEqual(['Lists sales orders.', 'Changes sales order items (VBAP) in SAP, reading sales orders (VBAK), selected by creation date.']);
+    expect(slot(bothNow.summary, 'purpose')).toEqual(['Lists sales orders.', 'Changes sales order items (VBAP) in SAP, reading sales orders (VBAK), selected by creation date.', ...ORDER_TO_CASH]);
   });
 
   test('a read table is never named as the source of what the program changes', () => {
@@ -516,7 +528,7 @@ ENDFORM.
     // Roadmap 3.0.21, "First insights becomes the strongest page" (owner decision 22.10.2026): the purpose the
     // program's names support stands first; neither line names a read table as the source of a change.
     const now = slot(summaryOf(changing).summary, 'purpose');
-    expect(now).toEqual(['Lists sales orders.', purpose]);
+    expect(now).toEqual(['Lists sales orders.', purpose, ...ORDER_TO_CASH]);
     for (const line of now) expect(line).not.toMatch(/ from /);
   });
 });
@@ -614,7 +626,7 @@ START-OF-SELECTION.
   DATA(go_app) = NEW lcl_app( ).
   go_app->show( ).
 `;
-    const writesOf = (source: string) => programSummaryFactsOf(source).writes.map((w) => [w.name, w.onCommand ?? false]);
+    const writesOf = (source: string, engineVersion?: string) => programSummaryFactsOf(source, engineVersion ? { engineVersion } : {}).writes.map((w) => [w.name, w.onCommand ?? false]);
     expect(writesOf(src)).toEqual([['VBAP', true]]);
     // Called from the normal flow as well: an ordinary change.
     expect(writesOf(src.replace('  go_app->show( ).\n', '  go_app->show( ).\n  CALL METHOD go_app->block_items.\n'))).toEqual([['VBAP', false]]);
@@ -627,7 +639,12 @@ START-OF-SELECTION.
       `CLASS lcl_other DEFINITION.\n  PUBLIC SECTION.\n    METHODS block_items.\nENDCLASS.\nCLASS lcl_other IMPLEMENTATION.\n  METHOD block_items.\n    UPDATE vbak SET lifsk = '01' WHERE vbeln = '0000000001'.\n  ENDMETHOD.\nENDCLASS.\nSTART-OF-SELECTION.`,
     );
     // Both writes are there, and neither is command-only (QA review of 4117e8ab, 13592bd1786c).
-    expect(writesOf(twin).sort()).toEqual([['VBAK', false], ['VBAP', false]]);
+    expect(writesOf(twin, '3.8.0').sort()).toEqual([['VBAK', false], ['VBAP', false]]);
+    // 3.9.0 reads the class: `me->` is the handler's own object, so VBAP changes on command only, and nothing creates
+    // an object of the other class, so its write is none of the program's. Where something does, the two calls of the same name are not told apart
+    // and neither change is called command-only.
+    expect(writesOf(twin)).toEqual([['VBAP', true]]);
+    expect(writesOf(`${twin}  NEW lcl_other( )->block_items( ).\n`).sort()).toEqual([['VBAK', false], ['VBAP', false]]);
   });
 
   test('Management keeps what a command changes apart from what every run changes (8016d373c55f)', () => {

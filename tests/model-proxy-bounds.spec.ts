@@ -8,11 +8,14 @@ import {
   budgetDay,
   DEFAULT_PLATFORM_MODEL_DAILY_CALLS,
   platformDailyCallCap,
+  platformAccountShare,
+  platformShareMessage,
   reservePlatformModelCall,
   resetPlatformBudgetMemory,
   returnPlatformModelCall,
   type BudgetStore,
 } from '../lib/platform-model-budget';
+import { LEASE_GATE_REPAIR_CALLS, LEASE_MAX_CALLS } from '../lib/transformation/lease';
 import { issueModelReceipt, narrativeDigest, verifyModelReceipt, verifyModelReceiptIssuer } from '../lib/model-receipt';
 import { artefactContentDigest, claimReceiptUse, type ReceiptUseStore } from '../lib/model-receipt-uses';
 
@@ -123,6 +126,21 @@ test.describe('the community key\'s daily budget (SEC-01)', () => {
     expect(leaseAt).toBeGreaterThan(-1);
     expect(at).toBeLessThan(leaseAt);
     expect(at).toBeLessThan(route.indexOf('ai!.models.generateContent({'));
+  });
+
+  test('one account may use a fifth of the day budget, never less than one full generation', () => {
+    expect(platformAccountShare(DEFAULT_PLATFORM_MODEL_DAILY_CALLS)).toBe(400);
+    expect(platformAccountShare(100)).toBe(64);
+    expect(platformAccountShare(10)).toBe(10);
+    // Six generations at the most calls a lease allows fit into it.
+    expect(platformAccountShare(DEFAULT_PLATFORM_MODEL_DAILY_CALLS)).toBeGreaterThanOrEqual(6 * (LEASE_MAX_CALLS + LEASE_GATE_REPAIR_CALLS));
+    expect(platformShareMessage(3600)).toContain('in about 1 hour.');
+    const route = read('app/api/gemini/route.ts');
+    const take = 'await takePlatformShare(decodedToken.uid, decodedToken.admin === true);';
+    const share = route.indexOf(take);
+    expect(share).toBeGreaterThan(-1);
+    expect(share).toBeLessThan(route.indexOf('reservePlatformModelCall(db'));
+    expect(route.split(take)).toHaveLength(3);
   });
 
   test('a call given back is taken off the day it was counted on, not the next one', async () => {

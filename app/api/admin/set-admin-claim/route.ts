@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { verifyAdminRequest, setAdminClaim, assertAdminStepUp } from '@/lib/firebase-admin';
 import { logger, errMessage } from '@/lib/logger';
+import { readBoundedRequestJson, SMALL_REQUEST_BODY_LIMITS } from '@/lib/url-validation';
 import { isFirestoreId } from '@/lib/firestore-id';
 
 /**
@@ -35,7 +36,9 @@ export async function POST(req: Request) {
     );
   }
 
-  const body = await req.json().catch(() => ({}));
+  const read = await readBoundedRequestJson(req, SMALL_REQUEST_BODY_LIMITS);
+  if (read.tooLarge) return NextResponse.json({ error: 'The request is too large.', code: 'too-large' }, { status: 413 });
+  const body = (read.body && typeof read.body === 'object' ? read.body : {}) as Record<string, unknown>;
   const { uid, isAdmin } = body as { uid?: string; isAdmin?: boolean };
 
   if (!uid || typeof uid !== 'string') {

@@ -1026,8 +1026,10 @@ async function main() {
   // 3. The signature.
   if (!manifest.signatureEd25519) {
     console.log(
-      `${c.warn('SKIPPED')}   this pack carries only the HMAC signature, which cannot be checked ` +
-        `without the\n          issuer's secret. Ask the issuing instance: POST /api/export/verify.`,
+      typeof manifest.signature === 'string' && manifest.signature
+        ? `${c.warn('SKIPPED')}   this pack carries only the HMAC signature, which cannot be checked ` +
+            `without the\n          issuer's secret. Ask the issuing instance: POST /api/export/verify.`
+        : `${c.warn('SKIPPED')}   this pack carries no signature. Nothing in it shows who issued it.`,
     );
     console.log(
       c.dim('\n          Packs issued after the Ed25519 key was configured carry a signature\n          this script can check on its own.'),
@@ -1044,7 +1046,8 @@ async function main() {
   } catch (e) {
     console.error(c.bad(`\nCould not obtain a public key: ${shown(e.message, 500)}`));
     console.error(c.dim('This is not a statement about the signature.'));
-    await finish(CANNOT_CHECK, false);
+    // A file or digest that did not match above is established without any key.
+    await finish(contentsOk && hashOk ? CANNOT_CHECK : FAILED, false);
   }
 
   const sigOk = cryptoVerify(

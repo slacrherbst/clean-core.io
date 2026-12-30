@@ -181,6 +181,24 @@ export function isEntityManipulation(text: string): boolean {
 }
 
 /**
+ * A data cluster statement — `EXPORT … TO`, `IMPORT … FROM`, `DELETE FROM` a storage medium — or null for any other.
+ *
+ * `DATABASE dbtab(ar)` is a row of the cluster table dbtab, written past ABAP SQL. `MEMORY ID`, `SHARED MEMORY` and
+ * `SHARED BUFFER` name no table that is written (`table` null): `databaseWriteIn` answers `MEMORY`, `SHARED` or
+ * `DATABASE`, a table nobody has. `INTERNAL TABLE` and `DATA BUFFER` likewise.
+ */
+export function clusterAccessIn(text: string): { table: string | null; access: 'read' | 'write' } | null {
+  const bare = maskLiterals(text).trim();
+  const verb = /^(EXPORT|IMPORT|DELETE)\b/i.exec(bare)?.[1].toUpperCase();
+  if (!verb) return null;
+  const medium = verb === 'DELETE'
+    ? /^DELETE\s+FROM\s+(?:(DATABASE)\s+([\w/]+)\s*\(|MEMORY\s+ID\b|SHARED\s+(?:MEMORY|BUFFER)\s)/i.exec(bare)
+    : new RegExp(`\\b${verb === 'EXPORT' ? 'TO' : 'FROM'}\\s+(?:(DATABASE)\\s+([\\w/]+)\\s*\\(|MEMORY\\b|SHARED\\s+(?:MEMORY|BUFFER)\\s|INTERNAL\\s+TABLE\\s|DATA\\s+BUFFER\\s)`, 'i').exec(bare);
+  if (!medium) return null;
+  return { table: medium[2]?.toUpperCase() ?? null, access: verb === 'IMPORT' ? 'read' : 'write' };
+}
+
+/**
  * `DELETE DATASET file` — deletes a file on the application server.
  *
  * Same keyword, no table: `databaseWriteIn` answers `DATASET`, a table nobody

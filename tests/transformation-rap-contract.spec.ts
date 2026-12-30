@@ -106,7 +106,7 @@ test.describe('every guard runs in the logic path', () => {
   test('the constant safety gate and the internal invariant are engine-written at the entry, with the original\'s text', () => {
     expect(logic).toMatch(/METHOD probe_live_sources\.\n\s+" G-0141 L141: the original's check, at the entry\.\n\s+IF when_g0141\( \) = abap_true\.\n\s+RAISE EXCEPTION NEW zcx_fx_contract_refusal\( guard = 'G-0141' text = 'Live adapter deliberately disabled' \)\./);
     expect(logic).toContain('rv_holds = xsdbool( gc_live_probe <> \'X\' ).');
-    expect(logic).toMatch(/METHOD round_ratio\.\n\s+" G-0090 L90: the original's check, at the entry\.\n\s+IF when_g0090\( iv_den = iv_den \) = abap_true\./);
+    expect(logic).toMatch(/METHOD round_ratio\.\n\s+" G-0090 BR-006 L90: the original's check, at the entry\.\n\s+IF when_g0090\( iv_den = iv_den \) = abap_true\./);
   });
 
   test('a check on a computed value or inside a loop is called by the body where the original checks, never at the entry', () => {

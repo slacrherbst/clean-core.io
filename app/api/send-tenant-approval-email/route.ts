@@ -58,8 +58,9 @@ export async function POST(request: NextRequest) {
     let email: string | null = null;
     try {
       email = (await (await getAdminAuth()).getUser(uid)).email ?? null;
-    } catch {
-      email = null;
+    } catch (lookupErr: unknown) {
+      // Only "no such user" is a 404; an Auth outage is answered as a 500 below.
+      if ((lookupErr as { code?: string })?.code !== 'auth/user-not-found') throw lookupErr;
     }
     if (!email) {
       return NextResponse.json({ error: 'No account with a sign-in address under that uid.' }, { status: 404 });
@@ -74,6 +75,8 @@ export async function POST(request: NextRequest) {
     // `email` stays raw for the envelope; the markup gets the escaped copy.
     const emailHtml = wrapEmailDocument(buildTenantApprovalEmail({ name, recipient: escapeHtml(email) }));
 
+    // Whether the delivery record exists: without it no bounce of this mail reaches the console.
+    let recorded = true;
     const resendApiKey = process.env.RESEND_API_KEY;
     if (resendApiKey) {
       console.log(`[Email] Sending tenant approval email...`);
@@ -113,9 +116,16 @@ export async function POST(request: NextRequest) {
       const sent = await resendRes.json().catch(() => ({} as any));
       console.log(`[Email] Sent tenant approval. id=${sent?.id ?? 'unknown'}`);
       if (sent?.id) {
-        await recordEmailSent(sent.id, email, emailSubject, 'tenant approval', uid).catch((err) =>
-          console.error('[Email] Could not record sent event:', err),
+        recorded = await recordEmailSent(sent.id, email, emailSubject, 'tenant approval', uid).then(
+          () => true,
+          (err) => {
+            console.error('[Email] Could not record sent event:', err);
+            return false;
+          },
         );
+      } else {
+        recorded = false;
+        console.error('[Email] Resend accepted the tenant approval mail without a message id; its delivery cannot be followed.');
       }
     } else if (mockMailAllowed()) {
       // Offline/local development: the console log *is* the delivery channel.
@@ -134,7 +144,7 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    return NextResponse.json({ success: true, to: email });
+    return NextResponse.json({ success: true, to: email, recorded });
   } catch (error) {
     console.error('Error in send-tenant-approval-email API:', error);
     return NextResponse.json({ error: 'Internal Server Error' }, { status: 500 });

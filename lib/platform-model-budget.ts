@@ -49,6 +49,27 @@ export function platformDailyCallCap(env: Record<string, string | undefined> = p
   return n >= 1 && n <= MAX_CONFIGURABLE_DAILY_CALLS ? n : DEFAULT_PLATFORM_MODEL_DAILY_CALLS;
 }
 
+/**
+ * One account's share of the cap in any 24 hours (release 3.9.0): a fifth, 400 calls of the default 2,000 — six
+ * generations at the most calls a lease allows (64), or ten a day (the lease route's daily number) at 40 calls each,
+ * where the whole product made 94 platform calls in 14 days. Never less than one full generation. Counted by the
+ * pseudonymised window every other account limit uses (`assertRateLimit`); own keys and administrators are not counted.
+ */
+export function platformAccountShare(cap: number = platformDailyCallCap()): number {
+  return Math.min(cap, Math.max(64, Math.floor(cap / 5)));
+}
+
+export const PLATFORM_SHARE_WINDOW_MS = 24 * 60 * 60 * 1000;
+export const PLATFORM_SHARE_CODE = 'platform-model-share-used';
+
+export function platformShareMessage(retryAfterSeconds: number): string {
+  const hours = Math.max(1, Math.ceil(retryAfterSeconds / 3600));
+  return (
+    `This account has used its share of the community model key for 24 hours (${PLATFORM_SHARE_CODE}). ` +
+    `The next call is possible in about ${hours} hour${hours === 1 ? '' : 's'}. An own model key in Settings is not affected.`
+  );
+}
+
 /** The UTC day a call is counted on, `YYYY-MM-DD`. */
 export function budgetDay(now: Date): string {
   return now.toISOString().slice(0, 10);

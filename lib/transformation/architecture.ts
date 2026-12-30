@@ -39,7 +39,7 @@ export function programArchitecture(facts: ArchitectureFacts): ProgramArchitectu
   const g = facts.graph;
   if (engineReads3021Apply(engine) && facts.source !== undefined && facts.statements && g.functionModules && g.transactions && g.forms && g.unreachable && g.reachabilityCertain !== undefined) {
     const graph = { ...g, functionModules: g.functionModules, transactions: g.transactions, forms: g.forms, unreachable: g.unreachable, reachabilityCertain: g.reachabilityCertain };
-    return reachableWrites({ source: facts.source, statements: facts.statements, graph }).length > 0 ? 'writing' : 'read-only';
+    return reachableWrites({ source: facts.source, statements: facts.statements, graph, engineVersion: engine }).length > 0 ? 'writing' : 'read-only';
   }
   return g.databaseWrites.length > 0 ? 'writing' : 'read-only';
 }

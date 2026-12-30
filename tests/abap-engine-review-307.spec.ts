@@ -67,7 +67,14 @@ START-OF-SELECTION.
       const bdc = routeExtensibility(buildAbapEvidence(batchInput, 'zbdc.abap', deployment), deployment, ON_STACK_CONSTRUCTS_FROM);
       expect(bdc.recommendedRoute, deployment).toMatch(/In-App/);
       expect(bdc.rationale, deployment).toContain('The BDC screen automation (1×');
-      expect(nav.cleanCoreScore, deployment).toBeGreaterThan(bdc.cleanCoreScore);
+      expect(bdc.cleanCoreScore, deployment).toBe(90);
+      // 3.9.0: the parameter and SET PARAMETER ID of the example are statements ABAP Cloud does not have (5 + 1). The
+      // navigation itself still costs the classic-screen points: 95 without them, and under 3.8.0 with them.
+      expect(nav.cleanCoreScore, deployment).toBe(89);
+      const scoreOf = (source: string, engine: string) => routeExtensibility(
+        buildAbapEvidence(source, 'znav.abap', deployment, undefined, engine), deployment, engine).cleanCoreScore;
+      expect(scoreOf(navigation, 'v3.8.0'), deployment).toBe(95);
+      expect(scoreOf(navigation.split('\n').filter((l) => !/PARAMETER/.test(l)).join('\n'), APP_VERSION), deployment).toBe(95);
     }
   });
 
@@ -278,7 +285,9 @@ AT USER-COMMAND.
   });
 
   test('three function codes are three rules, each tied to its own step', () => {
-    const rules = deriveBusinessRules(list).rules.filter((r) => r.label.startsWith('CASE r_ucomm'));
+    // 3.9.0: which button was pressed is how the program is operated, not a rule; the map keeps the decision (above).
+    expect(deriveBusinessRules(list).rules.filter((r) => r.label.includes('r_ucomm'))).toEqual([]);
+    const rules = deriveBusinessRules(list, '3.8.0').rules.filter((r) => r.label.startsWith('CASE r_ucomm'));
     expect(rules.map((r) => r.label)).toEqual(["CASE r_ucomm: '&IC1'", "CASE r_ucomm: 'DONE'", "CASE r_ucomm: 'DATE'"]);
     expect(rules.map((r) => r.processElements.filter((e) => e.relation === 'branch').map((e) => e.label)))
       .toEqual([['ME23N'], ['MARK_DONE'], ['CHANGE_DATE']]);
@@ -319,9 +328,12 @@ ${arm2}
       // A constant that is only a row's value is no rule of its own (3.0.7
       // follow-up): `c_rot VALUE '1'` was read out as a case "handled
       // separately". The table holds it, and its row names it — so it counts
-      // as used, never as a declaration nothing reads.
-      ruleIds: [],
+      // as used, never as a declaration nothing reads. From 3.9.0 the two
+      // conditions of the chain are rules, although they name no fixed number,
+      // numbered after the three constants; until 3.8.0 the table had none.
+      ruleIds: ['BR-004', 'BR-005'],
     }]);
+    expect(deriveBusinessRules(lights(), '3.8.0').decisionTables?.[0].ruleIds).toEqual([]);
     expect(set.decisionTables?.[0].rows.map((r) => r.constant)).toEqual(['c_rot', 'c_gelb', 'c_gruen']);
     expect(set.rules.map((r) => r.label).filter((l) => /^c_(rot|gelb|gruen)\b/.test(l))).toEqual([]);
     expect(set.rules.some((r) => r.withoutProcessElement?.reason === 'declaration-only')).toBe(false);
@@ -337,17 +349,24 @@ ${arm2}
     expect(red?.sentences.map((s) => s.key)).toContain('decision-value');
     expect(red?.sentences.find((s) => s.key === 'decision-value')?.text)
       .toBe('gs_row-ampel is set to c_rot where gs_row-eindt < sy-datum AND gs_row-offen > 0 holds (decision table DT-001).');
-    expect(set.decisionTables?.[0].ruleIds).toEqual([red?.id]);
+    expect(red?.id).toBe('BR-001');
+    // 3.9.0: and the two conditions of the chain, each a rule of its own.
+    expect(set.decisionTables?.[0].ruleIds).toEqual(['BR-001', 'BR-004', 'BR-005']);
+    expect(deriveBusinessRules(source, '3.8.0').decisionTables?.[0].ruleIds).toEqual(['BR-001']);
   });
 
   test('the numbers of the other rules do not move when a table value stops being a rule', () => {
     // A confirmation is stored against `BR-nnn` (`lib/rules-editor.ts`): the
     // dropped constants leave their numbers unused rather than hand them on.
-    const set = deriveBusinessRules(`${lights()}  IF gs_row-menge > 500.
+    const source = `${lights()}  IF gs_row-menge > 500.
     WRITE / 'big'.
   ENDIF.
-`);
-    expect(set.rules.map((r) => r.id)).toEqual(['BR-004']);
+`;
+    expect(deriveBusinessRules(source, '3.8.0').rules.map((r) => `${r.id} ${r.label}`)).toEqual(['BR-004 gs_row-menge > 500']);
+    // 3.9.0 adds the two conditions of the chain behind it: BR-004 stays the rule it was.
+    expect(deriveBusinessRules(source).rules.map((r) => `${r.id} ${r.label}`)).toEqual([
+      'BR-004 gs_row-menge > 500', 'BR-005 gs_row-eindt < sy-datum AND gs_row-offen > 0', 'BR-006 gs_row-eindt < sy-datum + 7',
+    ]);
   });
 
   test('the skeleton keeps the gateway and names the field it decides', () => {
@@ -362,9 +381,13 @@ ${arm2}
       expect(deriveBusinessRules(source).decisionTables, arm2).toBeUndefined();
       const gateway = buildProcessSkeleton(source).nodes.find((n) => n.kind === 'gateway');
       expect(gateway?.detail?.decisionTable, arm2).toBeUndefined();
-      // And the constants nobody tests or assigns as a table value stay declaration-only.
-      expect(deriveBusinessRules(source).rules.find((r) => r.label === "c_rot VALUE '1'")?.withoutProcessElement?.reason)
+      // And until 3.8.0 the constants nobody tests or assigns as a table value are declaration-only.
+      expect(deriveBusinessRules(source, '3.8.0').rules.find((r) => r.label === "c_rot VALUE '1'")?.withoutProcessElement?.reason)
         .toBe('declaration-only');
+      // From 3.9.0 each is said in the rule of the condition it is written under, and gives no rule of its own.
+      const rules = deriveBusinessRules(source).rules;
+      expect(rules.map((r) => r.label), arm2).toEqual(['gs_row-eindt < sy-datum AND gs_row-offen > 0', 'gs_row-eindt < sy-datum + 7']);
+      expect(rules[0].text, arm2).toContain("gs_row-ampel takes its value from c_rot ('1').");
     }
   });
 

@@ -67,6 +67,10 @@ together with the diagnostics of both layers.
   3. A macro defined earlier in the source, or passed in from another include of the upload.
   4. Otherwise `Unknown`. The diagnostic applies to that one statement only, and its neighbours are not
      affected.
+- **The verdict table** (`statement-verdicts.ts`, on the product path from engine 3.9.0) answers every kind once:
+  allowed in ABAP for Cloud Development, replaced, blocks, runtime risk, or to check in ATC. It is a `Record` over
+  `StatementKind`, so a new row above does not compile until it has a verdict. What needs a statement's surroundings
+  stands in `runtime-risks.ts` (over L2, L4 and L5).
 - Each row also carries the block columns that L2 will use: `opens`, `closes`, `middle`, `candidate` (a
   `SELECT` loop is a block only if `ENDSELECT` closes it) and `event`. The rows for
   `CLASS … DEFINITION LOCAL FRIENDS`, `… DEFERRED`, `… LOAD` and `INTERFACE … LOAD` have no `opens`, so none

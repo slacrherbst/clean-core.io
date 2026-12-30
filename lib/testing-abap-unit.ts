@@ -389,7 +389,8 @@ export const ACCESS_PARAM = 'io_access';
 export function accessSeamOf(packageSources: ReadonlyArray<{ path?: string; content: string }>): AccessSeam | null {
   const hasDouble = packageSources.some((f) => new RegExp(`^\\s*CLASS\\s+${ACCESS_DOUBLE}\\s+DEFINITION\\b`, 'im').test(f.content));
   if (!hasDouble) return null;
-  const decls = abapDeclarations(packageSources.filter((f) => !f.path || !/\.testclasses\.abap$/i.test(f.path)));
+  // Global classes only: a local class of the behavior pool (the save buffer of scaffold version 26) is no class a test can name.
+  const decls = abapDeclarations(packageSources.filter((f) => !f.path || !/\.(?:testclasses|locals_\w+)\.abap$/i.test(f.path)));
   const logicClasses = [...decls.values()].filter((d) => d.kind === 'class' && d.methods.get('constructor')?.params.has(ACCESS_PARAM)).map((d) => d.name);
   if (logicClasses.length === 0) return null;
   const interfaces = new Set(

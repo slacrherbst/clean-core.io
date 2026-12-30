@@ -199,6 +199,9 @@ function rowsByObject(rows: readonly ItFindingRow[]): Map<string, ItFindingRow[]
   return out;
 }
 
+/** Findings that say no more of a called module than that it is called. */
+const CALL_FINDINGS: ReadonlySet<string> = new Set(['classic-api', 'unreleased-api', 'commit-work']);
+
 function itemFor(
   a: PublicCloudFitAssignment,
   rows: readonly ItFindingRow[],
@@ -218,7 +221,9 @@ function itemFor(
     ?? call?.lines[0] ?? null;
   // A classic-api finding (engine 3.0.18) is the call itself, said as a
   // finding: it leaves the object a call, as it was before the engine named it.
-  const asCall = call !== undefined && rows.every((r) => r.kind === 'classic-api');
+  // So are the findings of engine 3.9.0 on a module that is not released and on
+  // BAPI_TRANSACTION_COMMIT and _ROLLBACK.
+  const asCall = call !== undefined && rows.every((r) => CALL_FINDINGS.has(r.kind));
 
   let why: string;
   let provenance: ProvenanceValue = 'imported';

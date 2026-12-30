@@ -1668,7 +1668,7 @@ class ModelBuilder {
           storeId,
           table,
           band,
-          name: this.labels ? storeDisplayName(table) : undefined,
+          name: this.labels ? this.labels.store?.(table) ?? storeDisplayName(table) : undefined,
         };
         refs.set(key, ref);
         container.storeRefs.push(ref);

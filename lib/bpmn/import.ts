@@ -400,8 +400,19 @@ export async function importBpmn(text: string, ist: { xml: string; revision: num
     if (twin.type !== 'bpmn:SequenceFlow' || !twin.source || !twin.target) continue;
     istIncoming.set(twin.target, [...(istIncoming.get(twin.target) ?? []), twin.source]);
   }
-  const fileIncoming = (element: ModdleElement): string[] => all
-    .filter((f) => f.$type === 'bpmn:SequenceFlow' && f.targetRef === element)
+  const flowsByTarget = new Map<unknown, ModdleElement[]>();
+  const flowsBySource = new Map<unknown, ModdleElement[]>();
+  const listed = (index: Map<unknown, ModdleElement[]>, end: unknown, flow: ModdleElement) => {
+    const flows = index.get(end);
+    if (flows) flows.push(flow);
+    else index.set(end, [flow]);
+  };
+  for (const f of all) {
+    if (f.$type !== 'bpmn:SequenceFlow') continue;
+    listed(flowsByTarget, f.targetRef, f);
+    listed(flowsBySource, f.sourceRef, f);
+  }
+  const fileIncoming = (element: ModdleElement): string[] => (flowsByTarget.get(element) ?? [])
     .map((f) => idOf(f.sourceRef))
     .filter((id): id is string => !!id);
   // And where it leads — for elements nothing enters: two start events of one
@@ -412,8 +423,7 @@ export async function importBpmn(text: string, ist: { xml: string; revision: num
     if (twin.type !== 'bpmn:SequenceFlow' || !twin.source || !twin.target) continue;
     istOutgoing.set(twin.source, [...(istOutgoing.get(twin.source) ?? []), twin.target]);
   }
-  const fileOutgoing = (element: ModdleElement): string[] => all
-    .filter((f) => f.$type === 'bpmn:SequenceFlow' && f.sourceRef === element)
+  const fileOutgoing = (element: ModdleElement): string[] => (flowsBySource.get(element) ?? [])
     .map((f) => idOf(f.targetRef))
     .filter((id): id is string => !!id);
   type Pass = 'global' | 'scoped' | 'neighbour' | 'successor';

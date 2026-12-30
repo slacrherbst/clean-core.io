@@ -523,6 +523,21 @@ const TRIVIAL: readonly RegExp[] = [
   /^Records from \S+ are selected\.?$/i,
 ];
 
+/** 3.9.0: the same sentences in the words of the business language library (`business-statement-words.ts`). */
+const TRIVIAL_IN_WORDS: readonly RegExp[] = [
+  /\b(?:is|are) set to /i,
+  /^[^,:]+ is (?:set|cleared)\.?$/i,
+  /^An entry is added\b/i,
+  /^A matching entry is looked up\b/i,
+  /^(?:The step|A step|One after another)[^:]*? runs?(?:;[^.]*)?\.?$/i,
+  /^The work area (?:contains|holds) /i,
+  /^The (?:\w+ )?(?:message|warning) is shown\.?$/i,
+  /^The changes are saved\.?$/i,
+  /^The report uses a further part /i,
+  /^[^,]+ are selected\.?$/i,
+  /\bunexplained\b|does not describe|\bcompany-specific data\b|\bthe (?:value|indicator) "/i,
+];
+
 export function isTrivialStatement(text: string): boolean {
   return TRIVIAL.some((pattern) => pattern.test(text.trim()));
 }
@@ -540,8 +555,8 @@ export function isTechnicalSentence(text: string): boolean {
 }
 
 /** Business-part filter: neither trivial nor written in variables. */
-export function isBusinessStatement(text: string): boolean {
-  return !isTrivialStatement(text) && !isTechnicalSentence(text);
+export function isBusinessStatement(text: string, inWords = false): boolean {
+  return !isTrivialStatement(text) && !isTechnicalSentence(text) && !(inWords && TRIVIAL_IN_WORDS.some((pattern) => pattern.test(text.trim())));
 }
 
 /** One spelling for comparing two sentences. */

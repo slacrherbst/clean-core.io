@@ -98,21 +98,9 @@ import StageFooter from '@/components/StageFooter';
 import { coverageCaveat } from '@/lib/abap/coverage';
 import AnalysisAnswer from '@/components/analyze/AnalysisAnswer';
 import ProgramInShort from '@/components/workspace/ProgramInShort';
-import { programSummaryFactsOf } from '@/lib/program-summary-facts';
+import { programFactsOrNull, programSummaryFactsOf } from '@/lib/program-summary-facts';
 import { businessInShort, programSummary } from '@/lib/program-summary-text';
 import { authorClaimOf, purposeProposalOf } from '@/lib/program-summary-check';
-
-/**
- * The engine's facts about what the program is for, or null when they cannot be read — the prompt then goes without
- * them. `engineVersion`: the engine of the run being made.
- */
-function programFactsOrNull(code: string, engineVersion: string | null) {
-  try {
-    return programSummaryFactsOf(code, { engineVersion });
-  } catch {
-    return null;
-  }
-}
 import { openSourceLine } from '@/components/analyze/EvidenceFindingsTable';
 import AnalyzeIt from '@/components/analyze/AnalyzeIt';
 import PublicCloudFitPanel from '@/components/workspace/PublicCloudFitPanel';
@@ -372,8 +360,8 @@ function AnalyzeScorePage() {
   // here, in the browser, from the same source the evidence engine reads;
   // the panel only paints. lib/abap/review-tasks.ts imports no catalog.
   const reviewTasks = useMemo(
-    () => deriveReviewTasks(project?.legacyCode || legacyCode || '', { usage: (usageReport || project?.usageReport) ?? undefined }),
-    [project?.legacyCode, legacyCode, usageReport, project?.usageReport],
+    () => deriveReviewTasks(project?.legacyCode || legacyCode || '', { usage: (usageReport || project?.usageReport) ?? undefined, engineVersion: engineVersionOfProject(project) }),
+    [project, legacyCode, usageReport],
   );
   // Declarations SAP would not activate as written (a LENGTH or DECIMALS that is no number and no constant the
   // source defines): said with their lines, never repaired.
@@ -767,15 +755,6 @@ function AnalyzeScorePage() {
         const encoder = new TextEncoder();
         const hashBuffer = await crypto.subtle.digest('SHA-256', encoder.encode(codeToAnalyze));
         const hashHex = Array.from(new Uint8Array(hashBuffer)).map(b => b.toString(16).padStart(2, '0')).join('');
-
-        const detectObjectType = (code: string): string => {
-          if (/^\s*CLASS\s+/im.test(code)) return 'Class';
-          if (/^\s*INTERFACE\s+/im.test(code)) return 'Interface';
-          if (/^\s*FUNCTION\s+/im.test(code)) return 'Function Module';
-          if (/^\s*REPORT\s+/im.test(code)) return 'Report';
-          if (/^\s*FORM\s+/im.test(code)) return 'Form Routine';
-          return 'ABAP Source';
-        };
 
         setLoadingMessage('Signing the run...');
         const idToken = await getAuth().currentUser?.getIdToken();

@@ -456,3 +456,18 @@ test('a Unicode Path field in a local header that names another file fails the p
   expect(out).toContain('NOT verified');
   expect(code).toBe(1);
 });
+
+test('a pack that carries no signature is said to carry none, not an HMAC the issuer could check', async () => {
+  const { code, out } = run([await buildPack({})]);
+  expect(out).toContain('this pack carries no signature');
+  expect(out).not.toContain('carries only the HMAC signature');
+  expect(code).not.toBe(0);
+});
+
+test('a pack whose contents do not match fails, also when no public key can be read', async () => {
+  const kp = keyPair();
+  const pack = await buildPack({ signWith: kp.privateKey, extra: { '99-addendum.md': 'added later' } });
+  const { code, out } = run([pack, '--key', 'http://127.0.0.1:9/keys.json']);
+  expect(out).toContain('Could not obtain a public key');
+  expect(code).toBe(1);
+});

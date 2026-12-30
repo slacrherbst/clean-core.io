@@ -1,8 +1,9 @@
-import { readCallGraph, type CallGraphReport } from '@/lib/abap/call-graph';
-import { readTableDependencies, type TableDependencyReport } from '@/lib/abap/table-dependencies';
+import type { CallGraphReport } from '@/lib/abap/call-graph';
+import type { TableDependencyReport } from '@/lib/abap/table-dependencies';
 import { buildProcessSkeleton, type ProcessSkeleton } from '@/lib/abap/process-skeleton';
 import { deriveBusinessRules, type BusinessRuleSet } from '@/lib/abap/business-rule-set';
-import { businessCallWord, businessTableTerm, humaniseField, plainContext, type PlainContext } from '@/lib/abap/plain-language';
+import { businessCallWord, businessTableTerm, humaniseField, plainContext, wordingEngine, type PlainContext } from '@/lib/abap/plain-language';
+import { processAreaOf } from '@/lib/business-language/areas';
 import { FUNCTION_TERMS_EN, TABLE_TERMS_EN, TRANSACTION_TERMS_EN } from '@/lib/abap/plain-glossary';
 import { capabilityFactsOf } from '@/lib/documentation-facts';
 import { capabilityPresence } from '@/lib/documentation-capabilities';
@@ -17,6 +18,10 @@ import { emptyCustomerTexts, isCustomerTexts, type CustomerTexts } from '@/lib/a
 import { engineReads3020Apply } from '@/lib/abap/engine-reads-3020-gate';
 import { engineReads3021Apply } from '@/lib/abap/engine-reads-3021-gate';
 import { engineReads310Apply } from '@/lib/abap/engine-reads-310-gate';
+import { engineReads390Apply } from '@/lib/abap/engine-reads-390-gate';
+import { sourceForEngine } from '@/lib/abap/input-hygiene';
+import { reachedSource, readReachability } from '@/lib/abap/reachability';
+import { callsOfRun, tablesOfRun } from '@/lib/abap/run-reading';
 import { reachableWrites } from '@/lib/abap/reachable-writes';
 import { APP_VERSION } from '@/lib/version';
 import { headerRuleRange } from '@/lib/abap/header-rules';
@@ -194,6 +199,15 @@ function fixedListsOf(calls: CallGraphReport, ctx: PlainContext): SummaryFixedLi
     });
   }
   return out.sort((a, b) => a.lineStart - b.lineStart);
+}
+
+/** 3.9.0: the change a call makes in business words; a call that only opens or fills a batch input session is none of its own. */
+function wordedChanges(changes: ReturnType<typeof reachedChangesOf>, engineVersion: string | null): ReturnType<typeof reachedChangesOf> {
+  if (!wordingEngine(engineVersion)) return changes;
+  return {
+    ...changes,
+    unworded: changes.unworded.map((u) => ({ ...u, word: /^BDC_/.test(u.object) ? null : businessCallWord(u.object, u.kind === 'batch-input' ? 'transaction' : 'function', { engineVersion }) })),
+  };
 }
 
 function sentenceWordOf(name: string, kind: 'function' | 'transaction' | 'bapi', engineVersion?: string | null): string | null {
@@ -538,9 +552,17 @@ function customerWordsOf(texts: CustomerTexts, tables: readonly string[], select
   return { ...emptyCustomerTexts(), tables: pick(texts.tables, tables), selections: pick(texts.selections, selections) };
 }
 
+/** 3.9.0 (ADR-151): the business process of the program by the tables it reads and changes. */
+function areaFacts(reads: readonly SummaryObject[], writes: readonly SummaryObject[]): Pick<ProgramSummaryFacts, 'area'> {
+  const area = processAreaOf(reads.map((o) => o.name), writes.map((o) => o.name));
+  if (!area) return {};
+  const lines = [...writes, ...reads].filter((o) => area.tables.includes(o.name.toUpperCase())).map((o) => o.line);
+  return { area: { id: area.id, name: area.name, lines: [...new Set(lines)].slice(0, 3) } };
+}
+
 /** 3.1.0 (H8): the program's shape, when the constructs give it one. */
-function shapeFacts(text: string): Pick<ProgramSummaryFacts, 'shape'> {
-  const shape = readProgramShape(text);
+function shapeFacts(text: string, engineVersion?: string | null): Pick<ProgramSummaryFacts, 'shape'> {
+  const shape = readProgramShape(text, engineVersion);
   return shape ? { shape: { text: shape.text, lines: shape.lines, kind: shape.kind } } : {};
 }
 
@@ -577,10 +599,10 @@ function headerRuleFacts(ruleSet: Pick<BusinessRuleSet, 'headerRules'> | null): 
  * call, `MODIFY ENTITIES` (`reachableWrites`) — and the reports it starts (`SUBMIT`), outside lines a constant gate
  * locks away. Table writes are left to the capability reading, which words them.
  */
-function reachedChangesOf(text: string, calls: CallGraphReport): { unworded: NonNullable<ProgramSummaryFacts['changes']['unworded']>; submits: Array<{ name: string; line: number }> } {
+function reachedChangesOf(text: string, calls: CallGraphReport, engineVersion: string | null): { unworded: NonNullable<ProgramSummaryFacts['changes']['unworded']>; submits: Array<{ name: string; line: number }> } {
   try {
     const statements = readStatements(text);
-    const unworded = reachableWrites({ source: text, statements, graph: calls })
+    const unworded = reachableWrites({ source: text, statements, graph: calls, engineVersion })
       .filter((w): w is typeof w & { kind: 'batch-input' | 'posting-call' | 'entity-modify' } => w.kind !== 'table-write')
       .map((w) => ({ kind: w.kind, object: w.object, line: w.lineStart }));
     const gates = readConstantGates(text, { engineReads: true });
@@ -598,11 +620,13 @@ export function programSummaryFactsOf(source: string, readers: ProgramSummaryRea
   const text = String(source ?? '').replace(/\r\n?/g, '\n');
   const texts310 = engineReads310Apply(readers.engineVersion === undefined ? APP_VERSION : readers.engineVersion) && isCustomerTexts(readers.customerTexts) ? readers.customerTexts : null;
   // 3.1.0 (H5b): with customer texts the context is read for the engine (the selection texts name the inputs).
-  const ctx = texts310 ? plainContext(text, { engineVersion: readers.engineVersion, customerTexts: texts310 }) : plainContext(text);
-  const calls = readers.calls ?? readCallGraph(text);
-  const tables = readers.tables ?? readTableDependencies(text);
-  const skeleton = readers.skeleton ?? buildProcessSkeleton(text, { engineVersion: readers.engineVersion });
   const engineVersion = readers.engineVersion === undefined ? APP_VERSION : readers.engineVersion;
+  const calls = readers.calls ?? callsOfRun(text, engineVersion);
+  const tables = readers.tables ?? tablesOfRun(text, engineVersion);
+  const skeleton = readers.skeleton ?? buildProcessSkeleton(text, { engineVersion: readers.engineVersion });
+  // From 3.9.0 the summary is written from the code a run reaches (`reachability.ts`); before, from the text as it is.
+  const runText = reachedSource(text, engineVersion);
+  const ctx = texts310 ? plainContext(runText, { engineVersion: readers.engineVersion, customerTexts: texts310 }) : plainContext(runText, { engineVersion: wordingEngine(readers.engineVersion) });
   const reads3020 = engineReads3020Apply(engineVersion);
   const reads3021 = engineReads3021Apply(engineVersion);
   let ruleSet: Pick<BusinessRuleSet, 'rules' | 'program' | 'demoCases' | 'headerRules'> | null = readers.ruleSet ?? null;
@@ -613,9 +637,9 @@ export function programSummaryFactsOf(source: string, readers: ProgramSummaryRea
       ruleSet = null;
     }
   }
-  const capability = capabilityFactsOf(text, skeleton, { calls, tables });
+  const capability = capabilityFactsOf(runText, skeleton, { calls, tables });
   const presence = capabilityPresence(capability);
-  const changesOf310 = engineReads310Apply(engineVersion) ? reachedChangesOf(text, calls) : null;
+  const changesOf310 = engineReads310Apply(engineVersion) ? wordedChanges(reachedChangesOf(runText, calls, engineVersion), engineVersion) : null;
 
   const head = /^\s*(REPORT|PROGRAM|FUNCTION-POOL|CLASS-POOL|FUNCTION|CLASS)\s+([\w/]+)/im.exec(text);
   const keyword = head?.[1].toUpperCase() ?? null;
@@ -628,20 +652,32 @@ export function programSummaryFactsOf(source: string, readers: ProgramSummaryRea
         : ctx.selections.size > 0 ? 'report' : 'unknown';
   const program = ruleSet?.program ?? (head ? head[2].toUpperCase() : null);
 
-  const command = commandOnlyReader(text, calls);
+  const command = commandOnlyReader(runText, calls);
   // Roadmap 3.0.13 (SD review CR-A1/D01): a read behind a constant gate no run
   // passes is not something the program reads; it is named apart, with the gate.
   // Read as this engine reads it (3.0.18): the summary takes no engine version.
   const gates = readConstantGates(text, { engineReads: true });
   const reads310 = engineReads310Apply(engineVersion);
   const v310 = reads310 ? engineVersion : undefined;
-  const allReads = capability.reads.map((r) => objectOf(r.name, r.line, v310, texts310));
-  const lockedRead = (o: { line: number }) => gates.unreachable.length > 0 && isUnreachableLine(gates, o.line);
+  const reads390 = engineReads390Apply(engineVersion);
+  const readNames = new Set(capability.reads.map((r) => r.name));
+  // From 3.9.0 the reads above are the reached ones; the locked ones are read apart, a FORM a gate locks included.
+  const lockedOnly = reads390 && gates.unreachable.length > 0
+    ? capabilityFactsOf(text, skeleton, { calls, tables: tablesOfRun(text, engineVersion, { unreachedToo: true }) }).reads.filter((r) => !readNames.has(r.name))
+    : [];
+  const unreachedAt = reads390 ? readReachability(sourceForEngine(text, engineVersion)).at : null;
+  /** The line a gate locks for the code on `line`: itself, or the only call of its FORM. */
+  const lockedAt = (line: number): number => {
+    const why = unreachedAt?.(line);
+    return why?.kind === 'routine' && why.lockedLine ? why.lockedLine : line;
+  };
+  const allReads = [...capability.reads, ...lockedOnly].map((r) => objectOf(r.name, r.line, v310, texts310));
+  const lockedRead = (o: { line: number }) => gates.unreachable.length > 0 && isUnreachableLine(gates, lockedAt(o.line));
   const reads = allReads.filter((o) => !lockedRead(o));
   const lockedReads = allReads.filter(lockedRead);
   // The gate behind the first locked read; without one, a gate that always stops its routine.
   const lockingGate = lockedReads.length
-    ? gates.gates[gates.unreachable.find((r) => lockedReads[0].line >= r.lineStart && lockedReads[0].line <= r.lineEnd)!.gate]
+    ? gates.gates[gates.unreachable.find((r) => lockedAt(lockedReads[0].line) >= r.lineStart && lockedAt(lockedReads[0].line) <= r.lineEnd)!.gate]
     : gates.gates.find((g) => g.always && g.stop && !g.enclosed && g.routineKind !== 'event') ?? null;
   // A write that runs only on a user's command is marked (SD review, 12.10.2026).
   // A table written anywhere in the normal flow is not command-only, whichever write came first.
@@ -758,13 +794,15 @@ export function programSummaryFactsOf(source: string, readers: ProgramSummaryRea
           },
         }
       : {}),
+    // 3.9.0 — the business process its SAP tables belong to, present only from that engine and only when one is clear.
+    ...(wordingEngine(engineVersion) ? { worded: true as const, ...areaFacts(reads, writes) } : {}),
     ...demoFacts(text, ruleSet, readers.engineVersion),
     // Roadmap 3.0.20 — present only from that engine, so earlier facts stay what they were.
-    ...(reads3020 ? purposeFacts(text, calls, actions, reads3021, reads310) : {}),
+    ...(reads3020 ? purposeFacts(runText, calls, actions, reads3021, reads310) : {}),
     // Roadmap 3.0.21 — the purpose the names support stands whenever it exists; present only from that engine.
     ...(reads3021 ? { purposeAlways: true as const } : {}),
     // 3.1.0 (H8) — present only from that engine and only for a program of one of the shapes `readProgramShape` knows.
-    ...(reads310 ? shapeFacts(text) : {}),
+    ...(reads310 ? shapeFacts(runText, engineVersion) : {}),
     // 3.1.0 (AB-15a) — the status workflow, present only from that engine and only where the code holds one.
     ...(reads310 ? workflowFacts(text) : {}),
     // 3.1.0 (H5b) — the customer's words the facts use, so each line that says one carries its provenance.
@@ -772,4 +810,16 @@ export function programSummaryFactsOf(source: string, readers: ProgramSummaryRea
     ...headerRuleFacts(ruleSet),
     authority: [...new Set(calls.authorityChecks.map((a) => a.object).filter((o): o is string => !!o).map((o) => o.toUpperCase()))],
   };
+}
+
+/**
+ * The engine's facts about what the program is for, or null when they cannot be read — the prompt then goes without
+ * them. `engineVersion`: the engine of the run being made.
+ */
+export function programFactsOrNull(code: string, engineVersion: string | null): ProgramSummaryFacts | null {
+  try {
+    return programSummaryFactsOf(code, { engineVersion });
+  } catch {
+    return null;
+  }
 }

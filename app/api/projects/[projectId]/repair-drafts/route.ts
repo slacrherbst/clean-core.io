@@ -10,6 +10,7 @@ import {
 import { assertRateLimit } from '@/lib/rate-limit';
 import { adoptRepairDraft, proposeRepairDraft } from '@/lib/repair-draft-store';
 import { isFirestoreId } from '@/lib/firestore-id';
+import { logger, errMessage } from '@/lib/logger';
 import { readBoundedJson, ResponseLimitError } from '@/lib/url-validation';
 
 // A draft is one Firestore document (at most 1 MiB), so a body twice that size
@@ -145,8 +146,9 @@ export async function POST(
     }
 
     return NextResponse.json({ error: "action must be 'propose' or 'adopt'.", code: 'unknown-action' }, { status: 400 });
-  } catch {
-    // A fixed message: an internal error's text can carry server detail.
+  } catch (err: unknown) {
+    // A fixed message: an internal error's text can carry server detail, so it goes to the log.
+    logger.error('repair draft request failed', { route: 'api/projects/repair-drafts', error: errMessage(err) });
     return NextResponse.json({ error: 'The repair draft could not be processed.' }, { status: 500 });
   }
 }

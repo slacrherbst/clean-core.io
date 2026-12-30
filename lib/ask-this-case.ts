@@ -46,7 +46,7 @@
 
 import { rulesForElement, type BusinessRule, type BusinessRuleSet } from './abap/business-rule-set';
 import type { ProcessSkeleton, SkeletonEdge, SkeletonNode } from './abap/process-skeleton';
-import { plainLabels } from './abap/plain-language';
+import { plainLabels, wordingEngine } from './abap/plain-language';
 import { plainWordingFor } from './business-card';
 import { anchorLabel } from './first-look';
 
@@ -156,6 +156,8 @@ export function preAnsweredQuestion(
    * code's alone, as before.
    */
   source?: string,
+  /** The engine of the run the case belongs to; its wording (`wordingEngine`). */
+  engineVersion?: string | null,
 ): PreAnswered {
   const gateways = skeleton.nodes.filter((n) => n.kind === 'gateway');
 
@@ -167,8 +169,8 @@ export function preAnsweredQuestion(
     };
   }
 
-  const labels = source !== undefined ? plainLabels(skeleton, source) : null;
-  const wording = source !== undefined ? plainWordingFor(source, skeleton) : null;
+  const labels = source !== undefined ? plainLabels(skeleton, source, { engineVersion: wordingEngine(engineVersion) }) : null;
+  const wording = source !== undefined ? plainWordingFor(source, skeleton, wordingEngine(engineVersion)) : null;
   const endsSomewhere = (g: SkeletonNode) => outgoing(skeleton, g).some((e) => endsFlow(skeleton, e));
 
   const chosen =
@@ -219,7 +221,7 @@ export function preAnsweredQuestion(
 const NEUTRAL = /^(condition met|which case applies)\??$/i;
 /** Words of the code a business reader cannot follow. */
 const TECHNICAL = /sy-subrc|abap_(true|false)|<>|\b[a-z]{2}_[a-z0-9_]+\b/i;
-const STOP_PREFIX = /^(stop|stopped|rejected)\s*:\s*/i;
+const STOP_PREFIX = /^(stop|stopped|ends early|rejected)\s*:\s*/i;
 
 const isPlain = (text: string): boolean => text.length > 0 && !NEUTRAL.test(text) && !TECHNICAL.test(text);
 
@@ -242,7 +244,9 @@ function businessChoice(
   let bestScore = -1;
   for (const g of gateways) {
     if (!isPlain(labels.nodes.get(g.id)?.trim() ?? '')) continue;
-    const rules = rulesForElement(ruleSet, g.id);
+    // Only a value somebody set makes a question: from 3.9.0 "status given" and "price above 0" are rules too, and no
+    // reader asks about them before the 5 % tolerance.
+    const rules = rulesForElement(ruleSet, g.id).filter((r) => r.parameters.length === 0 || r.parameters.some((p) => p.values.length > 0));
     const score =
       (rules.some((r) => wording?.rulePhrase(r)) ? 8 : 0) +
       (rules.some((r) => r.type === 'control') ? 4 : 0) +

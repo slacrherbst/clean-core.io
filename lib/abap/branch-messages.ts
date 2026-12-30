@@ -1,7 +1,7 @@
 import { maskLiterals, readStatements, type AbapStatement } from './statement-reader';
 import { readBlocks, type Block, type BlockStructure } from './block-structure';
 import { FIELD_TERMS_EN, TABLE_TERMS_EN } from './plain-glossary';
-import { plainContext, type PlainContext } from './plain-language';
+import { plainContext, wordingEngine, type PlainContext } from './plain-language';
 
 /**
  * A check in the program's own words — roadmap 3.0.21, owner decision
@@ -38,7 +38,7 @@ export interface BranchReading {
   dictionaryTyped: ReadonlyMap<string, string>;
 }
 
-export function branchReadingOf(source: string): BranchReading {
+export function branchReadingOf(source: string, engineVersion?: string | null): BranchReading {
   const statements = readStatements(source);
   const dictionaryTyped = new Map<string, string>();
   for (const s of statements) {
@@ -49,7 +49,7 @@ export function branchReadingOf(source: string): BranchReading {
       if (!dictionaryTyped.has(name)) dictionaryTyped.set(name, m[2].toLowerCase());
     }
   }
-  return { statements, structure: readBlocks(statements), ctx: plainContext(source), dictionaryTyped };
+  return { statements, structure: readBlocks(statements), ctx: plainContext(source, { engineVersion: wordingEngine(engineVersion) }), dictionaryTyped };
 }
 
 export interface DecisionArm {

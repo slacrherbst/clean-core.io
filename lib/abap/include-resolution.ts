@@ -305,6 +305,29 @@ export function joinIncludeSources(
   return { source, used, missing: expanded.missing, repeated: expanded.repeated, unreferenced };
 }
 
+/**
+ * The sources that belong to other programs only: a further program of the upload names them, directly or through
+ * another include, and the main program does not. One project analyses one program, so they stay out with their
+ * program. A source nobody names stays in.
+ */
+export function ownedByOthers(main: IncludeSource, others: readonly IncludeSource[], byName: ReadonlyMap<string, IncludeSource>): Set<string> {
+  const reached = (starts: readonly IncludeSource[]): Set<string> => {
+    const out = new Set<string>();
+    const open = [...starts];
+    for (let s = open.pop(); s; s = open.pop()) {
+      for (const name of includesNamed(s.text)) {
+        const next = byName.get(name);
+        if (!next || out.has(name)) continue;
+        out.add(name);
+        open.push(next);
+      }
+    }
+    return out;
+  };
+  const own = reached([main]);
+  return new Set([...reached(others)].filter((name) => name !== main.object && !own.has(name)));
+}
+
 /* ------------------------------------------------- one call for a batch */
 
 const MAIN_ROLES: readonly IncludeSourceRole[] = ['program', 'function-group', 'class', 'interface'];
@@ -371,8 +394,10 @@ export function resolveIncludes(
       duplicates, cycles: [], repeated: [], activatable: true, anchors: readIncludeAnchors(''),
     };
   }
-  const otherPrograms = headed.filter((s) => s !== chosen).map((s) => s.object);
-  const rest = all.filter((s) => !otherPrograms.includes(s.object));
+  const others = headed.filter((s) => s !== chosen);
+  const otherPrograms = others.map((s) => s.object);
+  const foreign = ownedByOthers(chosen, others, byName);
+  const rest = all.filter((s) => !others.includes(s) && !foreign.has(s.object));
   const joined = joinIncludeSources(chosen, byName, rest);
   const cycles = includeCycles(byName);
   return {

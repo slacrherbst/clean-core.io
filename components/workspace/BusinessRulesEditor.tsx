@@ -52,6 +52,7 @@ import RuleDecisionFlow from './RuleDecisionFlow';
 import DecisionTables from '@/components/documentation/DecisionTables';
 import { decisionTableViews } from '@/lib/decision-tables';
 import { engineVersionOfProject } from '@/lib/run-engine-version';
+import { wordingEngine } from '@/lib/abap/plain-language';
 import {
   wt,
   rulesAnsweredOf,
@@ -443,8 +444,8 @@ export default function BusinessRulesEditor({
   const view = outcome?.ok ? outcome.view : null;
 
   const rules = useMemo(
-    () => (reading ? editorRules(reading.ruleSet, plainWordingFor(source, reading.skeleton)) : []),
-    [reading, source],
+    () => (reading ? editorRules(reading.ruleSet, plainWordingFor(source, reading.skeleton, wordingEngine(engineVersionOfProject(project)))) : []),
+    [reading, source, project],
   );
   const entries = useMemo(() => ruleEntries(view), [view]);
   // Roadmap 3.0.7: classifications that only set one field, each one business rule task with its table.

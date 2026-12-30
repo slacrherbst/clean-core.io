@@ -6,7 +6,8 @@
  */
 
 import type { CodeInventoryItem, DataCouplingEntry } from '@/lib/types';
-import { readTableDependencies, type DependencyRoute } from './table-dependencies';
+import { tablesOfRun } from './run-reading';
+import { type DependencyRoute } from './table-dependencies';
 import { maskComments, maskNonCode } from './statement-reader';
 import { isSideBySideRoute } from '../sap-naming';
 import { successorInContext } from './sap-api-catalog';
@@ -15,6 +16,7 @@ import { guidelineChecksApply } from './guideline-checks-gate';
 import { precisionFixesApply } from './precision-fixes-gate';
 import { readClaimsApply } from './read-claims-gate';
 import { engineReads359Apply } from './engine-reads-359-gate';
+import { engineReads390Apply } from './engine-reads-390-gate';
 import { isCustomerObject, isNamespacedObject } from './abcd-classification';
 
 // Well-known SAP standard tables and their recommended API/CDS replacements
@@ -51,7 +53,7 @@ const STANDARD_TABLE_MAP: Record<string, string> = {
 /**
  * Extract ABAP object inventory from source code.
  */
-export function extractCodeInventory(code: string): CodeInventoryItem[] {
+export function extractCodeInventory(code: string, engineVersion: string | null = APP_VERSION): CodeInventoryItem[] {
   const items: CodeInventoryItem[] = [];
   const lines = code.split(/\r?\n/);
 
@@ -125,7 +127,11 @@ export function extractCodeInventory(code: string): CodeInventoryItem[] {
     }
 
     // INTERFACE ... DEFINITION
-    const ifaceMatch = trimmed.match(/^INTERFACE\s+([\w/]+)\s+/);
+    // From 3.9.0 the name may end its statement (`INTERFACE zif_x.`), and a declaration that only announces one
+    // (`… DEFERRED`, `… LOAD`) defines none.
+    const ifaceMatch = trimmed.match(engineReads390Apply(engineVersion)
+      ? /^INTERFACE\s+([\w/]+)(?:\s*\.|\s+(?!DEFERRED\b|LOAD\b)|\s*$)/
+      : /^INTERFACE\s+([\w/]+)\s+/);
     if (ifaceMatch && !seen.has(ifaceMatch[1])) {
       seen.add(ifaceMatch[1]);
       items.push({
@@ -209,12 +215,15 @@ export function extractDataCoupling(
     possibleWriteOf: Set<string>;
     routes: Set<DependencyRoute>;
     programs: Set<string>;
+    /** Named in a database schema that is not SAP's (`TableDependency.schema`). */
+    foreign: boolean;
     lineNumbers: number[];
     snippets: string[];
   }
 
   const statsMap = new Map<string, TableStats>();
-  const dependencies = readTableDependencies(code).dependencies;
+  // From 3.9.0 (`ENGINE_READS_390_FROM`): the accesses a run makes (`run-reading.ts`); before, those the source names.
+  const dependencies = tablesOfRun(code, engine).dependencies;
   // The tables this program reads or writes, for successors that depend on context (AUFK).
   const tablesHere = new Set(
     dependencies.filter((d) => d.access !== 'reference' && !d.possibleTargetOf).map((d) => d.table),
@@ -236,6 +245,7 @@ export function extractDataCoupling(
         possibleWriteOf: new Set(),
         routes: new Set(),
         programs: new Set(),
+        foreign: false,
         lineNumbers: [],
         snippets: [],
       };
@@ -254,6 +264,7 @@ export function extractDataCoupling(
       else if (dependency.access === 'read') stats.knownReads++;
     }
     stats.routes.add(dependency.route);
+    if (dependency.schema) stats.foreign = true;
     if (dependency.program) stats.programs.add(dependency.program);
     if (!stats.lineNumbers.includes(dependency.line)) {
       stats.lineNumbers.push(dependency.line);
@@ -300,7 +311,8 @@ export function extractDataCoupling(
      * `catalog-service.ts` carries four megabytes of generated JSON.
      */
     const isNamespaced = /^\/[^/]+\//.test(tableName);
-    const isStandard = !isCustom && !isNamespaced;
+    // From 3.9.0 a table native SQL names in a database schema that is not SAP's is no SAP table either.
+    const isStandard = !isCustom && !isNamespaced && !stats.foreign;
     const hasReplacement = STANDARD_TABLE_MAP[tableName] !== undefined;
     const referenceOnly = !hasRead && !hasWrite;
 

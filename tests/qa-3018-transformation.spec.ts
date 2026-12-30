@@ -163,8 +163,8 @@ test.describe('the lease route (66c30464de2d, ed340b18f2a6, f1814e661cb6, 91bc3f
   });
 
   test('a charge confirmation that finds no open lease is a failure, not a lease', () => {
-    const confirm = src.slice(src.indexOf('const paid = await confirmLeaseCharge('));
-    expect(confirm).toMatch(/^const paid = await confirmLeaseCharge\([^;]*;\s*if \(!paid \|\| paid\.status !== 'open'\) \{\s*return NextResponse\.json\(\s*\{[^}]*code: LEASE_CODES\.closed \},\s*\{ status: 409 \},/);
+    const confirm = src.slice(src.indexOf('paid = await confirmLeaseCharge('));
+    expect(confirm).toMatch(/^paid = await confirmLeaseCharge\([^;]*;\s*\} catch \(confirmErr: unknown\) \{[\s\S]*?throw confirmErr;\s*\}[^{]*?if \(!paid \|\| paid\.status !== 'open'\) \{\s*return NextResponse\.json\(\s*\{[^}]*code: LEASE_CODES\.closed \},\s*\{ status: 409 \},/);
     expect(src).toContain('leaseView(paid), reused: false');
     expect(src).not.toContain('paid ?? outcome.lease');
   });

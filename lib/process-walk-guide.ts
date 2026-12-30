@@ -45,10 +45,12 @@ import {
   plainContext,
   ruleConditionText,
   type PlainContext,
+  wordingEngine,
 } from './abap/plain-language';
 import { tableTerm } from './abap/business-glossary';
 import { attachTo, buildBusinessStatements } from './abap/business-statement';
 import { sourceForEngine } from './abap/input-hygiene';
+import { reachedSource } from './abap/reachability';
 import { isDecisionTag, type ProcessMapElement, type ProcessMapModel } from './process-map';
 
 export interface WalkRange {
@@ -218,10 +220,10 @@ interface Reading {
   internal: (name: string) => boolean;
 }
 
-function readingOf(source: string): Reading {
+function readingOf(source: string, engineVersion?: string | null): Reading {
   const statements = readStatements(source);
   const structure = readBlocks(statements);
-  const ctx = plainContext(source);
+  const ctx = plainContext(source, { engineVersion: wordingEngine(engineVersion) });
   const routines = new Map<string, { open: number; close: number }>();
   for (let i = 0; i < statements.length; i += 1) {
     const m = /^(?:FORM|METHOD|FUNCTION)\s+([\w/~]+)/i.exec(statements[i].text);
@@ -825,14 +827,14 @@ function phaseOf(element: ProcessMapElement, byId: Map<string, ProcessMapElement
  */
 export function buildWalkGuide(source: string, model: ProcessMapModel, order: readonly string[], engineVersion?: string | null): WalkGuide {
   // The source as the map's engine read it (3.4.0 input hygiene); left out, as given.
-  if (engineVersion !== undefined) source = sourceForEngine(source, engineVersion);
-  const r = readingOf(source);
+  if (engineVersion !== undefined) source = reachedSource(sourceForEngine(source, engineVersion), engineVersion);
+  const r = readingOf(source, engineVersion);
   const byId = new Map(model.elements.map((e) => [e.id, e]));
   let engine = new Map<string, { text: string; anchors: WalkRange[] }>();
   try {
     const attached = attachTo(
       model.elements.map((e) => ({ id: e.id, anchor: e.anchor })),
-      buildBusinessStatements(source),
+      wordingEngine(engineVersion) ? buildBusinessStatements(source, { engineVersion }) : buildBusinessStatements(source),
     );
     engine = new Map([...attached].map(([id, s]) => [id, { text: s.text, anchors: s.anchors.map((a) => ({ lineStart: a.lineStart, lineEnd: a.lineEnd })) }]));
   } catch {

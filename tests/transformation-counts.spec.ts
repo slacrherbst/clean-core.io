@@ -26,7 +26,8 @@ SELECT SINGLE * FROM vbak INTO ls_order WHERE kunnr = ls_order-kunnr.
 
 test('the seeded project counts findings as Analyze does and names the places in the code', async ({ page }) => {
   test.setTimeout(300_000);
-  const evidence = buildAbapEvidence(SOURCE, 'main.abap', 'private');
+  // The seeded run names no engine: the page reads it as an earlier one.
+  const evidence = buildAbapEvidence(SOURCE, 'main.abap', 'private', undefined, null);
   const findings = findingRows(evidence.findings).length;
   const places = evidence.findings.length;
   expect(places, 'the fixture repeats a pattern, so the units differ').toBeGreaterThan(findings);
@@ -78,20 +79,27 @@ test('the demo counts its distinct findings wherever it counts findings, never i
   // calls of SAP_WAPI_CREATE_EVENT and BAPI_PO_CREATE1, classic APIs not released for ABAP Cloud, two classic-api
   // findings, each with target routes. 24 and 23 since v3.4.0: the class gap (ER-03, owner decision 22.11.2026)
   // makes the use of CL_MM_INTERNAL one `unreleased-class` finding for the whole file, with target routes.
-  const DEMO_DISTINCT_FINDINGS = 24;
-  const DEMO_FINDINGS_WITH_TARGET = 23;
+  // 31 and 28 since v3.9.0: engine 5 names seven more kinds of place that need a decision — the table read and changed
+  // without a lock, the function chosen at run time (both to be looked at, without a target route), the unlisted
+  // CONVERT_TO_LOCAL_CURRENCY, BAPI_TRANSACTION_COMMIT, MESSAGE, WRITE and the selection screen.
+  const DEMO_DISTINCT_FINDINGS = 31;
+  const DEMO_FINDINGS_WITH_TARGET = 28;
   expect(distinctFindings, 'the demo was regenerated: re-derive the pinned counts below').toBe(DEMO_DISTINCT_FINDINGS);
   const demo = buildDemoProject();
   const rows = findingRows(demo.analyze.findings);
   expect(rows).toHaveLength(DEMO_DISTINCT_FINDINGS);
   expect(rows.filter((r) => (r.finding.targetOptions ?? []).length > 0)).toHaveLength(DEMO_FINDINGS_WITH_TARGET);
   const reviewTasks = rows.filter((r) => (r.finding.targetOptions ?? []).length === 0).map((r) => r.finding.title);
-  expect(reviewTasks).toEqual([expect.stringMatching(/^Security review: CALL TRANSACTION ME21N without WITH or WITHOUT AUTHORITY-CHECK/)]);
+  expect(reviewTasks).toEqual([
+    'Table is read and changed without a lock (EBAN)',
+    'Called function module is chosen at run time',
+    expect.stringMatching(/^Security review: CALL TRANSACTION ME21N without WITH or WITHOUT AUTHORITY-CHECK/),
+  ]);
   const withTarget = DEMO_FINDINGS_WITH_TARGET;
   await page.goto('/demo/transformation', { waitUntil: 'domcontentloaded' });
   await expect(page.locator('[data-transformation-object-page]')).toBeVisible({ timeout: 120_000 });
-  // One number for the findings on the page (journey review 26.11.2026, Q2): the answer card's "of its 24 findings";
-  // the lead no longer counts the 23 with a target route beside it.
+  // One number for the findings on the page (journey review 26.11.2026, Q2): the answer card's "of its 31 findings";
+  // the lead no longer counts the 28 with a target route beside it.
   await expect(page.getByText(`of its ${DEMO_DISTINCT_FINDINGS} findings`).first()).toBeVisible();
   await expect(page.locator('body')).not.toContainText(`${withTarget} findings with a target route`);
   await expect(page.locator('body')).not.toContainText(`${places} findings`);

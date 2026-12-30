@@ -153,6 +153,8 @@ export interface CoverageOptions {
    * stands in another routine is a `dynamic-target` gap. The engine passes true from that version.
    */
   scopedConstants?: boolean;
+  /** From 3.9.0 (`ENGINE_READS_390_FROM`): a dynamic target the source closes is named (`readTableDependencies`, `builtNames`). */
+  builtNames?: boolean;
   /**
    * From engine 3.5.5 (`ENGINE_READS_355_FROM`): the `local-function-call` gap names what is assessed — the RFC form
    * and a local call of a module SAP's files list (`answerCall`) — and says this call is in neither group. The engine
@@ -167,6 +169,20 @@ export interface CoverageOptions {
    * `answerCall` knows it, a `local-function-call` gap where not.
    */
   resolvedCalls?: ReadonlyMap<number, string>;
+  /**
+   * From engine 3.9.0 (`ENGINE_READS_390_FROM`): what the statement inventory (`construct-findings.ts`) answered and
+   * what it left open. With it list output is a finding, a macro is read where it is used, and a call is open only
+   * when nothing names what it reaches. The engine passes it from that version; every other caller, and a run of an
+   * earlier engine, keeps the gaps.
+   */
+  constructs?: {
+    /** Macros that call what their caller passes in, upper-cased: a use of one stays open. */
+    openMacros: ReadonlySet<string>;
+    /** Statements whose first word no table knows. */
+    openStatements: ReadonlyArray<{ word: string; line: number }>;
+    /** Is this function module read in the source, or named by a finding on SAP's word? */
+    answersModule: (name: string) => boolean;
+  };
 }
 
 interface Rule {
@@ -195,6 +211,9 @@ interface Context {
   macroUsesNamed: boolean;
   /** Whether the 3.5.5 sentence of the local call applies (`CoverageOptions.localCallSentence355`). */
   localCallSentence355: boolean;
+  /** `CoverageOptions.constructs`, and the function module this statement calls by name. */
+  constructs: CoverageOptions['constructs'];
+  module: string | null;
 }
 
 const RULES: Rule[] = [
@@ -231,7 +250,9 @@ const RULES: Rule[] = [
     // From 3.5.5 (`ENGINE_READS_355_FROM`): the sentence above stopped being true in 3.0.6, when the catalog began
     // answering a local call of a module SAP's files list; an earlier run keeps the sentence it signed.
     whyAt: (_s, at) =>
-      at.localCallSentence355
+      at.constructs && at.module
+        ? `The source of function module ${at.module} is not part of this upload and SAP's files do not list it: what it reads, writes or calls is not known here. An analysis of the program uploaded together with the function module reads it.`
+        : at.localCallSentence355
         ? 'A call with DESTINATION is assessed as an RFC, and a local call of a function module SAP\'s published files list is answered with SAP\'s state for it. This call is in neither group, so whether a released API replaces it is unknown.'
         : 'Only CALL FUNCTION with DESTINATION is assessed, as an RFC. A local call — a BAPI among them — is not looked at, so whether a released API replaces it is unknown.',
     // A quoted name and no DESTINATION anywhere in the statement.
@@ -241,7 +262,9 @@ const RULES: Rule[] = [
     gap: 'dynamic-invocation',
     label: 'Dynamic call or field access',
     why: 'The target is computed at runtime, so static analysis cannot name what is reached. The call may resolve to something the engine would otherwise flag.',
-    test: (s) =>
+    test: (s, at) =>
+      // From 3.9.0 a class named at run time too: `CREATE OBJECT o TYPE (name)` runs a constructor nobody can name here.
+      (!!at.constructs && /^CREATE\s+OBJECT\s+[^\s(]+\s+TYPE\s*\(/.test(s)) ||
       // CALL FUNCTION <variable> — a name that is not a literal
       /^CALL\s+FUNCTION\s+(?!')/.test(s) ||
       // A dynamic method name stands in parentheses, and the parenthesis is not
@@ -263,7 +286,8 @@ const RULES: Rule[] = [
     label: 'Classic list output',
     why: 'WRITE list processing does not exist in ABAP for Cloud Development, but no detector scores it — the classic UI detectors cover dynpro and classic ALV only. Recorded as unassessed rather than scored, because turning it into a finding would re-grade existing analyses.',
     // `WRITE x TO y` is string formatting, not list output, so it is excluded.
-    test: (s) => /^WRITE\b/.test(s) && !/\bTO\b/.test(s),
+    // From 3.9.0 the list is a finding (`classic-statement`).
+    test: (s, at) => !at.constructs && /^WRITE\b/.test(s) && !/\bTO\b/.test(s),
   },
   {
     gap: 'dynamic-target',
@@ -279,8 +303,11 @@ const RULES: Rule[] = [
     label: 'Macro not expanded',
     why: 'This statement uses a macro. This engine does not expand macros, so the statements the macro stands for are read where it is defined, not here where they run.',
     whyAt: (_s, at) =>
-      `This statement uses the macro ${at.macroUse!.name}, defined at line ${at.macroUse!.definedAt}. This engine does not expand macros, so the statements it stands for are read once where it is defined, not here where they run, and with its placeholders &1 to &9 unfilled.`,
-    test: (_s, at) => at.macroUse !== null,
+      at.constructs
+        ? `The macro ${at.macroUse!.name}, defined at line ${at.macroUse!.definedAt}, calls what is passed to it here, so its definition does not say what runs.`
+        : `This statement uses the macro ${at.macroUse!.name}, defined at line ${at.macroUse!.definedAt}. This engine does not expand macros, so the statements it stands for are read once where it is defined, not here where they run, and with its placeholders &1 to &9 unfilled.`,
+    // From 3.9.0 the statements of a macro are read where it is used; open is only one that calls a placeholder.
+    test: (_s, at) => at.macroUse !== null && (!at.constructs || at.constructs.openMacros.has(at.macroUse.name)),
   },
   {
     gap: 'macro',
@@ -290,7 +317,7 @@ const RULES: Rule[] = [
       at.macroUsesNamed
         ? 'This engine does not expand macros. The statements inside this definition are read once, where they are written, with the placeholders &1 to &9 unfilled — never at the lines that use the macro, each of which is listed on its own.'
         : 'Macro bodies are expanded by the compiler, not by this engine, so any statement written inside one is invisible to every detector.',
-    test: (s) => /^DEFINE\s+\w/.test(s),
+    test: (s, at) => !at.constructs && /^DEFINE\s+\w/.test(s),
   },
   {
     gap: 'generated-code',
@@ -363,7 +390,7 @@ export function assessCoverage(code: string, options: CoverageOptions = {}): Cov
   const unassessed: UnassessedConstruct[] = [];
   const answered: CatalogAnsweredCall[] = [];
   const cut = { multiLineTemplates: options.multiLineTemplates === true };
-  const unresolved = new Set(readTableDependencies(code, { ...cut, scopedConstants: options.scopedConstants === true }).unresolved.map((target) => target.statement));
+  const unresolved = new Set(readTableDependencies(code, { ...cut, scopedConstants: options.scopedConstants === true, builtNames: options.builtNames === true }).unresolved.map((target) => target.statement));
   const carried = includesCarried(code);
   const statements = tokenize(code, cut);
   const macros = options.macroUsesNamed ? macroDefinitions(statements) : new Map<string, number>();
@@ -386,6 +413,8 @@ export function assessCoverage(code: string, options: CoverageOptions = {}): Cov
       macroUse: definedAt !== undefined ? { name: head, definedAt } : null,
       macroUsesNamed: options.macroUsesNamed === true,
       localCallSentence355: options.localCallSentence355 === true,
+      constructs: options.constructs,
+      module: resolved ?? /^\s*CALL\s+FUNCTION\s+'([^']+)'/i.exec(stmt.text)?.[1]?.toUpperCase() ?? null,
     };
     for (const rule of RULES) {
       if (rule.gap === 'file-io' && options.datasetAssessed) continue;
@@ -399,6 +428,7 @@ export function assessCoverage(code: string, options: CoverageOptions = {}): Cov
           answered.push({ ...answer, line: stmt.line, snippet: trim(stmt.text) });
           break;
         }
+        if (at.module && options.constructs?.answersModule(at.module)) break;
       }
       unassessed.push({
         gap: rule.gap,
@@ -413,6 +443,18 @@ export function assessCoverage(code: string, options: CoverageOptions = {}): Cov
       break;
     }
   }
+
+  const textAt = options.constructs?.openStatements.length ? new Map(statements.map((s) => [s.line, trim(s.text)] as const).reverse()) : null;
+  for (const { word, line } of options.constructs?.openStatements ?? []) {
+    unassessed.push({
+      gap: 'macro',
+      label: 'Macro not defined in this source',
+      why: `${word} is no ABAP statement this engine knows and no macro this source defines. It is most likely a macro of an include that was not uploaded, or of SAP's macro table TRMAC: the statements it stands for were not read.`,
+      line,
+      snippet: textAt?.get(line) ?? word,
+    });
+  }
+  if (textAt) unassessed.sort((a, b) => a.line - b.line);
 
   const byGap = new Map<CoverageGap, { gap: CoverageGap; label: string; count: number; firstLine: number }>();
   for (const u of unassessed) {

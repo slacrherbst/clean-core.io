@@ -94,14 +94,17 @@ test.describe('the Transformation phase reads the context digest', () => {
 
   test('the loader asks for the current digest only for a generation that names one; the route answers the digest alone', () => {
     const loader = read('lib/project-loader.ts');
-    expect(loader).toContain('const context = storedContextDigest(data) ? readCurrentContextDigest(projectId) : null;');
+    expect(loader).toContain('const builtOn = storedContextDigest(data);');
+    expect(loader).toContain('const context = builtOn ? readCurrentContextDigest(projectId, builtOn) : null;');
     expect(loader).toContain('/contract?for=context');
+    // A binding stored before 3.9.0 carries the digest of the block with its revision numbers.
+    expect(loader).toContain('if (stored && body?.contextTextDigest === stored) return stored;');
     const route = read('app/api/projects/[projectId]/contract/route.ts');
     const block = route.slice(route.indexOf("if (purpose === 'context') {"), route.indexOf("if (!decision.ok || purpose !== 'generation') {"));
     expect(block).toContain('platformContextOf(db, projectId, data, built, decision.isAbapCloud)');
-    expect(block).toContain('NextResponse.json({ contextDigest: sha256Hex(platform.stamp.text) })');
+    expect(block).toContain('NextResponse.json({ contextDigest: sha256Hex(platform.stamp.decided), contextTextDigest: sha256Hex(platform.stamp.text) })');
     // The POST digests the same block the same way into the binding.
-    expect(route).toContain('contextDigest: sha256Hex(platform.stamp.text),');
+    expect(route).toContain('contextDigest: sha256Hex(platform.stamp.decided),');
     // Its own rate budget: a reader browsing the stages never uses up the budget of a generation.
     expect(route).toContain("authorise(req, purpose === 'context' ? 'project-context' : 'project-contract')");
     // The page merges a store through the helper that carries the digest.
@@ -166,7 +169,7 @@ START-OF-SELECTION.
       source: SD, project, answers: { basis: 'source', revision: null, entries: [] },
       evidence: built.evidence, contract: built.contract, isAbapCloud: true, grade: () => 'D',
     });
-    return sha256Hex(stamp.text);
+    return sha256Hex(stamp.decided);
   };
   const atGeneration = { legacyCode: SD, activeRunId: 'run-1', targetArchitecture: 'rap', approvedByArchitect: true, solutionDesign: '# Design' };
 

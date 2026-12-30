@@ -460,7 +460,13 @@ export interface VerifyRunAnswer {
    */
   types?: TypeCheckAnswer;
   engine:
-    | { ran: true; results: RunnerResult[]; cases: Array<{ id: string; ruleId: string | null; scope?: CheckScope; guard?: string | null }> }
+    | {
+        ran: true;
+        results: RunnerResult[];
+        cases: Array<{ id: string; ruleId: string | null; scope?: CheckScope; guard?: string | null }>;
+        /** Engine 3.9.0: cases only the test suite can assert — not asked of a generation, which has none yet. */
+        suiteOnly?: string[];
+      }
     | { ran: false; reason: string };
   probes: { ran: true; results: RunnerResult[]; skipped: Array<{ probe: string; reason: string }> } | { ran: false; reason: string };
 }

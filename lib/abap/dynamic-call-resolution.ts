@@ -34,9 +34,10 @@ import { maskLiterals } from './statement-reader';
 export function resolveDynamicCalls(statements: ReadonlyArray<{ text: string }>): Map<number, string> {
   const texts = statements.map((s) => s.text.trim());
   const masked = texts.map((t) => maskLiterals(t));
+  const words = wordIndex(masked);
   const declared = new Map<string, string | null>();
   const valueOfName = (name: string): string | null => {
-    if (!declared.has(name)) declared.set(name, declaredValue(texts, masked, name));
+    if (!declared.has(name)) declared.set(name, declaredValue(texts, masked, words, name));
     return declared.get(name)!;
   };
   const out = new Map<number, string>();
@@ -47,7 +48,7 @@ export function resolveDynamicCalls(statements: ReadonlyArray<{ text: string }>)
     const name = c[1].toUpperCase();
     // The name stands at the callee only — not also among the parameters.
     if (mentions(m.slice(c[0].length), name)) return;
-    const value = assignedRightBefore(texts, masked, i, name, valueOfName) ?? valueOfName(name);
+    const value = assignedRightBefore(texts, masked, words, i, name, valueOfName) ?? valueOfName(name);
     if (value) out.set(i, value);
   });
   return out;
@@ -70,8 +71,13 @@ export function dynamicPerformsLeaveUnreached(
 ): boolean {
   const texts = statements.map((s) => s.text.trim());
   const masked = texts.map((t) => maskLiterals(t));
-  const valueOfName = (name: string) => declaredValue(texts, masked, name);
-  const closed = (name: string, at: number) => assignedRightBefore(texts, masked, at, name.toUpperCase(), valueOfName) ?? valueOfName(name.toUpperCase());
+  const words = wordIndex(masked);
+  const declared = new Map<string, string | null>();
+  const valueOfName = (name: string) => {
+    if (!declared.has(name)) declared.set(name, declaredValue(texts, masked, words, name));
+    return declared.get(name)!;
+  };
+  const closed = (name: string, at: number) => assignedRightBefore(texts, masked, words, at, name.toUpperCase(), valueOfName) ?? valueOfName(name.toUpperCase());
   return masked.every((m, i) => {
     if (!/^PERFORM\b/i.test(m)) return true;
     const form = /^PERFORM\s+(?:\(\s*([\w/]+)\s*\)|([\w/]+))/i.exec(m);
@@ -83,6 +89,26 @@ export function dynamicPerformsLeaveUnreached(
     return name !== null && !unreached.includes(name);
   });
 }
+
+/**
+ * The name a data object holds at statement `at`, where the source closes it — the same reading as the two functions
+ * above (a literal or constant assigned on the straight line right before, or a declaration only); null where it does
+ * not. For the RAP scaffold, which names an access method after the target (scaffold version 26).
+ */
+export function closedNameAt(statements: ReadonlyArray<{ text: string }>, at: number, name: string): string | null {
+  let read = indexed.get(statements);
+  if (!read) {
+    const texts = statements.map((s) => s.text.trim());
+    const masked = texts.map((t) => maskLiterals(t));
+    indexed.set(statements, (read = { texts, masked, words: wordIndex(masked) }));
+  }
+  const { texts, masked, words } = read;
+  const valueOfName = (n: string) => declaredValue(texts, masked, words, n);
+  return assignedRightBefore(texts, masked, words, at, name.toUpperCase(), valueOfName) ?? valueOfName(name.toUpperCase());
+}
+
+/** The word index of a statement list, read once for every name asked of it. */
+const indexed = new WeakMap<ReadonlyArray<{ text: string }>, { texts: string[]; masked: string[]; words: WordIndex }>();
 
 const NAME = String.raw`[A-Za-z_][\w/]*`;
 
@@ -104,6 +130,37 @@ function mentions(masked: string, name: string): boolean {
   return new RegExp(`(?<![\\w/])${escape(name)}(?![\\w/])`, 'i').test(masked);
 }
 
+/**
+ * Every word of the (masked) statements, upper-cased, with the statements that name it in source order: `mentions` for
+ * all names in one pass over the source.
+ */
+type WordIndex = ReadonlyMap<string, readonly number[]>;
+
+function wordIndex(masked: readonly string[]): WordIndex {
+  const out = new Map<string, number[]>();
+  masked.forEach((m, i) => {
+    for (const word of new Set(m.match(/[\w/]+/g)?.map((w) => w.toUpperCase()) ?? [])) {
+      const at = out.get(word);
+      if (at) at.push(i);
+      else out.set(word, [i]);
+    }
+  });
+  return out;
+}
+
+/** The last statement before `at` that names `name`, or -1. */
+function lastMentionBefore(words: WordIndex, name: string, at: number): number {
+  const list = words.get(name) ?? [];
+  let from = 0;
+  let to = list.length;
+  while (from < to) {
+    const mid = (from + to) >> 1;
+    if (list[mid] < at) from = mid + 1;
+    else to = mid;
+  }
+  return from > 0 ? list[from - 1] : -1;
+}
+
 /** The value a literal (or a constant the source closes) stands for, as a function-module name — or null. */
 function literalValue(text: string): string | null {
   const t = text.trim();
@@ -119,6 +176,7 @@ function literalValue(text: string): string | null {
 function assignedRightBefore(
   texts: readonly string[],
   masked: readonly string[],
+  words: WordIndex,
   at: number,
   name: string,
   valueOfName: (name: string) => string | null,
@@ -126,10 +184,12 @@ function assignedRightBefore(
   const n = escape(name);
   const assign = new RegExp(`^(?:(?:DATA|FINAL)\\(\\s*)?${n}\\s*\\)?\\s*=(?![=>])\\s*(.+)$`, 'i');
   const move = new RegExp(`^MOVE\\s+(.+?)\\s+TO\\s+${n}\\s*$`, 'i');
-  for (let j = at - 1; j >= 0; j--) {
+  const mentioned = lastMentionBefore(words, name, at);
+  if (mentioned < 0) return null;
+  for (let j = at - 1; j >= mentioned; j--) {
     const m = masked[j];
     if (!m) continue;
-    if (mentions(m, name)) {
+    if (j === mentioned) {
       // `maskLiterals` keeps offsets, so the operand is read from the text at the same place.
       const a = assign.exec(m);
       const mv = a ? null : move.exec(m);
@@ -141,7 +201,7 @@ function assignedRightBefore(
       // A constant on the right: its own value, when the source closes it.
       if (new RegExp(`^${NAME}$`).test(operand) && operand.toUpperCase() !== name) {
         const constant = valueOfName(operand.toUpperCase());
-        return constant && isConstant(masked, operand.toUpperCase()) ? constant : null;
+        return constant && isConstant(masked, words, operand.toUpperCase()) ? constant : null;
       }
       return null;
     }
@@ -151,8 +211,8 @@ function assignedRightBefore(
 }
 
 /** Is `name` declared by a `CONSTANTS` statement (and, by `declaredValue`, only there)? */
-function isConstant(masked: readonly string[], name: string): boolean {
-  return masked.some((m) => /^CONSTANTS\b/i.test(m) && declarationParts(m).some((p) => p.name === name));
+function isConstant(masked: readonly string[], words: WordIndex, name: string): boolean {
+  return (words.get(name) ?? []).map((i) => masked[i]).some((m) => /^CONSTANTS\b/i.test(m) && declarationParts(m).some((p) => p.name === name));
 }
 
 /** The parts of a chained `DATA` / `CONSTANTS` statement, with each declared name and where the part stands. */
@@ -179,16 +239,17 @@ function declarationParts(masked: string): Array<{ name: string; from: number; t
 /**
  * Cases 2 and 3: the value `name` holds wherever it is read, from its one declaration — or null.
  */
-function declaredValue(texts: readonly string[], masked: readonly string[], name: string): string | null {
+function declaredValue(texts: readonly string[], masked: readonly string[], words: WordIndex, name: string): string | null {
   let declarations = 0;
   let value: string | null = null;
   let constant = false;
   let otherUse = false;
   const callee = new RegExp(`^CALL\\s+FUNCTION\\s+${escape(name)}(?![\\w/-])`, 'i');
-  masked.forEach((m, i) => {
-    if (!mentions(m, name)) return;
+  const inline = new RegExp(`\\b(?:DATA|FINAL)\\(\\s*${escape(name)}\\s*\\)`, 'i');
+  (words.get(name) ?? []).forEach((i) => {
+    const m = masked[i];
     // An inline declaration anywhere — `DATA(name)`, `FINAL(name)`, `INTO @DATA(name)`.
-    if (new RegExp(`\\b(?:DATA|FINAL)\\(\\s*${escape(name)}\\s*\\)`, 'i').test(m)) {
+    if (inline.test(m)) {
       declarations += 2;
       return;
     }

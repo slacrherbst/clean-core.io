@@ -6,6 +6,7 @@ import { routeExtensibility, type ExtensibilityRouteReport } from '../lib/abap/e
 import { buildProcessFacts, type ProcessFacts } from '../lib/abap/process-facts';
 import type { DataCouplingEntry } from '../lib/types';
 import * as T from './helpers/abap-transforms';
+import { readReachability } from '../lib/abap/reachability';
 import { APP_VERSION } from '../lib/version';
 import { corpusFiles, examplePath } from './helpers/starter-example-files';
 
@@ -44,6 +45,7 @@ import { corpusFiles, examplePath } from './helpers/starter-example-files';
  */
 
 const FILES = corpusFiles();
+const ORDER_INTEGRITY = 'Z_ORDER_INTEGRITY_CHECK.txt';
 const source = (name: string) => readFileSync(examplePath(name), 'utf8');
 
 /**
@@ -681,9 +683,20 @@ const UNION_SECTIONS = SECTIONS.filter(
  * both parts' lines.
  */
 const WHOLE_FILE_FINDING_KINDS = new Set<string>(['unreleased-class']);
-const perStatement = (r: Reading): Reading => ({
+/**
+ * **One finding asks about the whole program.** "Checks display while the program changes data, and no check for a
+ * change activity is written" is settled by any check of the program: from engine 3.9.0 the change check (`ACTVT` 02)
+ * of one part answers the display check of the other, and the check is the Info of a check that holds. `asksChange`
+ * says whether the joined file has such a check; every other field of the finding stays compared.
+ */
+const DISPLAY_WHILE_WRITING = /^Authorization check on \S+ checks display \(ACTVT 03\) while the program changes data$/;
+const asksForChange = (code: string) => /ID 'ACTVT' FIELD '02'/.test(code);
+const perStatement = (r: Reading, asksChange: boolean): Reading => ({
   ...r,
-  evidence: { ...r.evidence, findings: r.evidence.findings.filter((f) => !WHOLE_FILE_FINDING_KINDS.has(f.kind)) },
+  evidence: { ...r.evidence, findings: r.evidence.findings
+    .filter((f) => !WHOLE_FILE_FINDING_KINDS.has(f.kind))
+    .map((f) => (asksChange && DISPLAY_WHILE_WRITING.test(f.title)
+      ? { ...f, title: 'Authorization Check (AUTHORITY-CHECK)', severity: 'Info' as const } : f)) },
 });
 const wholeFileObjects = (r: Reading, m: Move): Map<string, number[]> => {
   const objects = new Map<string, number[]>();
@@ -722,7 +735,9 @@ test.describe('P4 — concatenation is union', () => {
             ),
           );
 
-        const [partA, partB, whole] = [perStatement(readA), perStatement(readB), perStatement(both)];
+        const asksChange = asksForChange(code);
+        const [partA, partB] = [perStatement(readA, asksChange), perStatement(readB, asksChange)];
+        const whole = perStatement(both, false);
         for (const section of UNION_SECTIONS) {
           const parts = [
             ...section.rows(partA, STILL),
@@ -772,6 +787,23 @@ test.describe('P4 — concatenation is union', () => {
           } else {
             merged.set(e.tableName, { reads: e.readCount ?? 0, writes: e.writeCount ?? 0, lines, isCustom: e.isCustom });
           }
+        }
+        // What a run reaches is a whole-file answer too (see above). The FORM of `Z_ORDER_INTEGRITY_CHECK` is called by
+        // nothing: alone the program has no event block, so the FORM is where a caller enters it and its SELECT counts;
+        // behind a program that starts, from 3.9.0, it is code no run reaches, and its three tables are read once less.
+        // Not behind one that reads an include this upload lacks (the PO example): the include may perform it.
+        const wholeReach = readReachability(code);
+        const newlyDead = (n: number) =>
+          wholeReach.at(n) !== null && (n > offset ? readReachability(codeB).at(n - offset) : readReachability(codeA).at(n)) === null;
+        const lost = [...new Set(wholeReach.routines.filter((r) => newlyDead(r.lineStart)).map((r) => r.name.toUpperCase()))];
+        expect(lost, `${label}: routines only the joined file leaves unreached`).toEqual(
+          (first === ORDER_INTEGRITY) !== (second === ORDER_INTEGRITY) && !wholeReach.includeMissing ? ['PERFORM_SALES_AUDIT'] : [],
+        );
+        expect(wholeReach.includeMissing, label).toBe([first, second].includes('Z_MM_PO_APPROVAL.abap'));
+        for (const table of merged.values()) {
+          const gone = table.lines.filter(newlyDead).length;
+          table.reads -= gone;
+          table.lines = table.lines.filter((n) => !newlyDead(n));
         }
         // The access type is a function of the merged counts (the engine's rule
         // in code-assessment.ts), so it is compared too: a union that kept the
@@ -826,12 +858,12 @@ const SIGNATURE: Partial<Record<EvidenceKind, RegExp>> = {
   'standard-table-write': /\b(?:INSERT|UPDATE|MODIFY|DELETE)\b/i,
   'rfc-call': /\bCALL\s+FUNCTION\b/i,
   bdc: /\bCALL\s+TRANSACTION\b/i,
-  dynpro: /\bCALL\s+SCREEN\b|\bMODULE\s+[\w/]+\s+(?:OUTPUT|INPUT)\b/i,
+  dynpro: /\bCALL\s+SCREEN\b|\bMODULE\s+[\w/]+\s+(?:OUTPUT|INPUT)\b|\bSET\s+(?:SCREEN|PF-STATUS|TITLEBAR)\b|\bLEAVE\s+(?:TO\s+)?SCREEN\b/i,
   'classic-alv': /REUSE_ALV_(?:GRID|LIST)_DISPLAY/i,
   'gui-download': /GUI_DOWNLOAD|GUI_UPLOAD|CL_GUI_FRONTEND_SERVICES/i,
   'native-sql': /\bEXEC\s+SQL\b/i,
   'update-task': /\bIN\s+UPDATE\s+TASK\b/i,
-  'commit-work': /\bCOMMIT\s+WORK\b/i,
+  'commit-work': /\b(?:COMMIT|ROLLBACK)\s+WORK\b|\bBAPI_TRANSACTION_(?:COMMIT|ROLLBACK)\b/i,
   submit: /\bSUBMIT\b/i,
   'authority-check': /\bAUTHORITY-CHECK\b/i,
   'hardcoded-value': /['"](?:C:\\|PRD|CLNT|SYS|HTTP:\/\/|HTTPS:\/\/)/i,

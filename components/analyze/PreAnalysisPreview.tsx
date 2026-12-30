@@ -4,6 +4,7 @@ import { useMemo } from 'react';
 import { FileCode2, Layers, Search, FileType, AlertTriangle, Check, Box, Plug, Cog, Database, ListOrdered, PhoneOutgoing } from 'lucide-react';
 import { formatNumber } from '@/lib/format';
 import { countSourceLines } from '@/lib/source-lines';
+import { mainObjectTypeOf } from '@/lib/source-files';
 import CcProvenanceChip from '@/components/cc/ProvenanceChip';
 import CcWhyPopover from '@/components/cc/WhyPopover';
 import SupportLevelMark from './SupportLevelMark';
@@ -30,12 +31,7 @@ export default function PreAnalysisPreview({ code, fileName }: PreAnalysisPrevie
     const nonEmpty = lines.filter(l => l.trim().length > 0).length;
 
     // Detect ABAP object type
-    let objectType = 'ABAP Source';
-    if (/^\s*CLASS\s+/im.test(code)) objectType = 'Class';
-    else if (/^\s*INTERFACE\s+/im.test(code)) objectType = 'Interface';
-    else if (/^\s*FUNCTION\s+/im.test(code)) objectType = 'Function Module';
-    else if (/^\s*REPORT\s+/im.test(code)) objectType = 'Report';
-    else if (/^\s*FORM\s+/im.test(code)) objectType = 'Form Routine';
+    const objectType = mainObjectTypeOf(code);
 
     // Quick construct scan
     const constructs: { label: string; count: number; icon: typeof Box }[] = [];

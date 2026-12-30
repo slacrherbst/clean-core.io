@@ -20,6 +20,7 @@ import {
   ALL_GRADES,
 } from '../lib/abap/abcd-classification';
 import {
+  getSapObjectStates,
   gradeSapObject,
   gradeSapObjectUse,
   gradeSapObjectUses,
@@ -229,9 +230,9 @@ test.describe('catalog-backed A/B/C/D grading (SAP published data)', () => {
     expect(distribution.Unknown).toBe(0);
     // Pinned to the synced artifacts (both checked against SAP on 2026-12-03; release file content unchanged since
     // 2026-09-15, classifications 8,600 -> 8,977 with SAP's updates of 12.11. and 18.11.2026; the 377 new objects
-    // are pinned one by one in the next tests): a sync that moves these numbers has to be looked at, not absorbed.
+    // and the 266 of the sync of 28.12.2026 are pinned one by one in the next tests): a sync that moves these numbers has to be looked at, not absorbed.
     expect(distribution.A).toBe(24893);
-    expect(distribution.B).toBe(8288);
+    expect(distribution.B).toBe(8553);
     expect(distribution.C).toBe(76);
     expect(distribution.D).toBe(971);
     expect(totalObjects).toBe(
@@ -240,7 +241,7 @@ test.describe('catalog-backed A/B/C/D grading (SAP published data)', () => {
     // The same artifacts under the rule of 3.5.8: 259 deprecated objects move to A, the 31 notToBeReleased +
     // classicAPI to B, the 284 notToBeReleased alone to C; D is the 473 noAPI objects. Measured on 13.12.2026.
     const from = getPublishedGradeDistribution(FROM_358.engineVersion);
-    expect(from.distribution).toEqual({ A: 25152, B: 8319, C: 284, D: 473, Unknown: 0 });
+    expect(from.distribution).toEqual({ A: 25152, B: 8584, C: 284, D: 473, Unknown: 0 });
     expect(from.totalObjects).toBe(totalObjects);
   });
 
@@ -262,15 +263,18 @@ test.describe('catalog-backed A/B/C/D grading (SAP published data)', () => {
     expect(wrong, wrong.slice(0, 10).join('; ')).toEqual([]);
   });
 
-  test("each object SAP added on 12.11. and 18.11.2026 grades by itself: classicAPI, B unless the release file names it", () => {
+  for (const { file, count, split } of [
+    { file: 'sap-classifications-added-2026-11.json', count: 377, split: [351, 26] },
+    { file: 'sap-classifications-added-2026-12.json', count: 266, split: [266, 0] },
+  ]) test(`${file}: each object SAP added grades by itself: classicAPI, B unless the release file names it`, () => {
     // Object by object against the list of the update (derived from the committed file before and after the sync),
     // so an offsetting change elsewhere cannot hide a new object graded otherwise. The release file wins where it
-    // names an object (`gradeSapObject`): 26 of the 377 are released there and grade A; the other 351 grade B.
-    const added = JSON.parse(readFileSync(join(__dirname, 'fixtures/sap-classifications-added-2026-11.json'), 'utf8')) as { count: number; objects: string[] };
+    // names an object (`gradeSapObject`) and grades A; the others grade B (`split`).
+    const added = JSON.parse(readFileSync(join(__dirname, 'fixtures', file), 'utf8')) as { count: number; objects: string[] };
     const cls = JSON.parse(readFileSync(join(__dirname, '../lib/abap/generated/cloudification-repo.classifications-sap.json'), 'utf8')).entries as Record<string, { state: string }>;
     const rel = JSON.parse(readFileSync(join(__dirname, '../lib/abap/generated/cloudification-repo.latest.json'), 'utf8')).entries as Record<string, unknown>;
     expect(added.objects).toHaveLength(added.count);
-    expect(added.count).toBe(377);
+    expect(added.count).toBe(count);
     const wrong: string[] = [];
     let b = 0;
     let named = 0;
@@ -286,7 +290,7 @@ test.describe('catalog-backed A/B/C/D grading (SAP published data)', () => {
       }
     }
     expect(wrong, wrong.slice(0, 10).join('; ')).toEqual([]);
-    expect([b, named]).toEqual([351, 26]);
+    expect([b, named]).toEqual(split);
   });
 });
 
@@ -496,4 +500,12 @@ test.describe('the level of a use: read, write, type reference, own table', () =
     expect(comparison).not.toMatch(/\bgradeSapObject\(/);
     expect(route).not.toMatch(/\bgradeSapObject\(/);
   });
+});
+
+test("a customer's lock module is the customer's from engine 3.9.0, and SAP's stays SAP's", () => {
+  expect(getSapObjectStates('ENQUEUE_EZSD_ORDER', undefined, { engineVersion: '3.9.0' })).toMatchObject({ isCustomerObject: true, isSapObject: false });
+  expect(getSapObjectStates('DEQUEUE_EYPLANT', undefined, { engineVersion: '3.9.0' }).isCustomerObject).toBe(true);
+  expect(getSapObjectStates('ENQUEUE_EVVBAKE', undefined, { engineVersion: '3.9.0' })).toMatchObject({ isCustomerObject: false, isSapObject: true });
+  // A run of an older engine keeps the answer it signed.
+  expect(getSapObjectStates('ENQUEUE_EZSD_ORDER', undefined, { engineVersion: '3.8.0' })).toMatchObject({ isCustomerObject: false, isSapObject: true });
 });

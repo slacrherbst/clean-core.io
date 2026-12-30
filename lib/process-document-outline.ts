@@ -681,7 +681,10 @@ export function documentOutline(doc: ProcessDocument, meta: PdOutlineMeta = {}):
     // Owner 12.10.2026: "In short" opens with the program's purpose, the same slots every view says.
     inShort: (() => {
       const facts = readProgramSummaryFacts(doc.programSummary);
-      return facts ? programSummary(facts) : null;
+      if (!facts) return null;
+      const summary = programSummary(facts);
+      // The page is one page: the business process (3.9.0) stands in "At a glance" right below it, not twice.
+      return { ...summary, lines: summary.lines.filter((l) => !l.area) };
     })(),
     authorClaim: authorClaimOf(readProgramSummaryFacts(doc.programSummary)),
     facts: readCapabilityFacts(doc.facts),

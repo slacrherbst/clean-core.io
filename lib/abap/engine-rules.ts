@@ -19,6 +19,11 @@ import { maskLiterals, type AbapStatement } from './statement-reader';
 
 export interface EngineRuleOptions {
   engineReads?: boolean;
+  /**
+   * From 3.9.0: a declaration in the guarded block is no call of the proxy class, and a hook names every class it hands
+   * its work to.
+   */
+  reads390?: boolean;
 }
 
 const CUSTOMER = /^[ZY]/i;
@@ -214,7 +219,6 @@ const HOOK_END: Record<HookKind, string> = {
  * file name says so.
  */
 export function readHookImplementations(statements: readonly AbapStatement[], fileName = '', options: EngineRuleOptions = {}): HookImplementation[] {
-  const onlyCalls = options.engineReads === true;
   // A class that implements IF_BADI_INTERFACE implements a new BAdI through
   // whatever interface the BAdI definition names; those are BAdI methods too.
   const badiInterfaces = new Set<string>();
@@ -239,14 +243,14 @@ export function readHookImplementations(statements: readonly AbapStatement[], fi
     if (!hook) continue;
     const end = statements.findIndex((s, j) => j > i && s.keyword === HOOK_END[hook.kind]);
     const body = statements.slice(i + 1, end < 0 ? statements.length : end);
-    const measured = measureHook(hook.kind, hook.name, statements[i].lineStart, (end < 0 ? statements[statements.length - 1] : statements[end]).lineEnd, body, onlyCalls);
+    const measured = measureHook(hook.kind, hook.name, statements[i].lineStart, (end < 0 ? statements[statements.length - 1] : statements[end]).lineEnd, body, options);
     // An empty method is a stub the interface requires, not an implementation.
     if (measured.statements > 0 || measured.includes.length > 0) out.push(hook.kind === 'badi' ? { ...measured, ...(owner ? { owner } : {}), ownerBlock } : measured);
     if (end > i) i = end;
   }
   const file = fileName.replace(/\.[^.]*$/, '').toUpperCase();
   if (out.length === 0 && /^ZX\w+/.test(file) && statements.length > 0 && !statements.some((s) => /^(REPORT|PROGRAM|FUNCTION-POOL|CLASS|FORM|FUNCTION)$/.test(s.keyword))) {
-    out.push(measureHook('customer-exit', file, statements[0].lineStart, statements[statements.length - 1].lineEnd, [...statements], onlyCalls));
+    out.push(measureHook('customer-exit', file, statements[0].lineStart, statements[statements.length - 1].lineEnd, [...statements], options));
   }
   return out;
 }
@@ -258,12 +262,15 @@ function delegationTargetOf(statement: AbapStatement): string | null {
   return /\b([ZY][\w\/]*)\s*=>\s*\w+/i.exec(t)?.[1] ?? /\bNEW\s+([ZY][\w\/]*)\s*\(/i.exec(t)?.[1] ?? /\bCALL\s+METHOD\s+([ZY][\w\/]*)\s*=>/i.exec(t)?.[1] ?? (/(->|\bCALL\s+METHOD\b)/i.test(t) ? '(object)' : null);
 }
 
-function measureHook(kind: HookKind, name: string, lineStart: number, lineEnd: number, body: readonly AbapStatement[], onlyCalls = false): HookImplementation {
+function measureHook(kind: HookKind, name: string, lineStart: number, lineEnd: number, body: readonly AbapStatement[], options: EngineRuleOptions = {}): HookImplementation {
+  const onlyCalls = options.engineReads === true;
   // An `INCLUDE ZX…` inside a customer exit is where its logic stands, so it
   // counts; an include of SAP's own does not.
   const executable = body.filter((s) => (!DECLARATION.has(s.keyword) && s.keyword !== 'INCLUDE') || /^INCLUDE\s+[ZY]/i.test(s.text));
   // A raised exception is no delegation, and neither is a call of an exception class.
-  const classCall = executable.map(delegationTargetOf).find((c) => c);
+  const targets = executable.map(delegationTargetOf).filter((c): c is string => Boolean(c));
+  const classes = [...new Set(targets.filter((c) => c !== '(object)').map((c) => c.toUpperCase()))];
+  const classCall = options.reads390 && classes.length > 1 ? classes.join(' and ') : targets[0];
   // From 3.0.18 (`onlyCalls`): delegated means the hook holds nothing but the
   // hand-over — creating the object (`CREATE OBJECT`, `NEW`, also only once:
   // `IF mo_x IS NOT BOUND. … ENDIF.`) and calling it. An assignment, a check on
@@ -272,7 +279,7 @@ function measureHook(kind: HookKind, name: string, lineStart: number, lineEnd: n
     || /^CREATE\s+OBJECT\b/i.test(s.text)
     || /^IF\s+(?:NOT\s+)?[\w/>-]+\s+IS\s+(?:NOT\s+)?BOUND\s*\.?$/i.test(s.text.trim())
     || s.keyword === 'ENDIF');
-  const delegatedTo = classCall && executable.length <= DELEGATION_LIMIT && handsOverOnly ? classCall.toUpperCase() : null;
+  const delegatedTo = classCall && executable.length <= DELEGATION_LIMIT && handsOverOnly ? (options.reads390 && classes.length > 1 ? classCall : classCall.toUpperCase()) : null;
   const includes = executable.map((s) => /^INCLUDE\s+([ZY][\w\/]*)/i.exec(s.text)?.[1]?.toUpperCase()).filter((n): n is string => Boolean(n));
   return {
     kind, name, lineStart, lineEnd,
@@ -394,6 +401,8 @@ export function readAbapProxies(statements: readonly AbapStatement[], options: E
       for (const t of open) if (t.inBody) t.body.push(i);
     });
   }
+  // Declaring a reference neither creates nor calls an object.
+  const declares = (code: string): boolean => options.reads390 === true && /^(?:DATA|CLASS-DATA|STATICS|TYPES|FIELD-SYMBOLS)\b(?!\s*\()/i.test(code);
   const mentions = (code: string, name: string): boolean => {
     const names = [name, ...(refsOf.get(name) ?? [])].map((n) => n.replace(/[/]/g, '\\/'));
     return new RegExp(String.raw`(?<![\w/-])(?:${names.join('|')})(?![\w/])`, 'i').test(code);
@@ -417,7 +426,7 @@ export function readAbapProxies(statements: readonly AbapStatement[], options: E
     const consumerUse = /\b(?:TYPE\s+REF\s+TO|NEW|TYPE)\s+([ZY][\w\/]*?CO_[\w\/]+)/i.exec(code);
     if (!consumerUse) continue;
     const name = consumerUse[1].toUpperCase();
-    if (reads && ![...guarded].some((j) => mentions(codes[j], name))) continue;
+    if (reads && ![...guarded].some((j) => !declares(codes[j]) && mentions(codes[j], name))) continue;
     add({ direction: 'consumer', name, lineStart: s.lineStart, ...(reads ? { called: true } : {}) });
   }
   return out;

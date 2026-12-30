@@ -178,8 +178,10 @@ test.describe('the eight programs this product ships', () => {
       expect(skeleton.edges).toHaveLength(edges);
       expect(skeleton.regions).toHaveLength(regions);
       expect(skeleton.entries).toHaveLength(entries);
-      expect(skeleton.notDrawn.unreached).toHaveLength(unreached);
-      expect(skeleton.notDrawn.unreachedLines).toBe(unreachedLines);
+      // From 3.9.0 ORDER_INTEGRITY's four methods nothing calls count as well (4 + 3 + 8 + 3 lines).
+      const [routines, lines] = !engine && file === 'Z_ORDER_INTEGRITY_CHECK.txt' ? [4, 18] : [unreached, unreachedLines];
+      expect(skeleton.notDrawn.unreached).toHaveLength(routines);
+      expect(skeleton.notDrawn.unreachedLines).toBe(lines);
       expect(skeleton.notDrawn.technicalHelpers).toHaveLength(helpers);
       expect(skeleton.notDrawn.clones).toHaveLength(clones);
 
@@ -314,7 +316,9 @@ test.describe('the eight programs this product ships', () => {
     ]);
     // `add_log` is performed twelve times and draws nothing. Twelve boxes called
     // "add_log" is what a process map looks like when nobody folds them in.
-    expect(skeleton.notDrawn.technicalHelpers.find((h) => h.name === 'ADD_LOG')?.callSites).toBe(12);
+    // From 3.9.0 a call no run comes to is no call: the twelfth stands in a routine nothing performs.
+    expect(skeletonOf(LEGACY, '3.8.0').notDrawn.technicalHelpers.find((h) => h.name === 'ADD_LOG')?.callSites).toBe(12);
+    expect(skeleton.notDrawn.technicalHelpers.find((h) => h.name === 'ADD_LOG')?.callSites).toBe(11);
     expect(skeletonOf(LEGACY, BEFORE_310).nodes.some((n) => n.label === 'ADD_LOG')).toBe(false);
     // Engine 3.1.0 (3bbe6f27): still folded, and still no box for the five calls that stand in a run of steps. Seven
     // calls are the only outcome of an arm that draws no step of its own ("record an issue" after a failed check),
@@ -706,8 +710,13 @@ test.describe('rule 4 — the starts, and the order they run in', () => {
     expect(start?.anchor?.lineStart).toBe(85);
     expect(skeleton.nodes.some((n) => n.kind === 'read')).toBe(true);
     expect(skeleton.notes.some((n) => n.reason === 'no-entry-point')).toBe(false);
-    // Drawn, and therefore no longer unreached.
-    expect(skeleton.notDrawn.unreached.map((r) => r.name)).toEqual([]);
+    // Drawn, and therefore no longer unreached. What is: from 3.9.0 the methods of the two local classes nothing in
+    // the report creates an object of — a local class has no caller outside.
+    expect(skeletonOf('Z_ORDER_INTEGRITY_CHECK.txt', '3.8.0').notDrawn.unreached.map((r) => r.name)).toEqual([]);
+    expect(skeleton.notDrawn.unreached.map((r) => r.name)).toEqual([
+      'LCL_INVOICE_DOCUMENT=>CALCULATE_TAX', 'LCL_INVOICE_DOCUMENT=>GET_DETAILS',
+      'LCL_CREDIT_NOTE_DOCUMENT=>CALCULATE_TAX', 'LCL_CREDIT_NOTE_DOCUMENT=>GET_DETAILS',
+    ]);
     // What the source does not say is not filled in: nothing here says *what*
     // performs it, and the note says so rather than naming a caller.
     const note = skeleton.notes.find((n) => n.reason === 'entry-trigger-not-determined');
@@ -1069,9 +1078,12 @@ test.describe('the steps the walker used to miss (b88c77b4b5d1, CR-07)', () => {
       "      UPDATE zlog SET done = 'X'.",
       '  ENDTRY.',
     ].join('\n');
-    const skeleton = buildProcessSkeleton(code);
-    const stranded = skeleton.notes.filter((n) => n.reason === 'unreachable-after-abort');
-    expect(stranded.map((n) => n.lineStart)).toContain(6);
+    const strandedOf = (engineVersion: string) => buildProcessSkeleton(code, { engineVersion }).notes.filter((n) => n.reason === 'unreachable-after-abort');
+    expect(strandedOf('3.8.0').map((n) => n.lineStart)).toEqual([6]);
+    // 3.9.0: the whole passage after LEAVE PROGRAM is said once, with all its lines — the handler at line 6 among them.
+    expect(strandedOf('3.9.0').map((n) => [n.lineStart, n.lineEnd, n.detail])).toEqual([
+      [4, 8, 'No run comes to this code: it stands after LEAVE PROGRAM (L3), which always leaves.'],
+    ]);
   });
 
   test('every handler of a step-free TRY at the start of a routine stays reachable', () => {

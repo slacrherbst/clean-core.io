@@ -96,8 +96,9 @@ test.describe('the erasure rule', () => {
     // The unkeyed log reference is no longer what an erased account is named by.
     expect(step).not.toContain('accountLogRef');
     // The row of an administrator's deletion, written after the cascade, names the hash.
-    const del = admin.slice(admin.indexOf('export async function adminDeleteUser'));
-    expect(del.slice(0, 1400)).toContain("await logAuditEvent(db, adminUid, 'DELETE_USER_CASCADE', subject);");
+    const from = admin.indexOf('export async function adminDeleteUser');
+    const del = admin.slice(from, admin.indexOf('\n}\n', from));
+    expect(del).toContain("await logAuditEvent(db, adminUid, 'DELETE_USER_CASCADE', subject);");
   });
 });
 

@@ -97,7 +97,7 @@ test.describe('request-tenant-access', () => {
     const src = code(REL);
     const pending = src.indexOf('buildTenantPendingEmail(');
     expect(pending).toBeGreaterThan(-1);
-    const gate = src.lastIndexOf('if (adminNotified) {', pending);
+    const gate = src.lastIndexOf('if (adminNotified && decodedToken.email_verified === true) {', pending);
     expect(gate, 'the applicant mail is sent whether or not the administrator was notified').toBeGreaterThan(-1);
     // And the gate is the one right before the applicant block, not an earlier one.
     expect(src.slice(gate, pending)).not.toContain('api.resend.com');

@@ -87,6 +87,10 @@ export interface SummaryFixedList {
 
 export interface ProgramSummaryFacts {
   version: number;
+  /** 3.9.0: the facts are read with the business language library. Absent before. */
+  worded?: true;
+  /** 3.9.0: the business process most of its SAP tables belong to (`lib/business-language/areas.ts`). Absent before, and without a clear one. */
+  area?: { id: string; name: string; lines: number[] };
   program: string | null;
   kind: 'report' | 'function' | 'class' | 'unknown';
   reads: SummaryObject[];
@@ -104,7 +108,7 @@ export interface ProgramSummaryFacts {
      * From engine 3.1.0: what a run reaches that changes data and has no business word of its own — a transaction run
      * with prepared entries (batch input), a posting call, `MODIFY ENTITIES` (`reachable-writes.ts`). Absent before.
      */
-    unworded?: Array<{ kind: 'batch-input' | 'posting-call' | 'entity-modify'; object: string; line: number }>;
+    unworded?: Array<{ kind: 'batch-input' | 'posting-call' | 'entity-modify'; object: string; line: number; /** 3.9.0: the call in business words, null when unknown. */ word?: string | null }>;
     /** From engine 3.1.0: the reports it starts (`SUBMIT`), whose changes this code does not show. Absent before. */
     submits?: Array<{ name: string; line: number }>;
   };
@@ -204,6 +208,8 @@ export interface SummaryLine {
   basis: SummaryBasis;
   /** Roadmap 3.0.20: the purpose as the program's names say it — a `purpose` line before the one on what it reads and changes. */
   aim?: true;
+  /** 3.9.0: names the business process the program works in. */
+  area?: true;
   /** 3.1.0 (H5b): "Customer text: CODE “text”" when the line says a customer text; absent otherwise. */
   customerText?: string;
 }
@@ -222,6 +228,8 @@ const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? o
 const NUMBER_WORDS = ['no', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten', 'eleven', 'twelve'];
 const countWord = (n: number): string => NUMBER_WORDS[n] ?? String(n);
 const capital = (text: string): string => text.charAt(0).toUpperCase() + text.slice(1);
+/** "A report", "An output program" — an engine before 3.9.0 wrote "A" for both, and its runs keep it. */
+const article = (noun: string, f: ProgramSummaryFacts): string => (f.worded && /^[aeiou]/i.test(noun) ? 'An' : 'A');
 const lcFirst = (text: string): string => (/^[A-Z][a-z]/.test(text) ? text.charAt(0).toLowerCase() + text.slice(1) : text);
 const quote = (value: string): string => `“${value}”`;
 
@@ -240,6 +248,17 @@ export function actionPhrase(word: string): string {
   // "Save the changes", "Post document": an article or a plural stays as written.
   const object = /^(?:the|a|an)$/i.test(rest[0]) ? rest.join(' ') : [...rest.slice(0, -1), many].join(' ');
   return `${lcFirst(third)} ${object.toLowerCase()}`;
+}
+
+/** 3.9.0: the changes made by calls, in business words: "creates supplier invoices by prepared entries". */
+function wordedCalls(calls: NonNullable<ProgramSummaryFacts['changes']['unworded']>): string[] {
+  const out = new Set<string>();
+  for (const c of calls) {
+    const how = c.kind === 'batch-input' ? ' by prepared entries' : '';
+    if (c.word) out.add(`${actionPhrase(c.word)}${how}`);
+  }
+  if (!out.size) out.add(calls.some((c) => c.kind === 'batch-input') ? 'enters data through prepared entries in an SAP transaction' : 'posts data through a company-specific function');
+  return [...out].slice(0, 3);
 }
 
 /** "Change sales order" → "change sales orders" — the form after "can" (SD review, 12.10.2026). */
@@ -427,6 +446,7 @@ function purposeLine(f: ProgramSummaryFacts): SummaryLine {
         : custom.length ? `records entries in ${custom.length === 1 ? `a custom table (${custom[0].name})` : `${countWord(custom.length)} custom tables (${custom.map((c) => c.name).join(', ')})`}` : '',
     ].filter(Boolean);
     // 3.1.0: a change with no business word is said by how it is made — never as "changes data" alone.
+    if (!parts.length && f.changes.unworded?.some((u) => u.word !== undefined)) parts.push(...wordedCalls(f.changes.unworded));
     if (!parts.length && f.changes.unworded?.length) {
       const batch = [...new Set(f.changes.unworded.filter((u) => u.kind === 'batch-input').map((u) => u.object))];
       const posting = [...new Set(f.changes.unworded.filter((u) => u.kind !== 'batch-input').map((u) => u.object))];
@@ -464,7 +484,7 @@ function purposeLine(f: ProgramSummaryFacts): SummaryLine {
     const own = f.demo ? `; it works on data the program builds itself (demo switch ${f.demo.flag})` : '';
     return {
       key: 'purpose',
-      text: `A ${readOnly}${noun} that reads no database table on the path a run can take${own}${selected}${shown}.`,
+      text: `${article(readOnly + noun, f)} ${readOnly}${noun} that reads no database table on the path a run can take${own}${selected}${shown}.`,
       anchors: anchorsOf([f.demo?.line, f.locked.gate.line]),
       basis: 'reconstructed',
     };
@@ -475,16 +495,16 @@ function purposeLine(f: ProgramSummaryFacts): SummaryLine {
     const words = [...new Set(calls.map((c) => c.word))];
     return {
       key: 'purpose',
-      text: `A ${readOnly}${noun} that gets its data through SAP function calls on ${joinAnd(words.slice(0, 3))} (${calls.slice(0, 4).map((c) => c.name).join(', ')})${selected}${shown}.`,
+      text: `${article(readOnly + noun, f)} ${readOnly}${noun} that gets its data through SAP function calls on ${joinAnd(words.slice(0, 3))} (${calls.slice(0, 4).map((c) => c.name).join(', ')})${selected}${shown}.`,
       anchors: anchorsOf(calls.slice(0, 4).map((c) => c.line)),
       basis: 'reconstructed',
     };
   }
   const text = what
-    ? `A ${readOnly}${noun} on ${what}${selected}${shown}.`
+    ? `${article(readOnly + noun, f)} ${readOnly}${noun} on ${what}${selected}${shown}.`
     : f.inputs.length || f.outputs.list
-      ? `A ${readOnly}${noun} that reads no table by name${selected}${shown}.`
-      : `A ${readOnly}${noun}; the code names no table it reads.`;
+      ? `${article(readOnly + noun, f)} ${readOnly}${noun} that reads no table by name${selected}${shown}.`
+      : `${article(readOnly + noun, f)} ${readOnly}${noun}; the code names no table it reads.`;
   return {
     key: 'purpose',
     text,
@@ -516,7 +536,7 @@ function changesLine(f: ProgramSummaryFacts): SummaryLine {
   if (f.changes.state === 'changes' && unworded.length && f.changes.actions.length === 0 && f.writes.length === 0) {
     const batch = [...new Set(unworded.filter((u) => u.kind === 'batch-input').map((u) => u.object))];
     const posting = [...new Set(unworded.filter((u) => u.kind !== 'batch-input').map((u) => u.object))];
-    const parts = [
+    const parts = unworded.some((u) => u.word !== undefined) ? wordedCalls(unworded) : [
       ...(batch.length ? [`runs ${batch.length === 1 ? `transaction ${batch[0]}` : `transactions ${joinAnd(batch)}`} with prepared entries, so ${batch.length === 1 ? 'that transaction decides' : 'those transactions decide'} what is posted`] : []),
       ...(posting.length ? [`calls ${joinAnd(posting)} to post data`] : []),
     ];
@@ -724,7 +744,7 @@ export function programSummary(f: ProgramSummaryFacts, options: ProgramSummaryOp
   // what the program does — a program that keeps its data in its own objects otherwise opened on "A report that reads
   // no table by name", which tells a business reader nothing.
   const named = f.domain ?? f.shape ?? workflowLine(f.workflow);
-  const aim: SummaryLine[] = named && (f.purposeAlways || (namesNoObject && /^A /.test(purpose.text)))
+  const aim: SummaryLine[] = named && (f.purposeAlways || (namesNoObject && /^An? /.test(purpose.text)))
     ? [{ key: 'purpose', text: named.text, anchors: anchorsOf(named.lines), basis: 'reconstructed', aim: true }]
     : [];
   const lines: SummaryLine[] = [...aim, purpose];
@@ -732,6 +752,9 @@ export function programSummary(f: ProgramSummaryFacts, options: ProgramSummaryOp
   if (list) {
     const sentence = fixedListSentence(list);
     if (sentence) lines.push({ key: 'purpose', text: sentence, anchors: [{ lineStart: list.lineStart, lineEnd: list.lineEnd }], basis: 'reconstructed' });
+  }
+  if (f.area) {
+    lines.push({ key: 'purpose', text: `Business process: ${f.area.name}.`, anchors: anchorsOf(f.area.lines), basis: 'reconstructed', area: true });
   }
   lines.push(changesLine(f));
   const reads = readsLine(f);
@@ -765,6 +788,9 @@ export function programSummary(f: ProgramSummaryFacts, options: ProgramSummaryOp
 
 /* -------------------------------------------------------------- renderings */
 
+/** The most sentences the short form holds. */
+const MAX_SHORT_FORM = 5;
+
 /**
  * The Business view's short form: purpose, what it changes, the result and who
  * starts it — two to four sentences, then the level. Simple on top; the reads,
@@ -776,8 +802,10 @@ export function businessInShort(summary: ProgramSummary, options: { codes?: bool
   const changes = pick('changes');
   // A purpose that already says what it changes ("Posts goods movements in SAP") needs no second sentence on it.
   const main = summary.lines.find((l) => !l.aim);
-  const changesSaid = !!main?.text && !/^A /.test(main.text) && changes[0]?.basis !== 'not-determined';
-  const lines = [...purpose, ...(changesSaid ? [] : changes), ...pick('result'), ...pick('trigger')];
+  const changesSaid = !!main?.text && !/^An? /.test(main.text) && changes[0]?.basis !== 'not-determined';
+  const all = [...purpose, ...(changesSaid ? [] : changes), ...pick('result'), ...pick('trigger')];
+  // Five sentences at most: the business process gives way first, it also stands in the full summary.
+  const lines = all.length > MAX_SHORT_FORM ? all.filter((l) => !l.area) : all;
   return options.codes === false ? lines.map((l) => ({ ...l, text: withoutCodes(l.text) })) : lines;
 }
 

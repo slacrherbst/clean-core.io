@@ -17,7 +17,10 @@ import {
   type CloudReadinessGrade,
   type ObjectUse,
 } from '@/lib/abap/abcd-classification';
-import { readTableDependencies } from '@/lib/abap/table-dependencies';
+import type { TableDependencyReport } from '@/lib/abap/table-dependencies';
+import { callsOfRun, tablesOfRun } from '@/lib/abap/run-reading';
+import { gapsOfRun } from '@/lib/abap/gaps-of-run';
+import { engineReads390Apply } from '@/lib/abap/engine-reads-390-gate';
 import type { CallGraphReport } from '@/lib/abap/call-graph';
 import type { ItFindingRow, ItFindingsSource, ItTypeGroup, ItUseRow } from './it-findings';
 import { readSapTypeReferences } from '@/lib/abap/sap-class-references';
@@ -148,7 +151,8 @@ export function findingsOf(
 ): ItFindingsSource {
   const evidence = buildAbapEvidence(source, fileName, deployment, catalogSnapshot, engineVersion);
   const rules = deriveBusinessRules(source, engineVersion);
-  const facts = buildProcessFactsFor(source, engineVersion === undefined ? APP_VERSION : engineVersion);
+  const engine = engineVersion === undefined ? APP_VERSION : engineVersion;
+  const facts = buildProcessFactsFor(source, engine);
   const containers = facts.structure.containers;
 
   // `BR-nnn` by routine, once, rather than per finding.
@@ -183,7 +187,13 @@ export function findingsOf(
 
   return {
     rows,
-    uses: usesOf(source, facts.calls, rows, catalogSnapshot),
+    uses: usesOf(
+      tablesOfRun(source, engine),
+      engineReads390Apply(engine) ? callsOfRun(source, engine) : facts.calls,
+      // What no run reaches is no use; its finding stays and says so (`notReached`).
+      engineReads390Apply(engine) ? rows.filter((r) => !r.notReached) : rows,
+      catalogSnapshot,
+    ),
     // From 3.4.0 (`ENGINE_READS_340_FROM`): the DDIC types by level, display only.
     ...(engineReads340Apply(engineVersion === undefined ? APP_VERSION : engineVersion)
       ? { ddicTypes: ddicTypeGroups(cleanSource(source), catalogSnapshot) }
@@ -196,7 +206,10 @@ export function findingsOf(
       gaps: evidence.coverage.gaps.map((g) => ({ label: g.label, count: g.count, firstLine: g.firstLine })),
       // Local calls SAP's catalog answered (3.0.6): the browser's own reading of
       // the source cannot see them, so it subtracts this many from its count.
-      answered: evidence.coverage.answered?.length ?? 0,
+      // From 3.9.0 a finding on SAP's word answers one as well: the figure is what the page counts beyond the engine.
+      answered: engineReads390Apply(engine)
+        ? Math.max(0, gapsOfRun(source, engine).unassessed.length - evidence.coverage.unassessed.length)
+        : evidence.coverage.answered?.length ?? 0,
     },
   };
 }
@@ -252,7 +265,7 @@ const LEVEL_RANK: Record<CloudReadinessGrade, number> = { D: 0, C: 1, B: 2, A: 3
  * SAP's published classification, derived here and never stored.
  */
 function usesOf(
-  source: string,
+  tables: TableDependencyReport,
   calls: CallGraphReport,
   rows: readonly ItFindingRow[],
   catalogSnapshot: string | undefined,
@@ -275,7 +288,7 @@ function usesOf(
   }
   for (const tx of calls.transactions) if (!tx.dynamic && tx.code) add(tx.code, 'transaction', 'call', tx.lineStart);
   for (const sub of calls.submits) if (!sub.dynamic && sub.program) add(sub.program, 'program', 'call', sub.lineStart);
-  for (const dep of readTableDependencies(source).dependencies) {
+  for (const dep of tables.dependencies) {
     if (dep.access === 'reference' || dep.possibleTargetOf) continue;
     add(dep.table, 'table', dep.access === 'write' ? 'write' : 'read', dep.line);
   }
@@ -313,7 +326,7 @@ function usesOf(
       use: d.use,
       lines,
       remote: d.remote,
-      custom: isCustomerObject(d.object),
+      custom: isCustomerObject(d.object) || graded.provenance === 'own-object',
       level: fromFindings ?? graded.grade,
       // The finding's own answer where one stands here — said as such.
       levelBasis: fromFindings ? 'finding' : graded.provenance,

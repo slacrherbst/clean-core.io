@@ -4,6 +4,7 @@ import { recordConsent } from '@/lib/consent';
 import { sendContractConfirmationMail } from '@/lib/contract-confirmation-mail';
 import { TERMS_VERSION } from '@/lib/constants';
 import { logger, errMessage } from '@/lib/logger';
+import { readBoundedRequestJson, SMALL_REQUEST_BODY_LIMITS } from '@/lib/url-validation';
 import { assertRateLimit } from '@/lib/rate-limit';
 
 /**
@@ -40,7 +41,9 @@ export async function POST(req: NextRequest) {
       throw rateErr;
     }
 
-    const body = await req.json().catch(() => ({}));
+    const read = await readBoundedRequestJson(req, SMALL_REQUEST_BODY_LIMITS);
+    if (read.tooLarge) return NextResponse.json({ error: 'The request is too large.', code: 'too-large' }, { status: 413 });
+    const body = (read.body && typeof read.body === 'object' ? read.body : {}) as Record<string, any>;
     const requested = typeof body?.termsVersion === 'string' ? body.termsVersion : TERMS_VERSION;
     // Only the current server-known Terms version may be recorded — a client cannot
     // "accept" an arbitrary future or foreign version.
