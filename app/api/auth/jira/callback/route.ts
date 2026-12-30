@@ -36,8 +36,8 @@ function resultPage(ok: boolean, appOrigin: string): string {
   // tokens are persisted, this reports the truth.
   const type = ok ? 'JIRA_AUTH_INCOMPLETE' : 'JIRA_AUTH_ERROR';
   return `<!doctype html><html><body style="font-family: sans-serif; display:flex; align-items:center; justify-content:center; height:100vh; flex-direction:column;">
-    <h2 style="color:${ok ? '#10b981' : '#dc2626'};">Jira Authentication ${ok ? 'Successful' : 'Failed'}</h2>
-    <p>${ok ? 'Connecting your account…' : 'You can close this window and try again.'}</p>
+    <h2 style="color:${ok ? '#475569' : '#dc2626'};">${ok ? 'Jira connection not completed' : 'Jira Authentication Failed'}</h2>
+    <p>${ok ? 'Atlassian accepted the sign-in, but no connection was stored. You can close this window.' : 'You can close this window and try again.'}</p>
     <script>
       if (window.opener) {
         window.opener.postMessage({ type: ${JSON.stringify(type)} }, ${JSON.stringify(appOrigin)});

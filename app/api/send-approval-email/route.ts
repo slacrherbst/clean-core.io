@@ -131,6 +131,8 @@ export async function POST(request: NextRequest) {
       recipient: escapeHtml(email),
     }));
 
+    // Whether the delivery record exists: without it no bounce of this mail reaches the console.
+    let recorded = true;
     const resendApiKey = process.env.RESEND_API_KEY;
     if (resendApiKey) {
       console.log(`[Email] Sending welcome email...`);
@@ -168,9 +170,16 @@ export async function POST(request: NextRequest) {
       const sent = await resendRes.json().catch(() => ({} as any));
       console.log(`[Email] Sent welcome. id=${sent?.id ?? 'unknown'}`);
       if (sent?.id) {
-        await recordEmailSent(sent.id, email, WELCOME_EMAIL_SUBJECT, 'welcome', uid).catch((err) =>
-          console.error('[Email] Could not record sent event:', err),
+        recorded = await recordEmailSent(sent.id, email, WELCOME_EMAIL_SUBJECT, 'welcome', uid).then(
+          () => true,
+          (err) => {
+            console.error('[Email] Could not record sent event:', err);
+            return false;
+          },
         );
+      } else {
+        recorded = false;
+        console.error('[Email] Resend accepted the welcome mail without a message id; its delivery cannot be followed.');
       }
     } else if (mockMailAllowed()) {
       // Offline/local development: printing the mail to the console *is* the
@@ -192,7 +201,7 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    return NextResponse.json({ success: true });
+    return NextResponse.json({ success: true, recorded });
   } catch (error) {
     console.error('Error in send-approval-email API:', error);
     return NextResponse.json({ error: 'Internal Server Error' }, { status: 500 });

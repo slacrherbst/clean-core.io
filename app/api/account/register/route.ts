@@ -92,10 +92,13 @@ export async function POST(request: NextRequest) {
       .trim();
     const rawName = (bodyName || profileName || (decodedToken as any).name || rawEmail).slice(0, 200);
 
-    // Consent: record it once, server-side, only where it was actually given.
-    // An account that already carries an acceptance is not asked again here.
+    // Consent: recorded server-side, only where it was actually given, once per
+    // version of the Terms. An acceptance of an earlier version does not stand in
+    // for the current one the person has just ticked.
     let termsVersion: string | null = profile.termsVersionAccepted || null;
-    if (acceptedTerms && acceptedPrivacy && !termsVersion) {
+    if (acceptedTerms && acceptedPrivacy && termsVersion !== TERMS_VERSION) {
+      // An account with an earlier acceptance is accepting an amendment (Terms 10.2), as in /api/consent.
+      const occasion = termsVersion ? 'amendment' : 'sign-up';
       let recorded: Awaited<ReturnType<typeof recordConsent>>;
       try {
         recorded = await recordConsent({
@@ -105,6 +108,8 @@ export async function POST(request: NextRequest) {
           locale: typeof body?.locale === 'string' ? body.locale : null,
           // T02: the contract language chosen in the sign-up dialog (C1).
           termsLanguage: body?.termsLanguage,
+          occasion,
+          previousVersion: termsVersion,
         });
         termsVersion = TERMS_VERSION;
       } catch (consentErr) {
@@ -119,9 +124,11 @@ export async function POST(request: NextRequest) {
       await sendContractConfirmationMail({
         to: rawEmail,
         uid,
-        occasion: 'sign-up',
+        occasion,
         language: recorded.termsLanguage,
         firstName: (typeof body?.firstName === 'string' && body.firstName.trim() ? body.firstName.trim() : profile.firstName) || null,
+        acceptedAt: recorded.acceptedAt,
+        effectiveAt: recorded.effectiveAt,
       });
     }
 
@@ -144,7 +151,13 @@ export async function POST(request: NextRequest) {
     const { activated, status } = await activateAccount(uid);
 
     if (!activated) {
-      // Already active, or suspended — either way nothing to announce.
+      // Already active, or suspended — either way nothing to announce. A retry
+      // after an activation whose registration record was never written finds
+      // that record still pending: it is brought in line, without a second mail.
+      const requestRef = db.collection('registration_requests').doc(uid);
+      if (status === 'approved' && (await requestRef.get()).data()?.status === 'pending') {
+        await mergeWhileProfileExists(uid, requestRef, { status: 'approved', activatedAt: FieldValue.serverTimestamp() }, { db });
+      }
       return NextResponse.json({ ok: true, activated: false, status });
     }
 

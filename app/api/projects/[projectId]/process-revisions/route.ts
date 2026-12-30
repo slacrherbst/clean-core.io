@@ -588,11 +588,15 @@ export async function POST(
     const read = await readBoundedRequestJson(req, SAVE_BODY_LIMITS);
     if (read.tooLarge) return NextResponse.json({ error: 'The request is too large.', code: 'too-large' }, { status: 413 });
     const body = read.body as { xml?: unknown; baseRevision?: unknown } | null;
+    // `{}` asks for the as-is process; a body that cannot be read asks for nothing.
+    if (!body || typeof body !== 'object' || Array.isArray(body)) {
+      return NextResponse.json({ error: 'Expected { xml, baseRevision }, or {} for the as-is process.', code: 'bad-request' }, { status: 400 });
+    }
     const { db } = await getAdminDb();
 
     // A model that is refused is refused before anything is written: checked
     // after the baseline, a rejected save still created revision 1.
-    const checked = body && body.xml !== undefined ? await checkRevisionXml(body.xml) : null;
+    const checked = body.xml !== undefined ? await checkRevisionXml(body.xml) : null;
     if (checked && !checked.ok) {
       return NextResponse.json(
         { error: checked.error, code: checked.code },
@@ -604,7 +608,7 @@ export async function POST(
     if ('refusal' in baseline) return baseline.refusal;
 
     // No model in the body: the caller wanted the as-is process to exist, and now it does.
-    if (!body || body.xml === undefined || !checked) {
+    if (!checked) {
       return NextResponse.json({ record: baseline.record, created: baseline.created }, { status: baseline.created ? 201 : 200 });
     }
 

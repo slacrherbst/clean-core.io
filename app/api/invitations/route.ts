@@ -26,13 +26,8 @@ import { openInvitationsOf, type OpenInvitation } from '@/lib/open-invitations';
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 
-/**
- * The most projects one answer looks into. The query has no order (ordering by
- * creation would need a composite index this project does not deploy), so an
- * owner with more than this sees the invitations of 100 of them, in document
- * order — not necessarily the newest.
- */
-const MAX_PROJECTS = 100;
+/** Projects read per step; an owner with more is read in further steps, in document order. */
+const PROJECTS_PER_PAGE = 100;
 
 interface DocLike {
   id: string;
@@ -75,25 +70,27 @@ export async function GET(req: NextRequest) {
     }
 
     const { db } = await getAdminDb();
-    const projects = await db
+    const owned = db
       .collection('projects')
       .where('userId', '==', decodedToken.uid)
-      .limit(MAX_PROJECTS)
-      .get();
+      .limit(PROJECTS_PER_PAGE);
 
     const open: AccountOpenInvitation[] = [];
-    await Promise.all(
-      projects.docs.map(async (project: DocLike) => {
-        const snap = await db
-          .collection('projects').doc(project.id)
-          .collection(INVITATION_COLLECTION)
-          .get();
-        const name = String((project.data() || {}).name ?? '');
-        for (const invitation of openInvitationsOf(snap.docs, project.id)) {
-          open.push({ ...invitation, projectId: project.id, projectName: name });
-        }
-      }),
-    );
+    for (let page = await owned.get(); page.docs.length > 0; page = await owned.startAfter(page.docs[page.docs.length - 1]).get()) {
+      await Promise.all(
+        page.docs.map(async (project: DocLike) => {
+          const snap = await db
+            .collection('projects').doc(project.id)
+            .collection(INVITATION_COLLECTION)
+            .get();
+          const name = String((project.data() || {}).name ?? '');
+          for (const invitation of openInvitationsOf(snap.docs, project.id)) {
+            open.push({ ...invitation, projectId: project.id, projectName: name });
+          }
+        }),
+      );
+      if (page.docs.length < PROJECTS_PER_PAGE) break;
+    }
     open.sort((a, b) => a.expiresAt.localeCompare(b.expiresAt));
     return NextResponse.json({ open });
   } catch (err: unknown) {

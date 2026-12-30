@@ -472,7 +472,9 @@ export async function POST(req: NextRequest) {
         delete analysisObj.complexityScore;
         delete analysisObj.criticalityScore;
         analysisObj.cleanCoreScore = cleanCoreScore;
-        if (!analysisObj.extensibilityRouting) {
+        // Any other shape (a text, a list) cannot carry the fields below.
+        const routing: unknown = analysisObj.extensibilityRouting;
+        if (!routing || typeof routing !== 'object' || Array.isArray(routing)) {
           analysisObj.extensibilityRouting = {};
         }
         analysisObj.extensibilityRouting.recommendedRoute = extensibilityReport.recommendedRoute;
