@@ -376,13 +376,13 @@ const PUBLIC_ROUTES: { path: string; ready?: string }[] = [
   { path: '/verify-pack' },
 ];
 
-/** The demo sits behind sign-in, like the rest of the product shell. */
+/** The public demo, every page of it. */
 const DEMO_ROUTES: { path: string; ready?: string }[] = [
-  { path: '/demo' },
+  { path: '/demo', ready: '[data-demo-guide="1"]' },
+  { path: '/demo/end' },
   // The demo opens like a project since v3.1.0 (AB-2, O10): its Business view is its Analyze page.
   { path: '/demo/analyze', ready: '[data-analyze-business="ready"][data-demo-ready="true"]' },
-  { path: '/demo/workspace?view=management', ready: '[data-demo-ready="true"]' },
-  { path: '/demo/workspace?view=it', ready: '[data-demo-ready="true"]' },
+  { path: '/demo/analyze?view=management', ready: '[data-demo-ready="true"]' },
   // Analyze's own address is its Business view (above); its stage page is its IT view.
   ...STAGES.map((s) => ({ path: s === 'analyze' ? '/demo/analyze?view=it' : `/demo/${s}`, ready: '[data-demo-ready="true"]' })),
 ];

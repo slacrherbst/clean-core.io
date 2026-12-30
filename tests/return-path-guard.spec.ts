@@ -40,8 +40,7 @@ test.describe('a target outside our own paths is discarded', () => {
     ['javascript:alert(1)', 'a scheme'],
     ['/admin/console-action', 'an internal path that is not on the list'],
     ['/project/abc/secrets', 'a stage that does not exist'],
-    ['/demo/workspace/', 'the workspace demo with a trailing slash'],
-    ['/demo/workspacex', 'a look-alike of the workspace demo'],
+    ['/demo/workspace', 'the workspace demo, gone since 3.9.3'],
     // Roadmap 3.5.0 (8), H2: the showcase's one address with a query is compared exactly; every near miss is refused.
     ['/dashboard?from=demox', 'a look-alike of the showcase return'],
     ['/dashboard?from=demo&next=https://evil.example', 'the showcase return with a second parameter'],
@@ -85,7 +84,6 @@ test.describe('our own paths survive', () => {
     '/first-run',
     '/demo',
     // Roadmap 3.0.1: the landing's "Explore the demo" signs in to the workspace demo.
-    '/demo/workspace',
     // Roadmap 3.5.0 (8): the showcase's two returns — My workspace with its line, and the own-code start.
     '/dashboard?from=demo',
     '/admin/new-project/upload',

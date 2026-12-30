@@ -22,6 +22,7 @@ import { couplingSummary, inventorySummary } from '@/lib/documentation-lists';
 import DemoDesign from './DemoDesign';
 import DemoRequirements from './DemoRequirements';
 import { reachedFindings } from '@/lib/abap/reached-findings';
+import { useBrowserReady } from '@/hooks/useBrowserReady';
 import { APP_VERSION } from '@/lib/version';
 import type { DemoDesignData } from '@/lib/demo-design';
 import {
@@ -69,12 +70,13 @@ export default function DemoWorkspace({
   /** A page under the stage — the Design tool's requirements workspace (ADR-078). */
   sub?: 'requirements' | null;
 }) {
+  const ready = useBrowserReady();
   const current = demo.rail.find((r) => r.key === stage) ?? demo.rail[0];
 
   return (
     // The width of a real stage: the shell's own column, no narrower one of
     // the demo's (the stages are compared side by side with a project's).
-    <StageFrame stage={stage} className="cc pb-24">
+    <StageFrame stage={stage} className="cc pb-24" data-demo-ready={ready ? 'true' : 'false'}>
       {/* `stage` for the header's identity, `title` because the demo's title
           must carry "Demo ·" — a reader may never mistake it for a project of
           their own (§6.1.2, `tests/demo-project.spec.ts`). The seven tools

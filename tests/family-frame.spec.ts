@@ -13,7 +13,7 @@ import {
 } from '../lib/family-chips';
 import { PROVENANCE_VALUES } from '../lib/provenance';
 import { familyTitleOf } from '../lib/family-title';
-import { familyViewMode, ONE_PAGE_NOTE, VIEW_SWITCH_TOOLS } from '../lib/family-frame';
+import { familyViewMode, VIEW_SWITCH_TOOLS } from '../lib/family-frame';
 import { familyBackLink } from '../lib/workspace-back-href';
 import { PHASES } from '../lib/workflow-steps';
 import { PAGE_ANCHOR_MAX, type PageAnchor } from '../lib/page-anchors';
@@ -182,7 +182,7 @@ test.describe('one way back (ADR-140)', () => {
     expect(familyBackLink({ projectId: 'p-1', search: '?view=it', toMyWorkspace: true })).toMatchObject({ href: '/dashboard', to: 'my-workspace' });
     expect(familyBackLink({ projectId: '', search: '', demo: true })).toEqual({
       kind: 'link',
-      href: '/demo/workspace',
+      href: '/demo/analyze',
       place: 'Demo workspace',
       to: 'demo',
     });
@@ -216,9 +216,6 @@ test.describe('the header of the family', () => {
       delivery: 'one-page',
     });
     expect(familyViewMode(null)).toBe('none');
-    // Names the views, never readers or departments (owner 26.11.2026: the views are perspectives of one user).
-    expect(ONE_PAGE_NOTE).toBe('One page for all three views');
-    expect(ONE_PAGE_NOTE).not.toContain('—');
   });
 
   test('the program is the h1, the tool the eyebrow; invite to view for the owner; every tool page hands its project', () => {

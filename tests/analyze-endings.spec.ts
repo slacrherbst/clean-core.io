@@ -96,7 +96,7 @@ test.describe('the progress model, in the browser only (pure)', () => {
     expect(WALKED_BEFORE).not.toMatch(/\d/);
     const source = read('lib/analyze-progress.ts');
     expect(source).not.toMatch(/new Date|getFullYear|getMonth|getDate|toISOString|Date\.now|walkedDayLabel|dayOf/);
-    for (const rel of ['hooks/useAnalyzeProgress.ts', 'components/analyze/AnalyzeBusiness.tsx', 'components/demo/DemoAnalyzeBusiness.tsx', 'lib/messages/analyze-business.ts']) {
+    for (const rel of ['hooks/useAnalyzeProgress.ts', 'components/analyze/AnalyzeBusiness.tsx', 'components/demo/DemoAnalyze.tsx', 'lib/messages/analyze-business.ts']) {
       expect(read(rel), rel).not.toMatch(/walkedDayLabel|walkedOnDay|walkedOn|walked through on/);
     }
   });

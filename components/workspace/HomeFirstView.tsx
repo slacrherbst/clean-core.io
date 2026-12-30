@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useMemo, useRef, useSyncExternalStore } from 'react';
+import React, { useMemo, useRef } from 'react';
 import Link from 'next/link';
 import { ArrowRight } from 'lucide-react';
 import type { UserProfile } from '@/hooks/useUserProfile';

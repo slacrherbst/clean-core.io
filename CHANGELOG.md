@@ -22,6 +22,13 @@ New screens. Only the interface changes: runs, signatures, scores and the engine
 - Every line of the program is read, flies to the step of the process it belongs to, and the rules are counted where they stand. The run's fingerprint closes it.
 - The page loads behind it from the first second. At the end there is one short handover; when a piece of the page still takes longer, the screen says which one.
 
+### Changed — the demo is the product itself (ADR-154)
+
+- `/demo` opens the real pages on the example, without an account: Analyze in its three views, Decide, Economics and every other tool. The drawn screens and the separate demo workspace are gone.
+- A guide leads through seven steps in a slim bar at the foot of the window. It covers nothing, can be left and resumed, and every step has a link to share. The place is in the address; the demo stores nothing in the browser.
+- What needs an account keeps its place with a lock and says so in one dialog. The end of the guide leads to sign-up.
+- Old demo links lead to the step that shows the same. The demo is no longer called a four-minute demo.
+
 ### Changed — the landing page shows the product (3.9.3, ADR-155)
 
 - Pictures of the real screens in the hero and on every step after Analyze, taken from the demo; a click opens them larger. A check says when a screen has changed and its picture has not.

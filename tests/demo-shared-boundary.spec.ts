@@ -5,7 +5,6 @@ import { adminSetDoc, adminSetCustomClaim } from './helpers/admin-seed';
 import firebaseConfig from '../firebase-config.json';
 import { TERMS_VERSION } from '../lib/constants';
 import { DEMO_ASSISTANT_NOTICE, isDemoPath } from '../lib/demo-marks';
-import { TOUR_STORAGE_KEY, TOUR_STATIONS } from '../lib/demo-tour';
 import { signInViaLanding } from './helpers/sign-in';
 
 /**
@@ -15,7 +14,7 @@ import { signInViaLanding } from './helpers/sign-in';
  * `tests/demo-project.spec.ts` scans the demo's own files for a path to a run,
  * a pack, an export or a write. The demo also renders two things it does not
  * own: the shell assistant (mounted once in `app/(app)/layout.tsx`) and the
- * BPMN editor behind the workspace map's *Edit model*. Neither file is in that
+ * process map. Neither file is in that
  * scan, and both broke the promise on every demo screen — "a demo makes no model
  * call", "no export comes out of this screen". So these checks are behavioural:
  * they click what a reader clicks and watch the network and the downloads,
@@ -43,7 +42,7 @@ test.describe.configure({ mode: 'serial' });
 
 test.describe('which paths are the demo', () => {
   test('every demo screen, and nothing that merely starts with the word', () => {
-    for (const path of ['/demo', '/demo/', '/demo/analyze', '/demo/workspace', '/demo/design']) {
+    for (const path of ['/demo', '/demo/', '/demo/analyze', '/demo/end', '/demo/design']) {
       expect(isDemoPath(path), path).toBe(true);
     }
     for (const path of ['/dashboard', '/project/demo/analyze', '/demos', '/demonstration', '', null, undefined]) {
@@ -112,38 +111,14 @@ test.describe('the shared components keep the demo’s promise', () => {
     });
   }
 
-  test('the editor behind the demo map offers no download, and none happens', async ({ page }) => {
+  test('the demo map can neither be edited nor downloaded', async ({ page }) => {
     test.setTimeout(240 * 1000);
     await page.setViewportSize({ width: 1440, height: 1100 });
-
-    const downloads: string[] = [];
-    page.on('download', (d) => downloads.push(d.suggestedFilename()));
-
-    await signInViaLanding(page, ADMIN, PASSWORD);
-    // The tour stands beside the map; ended, it stays out of the way.
-    await page.addInitScript(
-      ([key, last]) => window.localStorage.setItem(key, JSON.stringify({ index: last, state: 'ended', inviting: false })),
-      [TOUR_STORAGE_KEY, TOUR_STATIONS.length - 1] as const,
-    );
-    // The demo's map is its Analyze, Business page since v3.1.0 (AB-2, O10).
     await page.goto('/demo/analyze', { waitUntil: 'domcontentloaded' });
-    await expect(page.locator('[data-demo-ready="true"]')).toBeAttached({ timeout: 90000 });
-
-    await page.locator('[data-analyze-map] [data-process-map-canvas]').first().waitFor({ timeout: 90000 });
-    await page.locator('[data-process-edit-toggle]').first().click();
-    await page.locator('[data-process-editor]').waitFor({ timeout: 60000 });
-    await expect
-      .poll(async () => page.locator('[data-process-editor-canvas] .djs-shape').count(), { timeout: 60000 })
-      .toBeGreaterThan(5);
-
-    // Editing is kept; the three downloads are not there to press.
-    await expect(page.locator('[data-editor-save], [data-editor-discard]').first()).toBeVisible();
-    await expect(page.locator('[data-editor-export]')).toHaveCount(0);
-    const editor = page.locator('[data-process-editor]');
-    await expect(editor.locator('button, a').filter({ hasText: /^(BPMN|SVG|PNG)\b|export/i })).toHaveCount(0);
-    await expect(editor.locator('a[download]')).toHaveCount(0);
-
-    await page.waitForTimeout(1000);
-    expect(downloads, 'the demo downloaded a file').toEqual([]);
+    const map = page.locator('[data-analyze-map]');
+    await map.locator('[data-process-map-canvas]').first().waitFor({ timeout: 90000 });
+    await expect(page.locator('[data-process-edit-toggle], [data-process-editor], [data-editor-export]')).toHaveCount(0);
+    await expect(map.locator('button, a').filter({ hasText: /^(BPMN|SVG|PNG)\b|export|download/i })).toHaveCount(0);
+    await expect(map.locator('a[download]')).toHaveCount(0);
   });
 });

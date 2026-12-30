@@ -79,9 +79,15 @@ out and keeps the title block.
 | `FigureRows`, `FigureInput` | `rows[{title,groups,note}]` / `value`, `read`, `onCommit`, `own` | exact figures to type, in rows |
 | `Closing`, `FootNotes` | `title`, `text`, `actions` / `items` | end of every page |
 | `ViewSwitch`, `ViewGuide` | drawn by `StageHeader`; the guide by the page (`onPoint`, `onBack`, `headingRef` for a page with its own jumps) | the three views |
+| `TourBar`, `TourButton` | `step`, `of`, `title`, `text`, `onLeave`, `onCopy`, `onBack`, `onNext` / `at`, `of`, `onClick` | the demo's guide at the foot of the window; the way into it. One per page, from `DemoGuide` |
+| `ForReaders`, `ForItFold`, `LinkRow`, `LinkStrip`, `LineMark`, `LevelMark`, `MarkRows`, `PublicClosing` | see `Public.tsx` | what only public pages need |
 
 A `Fold` opens by itself when something inside it is jumped to (`jumpTo`, an address with `#id`). `showLines({…})` opens
 the code dialog from an element that is not a chip.
+
+`account` on a `UiButton` marks an action that needs an account: in the demo it keeps its place, shows a lock and opens
+"Sign in to do this" (`SignInToDo`, mounted by `StageFrame`). A part of a view that is a picture on the landing page
+carries `data-shot="…"`; when it changes, `npm run shots` takes the picture again (`lib/landing-shots.ts`).
 
 ## Rules
 

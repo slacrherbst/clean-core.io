@@ -1,5 +1,4 @@
 import React from 'react';
-import Link from 'next/link';
 import { Briefcase, CodeXml, Landmark } from 'lucide-react';
 import Fold from './Fold';
 import { FoldList, Pill } from './Parts';

@@ -183,9 +183,9 @@ test.describe('the page wiring (source guards)', () => {
   test('the demo walks the same way, on its page (O10)', () => {
     const demo = read('components/demo/DemoWalkThrough.tsx');
     expect(demo).toMatch(/<ProcessTour\s+inline/);
-    const page = read('components/demo/DemoAnalyzeBusiness.tsx');
-    expect(page).toContain('hidden={walkOpen}');
-    expect(page).toMatch(/<AroundTheMap[^>]*here=\{here\}/);
+    const page = read('components/demo/DemoAnalyze.tsx');
+    expect(page).toMatch(/\{walking \? \(\s*<DemoWalkThrough[\s\S]*?\) : \(\s*<DemoMap/);
+    expect(page).toMatch(/here=\{move\?\.station \?/);
   });
 });
 

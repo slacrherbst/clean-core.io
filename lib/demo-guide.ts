@@ -50,9 +50,9 @@ export const DEMO_GUIDE: readonly DemoGuideStep[] = [
   {
     key: 'build',
     path: `${DEMO_ROUTE}/transformation`,
-    target: '#tf-answer',
-    title: 'What the new code has to take over',
-    text: () => 'The work the findings ask for, with their lines. In your own project a language model writes a draft from it. The demo calls none.',
+    target: '#tf-side',
+    title: 'The old code, and what has to change',
+    text: () => 'Routine by routine, with its lines. In your own project a language model writes the draft beside it. The demo writes none.',
   },
   { key: 'hand-over', path: `${DEMO_ROUTE}/delivery`, target: '#before-go-live', title: 'What you hand over', text: () => 'The first page says what is done, what is open and what has to be decided. Then it is your turn.' },
 ];

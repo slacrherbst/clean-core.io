@@ -38,6 +38,7 @@ import type { DemoAnalyzeData } from '@/lib/demo-analyze';
 import { DEMO_END_ROUTE } from '@/lib/demo-guide';
 import { DEMO_ROUTE } from '@/lib/demo-marks';
 import { accessUseOfKind } from '@/lib/findings-view';
+import { useBrowserReady } from '@/hooks/useBrowserReady';
 import { useFollowHash } from '@/hooks/useFollowHash';
 import { stageViewOf, useLocationSearch } from '@/lib/location-search';
 import { catalogForReader } from '@/lib/messages/demo';
@@ -56,9 +57,10 @@ import { walkedAll, wt } from '@/lib/workspace-messages';
  */
 export default function DemoAnalyze({ data }: { data: DemoAnalyzeData }) {
   const view = stageViewOf(useLocationSearch());
+  const ready = useBrowserReady();
   useFollowHash();
   return (
-    <StageFrame stage="analyze" className="cc" data-demo-analyze={view} {...{ [`data-analyze-${view}`]: 'ready' }}>
+    <StageFrame stage="analyze" className="cc" data-testid="demo-stage-analyze" data-demo-ready={ready ? 'true' : 'false'} data-demo-analyze={view} {...{ [`data-analyze-${view}`]: 'ready' }}>
       <StageHeader opening stage="analyze" tools={{ steps: data.rail, base: DEMO_ROUTE }} projectName={data.title} />
       {view === 'it' ? <It data={data} /> : view === 'management' ? <Management data={data} /> : <Business data={data} />}
       <SourceDialog source={data.source} fileName={data.fileName} />

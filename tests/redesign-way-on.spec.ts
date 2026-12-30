@@ -262,8 +262,8 @@ test.describe('the way on leads through Re-design (ADR-143)', () => {
     // The demo has its own Decide page, drawn by the same view, and its onward links lead there.
     expect(code('app/(app)/demo/redesign/page.tsx')).toContain('<DemoDecide');
     expect(code('components/decide/DemoDecide.tsx')).toContain('<DecideView');
-    expect(code('components/demo/DemoAnalyze.tsx')).not.toContain('/demo/workspace?view=management');
+    expect(code('components/demo/DemoAnalyze.tsx')).not.toContain('/demo/workspace');
     expect(code('components/demo/DemoAnalyze.tsx')).toContain("decideHref={demoRedesignHref('decide')}");
-    expect(code('components/demo/DemoAnalyzeBusiness.tsx')).toContain('designHref={demoRedesignHref()}');
+    expect(code('components/demo/DemoAnalyze.tsx')).toContain('redesign={{ href: demoRedesignHref() }}');
   });
 });

@@ -12,7 +12,7 @@ function placeAt(pathname: string, search: string): GuidePlace {
   return guidePlaceOf(search) ?? (pathname === DEMO_ROUTE ? { step: 1, running: true } : { step: 0, running: false });
 }
 
-const isHere = (step: number, pathname: string, search: string): boolean => {
+const isHere = (step: number, pathname: string): boolean => {
   const s = DEMO_GUIDE[step - 1];
   return !!s && demoPageOf(pathname) === s.path;
 };
@@ -50,7 +50,7 @@ export default function DemoGuide({ facts }: { facts: DemoGuideFacts }) {
   const search = useLocationSearch();
   const place = placeAt(pathname, search);
   const step = place.running ? DEMO_GUIDE[place.step - 1] ?? null : null;
-  const here = step !== null && isHere(place.step, pathname, search);
+  const here = step !== null && isHere(place.step, pathname);
   const n = place.step;
 
   // Links of the demo before 3.9.3 (`/demo#step=6`), and a step that stands on another page (`/demo?step=5`).

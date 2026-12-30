@@ -13,8 +13,8 @@ import { DEMO_GUIDE, type DemoGuideStep } from '@/lib/demo-guide';
  * and `lib/demo-workspace.ts` run the engine of the deployed release over
  * `public/starter-examples/Z_MM_PO_APPROVAL.abap` on the server, so what a reader sees
  * cannot drift from the engine that serves it. What *can* drift is everything
- * written about it: the tour's stations need a rule to reveal, a construct the
- * engine did not judge, a process with levels, a successor with evidence; the
+ * written about it: the steps of the guide need a process with levels, a rule to
+ * try and a successor with evidence; the
  * roadmap, the mockups and the landing page quote its figures. None of that
  * moves when the engine does, and nobody is told.
  *
@@ -26,7 +26,7 @@ import { DEMO_GUIDE, type DemoGuideStep } from '@/lib/demo-guide';
  * the two disagree — so a release that changes the engine or the rule version
  * cannot ship without the demo being regenerated in the same change, and the
  * diff of the JSON is where a reviewer sees what the demo now says. It also
- * goes red when a tour station has lost its target.
+ * goes red when a step of the guide has lost its target.
  *
  * The app version is written down but not compared: a release that bumps the
  * version and leaves the engine alone produces the same demo, and a guard that
