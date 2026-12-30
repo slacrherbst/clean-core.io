@@ -1181,7 +1181,7 @@ export default function TestingSandboxPage() {
               id="testing-ran"
               title={isAbapCloud ? 'Bring back a result file' : 'Where the small checks run, and the last run'}
               note={typeof placeStatus === 'string' ? placeStatus : undefined}
-              open={isRunning || run.kind === 'failed'}
+              open={isRunning || run.kind === 'failed' || (sapRecordRead === 'failed' && outside.state !== 'none')}
               data-testing-ran=""
             >
               <p>
