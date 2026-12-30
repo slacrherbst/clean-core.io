@@ -777,7 +777,7 @@ test.describe('the shell, opened by its owner — an ordinary account', () => {
       ).toHaveCount(0);
     }
 
-    const radio = (name: string) => page.locator('[data-stage-view-switch] [data-cc-segmented][aria-label="View"] button[role="radio"]', { hasText: name });
+    const radio = (name: string) => page.locator(`[data-stage-view-switch] [role="radio"][aria-label="${name}"]`);
     // Management: the view is in the URL. Tight on purpose: the change is client-side (QA review of 4a99d5355716).
     await radio('Management').click();
     await expect(page).toHaveURL(/[?&]view=management\b/, { timeout: 5000 });
@@ -805,7 +805,7 @@ test.describe('the shell, opened by its owner — an ordinary account', () => {
     await expect(page.locator('[data-workspace-it-focus]')).toHaveCount(0);
     await expect(page.locator('[data-cc-segmented][aria-label="Focus"]')).toHaveCount(0);
     // The view switch still works from there.
-    await page.locator('[data-stage-view-switch] button[role="radio"]', { hasText: 'Business' }).click();
+    await page.locator('[data-stage-view-switch] [role="radio"][aria-label="Business"]').click();
     await page.waitForURL(new RegExp(`/project/${FULL_ID}/analyze\\?view=business$`), { timeout: 60000 });
     await expect(page.locator('[data-analyze-business="ready"]')).toBeVisible({ timeout: 90000 });
     expect(pageErrors, `the page threw: ${pageErrors.join(' | ')}`).toEqual([]);

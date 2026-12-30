@@ -278,23 +278,26 @@ test.describe('a stage as a tool, rendered', () => {
         await expect(link.locator('[data-workspace-tool-mark="half"]'), `demo ${st}: ${step.key} started`).toHaveCount(want.kind === 'half' ? 1 : 0);
         await expect(link, `demo ${st}: ${step.key} claims proof`).not.toHaveAccessibleName(/prove|proof|verif/i);
       }
-      // The way back, above the tools, as on a project's stage (owner 02.10.2026).
+      // The way back, between the pinned head and the title, as on a project's stage (ADR-153: the head and its tools stay
+      // at the top of the window, so nothing stands above them but the shell bar).
       const back = page.locator('[data-stage-back]');
       await expect(back, `demo ${st}: the way back`).toHaveCount(1);
       // Analyze is opened in IT here, and its way back keeps the view it was read in.
       await expect(back).toHaveAttribute('href', st === 'analyze' ? '/demo/workspace?view=it' : '/demo/workspace');
       await expect(back).toHaveText(st === 'analyze' ? /^IT view/ : /^Demo workspace/);
-      const [backTop, barTop] = await Promise.all([
-        back.evaluate((el) => el.getBoundingClientRect().top),
-        bar.evaluate((el) => el.getBoundingClientRect().top),
+      const [backBox, barBottom, titleTop] = await Promise.all([
+        back.evaluate((el) => { const r = el.getBoundingClientRect(); return { top: r.top, bottom: r.bottom }; }),
+        bar.evaluate((el) => el.getBoundingClientRect().bottom),
+        page.locator('[data-stage-title]').first().evaluate((el) => el.getBoundingClientRect().top),
       ]);
-      expect(backTop, `demo ${st}: the way back stands above the tools`).toBeLessThan(barTop);
+      expect(backBox.top, `demo ${st}: the way back stands under the tools`).toBeGreaterThanOrEqual(barBottom);
+      expect(backBox.bottom, `demo ${st}: the way back stands above the title`).toBeLessThanOrEqual(titleTop);
     }
     await page.locator('[data-stage-tools="open"] a[data-workspace-tool="design"]').click();
     await page.waitForURL('**/demo/design', { timeout: 60000 });
     await expect(page.locator('[data-stage-tools="open"] a[aria-current="page"]')).toHaveAttribute('data-workspace-tool', 'design');
 
-    // On a phone the link is there too, above the "Tools" menu.
+    // On a phone the link is there too.
     await page.setViewportSize({ width: 390, height: 844 });
     await page.goto('/demo/tco', { waitUntil: 'domcontentloaded' });
     await expect(page.locator('[data-demo-ready="true"]')).toBeAttached({ timeout: 60000 });
@@ -317,10 +320,9 @@ test.describe('a stage as a tool, rendered', () => {
     await page.waitForURL(/\/demo\/tco\?view=it&from=workspace-tools/, { timeout: 60000 });
     const back = page.locator('[data-stage-back]');
     await expect(back).toHaveCount(1, { timeout: 60000 });
-    // The "·" is drawn between two spans (its spacing is the flex gap and padding, not text) and is aria-hidden, so
-    // the text has no space around it; the name a screen reader says does have one between the place and the project.
-    await expect(back).toHaveText(/^IT view, Tools\s*·\s*.+|^IT view\s*·\s*.+/);
-    await expect(back).toHaveAccessibleName(/^IT view(, Tools)? \S.+/);
+    // The place alone since 3.9.3: the program stands in the shell bar's path and in the title right under it.
+    await expect(back).toHaveText(/^IT view(, Tools)?$/);
+    await expect(back).toHaveAccessibleName(/^IT view(, Tools)?$/);
     await back.click();
     await page.waitForURL(/\/demo\/workspace\?view=it/, { timeout: 60000 });
     await expect(page.locator('[data-demo-workspace="it"]')).toBeAttached({ timeout: 90000 });
