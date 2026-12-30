@@ -54,6 +54,9 @@ export function trackOfRoute(route: string | null | undefined): ProjectTrack {
 
 /* -------------------------------------------------------- per-finding target */
 
+/** A table of the customer. A program or function module of theirs (SUBMIT, CALL FUNCTION) keeps no data and needs no new home. */
+const isOwnTable = (f: Pick<EvidenceFinding, 'kind' | 'objectName'>): boolean => isCustomObject(f.objectName) && !/^(submit|rfc-call|unreleased-api|unreleased-class|update-task)$/.test(f.kind);
+
 export type TargetKind = 'successor' | 'no-successor' | 'custom' | 'route' | 'route-other';
 
 export interface FindingTarget {
@@ -93,10 +96,11 @@ export function findingTarget(finding: EvidenceFinding, track: ProjectTrack): Fi
     };
   }
   if (finding.objectName && isCustomObject(finding.objectName)) {
+    const table = isOwnTable(finding);
     return {
       kind: 'custom',
-      label: 'Custom persistence',
-      sub: `${finding.objectName} — where it lives after the move is not determined here`,
+      label: table ? 'Custom persistence' : 'Your own program',
+      sub: table ? `${finding.objectName} — where it lives after the move is not determined here` : `${finding.objectName} — whether the new version still starts it is not determined here`,
       source: 'code',
       routeFit: null,
     };
@@ -342,7 +346,7 @@ export function notGeneratedReasons(findings: readonly EvidenceFinding[], covera
       lines: Array.from(new Set(rest.map((f) => f.lineStart))).slice(0, 4),
     });
   }
-  const custom = Array.from(new Set(findings.filter((f) => isCustomObject(f.objectName)).map((f) => f.objectName!)));
+  const custom = Array.from(new Set(findings.filter(isOwnTable).map((f) => f.objectName!)));
   if (custom.length > 0) {
     out.push({
       key: 'custom',
@@ -687,16 +691,29 @@ export function openItems(
 ): OpenItem[] {
   const findings = findingUnits(occurrences);
   const out: OpenItem[] = [];
-  const custom = Array.from(new Set(findings.filter((f) => isCustomObject(f.objectName)).map((f) => f.objectName!.trim())));
+  const custom = Array.from(new Set(findings.filter(isOwnTable).map((f) => f.objectName!.trim())));
+  const ownCalls = findings.filter((f) => isCustomObject(f.objectName) && !isOwnTable(f));
   if (custom.length > 0) {
     out.push({
       key: 'custom',
       title: custom.length === 1 ? '1 custom table has no new home' : `${custom.length} custom tables have no new home`,
       detail: `${joinShort(custom, 5)}. Decide whether ${custom.length === 1 ? 'it moves' : 'they move'} into the business object, ${custom.length === 1 ? 'stays' : 'stay'}, or ${custom.length === 1 ? 'becomes' : 'become'} configuration; until then the code reads and writes ${custom.length === 1 ? 'it' : 'them'} as the original does.`,
-      lines: Array.from(new Set(findings.filter((f) => isCustomObject(f.objectName)).map((f) => f.lineStart))).sort((a, b) => a - b).slice(0, 4),
+      lines: Array.from(new Set(findings.filter(isOwnTable).map((f) => f.lineStart))).sort((a, b) => a - b).slice(0, 4),
       action: 'design',
       actionLabel: 'Decide in Design',
       place: 'Design · Custom persistence',
+    });
+  }
+  if (ownCalls.length > 0) {
+    const names = Array.from(new Set(ownCalls.map((f) => f.objectName!.trim())));
+    out.push({
+      key: 'own-calls',
+      title: names.length === 1 ? 'Another program of your own is started' : `${names.length} other programs of your own are started`,
+      detail: `${joinShort(names, 5)}. Decide whether the new version still starts ${names.length === 1 ? 'it' : 'them'}, or whether ${names.length === 1 ? 'its' : 'their'} work moves too; the code of ${names.length === 1 ? 'it' : 'them'} is not part of this analysis.`,
+      lines: Array.from(new Set(ownCalls.map((f) => f.lineStart))).sort((a, b) => a - b).slice(0, 4),
+      action: 'design',
+      actionLabel: 'Decide in Design',
+      place: 'Design · Your own programs',
     });
   }
   const none = findings.filter((f) => f.objectName && !f.sapReplacement?.objectName && !isCustomObject(f.objectName));

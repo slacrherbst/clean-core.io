@@ -2281,6 +2281,8 @@ ${CODE_DRAFT_BUSINESS_RULES}${originalFacts}
   const generatePrimary = !hasPackage || codeNotReady;
   /** The step the journey names, where it is another one than the next tool. */
   const wayOnElsewhere = wayOn && !generating && hasPackage && !codeNotReady && !wayOn.quiet && wayOn.path && wayOn.path !== 'documentation' ? wayOn : null;
+  /** Nothing to generate from: the way on is Design, not the next tool. */
+  const designMissing = !hasPackage && isOwner && prerequisites.some((q) => q.id === 'design');
   const generateButton = (
     <UiButton
       variant={generatePrimary ? 'primary' : 'secondary'}
@@ -2483,6 +2485,7 @@ ${CODE_DRAFT_BUSINESS_RULES}${originalFacts}
           }
           generation={generating ? { written: board?.written ?? null, total: board?.total ?? null, remaining: fillsRemaining } : null}
           action={generating ? null : generateButton}
+          designMissing={designMissing}
           actionNote={
             generating
               ? 'Cancel the run below while it runs. Nothing is stored until the last check ran; cancelling stores nothing.'
@@ -2521,14 +2524,18 @@ ${CODE_DRAFT_BUSINESS_RULES}${originalFacts}
             ...(contractTrack ? [<span key="contract" data-contract-sentence="">{contractTrack.sentence}</span>] : []),
           ]}
           closing={{
-            title: wayOnElsewhere ? 'Next: one step comes first' : 'Next: describe it in words',
-            text: wayOnElsewhere ? 'It is still missing on the way to the handover. The draft can go to your developers as it is, with its open points.' : hasPackage ? 'Documentation explains old and new in a text your team can keep. The draft can go to your developers as it is, with its open points.' : 'Documentation explains the old program in a text your team can keep. It does not need the draft.',
+            title: designMissing ? 'Next: have the design written' : wayOnElsewhere ? 'Next: one step comes first' : 'Next: describe it in words',
+            text: designMissing ? 'The draft is written from the design. Documentation can also be written without either.' : wayOnElsewhere ? 'It is still missing on the way to the handover. The draft can go to your developers as it is, with its open points.' : hasPackage ? 'Documentation explains old and new in a text your team can keep. The draft can go to your developers as it is, with its open points.' : 'Documentation explains the old program in a text your team can keep. It does not need the draft.',
             actions: (
               <>
-                <UiButton href={`/project/${encodeURIComponent(String(projectId))}/design`} variant="secondary">
-                  Back to Design
+                <UiButton href={`/project/${encodeURIComponent(String(projectId))}/${designMissing ? 'documentation' : 'design'}`} variant="secondary">
+                  {designMissing ? 'Go to Documentation' : 'Back to Design'}
                 </UiButton>
-                {wayOnElsewhere ? (
+                {designMissing ? (
+                  <UiButton href={`/project/${encodeURIComponent(String(projectId))}/design`} variant="primary" iconEnd={<ArrowRight size={20} aria-hidden={true} />} data-transformation-next="design">
+                    Open Design
+                  </UiButton>
+                ) : wayOnElsewhere ? (
                   <UiButton href={`/project/${encodeURIComponent(String(projectId))}/${wayOnElsewhere.path}`} variant="primary" iconEnd={<ArrowRight size={20} aria-hidden={true} />} data-transformation-next={wayOnElsewhere.kind}>
                     {wayOnElsewhere.label}
                   </UiButton>

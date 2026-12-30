@@ -94,6 +94,11 @@ test.describe('TF-N2 · one flow, finding → target → object, and "Still open
     }
     expect(items.find((i) => i.key === 'rules')!.title).toBe('2 rules have no decision');
     expect(openItems([], null, 'in-app', null)).toEqual([]);
+    // A program that is started is no table: nothing is said about a new home for its data.
+    const base = { ...demo.analyze.findings[0], sapReplacement: undefined, objectName: 'ZFI_JOB', kind: 'submit' as const, lineStart: 7 };
+    const started = openItems([base], null, 'in-app', null);
+    expect(started.map((i) => i.key)).toContain('own-calls');
+    expect(started.map((i) => i.key)).not.toContain('custom');
   });
 });
 

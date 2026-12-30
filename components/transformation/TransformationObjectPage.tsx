@@ -103,6 +103,8 @@ export interface TransformationObjectPageProps {
   hrefOf?: ((action: OpenItemAction) => string) | null;
   /** The next step while there is no usable draft: write it. Stands in the opening card. */
   action?: React.ReactNode;
+  /** No solution design is on record: the draft cannot be written yet, and the opening card says so. */
+  designMissing?: boolean;
   actionNote?: React.ReactNode;
   /** Writing the draft again, where one is on record: in the developers' part. */
   again?: React.ReactNode;
@@ -262,7 +264,9 @@ export default function TransformationObjectPage(p: TransformationObjectPageProp
 
   const say: Record<PageState | 'not-ready', { title: string; lead: string }> = {
     demo: { title: 'The plan is ready. The demo writes no code.', lead: `In a real project a language model writes ${name} anew for ${place}, routine by routine, inside a fixed frame. ${targetLine}` },
-    none: { title: 'The new code is not written yet.', lead: `The plan is ready: ${name} is written anew for ${place}, as a draft. ${targetLine}${released.open > 0 ? ' You can write the draft before deciding; these stay marked open.' : ''}` },
+    none: p.designMissing
+      ? { title: 'The new code is not written yet.', lead: `The design comes first: the draft of ${name} for ${place} is written from it. ${targetLine}` }
+      : { title: 'The new code is not written yet.', lead: `The plan is ready: ${name} is written anew for ${place}, as a draft. ${targetLine}${released.open > 0 ? ' You can write the draft before deciding; these stay marked open.' : ''}` },
     running: {
       title: 'The draft is being written.',
       lead: `${generation?.total ? `${generation.written ?? 0} of ${plural(generation.total, 'routine')} done. ` : ''}The fixed frame comes first, then the text of each routine. Every text is checked against the frame before it is kept.${generation?.remaining ? ` ${cap(generation.remaining)}.` : ''}`,
