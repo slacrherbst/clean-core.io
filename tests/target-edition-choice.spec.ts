@@ -103,11 +103,7 @@ test.describe('an example started for the Public Edition', () => {
     await choice.locator('[data-target-edition-option="public"]').click();
     await expect(choice).toHaveAttribute('data-target-edition', 'public');
 
-    const start = list.locator('[data-example-start="Z_MATERIAL_STOCK_CALC"]').first();
-    if (!(await start.isVisible().catch(() => false))) {
-      await list.locator('[data-examples-more] button').first().click({ timeout: 60000 });
-    }
-    await start.click({ timeout: 60000 });
+    await list.locator('[data-example-start="Z_MM_PO_APPROVAL"]').first().click({ timeout: 60000 });
 
     await page.waitForURL(/\/project\/[^/?]+\/analyze\?first=1/, { timeout: 120000 });
     const projectId = new URL(page.url()).pathname.split('/')[2];

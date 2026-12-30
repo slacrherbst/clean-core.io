@@ -5,6 +5,7 @@ import { adminGetDoc, adminSetDoc } from './helpers/admin-seed';
 import firebaseConfig from '../firebase-config.json';
 import { TERMS_VERSION } from '../lib/constants';
 import { signInViaLanding } from './helpers/sign-in';
+import { startExampleAsReader } from './helpers/start-example';
 
 /**
  * How a project starts (ADR-072). Owner, 03.10.2026 (translated): "The start
@@ -87,13 +88,9 @@ async function startExample(page: Page, viewport: { width: number; height: numbe
   const list = page.locator('[data-cc-workspace]');
   await expect(list).toBeVisible({ timeout: 90000 });
   await page.setViewportSize(viewport);
-  const start = list.locator(`[data-example-start="${EXAMPLE}"]`).first();
-  if (!(await start.isVisible().catch(() => false))) {
-    await list.locator('[data-examples-more] button').first().click({ timeout: 60000 });
-  }
   // Said before the click: with the model off, the start calls none.
   await expect(page.locator('[data-examples-model="none"]').first()).toContainText('No model call');
-  await start.click({ timeout: 60000 });
+  await startExampleAsReader(page, EXAMPLE);
   await page.waitForURL(/\/project\/[^/?]+\/analyze\?first=1/, { timeout: 120000 });
   return new URL(page.url()).pathname.split('/')[2];
 }

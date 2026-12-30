@@ -13,6 +13,9 @@ const FILE_COLUMN_X = 910;
 
 async function openDemoFlow(page: Page) {
   await page.goto('/demo/transformation', { waitUntil: 'domcontentloaded' });
+  await expect(page.locator('[data-demo-ready="true"]')).toBeAttached({ timeout: 120_000 });
+  // The chart stands in the part for developers, folded (3.9.3).
+  await page.locator('#tf-flow > summary').click({ timeout: 120_000 });
   await expect(page.locator('[data-transformation-flow]')).toBeVisible({ timeout: 120_000 });
 }
 

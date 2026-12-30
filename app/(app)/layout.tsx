@@ -369,7 +369,8 @@ export default function AppLayout({children}: {children: React.ReactNode}) {
                 One wording now, and it survives on a phone. 12 px / 600, the
                 meta step of the scale (ADR-047), in sentence case. */}
             {profile && (
-              <div className="flex flex-col items-end leading-tight">
+              /* In the demo no run is used, and on a phone the demo's mark and tour need the place. */
+              <div className={cn('flex-col items-end leading-tight', isDemo ? 'hidden sm:flex' : 'flex')}>
                 <div className="hidden items-center gap-2 md:flex">
                   <span className="text-[13px] font-semibold text-cc-ink">{profile.firstName} {profile.lastName}</span>
                   {planLabel(profile.tier) ? <CcTag>{planLabel(profile.tier)}</CcTag> : null}

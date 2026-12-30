@@ -318,7 +318,11 @@ test.describe('where it stands and what it writes', () => {
     expect(process).toMatch(/if \(takeProcessWalkRequest\(projectId\)\) setTourOpen\(true\)/);
     // The workspace's Business view with its walk entry is gone (v3.1.0, AB-2): Analyze's invitation is the way in.
     expect(read('components/analyze/AnalyzeIt.tsx')).not.toMatch(/ProcessTourEntry|requestProcessWalk/);
-    expect(read('components/analyze/AnalyzeBusiness.tsx')).toMatch(/onClick=\{walk\} data-analyze-walk=""/);
+    // Since 3.9.3 the page hands the walk to the one view the demo draws too; its opening card has the only button.
+    expect(read('components/analyze/AnalyzeBusiness.tsx')).toMatch(/walk=\{signed !== null \? \{ label: walkLabel, onWalk: walk,/);
+    const view = read('components/analyze/view/BusinessView.tsx');
+    expect(view).toMatch(/onClick=\{p\.walk\.onWalk\} data-analyze-walk=/);
+    expect(view.match(/p\.walk\.onWalk/g)).toHaveLength(1);
     // The First insights' own walk button stood beside the main-line picture, which retired with the
     // build-up in v3.1.0 (AB-3); in Analyze, Business the invitation above the map opens it.
     // Since 3.2.0 (AB-6) the First insights are gone; the text around the map opens no tour of its own.

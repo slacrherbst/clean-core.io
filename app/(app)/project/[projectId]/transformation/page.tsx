@@ -2293,6 +2293,7 @@ ${CODE_DRAFT_BUSINESS_RULES}${originalFacts}
       // code, a contract refusal or the error strip.
       onClick={startGeneration}
       disabled={!canStart}
+      describedBy={!canGenerate && isOwner && (prerequisites.length > 0 || modelOff) ? 'tf-generate-why' : undefined}
       data-generate-code=""
     >
       {generateLabel}

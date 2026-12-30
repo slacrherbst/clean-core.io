@@ -245,7 +245,11 @@ export default function DeliveryView(p: DeliveryViewProps) {
             </FolderDetail>
           ))}
         </Workbench>
-        {p.notices}
+        {p.notices ? (
+          <div id="package-message" className="scroll-mt-32">
+            {p.notices}
+          </div>
+        ) : null}
       </Section>
 
       <Section id="proof" title="What is proven, and what is not" sub="A signature shows that nothing was changed. It does not show that something is right." data-proof="">
@@ -296,7 +300,7 @@ export default function DeliveryView(p: DeliveryViewProps) {
           </Fold>
           {p.chain ? (
             <Fold title="From the program to the decision, link by link" note={`${p.chain.links.filter((l) => l.state === 'on-record').length} of ${p.chain.links.length} on record`} data-chain-detail="">
-              <LineList items={p.chain.links.map((l) => ({ key: l.key, id: `chain-${l.key}`, text: plainDash(l.text), data: { 'data-chain-link': l.key, 'data-chain-state': l.state } }))} />
+              <LineList items={p.chain.links.map((l) => ({ key: l.key, id: `chain-${l.key}`, text: plainDash(l.text.replace(' — ', ', ')), data: { 'data-chain-link': l.key, 'data-chain-state': l.state } }))} />
               <p>
                 <b>What the signed file says about its own chain</b>
               </p>

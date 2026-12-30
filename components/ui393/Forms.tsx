@@ -82,8 +82,8 @@ export function PickCards<T extends string>({ legend, name, value, options, onCh
       <legend>{legend}</legend>
       <div>
         {options.map((o) => (
-          <label key={o.value} data-chosen={o.value === value ? '' : undefined} data-disabled={o.disabled ? '' : undefined}>
-            <input {...o.data} type="radio" name={name} value={o.value} checked={o.value === value} disabled={o.disabled} onChange={() => onChange(o.value)} />
+          <label key={o.value} {...o.data} data-chosen={o.value === value ? '' : undefined} data-disabled={o.disabled ? '' : undefined}>
+            <input type="radio" name={name} value={o.value} checked={o.value === value} disabled={o.disabled} onChange={() => onChange(o.value)} />
             <span>
               <b>{o.title}</b>
               {o.text ? <span>{o.text}</span> : null}

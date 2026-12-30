@@ -16,7 +16,7 @@ import { readCallGraph } from '@/lib/abap/call-graph';
 import { getMergedCatalogVersion, gradeSapObjectUse } from '@/lib/abap/catalog-service';
 import { gradeKey, type CloudReadinessGrade } from '@/lib/abap/abcd-classification';
 import { scoreBreakdown, type ScoreBreakdown } from '@/lib/clean-core-score';
-import { accessUseOfKind, findingRows, processStepBands, type ProcessStepBand } from '@/lib/findings-view';
+import { accessUseOfKind, findingRows, findingsAtPlaces, processStepBands, type ProcessStepBand } from '@/lib/findings-view';
 import { readProcess } from '@/lib/first-look';
 import { findingsWorklist } from '@/lib/findings-worklist';
 import { catalogSnapshotKeyForProject } from '@/lib/abap/catalog-snapshots';
@@ -295,7 +295,7 @@ function buildRail(demo: Omit<DemoProject, 'rail'>): DemoRailStep[] {
       'analyze',
       'partial',
       'Demo run · unsigned',
-      `${f} findings${places !== f ? ` at ${places} places in the code` : ''}, from the engine that ships with this release — and no signed run, because a demo may not produce one.`,
+      `${findingsAtPlaces({ findings: f, places })} in the code, from the engine that ships with this release — and no signed run, because a demo may not produce one.`,
     ),
     railStep(
       'design',

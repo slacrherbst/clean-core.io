@@ -5,6 +5,7 @@ import { adminSetDoc } from './helpers/admin-seed';
 import firebaseConfig from '../firebase-config.json';
 import { TERMS_VERSION } from '../lib/constants';
 import { signInViaLanding } from './helpers/sign-in';
+import { startExampleAsReader } from './helpers/start-example';
 
 /**
  * Owner, 02.10.2026 (translated): "when I open an example from the workspace,
@@ -118,17 +119,6 @@ async function recordFirstLook(page: Page) {
   await page.evaluate(install);
 }
 
-async function startFromGallery(page: Page, scope: string, name: string) {
-  await expect(page.locator(scope).first()).toBeVisible({ timeout: 90000 });
-  const start = page.locator(`${scope} [data-example-start="${name}"]`).first();
-  // The first four stand up front; the rest are under "More examples".
-  if (!(await start.isVisible().catch(() => false))) {
-    await page.locator(`${scope} [data-examples-more] button`).first().click({ timeout: 60000 });
-  }
-  await recordFirstLook(page);
-  await start.click({ timeout: 60000 });
-}
-
 test.describe('an example opens Analyze, Business, with the map and the first look, never the score page (owner 02.10.2026; AB-2)', () => {
   test.describe.configure({ mode: 'serial' });
 
@@ -139,7 +129,9 @@ test.describe('an example opens Analyze, Business, with the map and the first lo
     await signInViaLanding(page, email, PASSWORD);
     await goto(page, '/dashboard');
     await expect(page.locator('[data-cc-workspace]')).toBeVisible({ timeout: 90000 });
-    await startFromGallery(page, '[data-cc-workspace]', 'Z_MATERIAL_STOCK_CALC');
+    // Offered with a start of its own on the first view.
+    await expect(page.locator('[data-home-first-view] [data-example-start]').first()).toBeVisible({ timeout: 90000 });
+    await startExampleAsReader(page, 'Z_SD_FREIGHT_RATE_CHECK', () => recordFirstLook(page));
     await expectWorkspaceWithFirstLook(page);
   });
 
@@ -156,7 +148,9 @@ test.describe('an example opens Analyze, Business, with the map and the first lo
     await open.click();
     await page.waitForURL(/\/dashboard/, { timeout: 90000 });
     await expect(page.locator('[data-cc-workspace]')).toBeVisible({ timeout: 90000 });
-    await startFromGallery(page, '[data-cc-workspace]', 'Z_INVOICE_EXTRACTOR');
+    // One of the others: "All seven examples" leads to Add a program.
+    await expect(page.locator('[data-home-first-view] [data-example-start]').first()).toBeVisible({ timeout: 90000 });
+    await startExampleAsReader(page, 'Z_INVOICE_EXTRACTOR', () => recordFirstLook(page));
     await expectWorkspaceWithFirstLook(page);
   });
 
@@ -169,7 +163,7 @@ test.describe('an example opens Analyze, Business, with the map and the first lo
     // (AB-14a); the page itself is the same for every account.
     await goto(page, '/admin/new-project');
     await expect(page.locator('[data-cc-new-project]')).toBeVisible({ timeout: 90000 });
-    await startFromGallery(page, '[data-new-project-examples]', 'Z_MATERIAL_STOCK_CALC');
+    await startExampleAsReader(page, 'Z_MATERIAL_STOCK_CALC', () => recordFirstLook(page));
     await expectWorkspaceWithFirstLook(page);
   });
 

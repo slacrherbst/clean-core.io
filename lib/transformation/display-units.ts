@@ -8,8 +8,10 @@
  *
  * Every statement has to be one of a list's: the display itself, its layout, its declarations. One other statement —
  * a calculation, a SORT of the table — and the unit stays the model's. From engine 3.9.2 the shape of the list is no other
- * statement: group headings and totals (`AT NEW`, `AT END OF`, `SUM`), and a condition that only decides what is printed.
- * Which rows the app shows stays the open decision `readListOutput` puts into the frame.
+ * statement: group headings and totals (`AT NEW`, `AT END OF`, `SUM`), and a fixed line under a condition outside the loop
+ * (`IF sy-subrc <> 0. WRITE 'nothing found'`). A condition around rows, values or a display is one the package would lose:
+ * the unit stays the model's. Rows the head of the loop leaves out (`WHERE`) are said in the body, beside the open decision
+ * `readListOutput` puts into the frame.
  *
  * Pure: the engine's facts in.
  */
@@ -27,14 +29,17 @@ export interface DisplayInput {
   isGlobalTable(name: string): boolean;
   /** Whether a name is a global of the run a loop leaves its last row in. */
   isGlobal(name: string): boolean;
-  /** From engine 3.9.2: group headings, totals and conditions of the list belong to it. */
+  /** From engine 3.9.2: group headings and totals of the list belong to it. */
   listShape?: boolean;
 }
 
-/** The statements that open, divide and close a group or a condition of a list. */
-const SHAPE_OPEN = /^(?:AT\s+(?:NEW|END\s+OF|FIRST|LAST)\b|ON\s+CHANGE\s+OF\b|IF\b|CASE\b)/i;
-const SHAPE_CLOSE = /^(?:ENDAT|ENDON|ENDIF|ENDCASE)$/i;
+/** What opens, divides and closes a group inside the loop of a list, and a condition outside of one. */
+const GROUP_OPEN = /^AT\s+(?:NEW|END\s+OF|FIRST|LAST)\b/i;
+const SHAPE_OPEN = /^(?:IF|CASE)\b/i;
+const SHAPE_CLOSE = /^(?:ENDIF|ENDCASE)$/i;
 const SHAPE_BETWEEN = /^(?:ELSEIF|ELSE|WHEN)$/i;
+/** The line of the body where the loop's own condition leaves rows out; only beside the open decision of the frame. */
+export const LIST_NOT_FILTERED = '" The list is not filtered yet: the original leaves out rows in the head of its loop. The decision above is open.';
 /** A condition that calls something may do more than decide. */
 const CALLS = /->|=>|[\w>]\(\s/;
 
@@ -58,11 +63,14 @@ export function displayBody(input: DisplayInput): string[] | null {
   let afterDisplay = false;
   let inCheck = false;
   let wrote = false;
-  /** Open groups and conditions, and how many of them stood open at the loop. */
+  /** Open conditions outside a loop. */
   let open = 0;
   let shaped = false;
   /** The loop over some rows, where its work area is read after it. */
   let lastRow: string[] | null = null;
+  let someRows = false;
+  /** Fixed texts the original writes only under a condition: named in the body, or the condition would be lost without a word. */
+  const conditional: string[] = [];
   for (const s of input.statements) {
     let text = blank(s.text);
     const display = afterDisplay;
@@ -82,12 +90,19 @@ export function displayBody(input: DisplayInput): string[] | null {
     }
     if (LIST_OUTPUT.test(s.keyword)) {
       if (/\sTO\s+<?[a-z_]/i.test(text)) return null;
+      // A row or a value under a condition: the app would show it always.
+      if (open > 0 && /[a-z_]/i.test(text.replace(/^[\w-]+/, '').replace(/''/g, ''))) return null;
+      if (open > 0) conditional.push(...(s.text.match(/'(?:[^']|'')*'|`(?:[^`]|``)*`/g) ?? []).filter((x) => /[\p{L}\d]/u.test(x)));
       wrote = true;
       if (loop) shown.add(loop.table);
       continue;
     }
     if (input.listShape && !CALLS.test(text)) {
-      if (SHAPE_OPEN.test(text)) {
+      if (loop && (GROUP_OPEN.test(text) || /^(?:ENDAT|SUM)$/i.test(s.keyword))) {
+        shaped = true;
+        continue;
+      }
+      if (!loop && SHAPE_OPEN.test(text)) {
         open += 1;
         shaped = true;
         continue;
@@ -97,10 +112,6 @@ export function displayBody(input: DisplayInput): string[] | null {
         continue;
       }
       if (open > 0 && SHAPE_BETWEEN.test(s.keyword)) continue;
-      if (loop && /^(?:SUM|CHECK|CONTINUE)$/i.test(s.keyword)) {
-        shaped = true;
-        continue;
-      }
       // Rows a condition of the loop leaves out. A global work area keeps the last row that fits: the loop stays for that.
       const some = /^(LOOP\s+AT\s+[\s\S]*?)\s+WHERE\s+([\s\S]+)$/i.exec(text);
       if (some) {
@@ -109,12 +120,12 @@ export function displayBody(input: DisplayInput): string[] | null {
         if (kept && !some[2].split(/\s+(?:AND|OR)\s+/i).every((c) => simpleTest(c, input))) return null;
         text = some[1];
         shaped = true;
+        someRows = true;
         lastRow = kept ? [`${s.text.trim().replace(/\s+/g, ' ')}.`, 'ENDLOOP.'] : null;
       }
     }
     const head: RegExpExecArray | null = /^LOOP\s+AT\s+([\w/]+)(?:\[\])?(?:\s+(INTO|ASSIGNING|REFERENCE\s+INTO)\s+(?:(?:DATA|FIELD-SYMBOL)\(\s*)?(<?[\w/]+>?)(?:\s*\))?)?$/i.exec(text);
     if (head) {
-      // A loop under a condition: the whole list may stay away, which nothing in the package would say.
       if (loop || open > 0 || !input.isGlobalTable(head[1].toLowerCase())) return null;
       const row = /^INTO$/i.test(head[2] ?? '') ? head[3].toLowerCase() : null;
       loop = { table: head[1].toLowerCase(), row: row && input.isGlobal(row) && !input.isLocal(row) ? row : null };
@@ -128,7 +139,8 @@ export function displayBody(input: DisplayInput): string[] | null {
       lastRow = null;
       continue;
     }
-    if (loop) return null;
+    // A display under a condition: the whole list may stay away, which nothing in the package would say.
+    if (loop || open > 0) return null;
     if (/^CALL\s+FUNCTION\s+'REUSE_ALV_/i.test(s.text) || /\bcl_salv_table=>factory\s*\(/i.test(text)) {
       const table = /\b(?:t_outtab|t_table)\s*=\s*([\w/]+)/i.exec(text)?.[1].toLowerCase();
       if (table) {
@@ -152,6 +164,6 @@ export function displayBody(input: DisplayInput): string[] | null {
   }
   if ((shown.size === 0 && !wrote) || loop || inCheck || open > 0) return null;
   const names = shown.size > 0 ? [...shown].map((t) => t.toUpperCase()).join(', ') : 'lines of its list';
-  if (shaped) return [`" Written by the engine: the original only prints ${names} here.`, shown.size > 0 ? '" The rows are the result of the run, and the app shows them; headings and totals of the list belong to the app.' : '" Lines of a list belong to the app.', ...body];
+  if (shaped) return [`" Written by the engine: the original only prints ${names} here.`, shown.size > 0 ? '" The rows are the result of the run, and the app shows them; headings and totals of the list belong to the app.' : '" Lines of a list belong to the app.', ...(conditional.length > 0 ? [`" The original writes this only under a condition; decide where the app says it: ${[...new Set(conditional)].join(', ')}`] : []), ...(someRows ? [LIST_NOT_FILTERED] : []), ...body];
   return [`" Written by the engine: the original only shows ${names} here, and the app does that.`, ...body];
 }

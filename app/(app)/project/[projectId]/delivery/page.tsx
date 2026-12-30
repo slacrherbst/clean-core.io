@@ -69,7 +69,7 @@ import {
 import DeliveryView, { deliveryFacts, type FileExtra } from '@/components/delivery/DeliveryView';
 import InviteButton from '@/components/delivery/InviteButton';
 import { ActionNote, Actions, ChipButton, Definitions, Fold, WordLink, LineList, SourceDialog, UiButton } from '@/components/ui393';
-import { deliveryFolders, deliveryOpening, firstPage, type DeliveryStep, type StepKey } from '@/lib/delivery-screen';
+import { deliveryFolders, deliveryOpening, firstPage, plainDash, type DeliveryStep, type StepKey } from '@/lib/delivery-screen';
 import { buildTestingScreen } from '@/lib/testing-screen';
 import { useProjectEvidence } from '@/hooks/useProjectEvidence';
 import { REDESIGN_LABEL, REDESIGN_SEGMENT } from '@/lib/redesign';
@@ -260,6 +260,14 @@ export default function DeliveryPage() {
   // A side action that finished — one toast at a time (§2.6).
   const [toast, setToast] = useState<string | null>(null);
   const closeToast = useCallback(() => setToast(null), []);
+  // A download also starts from the opening card, far above the place that answers it: an answer the reader has to see
+  // opens that place. The view reads the hash (`DeliveryView`).
+  const answerAt = auditPackError || sealNotice ? 'audit-pack' : bundleError || rejectedPaths ? 'package-message' : null;
+  useEffect(() => {
+    if (!answerAt) return;
+    window.history.replaceState(window.history.state, '', `#${answerAt}`);
+    window.dispatchEvent(new HashChangeEvent('hashchange'));
+  }, [answerAt]);
   const projectRef = useRef(project);
 
   useEffect(() => {
@@ -729,7 +737,7 @@ export default function DeliveryPage() {
   const phaseStep = (key: PhaseKey): DeliveryStep => {
     const p = phases.find((x) => x.key === key)!;
     // The tests are a result only when something checked them, and not against stand-ins: a row of "Passed" strings, or
-    // a run against mocks, leaves the question open (codex code-trust-04).
+    // a run against mocks, leaves the question open.
     const done = key === 'testing' ? testingPhase.proven && !testingPhase.mock : p.done;
     return { key: key as StepKey, detail: p.state === 'stale' ? 'Out of date: made for a previous source.' : p.detail, done: done && p.state !== 'stale' };
   };
@@ -832,7 +840,7 @@ export default function DeliveryPage() {
       data: { 'data-package-part': 'tests', 'data-package-part-present': present(parts.tests) },
       title: (
         <span data-delivery-testing="" data-stage-output={testCaseCount > 0 ? 'testCases' : undefined}>
-          {deliveryTestingTitle(project, isAbapCloud)}
+          {plainDash(deliveryTestingTitle(project, isAbapCloud))}
         </span>
       ),
       text:
@@ -850,12 +858,12 @@ export default function DeliveryPage() {
                       ? [
                           outsideShortfall(outsideTests.summary),
                           outsideTests.summary.kind === 'imported'
-                            ? 'Not run here — the result was imported from your SAP system. It is on the project, not in the signed pack.'
-                            : `Not run here — your statement that it ran in your SAP system (${[outsideTests.summary.system, outsideTests.summary.ranOn].filter(Boolean).join(', ')})`,
+                            ? 'Not run here: the result was imported from your SAP system. It is on the project, not in the signed pack.'
+                            : `Not run here: your statement that it ran in your SAP system (${[outsideTests.summary.system, outsideTests.summary.ranOn].filter(Boolean).join(', ')})`,
                         ].filter(Boolean).join(' ')
                       : recordedTestRun.kind === 'recorded'
                         ? recordedTestRun.counts.passed === testCaseCount
-                          ? isAbapCloud ? 'ADT: every generated test returned a pass' : 'Sandbox: every generated test returned a pass'
+                          ? isAbapCloud ? 'ADT: every generated test returned a pass' : 'Every generated test returned a pass here, against SAP mocks, not in your SAP system'
                           : countsLine(recordedTestRun.counts)
                         : testsPassed > 0
                           ? `${testsPassed} marked as passed — no test run is on record behind these verdicts. Run the suite in Testing.`
@@ -1108,7 +1116,7 @@ export default function DeliveryPage() {
         ]
       : [
           <React.Fragment key="build">
-            Build it with <code>npm ci</code> and <code>npm run build</code>, as the package’s own checks do.
+            Build it with <code>npm install</code> and <code>npm run build</code>, as the package’s own checks do.
           </React.Fragment>,
           <React.Fragment key="test">
             Run the tests with <code>npm test</code>.

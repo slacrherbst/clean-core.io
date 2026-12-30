@@ -407,15 +407,15 @@ test.describe('the handover on screen', () => {
     await expect(links).toHaveCount(9, { timeout: 60000 });
     // ADR-132: the proof table leads, statement by statement; the nine links sit one level deeper, in words.
     await expect(page.locator('[data-proof-row]')).toHaveCount(12);
-    await expect(page.locator('[data-cc-table-row="proof-target"]')).toContainText('Side-by-Side SAP BTP (CAP)');
+    await expect(page.locator('[data-proof-row="target"]')).toContainText('Side-by-Side SAP BTP (CAP)');
     await expect(page.locator('[data-proof-row="target"]')).toHaveAttribute('data-proof-status', 'sealed');
-    await expect(page.locator('[data-answer-card] [data-facet]')).toHaveCount(4);
+    await expect(page.locator('[data-handover-answer] li')).toHaveCount(4);
     await expect(page.locator('[data-still-needed-item="economics"]')).toBeVisible();
-    await page.locator('[data-chain-detail] [data-cc-disclosure-trigger]').click();
+    await page.locator('[data-chain-detail] > summary').click();
     await expect(page.locator('[data-chain-link="economics"]')).toHaveAttribute('data-chain-state', 'open');
     await expect(page.locator('[data-chain-link="design"]')).toContainText('Side-by-Side SAP BTP (CAP)');
     await expect(page.locator('[data-handover-next]')).toBeVisible();
-    await expect(page.locator('[data-signature-covers]')).toContainText('Never in the signed pack');
+    await expect(page.locator('[data-signature-covers]')).toContainText('What never goes into the signed file');
     await expect(page.locator('[data-confirmations]')).toContainText(acct.email);
     await expect(page.getByText('MEDIUM RISK')).toHaveCount(0);
     await expect(page.getByText('Compliance tier', { exact: false })).toHaveCount(0);

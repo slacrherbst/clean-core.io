@@ -57,13 +57,16 @@ export default function DemoGuide({ facts }: { facts: DemoGuideFacts }) {
   useEffect(() => {
     const old = hrefOfOldFragment(window.location.hash);
     if (old) return router.replace(old);
+    // Right after a push the page is the new one and the query still the old: that is no step to go back to, and
+    // `useLocationSearch` reads again at once.
+    if (window.location.search !== search || window.location.pathname !== pathname) return undefined;
     if (step && !here) return router.replace(demoStepHref(n));
     if (step?.view && here && stageViewOf(window.location.search) !== step.view && !new URLSearchParams(window.location.search).has('view')) {
       window.history.replaceState(null, '', withGuidePlace(`${window.location.pathname}?view=${step.view}`, { step: n, running: true }));
       window.dispatchEvent(new Event(LOCATION_SEARCH_EVENT));
     }
     return undefined;
-  }, [router, step, here, n]);
+  }, [router, step, here, n, search, pathname]);
 
   // The target: waited for, marked, brought under the head. The page may still grow above it, so it is set twice.
   const target = here ? step.target : null;

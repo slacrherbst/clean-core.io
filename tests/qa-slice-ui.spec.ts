@@ -24,7 +24,9 @@ test('9e437b2930c4 — the invitation preview is shown only to the account it wa
   expect(src).toMatch(/const previewKey = user \? `\$\{user\.uid\}\|\$\{projectId\}\|\$\{invitationId\}` : null;/);
   expect(src).toMatch(/const shownPreview = preview && preview\.readFor === previewKey \? preview : null;/);
   expect(src, 'the page renders the unkeyed preview again').not.toMatch(/\{preview && \(/);
-  expect(src).toMatch(/\{shownPreview && \(/);
+  // 3.9.3: the page is one card in both states; what an invitation says is drawn from the keyed preview and from nothing else.
+  expect(src).toMatch(/\{shownPreview \? \(/);
+  expect(src).not.toMatch(/\{preview \?|\bpreview\.(?!readFor\b)\w+/);
 });
 
 test('f7c64ceb4e3f — no accepted state outlives the account that accepted', () => {

@@ -641,7 +641,12 @@ test.describe('the places (source guards)', () => {
     const demo = read('components/demo/DemoAnalyze.tsx');
     expect(around).toContain('<RuleBasketLineView {...text.basket} designHref={designHref} />');
     expect(around).not.toMatch(/onDecideRules|const decideRules\b|data-rule-decide/);
-    expect(business).toContain('designHref={designHref}');
+    // Since 3.9.3 the view the demo draws too says the counts under the questions, with the one way to answer them.
+    const view = read('components/analyze/view/BusinessView.tsx');
+    expect(business).toContain('designQuestionsHref={designHref}');
+    expect(view.match(/data-rule-basket-line=""/g)).toHaveLength(1);
+    expect(view).toMatch(/href=\{p\.designQuestionsHref\}.*data-rule-basket-design=""/);
+    expect(view).not.toMatch(/data-rule-decide|<BusinessRulesEditor/);
     expect(demo).not.toMatch(/data-rule-decide|<BusinessRulesEditor/);
     // The counts come from the one count source Design reads.
     expect(read('lib/around-the-map.ts')).toContain('questionRuleCountsOf(explanation, 0)');

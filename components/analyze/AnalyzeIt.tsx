@@ -421,7 +421,7 @@ export default function AnalyzeIt({
         sequence={sequence}
         risks={risks}
         scoreDetail={scoreDetail}
-        findingsCount={rows.length}
+        findingsTotals={{ findings: rows.length, places: findings.length }}
         findingsDetail={
           <EvidenceFindingsTable
             layout="list"

@@ -131,12 +131,16 @@ test.describe('not proven', () => {
 test.describe('the page', () => {
   const page = fs.readFileSync(path.resolve(__dirname, '..', 'app', '(app)', 'project', '[projectId]', 'testing', 'page.tsx'), 'utf8');
 
-  test('one page for every reader, the answer card, the shared bar and the family chips', () => {
-    expect(page).toContain('view="one-page"');
-    expect(page).toContain('<AnswerCard');
-    expect(page).toContain('<PageAnchorBar');
+  const view = fs.readFileSync(path.resolve(__dirname, '..', 'components', 'testing', 'TestingView.tsx'), 'utf8');
+
+  // Since 3.9.3 the page hands its reading to the one view the demo draws too (ADR-153, ADR-154).
+  test('one page for every reader, the opening with the answer, and every address the answer points at', () => {
+    expect(page).toContain('<TestingView');
+    expect(view).toContain('<Opening');
+    expect(view).not.toMatch(/ViewSwitch|useViewParam/);
+    expect(page).toContain('data-testing-answer={answer.state}');
     expect(page).not.toContain('CcProvenanceChip');
-    for (const id of Object.values(TESTING_SECTION_IDS)) expect(page, id).toContain(`id="${id}"`);
+    for (const id of Object.values(TESTING_SECTION_IDS)) expect(page + view, id).toContain(`id="${id}"`);
   });
 
   test('no charts, no coverage estimate, no tenant form', () => {

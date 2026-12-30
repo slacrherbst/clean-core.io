@@ -15,6 +15,7 @@ import { adminGetDoc, adminSetDoc } from './helpers/admin-seed';
 import { verifyRunIntegrity } from '../lib/run-signature';
 import { signInViaLanding } from './helpers/sign-in';
 import { layoutCheck, layoutClean, PRODUCT_LAYOUT } from './helpers/overlap';
+import { homeAllExamples } from '../lib/messages/workspace';
 
 /**
  * AB-14a — the first view of a new account (home mockup v2.1, state 1;
@@ -220,7 +221,7 @@ test.describe('a fresh account lands on the first view', () => {
     const view = await openHome(page);
 
     await expect(view.getByRole('heading', { level: 1 })).toHaveText('What do you want to do with your Z program?');
-    await expect(view).toContainText('Welcome, Mara.');
+    await expect(view).toContainText('Welcome, Mara');
     await expect(view).toContainText('Two steps');
 
     // The recommended example is the first of three; the page's filled buttons are the opening's, the own card's and the demo's.
@@ -238,7 +239,7 @@ test.describe('a fresh account lands on the first view', () => {
       const e = STARTER_EXAMPLES.find((x) => x.name === name)!;
       await expect(view.locator(`[data-example-lines="${countSourceLines(read(`public/starter-examples/${e.file}`))}"]`).first()).toBeVisible();
     }
-    await expect(view.locator('[data-home-more-examples]')).toHaveText(new RegExp(`${STARTER_EXAMPLES.length}`));
+    await expect(view.locator('[data-home-more-examples]')).toHaveText(homeAllExamples(STARTER_EXAMPLES.length));
 
     // No duration claim (H-O2), nothing optional, no map drawn.
     const text = await view.innerText();

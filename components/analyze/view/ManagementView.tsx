@@ -256,7 +256,7 @@ export default function ManagementView(p: ManagementViewProps) {
           <FoldList>
             {p.risks?.groups.length ? (
               <Fold title="All serious weak spots, with their lines" note={String(p.risks.total)} data-management-risks="">
-                <Statements items={p.risks.groups.map((g) => ({ key: g.kind, title: g.label, text: `${g.count} ${g.count === 1 ? 'place' : 'places'}, ${g.severity.toLowerCase()}`, lines: g.lines.map((l) => ({ lineStart: l.start, lineEnd: l.end })) }))} />
+                <Statements items={p.risks.groups.map((g) => ({ key: g.kind, title: g.label, text: `${g.count} ${g.count === 1 ? 'finding' : 'findings'}, ${g.severity.toLowerCase()}`, lines: g.lines.map((l) => ({ lineStart: l.start, lineEnd: l.end })) }))} />
               </Fold>
             ) : null}
             {p.distance ? (

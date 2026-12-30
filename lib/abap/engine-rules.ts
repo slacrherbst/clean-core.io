@@ -338,13 +338,35 @@ function measureHook(kind: HookKind, name: string, lineStart: number, lineEnd: n
  * From 3.9.2: the processing routines of output control. SAP calls them from the output type's customizing (table NAST
  * holds the message) and passes a return code and a screen flag: `FORM entry USING return_code us_screen`. Nothing in
  * the source calls them, so their two parameters are what identifies them. Any routine may name its parameters so:
- * `certain` only where the program reads NAST, the record output control hands over.
+ * `certain` only where the routine, or one it performs, reads a field of the work area NAST: output control hands the
+ * message over there. NAST anywhere else in the program says nothing about this routine.
  */
 export function readOutputControlRoutines(statements: readonly AbapStatement[]): Array<{ name: string; lineStart: number; lineEnd: number; certain: boolean }> {
-  const certain = statements.some((s) => /(?<![\w-])NAST(?!\w)/i.test(maskLiterals(s.text)));
+  const forms = new Map<string, { reads: boolean; performs: string[] }>();
+  let form: { reads: boolean; performs: string[] } | null = null;
+  for (const s of statements) {
+    const text = maskLiterals(s.text);
+    const name = /^FORM\s+([\w\/]+)/i.exec(text)?.[1].toUpperCase();
+    if (name) forms.set(name, (form = { reads: false, performs: [] }));
+    else if (/^ENDFORM\b/i.test(text)) form = null;
+    else if (form) {
+      if (/(?<![\w-])NAST-\w/i.test(text)) form.reads = true;
+      const performed = /^PERFORM\s+([\w\/]+)(?![\s\S]*\bIN\s+PROGRAM\b)/i.exec(text)?.[1].toUpperCase();
+      if (performed) form.performs.push(performed);
+    }
+  }
+  const readsMessage = (start: string): boolean => {
+    const seen = new Set([start]);
+    for (const name of seen) {
+      const f = forms.get(name);
+      if (f?.reads) return true;
+      f?.performs.forEach((p) => seen.add(p));
+    }
+    return false;
+  };
   return statements.flatMap((s) => {
     const m = /^FORM\s+([\w\/]+)\s+USING\s+(?:VALUE\()?\w*RETURN_?CODE\w*[\s\S]*\b\w*SCREEN\b/i.exec(s.text);
-    return m ? [{ name: m[1].toUpperCase(), lineStart: s.lineStart, lineEnd: s.lineEnd, certain }] : [];
+    return m ? [{ name: m[1].toUpperCase(), lineStart: s.lineStart, lineEnd: s.lineEnd, certain: readsMessage(m[1].toUpperCase()) }] : [];
   });
 }
 

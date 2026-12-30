@@ -94,7 +94,7 @@ import { wrapAbapFiles } from './abap-line-length';
 import { hoistAccessTypes, type HoistedAccessTypes } from './access-types';
 import { readExternalEffects, writesBesideTheCallGraph, type EffectPair } from './external-effects';
 import { returnCodeAt } from './return-codes';
-import { displayBody } from './display-units';
+import { displayBody, LIST_NOT_FILTERED } from './display-units';
 import { engineReads392Apply } from '../abap/engine-reads-392-gate';
 import { checklistLines, checklistOf, readListOutput, type UnitChecklist } from './unit-checklist';
 import { answerIsRead, cdsTypeOfField, persistedFieldsOf, rangeInputsOf, RECORD_ADMIN_FIELDS, RUN_FIELDS, saveBufferClass, savedMethods, saverClass, type PersistedField, type PersistMethod } from './rap-persistence';
@@ -1267,7 +1267,8 @@ export function buildRapScaffold(plan: UnitPlan, facts: EngineFacts, options: Ra
       isGlobal: (n) => contract.globals.some((g) => g.name === n),
       listShape: engineReads392Apply(facts.engineVersion ?? null),
     });
-    if (body) displayOf.set(u.id, body);
+    // A list of some rows is only written where the frame says that its filter is still to decide.
+    if (body && (!body.includes(LIST_NOT_FILTERED) || checklists.get(u.id)?.frame.some((l) => l.includes(`${RAP_DECISION_TAG} WRITE OF `)))) displayOf.set(u.id, body);
   }
 
   for (const u of [...unitsWithBody, ...parentsOfParts]) {

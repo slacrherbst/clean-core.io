@@ -385,8 +385,11 @@ test.describe('Delivery: the package carries the step list as a document', () =>
     expect(phase(p, 'delivery')).toMatchObject({ state: 'partial', detail: 'Review material only: key-user checks not recorded as run.', proven: false });
     expect(phase(project(), 'delivery')).toMatchObject({ state: 'partial', detail: 'Review material only: key-user checks not recorded as run, no documentation.' });
     const page = read('app/(app)/project/[projectId]/delivery/page.tsx');
-    // The value itself, never `keyUser: null`.
-    expect(page).toMatch(/facts: \{ \.\.\.facts, keyUser(?:, [^}:]+)* \},/);
+    // The step list itself reaches the package: `keyUser` is built from it and handed over under its own name, never null.
+    const handsOver = /const keyUser = keyUserList && keyUserMode !== 'none'\s*\? \{[^}]*markdown: keyUserStepsMarkdown\(keyUserList[^}]*\}\s*: null;(?:(?!\bkeyUser\b)[\s\S])*?facts: \{ \.\.\.facts, keyUser(?:, \w+)* \},/;
+    expect(page).toMatch(handsOver);
+    expect(page.replace('facts, keyUser,', 'facts, keyUser: null,')).not.toMatch(handsOver);
+    expect(page.replace(/const keyUser = keyUserList[\s\S]*?: null;/, 'const keyUser = null;')).not.toMatch(handsOver);
   });
 });
 

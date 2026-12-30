@@ -4,6 +4,8 @@ import { type CoverageReport, type UnassessedConstruct } from './coverage';
 import { RETIREMENT_WINDOW_DAYS, type UsageReport } from './usage-model';
 import type { AbapStatement } from './statement-reader';
 import { engineReads391Apply } from './engine-reads-391-gate';
+import { engineReads392Apply } from './engine-reads-392-gate';
+import { withFromInDeletes } from './delete-without-from';
 import { APP_VERSION } from '../version';
 
 /**
@@ -143,7 +145,8 @@ export function deriveReviewTasks(source: string, options: ReviewTaskOptions = {
   if (!hasSource) {
     return assemble([], usageTask(options.usage ?? null), true, Boolean(options.usage));
   }
-  return deriveReviewTasksFrom(buildProcessFacts(source), gapsOfRun(source, options.engineVersion), options);
+  const read = engineReads392Apply(options.engineVersion === undefined ? APP_VERSION : options.engineVersion) ? withFromInDeletes(source) : source;
+  return deriveReviewTasksFrom(buildProcessFacts(read), gapsOfRun(source, options.engineVersion), options);
 }
 
 /**
