@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
+import type { DocumentSnapshot, Transaction } from 'firebase-admin/firestore';
 import { logger, errMessage } from '@/lib/logger';
 import { getAdminDb } from '@/lib/firebase-admin';
 import { verifyUnsubscribeToken, normaliseEmail, suppressionId } from '@/lib/unsubscribe-token';
@@ -43,7 +44,7 @@ export const dynamic = 'force-dynamic';
  *
  * Since 30.09.2026 community mail needs an opt-in on the profile
  * (`lib/community-mail.ts`), and an unsubscribe is a withdrawal of that consent
- * (owner decision). Both writes go in one batch: an
+ * (owner decision). Both writes go in one transaction: an
  * opt-out that stored the suppression but left the flag on would show the
  * account a switch that says "on" after it asked to stop, and the reverse would
  * leave the address unsuppressed. The token names an address, not an account,
@@ -54,29 +55,32 @@ async function suppress(email: string, source: 'one-click' | 'confirmation-page'
   const { db, FieldValue } = await getAdminDb();
   const address = normaliseEmail(email);
   const profiles = await db.collection('users').where('email', '==', address).get();
-  const batch = db.batch();
-  // Only a keyed hash of the address goes on the list (privacy policy section
-  // 2, 3.0.21): the document id is the HMAC under PSEUDONYM_PEPPER, no address
-  // is stored, and a legacy entry (plain SHA-256 id, address in clear) goes.
-  batch.set(
-    db.collection('email_suppressions').doc(suppressionKeyOf(address)),
-    {
-      list: 'community-updates',
-      keyed: true,
-      source,
-      unsubscribedAt: FieldValue.serverTimestamp(),
-    },
-    { merge: true },
-  );
-  batch.delete(db.collection('email_suppressions').doc(suppressionId(address)));
-  for (const profile of profiles.docs) {
-    batch.update(profile.ref, {
-      [`${COMMUNITY_MAIL_FIELD}.optIn`]: false,
-      [`${COMMUNITY_MAIL_FIELD}.withdrawnAt`]: FieldValue.serverTimestamp(),
-      [`${COMMUNITY_MAIL_FIELD}.source`]: 'unsubscribe',
-    });
-  }
-  await batch.commit();
+  await db.runTransaction(async (tx: Transaction) => {
+    // Read inside the transaction: a profile erased since the query is left out instead of failing the opt-out.
+    const present: DocumentSnapshot[] = profiles.empty ? [] : await tx.getAll(...profiles.docs.map((p: DocumentSnapshot) => p.ref));
+    // Only a keyed hash of the address goes on the list (privacy policy section
+    // 2, 3.0.21): the document id is the HMAC under PSEUDONYM_PEPPER, no address
+    // is stored, and a legacy entry (plain SHA-256 id, address in clear) goes.
+    tx.set(
+      db.collection('email_suppressions').doc(suppressionKeyOf(address)),
+      {
+        list: 'community-updates',
+        keyed: true,
+        source,
+        unsubscribedAt: FieldValue.serverTimestamp(),
+      },
+      { merge: true },
+    );
+    tx.delete(db.collection('email_suppressions').doc(suppressionId(address)));
+    for (const profile of present) {
+      if (!profile.exists) continue;
+      tx.update(profile.ref, {
+        [`${COMMUNITY_MAIL_FIELD}.optIn`]: false,
+        [`${COMMUNITY_MAIL_FIELD}.withdrawnAt`]: FieldValue.serverTimestamp(),
+        [`${COMMUNITY_MAIL_FIELD}.source`]: 'unsubscribe',
+      });
+    }
+  });
 }
 
 /**
