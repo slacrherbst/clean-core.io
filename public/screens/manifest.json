@@ -1,51 +1,51 @@
 {
-  "version": "v3.9.3",
+  "version": "v3.9.4",
   "taken": "2026-12-30",
   "shots": {
     "hero-analyze": {
-      "drawnBy": "6d326498d58bed39",
+      "drawnBy": "7ab61ac0d04e1bf7",
       "files": {
         "hero-analyze.webp": {
-          "bytes": 13536,
-          "sha256": "4ea37df27114c4f3"
+          "bytes": 13384,
+          "sha256": "567e56cbd7e89d7f"
         },
         "hero-analyze@2x.webp": {
-          "bytes": 34056,
-          "sha256": "f138ae2c2b863978"
+          "bytes": 33736,
+          "sha256": "f3a0ee8f0d80f84a"
         },
         "hero-analyze-large.webp": {
-          "bytes": 35686,
-          "sha256": "a65b343e74fe8826"
+          "bytes": 34510,
+          "sha256": "5e445e4efc6e4258"
         },
         "hero-analyze-large@2x.webp": {
-          "bytes": 97502,
-          "sha256": "d598080c34e896b4"
+          "bytes": 94976,
+          "sha256": "999f5690a5aa0a37"
         }
       }
     },
     "hero-decide": {
-      "drawnBy": "90f19d95aac59c8e",
+      "drawnBy": "20a639d21f3e2bc2",
       "files": {
         "hero-decide.webp": {
-          "bytes": 16172,
-          "sha256": "3c1f3840f153160f"
+          "bytes": 14212,
+          "sha256": "e9de1d0ef55ec347"
         },
         "hero-decide@2x.webp": {
-          "bytes": 40008,
-          "sha256": "8ad7a6aadb501a92"
+          "bytes": 35588,
+          "sha256": "da17c0cb67f22da1"
         },
         "hero-decide-large.webp": {
-          "bytes": 58916,
-          "sha256": "a4c0f7e620340efb"
+          "bytes": 52582,
+          "sha256": "87757c4e36821b6d"
         },
         "hero-decide-large@2x.webp": {
-          "bytes": 151334,
-          "sha256": "c77fbf30361aec60"
+          "bytes": 136974,
+          "sha256": "709dcf2607034c3b"
         }
       }
     },
     "hero-delivery": {
-      "drawnBy": "48e74d6ff0dda867",
+      "drawnBy": "64d2ee2b33b4a2c5",
       "files": {
         "hero-delivery.webp": {
           "bytes": 29458,
@@ -56,38 +56,38 @@
           "sha256": "5c7e8fe3ba2294d7"
         },
         "hero-delivery-large.webp": {
-          "bytes": 59796,
-          "sha256": "0ba028584013178b"
+          "bytes": 60356,
+          "sha256": "13b360e9e5bb9b6a"
         },
         "hero-delivery-large@2x.webp": {
-          "bytes": 157354,
-          "sha256": "1653b176786ef60c"
+          "bytes": 158084,
+          "sha256": "c532c03810feb904"
         }
       }
     },
     "decide": {
-      "drawnBy": "90f19d95aac59c8e",
+      "drawnBy": "20a639d21f3e2bc2",
       "files": {
         "decide.webp": {
-          "bytes": 9632,
-          "sha256": "4dc2aa50c6e296ab"
+          "bytes": 9450,
+          "sha256": "93840afaab192125"
         },
         "decide@2x.webp": {
-          "bytes": 24576,
-          "sha256": "39e7e68eda75ee17"
+          "bytes": 24142,
+          "sha256": "e8425770feb5d798"
         },
         "decide-large.webp": {
-          "bytes": 58916,
-          "sha256": "a4c0f7e620340efb"
+          "bytes": 52582,
+          "sha256": "87757c4e36821b6d"
         },
         "decide-large@2x.webp": {
-          "bytes": 151334,
-          "sha256": "c77fbf30361aec60"
+          "bytes": 136974,
+          "sha256": "709dcf2607034c3b"
         }
       }
     },
     "economics": {
-      "drawnBy": "50b2abc545d58ad0",
+      "drawnBy": "ce2e03e61f4871ca",
       "files": {
         "economics.webp": {
           "bytes": 12890,
@@ -108,7 +108,7 @@
       }
     },
     "design": {
-      "drawnBy": "2c3e50340b3f93f9",
+      "drawnBy": "a10eb0fd5dc41020",
       "files": {
         "design.webp": {
           "bytes": 19206,
@@ -129,7 +129,7 @@
       }
     },
     "transformation": {
-      "drawnBy": "278fa3d148a548c4",
+      "drawnBy": "c22d3a52dc86ea56",
       "files": {
         "transformation.webp": {
           "bytes": 12442,
@@ -150,7 +150,7 @@
       }
     },
     "testing": {
-      "drawnBy": "8d9bdf9c022cb83b",
+      "drawnBy": "d773726c0353b3aa",
       "files": {
         "testing.webp": {
           "bytes": 11908,
@@ -171,7 +171,7 @@
       }
     },
     "delivery": {
-      "drawnBy": "48e74d6ff0dda867",
+      "drawnBy": "64d2ee2b33b4a2c5",
       "files": {
         "delivery.webp": {
           "bytes": 11006,
@@ -182,12 +182,12 @@
           "sha256": "48b795ca4c82b3d2"
         },
         "delivery-large.webp": {
-          "bytes": 54468,
-          "sha256": "64d75ead1f1fca18"
+          "bytes": 54484,
+          "sha256": "4f19f9080fd1f9e5"
         },
         "delivery-large@2x.webp": {
-          "bytes": 144304,
-          "sha256": "498259440b6bbe60"
+          "bytes": 144316,
+          "sha256": "b5d4b3102f40be14"
         }
       }
     }
