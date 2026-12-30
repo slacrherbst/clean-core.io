@@ -3369,6 +3369,8 @@ function buildBusinessStatementsRead(source: string, reads352Fixes: boolean, rea
   for (let i = 0; i < statements.length; i += 1) {
     const statement = statements[i];
     if (isOutputWrite(statement)) {
+      // From 3.9.1 an output behind the end of a block is not said together with one inside it: that one has its condition.
+      if (reads391 && stacks[i][stacks[i].length - 1] !== runStack[runStack.length - 1]) flush();
       if (run.length === 0) runStack = stacks[i];
       run.push(statement);
     } else if (!['ENDLOOP', 'ENDIF', 'ENDSELECT'].includes(statement.keyword.toUpperCase())) {
