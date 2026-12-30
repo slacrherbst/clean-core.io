@@ -25,7 +25,7 @@ import { readStatements } from './abap/statement-reader';
 import { readBlocks } from './abap/block-structure';
 import { readCallGraphFrom } from './abap/call-graph';
 import { programNameOf } from './abap/callback-registrations';
-import { assessCoverage } from './abap/coverage';
+import { gapsOfRun } from './abap/gaps-of-run';
 import { accessPointsOf } from './transformation/access-layer';
 import { readExternalEffects, unreachedRanges } from './transformation/external-effects';
 import { buildNfrSet } from './non-functional-requirements';
@@ -171,8 +171,9 @@ export function linesWithCalls(graph: Pick<ReturnType<typeof readCallGraphFrom>,
 }
 
 /** What the engine could not look into: code that was not uploaded, and names that exist only while the program runs. */
-export function unreadOf(source: string): DesignUnread[] {
-  return quiet(() => assessCoverage(source).unassessed, [])
+export function unreadOf(source: string, engineVersion?: string | null): DesignUnread[] {
+  // The gaps of this run's own engine, as every other page counts them.
+  return quiet(() => gapsOfRun(source, engineVersion).unassessed, [])
     .filter((u) => UNREAD_GAPS.has(u.gap))
     .map((u) => ({ what: oneLine(u.snippet, 60).replace(/\.$/, ''), why: u.why, line: u.line, missing: u.gap === 'include-not-read' }));
 }
@@ -320,7 +321,7 @@ export function readDesign({ source: raw, engineVersion, findings, contract, doc
     })),
     byLevel: objects.byLevel,
     decisions,
-    unread: unreadOf(source),
+    unread: unreadOf(source, engineVersion),
     save: { commits: commits.map(at), calls: [...new Set(objects.rows.filter((o) => /^BAPI_/.test(o.name) && !/^BAPI_TRANSACTION_/.test(o.name)).map((o) => o.name))] },
     lock: { first: directWrite ? at(directWrite) : writes[0] ? at(writes[0]) : null, taken: matching(/^CALL\s+FUNCTION\s+'ENQUEUE_/i).length > 0 },
     authority: {

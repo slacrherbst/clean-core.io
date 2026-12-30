@@ -18,8 +18,8 @@ import { decideCostLine } from '../lib/decide';
 import { demoSource } from '../lib/demo-project';
 import { effectiveAssumptions } from '../lib/economics-view';
 import { managementMoney } from '../lib/design-money';
-import { readDesign, type DesignReading } from '../lib/design-reading';
-import { architectDecisions, ruleBoard } from '../lib/design-view';
+import { readDesign, unreadOf, type DesignReading } from '../lib/design-reading';
+import { architectDecisions, ruleBoard, unreadWords } from '../lib/design-view';
 import { NO_DESIGN_DECISION } from '../lib/design-views';
 import { readSource } from '../lib/first-look';
 import { findingsOf } from '../lib/it-findings-build';
@@ -253,4 +253,15 @@ test.describe('one figure and one reading for every page', () => {
     const page = read('components/demo/DemoDocumentation.tsx');
     expect(page).not.toContain('useAroundTheMap');
   });
+});
+
+test('a macro the engine reads is no unread place, and a view that only reads replaces no change', () => {
+  const source = "REPORT zx.\nDATA gt TYPE TABLE OF string.\nDEFINE add_log.\n  APPEND &1 TO gt.\nEND-OF-DEFINITION.\nadd_log 'A'.\nDELETE FROM bseg WHERE belnr = '1'.\n";
+  expect(unreadOf(source, APP_VERSION)).toEqual([]);
+  // An older run keeps the reading it was made with, and the page says what the place is.
+  const older = unreadOf(source, '3.8.0').filter((u) => /^DEFINE\b/i.test(u.what));
+  for (const u of older) expect(unreadWords(u).text).toContain('macro');
+  const released = architectDecisions(designOf(source).reading).flatMap((d) => d.options).filter((o) => o.key === 'released');
+  expect(released.length).toBeGreaterThan(0);
+  for (const o of released) if (/^I_/.test(o.text)) expect(o.text).toMatch(/only reads/);
 });
