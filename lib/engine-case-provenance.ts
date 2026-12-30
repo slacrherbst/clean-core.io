@@ -2,6 +2,7 @@ import { readBlocks } from './abap/block-structure';
 import { deriveBusinessRules, type BusinessRule } from './abap/business-rule-set';
 import { readCallGraphFrom } from './abap/call-graph';
 import { engineReads390Apply } from './abap/engine-reads-390-gate';
+import { engineReads391Apply } from './abap/engine-reads-391-gate';
 import { readOriginalContract } from './abap/original-contract';
 import { readReachability, unreachedInRoutine } from './abap/reachability';
 import { readStatements } from './abap/statement-reader';
@@ -69,15 +70,15 @@ const LEFT_OUT: Readonly<Record<'unreachable' | 'fixture', string>> = {
  * plan's own reading) and adds the cases of rules and failing calls; an older engine's cases stay as they were.
  */
 export function deriveEngineCasesFor(source: string, rules: readonly BusinessRule[], engineVersion: string | null): EngineCaseDerivation {
-  return engineReads390Apply(engineVersion) ? casesOfCarriedCode(source, rules, readRoutineFacts(source, engineVersion)) : deriveEngineCases(source, rules);
+  return engineReads390Apply(engineVersion) ? casesOfCarriedCode(source, rules, readRoutineFacts(source, engineVersion), engineVersion) : deriveEngineCases(source, rules);
 }
 
 /** The same derivation from facts already read (`readEngineFacts`), for the engine they were read for. */
 export function engineCasesOfFacts(facts: RoutineFacts & { ruleSet: { rules: readonly BusinessRule[] }; engineVersion?: string | null }): EngineCaseDerivation {
-  return engineReads390Apply(facts.engineVersion) ? casesOfCarriedCode(facts.source, facts.ruleSet.rules, facts) : deriveEngineCases(facts.source, facts.ruleSet.rules);
+  return engineReads390Apply(facts.engineVersion) ? casesOfCarriedCode(facts.source, facts.ruleSet.rules, facts, facts.engineVersion ?? null) : deriveEngineCases(facts.source, facts.ruleSet.rules);
 }
 
-function casesOfCarriedCode(source: string, rules: readonly BusinessRule[], facts: RoutineFacts): EngineCaseDerivation {
+function casesOfCarriedCode(source: string, rules: readonly BusinessRule[], facts: RoutineFacts, engineVersion: string | null): EngineCaseDerivation {
   const notCarried = routinesNotCarried(facts).map((r) => ({
     lineStart: r.lineStart,
     lineEnd: r.lineEnd,
@@ -88,7 +89,7 @@ function casesOfCarriedCode(source: string, rules: readonly BusinessRule[], fact
     const why = unreachedInRoutine(r.why);
     if (why) notCarried.push({ lineStart: r.lineStart, lineEnd: r.lineEnd, why: `L${r.lineStart}–L${r.lineEnd} ${why}, so the rebuild does not carry it` });
   }
-  return deriveEngineCases(source, rules, { notCarried });
+  return deriveEngineCases(source, rules, { notCarried, ...(engineReads391Apply(engineVersion) ? { filters: true } : {}) });
 }
 
 function readRoutineFacts(source: string, engineVersion: string | null): RoutineFacts {

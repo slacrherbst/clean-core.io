@@ -17,6 +17,9 @@
  *     SELECT SINGLE, a CALL TRANSACTION or an AUTHORITY-CHECK without a check after it. The expected result is what
  *     the original does then: which values stay as they were and which branch the next condition takes with them.
  *
+ * From engine 3.9.1 the first covers a rule that stands in a filter (`WHERE` of a SELECT, an OPEN CURSOR, a LOOP, a
+ * DELETE or an UPDATE) as well: a record the filter lets through and one it leaves out.
+ *
  * Neither has a machine form: the call contract has no predicate for a branch inside a written function, so these cases
  * are asserted by the test under their id, with the inputs and the outcome fixed here. A passed case is a passed test,
  * never a mark by construction. No text of the source is guessed at: what cannot be computed becomes a reason.
@@ -138,8 +141,11 @@ function tokenize(text: string): Token[] {
   return out;
 }
 
-/** Reads one condition; null when its shape is not one this reader knows. */
-function parseCondition(text: string): Cond | null {
+/** A `LIKE` pattern as the `CP` pattern it is: `%` any text, `_` one character. */
+const likeAsPattern = (literal: string) => literal.replace(/[#*+]/g, '#$&').replace(/%/g, '*').replace(/_/g, '+');
+
+/** Reads one condition; null when its shape is not one this reader knows. `filter` reads the forms only a `WHERE` has: `IN ( … )` and `LIKE`. */
+function parseCondition(text: string, filter = false): Cond | null {
   const t = tokenize(text);
   let i = 0;
   const word = (at = i) => (t[at]?.text ?? '').toUpperCase();
@@ -256,6 +262,33 @@ function parseCondition(text: string): Cond | null {
         return op.startsWith('N') ? { k: 'not', part: c } : c;
       }
       return atomFrom(from);
+    }
+    if (filter && a.k === 'name' && word(i + negated) === 'IN' && t[i + negated + 1]?.text === '(') {
+      i += negated + 2;
+      const parts: Cond[] = [];
+      while (i < t.length && t[i].text !== ')') {
+        // `'A',` — the comma may stand against the value.
+        const tok = t[i];
+        if (tok.text === ',') { i++; continue; }
+        const bare = tok.text.replace(/,$/, '');
+        if (/[()|,]/.test(bare.replace(/^(['`])[\s\S]*\1$/, ''))) return atomFrom(from);
+        const quoted = /^['`]/.test(bare);
+        const b: Expr = quoted || /^[-+]?\d+$/.test(bare)
+          ? { k: 'value', text: quoted ? bare.slice(1, -1).split(bare[0] + bare[0]).join(bare[0]) : bare, quoted }
+          : { k: 'name', name: bare.replace(/^@/, '').toUpperCase() };
+        parts.push({ k: 'cmp', op: '=', a, b, start: parts.length === 0 ? t[from].start : tok.start, end: tok.start + bare.length });
+        i++;
+      }
+      if (t[i]?.text !== ')' || parts.length === 0) return atomFrom(from);
+      i++;
+      const list: Cond = parts.length === 1 ? parts[0] : { k: 'or', parts };
+      return negated ? { k: 'not', part: list } : list;
+    }
+    if (filter && a.k === 'name' && word(i + negated) === 'LIKE' && /^['`]/.test(t[i + negated + 1]?.text ?? '') && word(i + negated + 2) !== 'ESCAPE') {
+      const pattern = t[i + negated + 1];
+      i += negated + 2;
+      const c: Cond = { k: 'match', op: 'CP', name: a.name, literal: likeAsPattern(pattern.text.slice(1, -1)), start: t[from].start, end: pattern.end };
+      return negated ? { k: 'not', part: c } : c;
     }
     if (word() === 'IS' && a.k === 'name') {
       const not = word(i + 1) === 'NOT' ? 1 : 0;
@@ -690,6 +723,12 @@ const whenCondition = (selector: string, values: string) =>
 const KEYWORD_OF: Readonly<Record<string, string>> = { if: 'IF', elseif: 'ELSEIF', when: 'WHEN', check: 'CHECK', while: 'WHILE' };
 const valueWord = (v: string) => (v === '' ? 'initial' : numberOf(v) && !/^(?:19|20)\d{6}$/.test(v) ? v : `'${v}'`);
 
+/** The value of a column: compared with a text of digits (`bukrs BETWEEN '1000' AND '1999'`) it is a text of that length, so '0999' and not 999. */
+function keyWord(v: string, name: string, conditions: readonly Cond[]): string {
+  const widths = conditions.flatMap((c) => leavesOf(c)).flatMap((l) => (l.k === 'cmp' && l.a.k === 'name' && l.a.name === name && l.b.k === 'value' && l.b.quoted && /^\d+$/.test(l.b.text) ? [l.b.text.length] : []));
+  return widths.length > 0 && /^\d+$/.test(v) ? `'${v.padStart(Math.max(...widths), '0')}'` : valueWord(v);
+}
+
 /* ------------------------------------------------------------- rule cases */
 
 export interface RuleCaseInput {
@@ -701,6 +740,24 @@ export interface RuleCaseInput {
   /** Places of the packed fields the source declares, by upper-case name. */
   packed: ReadonlyMap<string, number>;
   notCarried: readonly LinesNotCarried[];
+  /** From engine 3.9.1: a rule in a filter has a case as well. */
+  filters?: boolean;
+}
+
+/** What the original does with a record its filter selects, and with one it leaves out. */
+const FILTERED: Readonly<Record<string, [string, string]>> = {
+  LOOP: ['the loop runs a pass for the record', 'the loop runs no pass for it'],
+  DELETE: ['the original deletes the record', 'the record stays'],
+  UPDATE: ['the original changes the record', 'the record stays as it is'],
+  MODIFY: ['the original changes the record', 'the record stays as it is'],
+};
+const READ: [string, string] = ['the original reads the record', 'the original leaves it out'];
+
+/** The statement a filter stands in: on these lines, with this condition — or, for a range read as its values, with a `WHERE`. */
+function filterStatement(statements: readonly AbapStatement[], p: RuleParameter): number {
+  const bare = (t: string) => t.replace(/\s+/g, '').toUpperCase();
+  const on = statements.flatMap((s, i) => (s.lineStart <= p.lineStart && p.lineStart <= s.lineEnd && /\bWHERE\b/i.test(maskLiterals(s.text)) ? [i] : []));
+  return on.find((i) => bare(statements[i].text).includes(bare(p.conditionText))) ?? on[0] ?? -1;
 }
 
 /** One boundary case per rule a carried condition reads — see the file comment. */
@@ -712,7 +769,14 @@ export function ruleBoundaryCases(input: RuleCaseInput): { cases: EngineCaseDraf
   const out = (line: number) => notCarried.find((n) => line >= n.lineStart && line <= n.lineEnd) ?? null;
   for (const rule of rules) {
     if (guarded.has(rule.id)) continue;
-    const tested = rule.parameters.filter((p) => p.operator.toUpperCase() !== 'VALUE' && KEYWORD_OF[p.origin]);
+    const tested = rule.parameters.filter((p) => p.operator.toUpperCase() !== 'VALUE' && (KEYWORD_OF[p.origin] || (input.filters && p.origin === 'where')));
+    const inside = input.filters && tested.length === 0 ? rule.parameters.find((p) => p.origin === 'expression') : undefined;
+    if (inside) {
+      const left = out(inside.lineStart);
+      without.push({ ruleId: rule.id, reason: left ? `it stands only in code the rebuild leaves out: ${left.why}`
+        : `it decides a value inside an expression at L${inside.lineStart} (COND, SWITCH or a truth value); the engine computes cases for IF, CASE, CHECK, WHILE and WHERE only` });
+      continue;
+    }
     if (tested.length === 0) {
       without.push({ ruleId: rule.id, reason: `no condition of the original reads it (${cut(rule.label, 80)}): there is no behaviour to exercise` });
       continue;
@@ -746,7 +810,8 @@ export function ruleBoundaryCases(input: RuleCaseInput): { cases: EngineCaseDraf
 function boundaryCaseAt(input: RuleCaseInput, declared: Declared, rule: BusinessRule, params: readonly RuleParameter[]): EngineCaseDraft | string {
   const { statements } = input;
   const first = params[0];
-  const at = statements.findIndex((s) => s.lineStart === first.lineStart && s.keyword === KEYWORD_OF[first.origin]);
+  const filter = first.origin === 'where';
+  const at = filter ? filterStatement(statements, first) : statements.findIndex((s) => s.lineStart === first.lineStart && s.keyword === KEYWORD_OF[first.origin]);
   const where = `L${first.lineStart}`;
   if (at < 0) return `the condition at ${where} was not found as a statement of its own`;
   const branching = first.origin === 'if' || first.origin === 'elseif' || first.origin === 'when';
@@ -754,8 +819,8 @@ function boundaryCaseAt(input: RuleCaseInput, declared: Declared, rule: Business
   const arm = chain?.arms.find((a) => a.at === at) ?? null;
   if (branching && !arm) return `the branches around ${where} could not be read`;
   const written = (a: Arm) => (chain?.selector ? whenCondition(chain.selector, a.condition) : a.condition);
-  const text = arm ? written(arm) : oneLine(statements[at].text.replace(/^(?:CHECK|WHILE)\s+/i, ''));
-  const cond = parseCondition(text);
+  const text = arm ? written(arm) : filter ? first.conditionText : oneLine(statements[at].text.replace(/^(?:CHECK|WHILE)\s+/i, ''));
+  const cond = parseCondition(text, filter);
   if (!cond) return `the condition at ${where} is not one the engine computes values for (${cut(text, 100)})`;
   const before = arm ? chain!.arms.slice(0, chain!.arms.indexOf(arm)) : [];
   const earlier = before.map((a) => parseCondition(written(a)));
@@ -785,10 +850,12 @@ function boundaryCaseAt(input: RuleCaseInput, declared: Declared, rule: Business
     for (const point of b.points) {
       // A field only asked whether it is initial has no value to name: it is filled or not.
       const compared = new Set(conditions.flatMap((c) => leavesOf(c)).flatMap((l) => (l.k === 'cmp' ? [...namesOf(l.a), ...namesOf(l.b)] : l.k === 'match' ? [l.name] : [])));
-      const set = point.set.map(([n, v]) => `${n} ${v === '' ? 'initial' : compared.has(n) ? `= ${valueWord(v)}` : 'filled (not initial)'}`).join(', ');
+      const set = point.set.map(([n, v]) => `${n} ${v === '' ? 'initial' : compared.has(n) ? `= ${filter ? keyWord(v, n, conditions) : valueWord(v)}` : 'filled (not initial)'}`).join(', ');
       const atoms = point.atoms.map(([a, v]) => `"${a}" ${v ? 'true' : 'not true'}`).join(', ');
       const taken = point.earlier !== null ? before[point.earlier] : null;
-      const result = taken
+      const result = filter
+        ? `the filter at ${where} ${point.condition ? 'holds' : 'does not hold'}: ${(FILTERED[statements[at].keyword.toUpperCase()] ?? READ)[point.condition ? 0 : 1]}`
+        : taken
         ? `the earlier test at L${taken.line} (${cut(taken.condition, 80)}) already holds: the original runs its branch — ${branchWords(statements, taken)}`
         : arm
           ? point.condition
@@ -809,8 +876,8 @@ function boundaryCaseAt(input: RuleCaseInput, declared: Declared, rule: Business
     family: 'rule',
     trace: { basis: 'business-rule', ruleId: rule.id, ...(subject ? { field: subject } : {}), lines, quote },
     derivedFrom: { kind: 'rule', ref: rule.id, lines, quote },
-    name: `${rule.id}: the original's branch at the boundary of "${cut(text, 90)}"`,
-    description: `The original decides at ${where}: ${cut(text, 240)}. The values stand just below, at and just above the point where the answer changes (or equal and different), computed from the condition; every other field has a value under which this comparison alone decides. A field the condition reads that is no input of the target is handed in as the value the step before it would give.${said.length > 0 ? ` Not varied: ${said.join('; ')}.` : ''}`,
+    name: `${rule.id}: ${filter ? "the records the original's filter lets through and leaves out:" : "the original's branch at the boundary of"} "${cut(text, 90)}"`,
+    description: `${filter ? `The original processes only the records its filter at ${where} lets through` : `The original decides at ${where}`}: ${cut(text, 240)}. The values stand just below, at and just above the point where the answer changes (or equal and different), computed from the condition; every other field has a value under which this comparison alone decides. A field the condition reads that is no input of the target is handed in as the value the step before it would give.${said.length > 0 ? ` Not varied: ${said.join('; ')}.` : ''}`,
     examples,
   };
 }

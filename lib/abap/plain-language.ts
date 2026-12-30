@@ -1989,8 +1989,37 @@ function atomText(c: Extract<Cond, { k: 'cmp' }>, env: Env): AtomText {
   if (env.ctx.words && !value.literal && /[+*/]| - /.test(value.text) && value.text.toLowerCase().includes(subject.toLowerCase())) value.text = 'the calculated value';
   const pred = env.short && (c.op === 'CP' || c.op === 'NP') && value.literal
     ? `${c.op === 'NP' ? 'not ' : ''}${value.text}`
-    : opWords(c.op, value.text, value.literal);
+    : env.ctx.reads391 && value.literal && c.op === 'CP' ? patternPredicate(value.text)
+      : env.ctx.reads391 && value.literal && c.op === 'NP' ? patternPredicateNot(value.text)
+        : opWords(c.op, value.text, value.literal);
   return { key, subject, full: `${subject} ${pred}`, pred, arm: sentenceCase(pred) };
+}
+
+/**
+ * A `CP` pattern as a predicate, from 3.9.1: "starts with Z9", "is any one character followed by 1234". `*` stands for
+ * any text, `+` for one character, `#` takes the next character as it is.
+ */
+export function patternPredicate(pattern: string): string {
+  const parts: Array<{ any?: true; one?: number; text?: string }> = [];
+  for (const m of pattern.matchAll(/#([\s\S])|([\s\S])/g)) {
+    const last = parts[parts.length - 1];
+    if (m[2] === '*') { if (!last?.any) parts.push({ any: true }); }
+    else if (m[2] === '+') { if (last?.one) last.one += 1; else parts.push({ one: 1 }); }
+    else if (last?.text !== undefined) last.text += m[1] ?? m[2];
+    else parts.push({ text: m[1] ?? m[2] });
+  }
+  const [a, b, c] = parts;
+  if (parts.length === 1 && a.text !== undefined) return `is ${a.text}`;
+  if (parts.length === 2 && a.text !== undefined && b.any) return `starts with ${a.text}`;
+  if (parts.length === 2 && a.any && b.text !== undefined) return `ends with ${b.text}`;
+  if (parts.length === 3 && a.any && b.text !== undefined && c.any) return `contains ${b.text}`;
+  return `is ${parts.map((p) => p.text ?? (p.any ? 'any text' : p.one === 1 ? 'any one character' : `any ${p.one} characters`)).join(' followed by ')}`;
+}
+
+/** The same for `NP`: "does not start with Z9", "is not any one character followed by 1234". */
+export function patternPredicateNot(pattern: string): string {
+  const said = patternPredicate(pattern);
+  return said.startsWith('is ') ? `is not ${said.slice(3)}` : `does not ${said.replace(/^(\w+?)s /, '$1 ')}`;
 }
 
 function opWords(op: CmpOp, value: string, literal = true): string {

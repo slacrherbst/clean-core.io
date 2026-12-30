@@ -167,6 +167,8 @@ export interface GuardNotApplicable {
 export interface EngineCaseReading {
   /** Lines of the original the rebuild leaves out because of the source alone. */
   notCarried: readonly LinesNotCarried[];
+  /** From engine 3.9.1: a rule that stands in a filter has a case as well. */
+  filters?: boolean;
 }
 
 /* ---------------------------------------------------------------- limits */
@@ -1215,7 +1217,7 @@ export function deriveEngineCases(source: string, rules: readonly BusinessRule[]
     const input = { statements: readStatements(source), sourceLines: source.split(/\r\n|\r|\n/), notCarried: reading.notCarried };
     // A guard case breaks its rule at a value only where the condition is one readable comparison.
     const guarded = new Set([...chosenGuards].flatMap((g) => (g.ruleId && g.operator && (g.numeric || !g.operandIsField) ? [g.ruleId] : [])));
-    const byRule = ruleBoundaryCases({ ...input, rules, guarded, packed: new Map(packed.map((f) => [f.name.toUpperCase(), f.decimals])) });
+    const byRule = ruleBoundaryCases({ ...input, ...(reading.filters ? { filters: true } : {}), rules, guarded, packed: new Map(packed.map((f) => [f.name.toUpperCase(), f.decimals])) });
     drafted.push(...byRule.cases.map(makeCase));
     rulesWithoutCase = byRule.without;
     const past = byRule.without.filter((r) => r.reason.startsWith('past the first')).map((r) => r.ruleId);

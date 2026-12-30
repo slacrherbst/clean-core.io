@@ -150,6 +150,8 @@ export type SentenceKey =
   | 'condition-while'
   /** 3.9.0: a `WHERE` that says which records are processed. */
   | 'condition-where'
+  /** 3.9.1: where the range table of such a `WHERE` gets its fixed values. */
+  | 'range-filled'
   /** 3.9.0: an arm of a `COND` or `SWITCH` and the value it gives. */
   | 'condition-expression'
   | 'repeated'
@@ -1381,6 +1383,7 @@ class RuleSetBuilder {
           ...where, text(`${RECORDS_VERB[occurrence.statement?.keyword.toUpperCase() ?? ''] ?? 'the code reads'} only the records for which `),
           condition, text(' holds.'),
         ], at);
+        this.writeRanges(sentences, occurrence);
         return;
       case 'expression': {
         const arm = this.candidates[occurrence.members[0]].arm;
@@ -1399,6 +1402,16 @@ class RuleSetBuilder {
     if (branch && armIndex !== undefined) {
       const body = this.bodyRange(branch, armIndex);
       if (body) sentences.add('branch-body', [text('If it holds, the code of this branch runs.')], [this.anchor(body)]);
+    }
+  }
+
+  /** From 3.9.1: the lines that write the fixed values of a range table into it. */
+  private writeRanges(sentences: SentenceWriter, occurrence: Occurrence): void {
+    for (const range of this.candidates[occurrence.members[0]].ranges ?? []) {
+      sentences.add('range-filled', [
+        text('The code writes these values into the range table '), code(range.name),
+        text(range.onlyUnder === null ? '.' : `, but only under the condition on line ${range.onlyUnder}; while the table is empty, it leaves no record out.`),
+      ], range.lines.map((l) => this.anchor(l)));
     }
   }
 
