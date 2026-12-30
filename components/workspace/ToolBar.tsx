@@ -565,7 +565,10 @@ function FamilyToolStrip({
     if (!row || typeof window === 'undefined') return undefined;
     const read = () => {
       const more = row.scrollWidth - row.clientWidth > 1;
-      setEdges({ start: more && row.scrollLeft > 1, end: more && row.scrollLeft + row.clientWidth < row.scrollWidth - 1 });
+      // Whether a tool waits behind the end: measured on the last tool, not on the row, which has room after it.
+      const tools = row.querySelectorAll('a');
+      const last = tools[tools.length - 1]?.getBoundingClientRect().right ?? 0;
+      setEdges({ start: more && row.scrollLeft > 1, end: more && last > row.getBoundingClientRect().right + 1 });
     };
     // The current tool in view: on a phone the row starts scrolled to it, not to Analyze. The row's left edge lands on a
     // clean boundary — the start of the row or of a tool — the
@@ -585,12 +588,14 @@ function FamilyToolStrip({
         (p, q) => p - q,
       );
       // Clear of the end fade (48 px, `cc-fade-end`) while tools follow the current one: a fade over it read as disabled.
-      const room = row.clientWidth - (right < row.scrollWidth - 1 ? 48 : 0);
+      const tools = row.querySelectorAll('a');
+      const room = row.clientWidth - (tools[tools.length - 1] === here ? 0 : 48);
       const clean = starts.find((start) => right - start <= room);
       // The last tools: the row cannot scroll far enough for a clean start, so it gets that much room after its end.
       const max = row.scrollWidth - row.clientWidth;
       if (clean !== undefined && clean > max) row.style.paddingRight = `${Math.ceil(clean - max)}px`;
       row.scrollLeft = clean ?? Math.max(0, x(here, 'left') - 4);
+      read();
     };
     const touch = () => {
       touched = true;

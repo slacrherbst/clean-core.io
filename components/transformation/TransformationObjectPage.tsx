@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useMemo, useState } from 'react';
-import { AppWindow, Blocks, CircleHelp, Code2, Cpu, Database, FileCode2, FlaskConical, Hand, KeyRound, ListChecks, MonitorCheck, MonitorX, PencilLine, Plug, Save, ScanSearch, Server, SpellCheck, Webhook, Workflow, Box } from 'lucide-react';
+import { AppWindow, Blocks, CircleHelp, Code2, Database, FileCode2, FlaskConical, Hand, KeyRound, ListChecks, MonitorCheck, MonitorX, PencilLine, Plug, Save, ScanSearch, Server, SpellCheck, Webhook, Workflow, Box } from 'lucide-react';
 import {
   ActionNote,
   Actions,
@@ -57,6 +57,7 @@ import {
   type PackageFunction,
   type ProjectTrack,
 } from '@/lib/transformation-view';
+import { routineNamer } from '@/lib/routine-names';
 import { connectionsToLink, draftLines, screenDifferences, screenOpen, screenParts, screenRoutines, type Difference, type PartKey } from '@/lib/transformation-screen';
 import TransformationFlowChart from './TransformationFlow';
 import CodeDrawer, { type CodeDrawerContent } from './CodeDrawer';
@@ -239,9 +240,10 @@ export default function TransformationObjectPage(p: TransformationObjectPageProp
   const fnsByObject = useMemo(() => functionsByObject(trace), [trace]);
   const program = useMemo(() => readProgram(legacySource, p.engineVersion), [legacySource, p.engineVersion]);
   const parts = useMemo(() => screenParts({ track, files: shown, trace, findings, routines: program?.bands ?? [] }), [track, shown, trace, findings, program]);
-  const routines = useMemo(() => screenRoutines({ files: shown, trace, rows, routines: program?.bands ?? [], totalLines: program?.lines ?? 0 }), [shown, trace, rows, program]);
+  const nameOf = useMemo(() => routineNamer(legacySource ?? '', p.engineVersion), [legacySource, p.engineVersion]);
+  const routines = useMemo(() => screenRoutines({ files: shown, trace, rows, routines: program?.bands ?? [], totalLines: program?.lines ?? 0, nameOf }), [shown, trace, rows, program, nameOf]);
   const differences = useMemo(() => screenDifferences(findings, track), [findings, track]);
-  const open = useMemo(() => screenOpen({ files: shown, trace, items, track }), [shown, trace, items, track]);
+  const open = useMemo(() => screenOpen({ files: shown, trace, items, track, nameOf }), [shown, trace, items, track, nameOf]);
 
   // Engine-led: the engine built the frame, the model wrote function bodies into it.
   const engineLed = groups.some((g) => g.author !== 'whole-model');
@@ -510,7 +512,7 @@ export default function TransformationObjectPage(p: TransformationObjectPageProp
         {at?.fn || p.packageActions ? (
           <Actions>
             {at?.fn ? (
-              <UiButton icon={<Cpu size={20} aria-hidden={true} />} onClick={() => openFunction(at.fn!)} data-open-function-code={at.fn.name}>
+              <UiButton icon={<Code2 size={20} aria-hidden={true} />} onClick={() => openFunction(at.fn!)} data-open-function-code={at.fn.name}>
                 Who wrote which line
               </UiButton>
             ) : null}
