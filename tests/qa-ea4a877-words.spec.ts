@@ -65,6 +65,7 @@ test.describe('the business statements', () => {
     expect(said("MESSAGE 'Approved for' TYPE 'S'.").join(' ')).toContain('"Approved for"');
     expect(said("MESSAGE `Approved for` TYPE 'S'.").join(' ')).not.toContain('…');
     expect(said("MESSAGE w004(zz) WITH 'Approved for' p_vkorg.").join(' '), 'a value follows it').toContain('"Approved for …"');
+    expect(said("MESSAGE w004(zz) WITH 'Approved for' p_vkorg.\nMESSAGE 'Approved for' TYPE 'S'.").join(' '), 'also written whole').not.toContain('"Approved for …"');
     expect(said("MESSAGE 'Approved for ' && lv_text TYPE 'S'.").join(' ')).not.toContain('"Approved for"');
   });
   test('the ELSE of a chain names every condition above it', () => {

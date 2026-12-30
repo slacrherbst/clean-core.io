@@ -253,6 +253,7 @@ test('551d534ec1ce: a posting promised through a released API needs a statement 
   expect(saving(PROMISE, TABLE)).toEqual([{ key: 'saving', design: `"${PROMISE}"`, delivered: expect.stringContaining('no MODIFY ENTITIES on an SAP business object') }]);
   expect(saving('The order is created with I_SalesOrderTP.', TABLE)).toHaveLength(1);
   for (const wired of ['    MODIFY ENTITIES OF i_maintnotificationtp ENTITY x UPDATE FROM y.', "    CALL FUNCTION 'BAPI_ALM_NOTIF_SAVE'."]) expect(saving(PROMISE, wired), wired).toEqual([]);
+  expect(saving(PROMISE, "    CALL FUNCTION 'BAPI_ALM_NOTIF_GET_DETAIL'."), 'a read posts nothing').toHaveLength(1);
   // A read, an own table and a denial promise no posting through an API.
   for (const other of ['Changes are recorded after the notice is read with a released API.', 'The record is saved in the table of the package.', 'Nothing is updated without a released API.']) expect(saving(other, TABLE), other).toEqual([]);
 });
@@ -467,6 +468,9 @@ test('ec26cadf4d37: each gate is asked and obeyed before the handler reads a bod
     const statement = asked.parent.parent.parent.parent;
     expect(ts.isAwaitExpression(asked.parent) && ts.isVariableStatement(statement), at).toBe(true);
     const held = (asked.parent.parent as ts.VariableDeclaration).name.getText();
+    // On the handler's own level, or in its try: never in a branch that may not be entered.
+    const block = statement.parent;
+    expect(block.parent === fn || (ts.isTryStatement(block.parent) && block.parent.tryBlock === block && block.parent.parent.parent === fn) || block.parent.parent === fn, at).toBe(true);
     const siblings = (statement.parent as ts.Block).statements;
     const next = siblings[siblings.indexOf(statement as ts.Statement) + 1].getText();
     expect([`if (${held}) return ${held};`, `if (${held} instanceof NextResponse) return ${held};`], at).toContain(next);

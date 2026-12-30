@@ -54,9 +54,11 @@ class StatementWords {
     for (const name of [...(ctx.words?.types.keys() ?? []), ...(ctx.words?.sources.keys() ?? [])]) names.add(name);
     this.names = names;
     this.literals = new Set([...source.matchAll(/'([^'\n]*)'|`([^`\n]*)`/g)].map((m) => m[1] ?? m[2]));
-    this.continued = new Set(ctx.statements.flatMap((s) => [...s.text.matchAll(/(?:'([^']*)'|`([^`]*)`)(?=(.*))/g)]
-      .filter((m) => (/^WRITE\b/i.test(s.text) ? /^\s*(?:&&|,?\s*[\w<@|])/ : /^\s*(?:&&|[\w<@|])/).test(m[3]) && !NO_OPERAND.test(m[3]))
-      .map((m) => m[1] ?? m[2])));
+    const uses = ctx.statements.flatMap((s) => [...s.text.matchAll(/(?:'([^']*)'|`([^`]*)`)(?=(.*))/g)]
+      .map((m) => ({ text: m[1] ?? m[2], goesOn: (/^WRITE\b/i.test(s.text) ? /^\s*(?:&&|,?\s*[\w<@|])/ : /^\s*(?:&&|[\w<@|])/).test(m[3]) && !NO_OPERAND.test(m[3]) })));
+    // A text the source also writes as a complete one is never shown as cut off.
+    const complete = new Set(uses.filter((u) => !u.goesOn).map((u) => u.text));
+    this.continued = new Set(uses.filter((u) => u.goesOn && !complete.has(u.text)).map((u) => u.text));
   }
 
   private isTable(name: string): boolean {
