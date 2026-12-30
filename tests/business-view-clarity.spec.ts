@@ -376,6 +376,8 @@ test.describe('the Business view on screen', () => {
     const question = questions.locator('[data-question]');
     await expect(question).toHaveCount(2);
     for (const one of await question.all()) {
+      // A question of a later group of rules stands in its closed line: a reader opens that first.
+      if (!(await one.isVisible())) await page.locator('details[data-rule-group]:not([open])').filter({ has: page.locator(`[data-question="${await one.getAttribute('data-question')}"]`) }).locator('summary').first().click();
       // In a table row "Somebody else has to answer this" stands behind "More", with the rule's details (3.9.3).
       const pass = one.locator('[data-question-pick="unsure"]');
       if ((await pass.count()) === 0) await one.locator('[data-question-more-toggle]').first().click();
