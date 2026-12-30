@@ -611,6 +611,21 @@ const PACKAGE_FIELDS = new Set(['name', 'version', 'private', 'description', 'ty
 /** A version, range or dist-tag from the npm registry — no scheme, no slash, no alias. */
 const REGISTRY_SPEC = /^[\w.*^~<>=| -]{1,64}$/;
 
+/**
+ * The packages a generated service may name (SEC-2026-1273): SAP's own scopes, and the common ones a Node service of
+ * this kind is written with. A name a model made up can belong to anybody in the registry, so it is left out and said.
+ */
+const KNOWN_SCOPES = /^@(?:sap|sap-cloud-sdk|cap-js|types)\/[a-z0-9][\w.-]*$/;
+const KNOWN_PACKAGES = new Set([
+  'express', 'body-parser', 'compression', 'cookie-parser', 'cors', 'helmet', 'express-rate-limit', 'morgan',
+  'passport', 'passport-jwt', 'jsonwebtoken', 'jose', 'axios', 'undici', 'zod', 'ajv', 'joi', 'dotenv', 'uuid', 'nanoid',
+  'winston', 'pino', 'decimal.js', 'big.js', 'bignumber.js', 'date-fns', 'dayjs', 'luxon', 'lodash', 'p-limit', 'p-retry',
+  'pg', 'sqlite3', 'better-sqlite3', 'hdb', 'fast-xml-parser', 'xml2js', 'csv-parse', 'csv-stringify', 'node-cron',
+  'reflect-metadata', 'tslib', 'typescript', 'tsx', 'ts-node', 'eslint', 'prettier', 'jest', 'ts-jest', 'vitest', 'mocha', 'chai',
+  'sinon', 'supertest', 'nock', 'nodemon', 'rimraf', '@playwright/test',
+]);
+const knownPackage = (name: string) => KNOWN_PACKAGES.has(name) || KNOWN_SCOPES.test(name);
+
 const npmName = (name: string) => name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '') || 'clean-core-package';
 
 /**
@@ -649,6 +664,10 @@ export function normalisedPackageJson(
       // A registry version or range only: a URL, git, file or alias specifier installs code from wherever it points.
       if (!REGISTRY_SPEC.test(v)) {
         notes.push(`Removed ${k}: ${JSON.stringify(v)} is not a version from the npm registry.`);
+        continue;
+      }
+      if (!knownPackage(k)) {
+        notes.push(`Left out ${JSON.stringify(k)}: not a package Clean-Core.io knows. If the code needs it, check who publishes it and add it yourself.`);
         continue;
       }
       into[k] = v;
@@ -753,21 +772,26 @@ export function packageDockerfile(entry: string, runtimePaths: readonly string[]
 # It has not been built, scanned or deployed by Clean-Core.io.
 FROM node:${PACKAGE_NODE_MAJOR}-alpine AS build
 WORKDIR /app
-COPY package*.json ./
+RUN chown node:node /app
+USER node
+COPY --chown=node:node package*.json ./
 # No lockfile ships with the package; once yours is committed, npm ci is used.
-RUN if [ -f package-lock.json ]; then npm ci; else npm install; fi
-COPY . .
+# Install scripts of dependencies do not run. A package that needs one (a native database driver, say) has to be
+# allowed by you: \`npm rebuild <package>\` after this step.
+RUN if [ -f package-lock.json ]; then npm ci --ignore-scripts; else npm install --ignore-scripts; fi
+COPY --chown=node:node . .
 RUN npm run build
 
 FROM node:${PACKAGE_NODE_MAJOR}-alpine AS runtime
 WORKDIR /app
 ENV NODE_ENV=production
 ENV PORT=8080
-COPY package*.json ./
-RUN if [ -f package-lock.json ]; then npm ci --omit=dev; else npm install --omit=dev; fi && npm cache clean --force
+RUN chown node:node /app
+USER node
+COPY --chown=node:node package*.json ./
+RUN if [ -f package-lock.json ]; then npm ci --omit=dev --ignore-scripts; else npm install --omit=dev --ignore-scripts; fi && npm cache clean --force
 COPY --from=build /app/tsconfig.json ./tsconfig.json
 ${copies}
-USER node
 EXPOSE 8080
 CMD ["node", "--import", "tsx", ${JSON.stringify(entry)}]
 `;
@@ -794,7 +818,7 @@ jobs:
         node-version: '${PACKAGE_NODE_MAJOR}'
     # No lockfile is generated with the bundle, and \`npm ci\` refuses to run
     # without one; it is used once the team has committed theirs.
-    - run: if [ -f package-lock.json ]; then npm ci; else npm install; fi
+    - run: if [ -f package-lock.json ]; then npm ci --ignore-scripts; else npm install --ignore-scripts; fi
     - run: npm run build --if-present
 ${hasTests ? '    - run: npm test\n' : ''}`;
 }
@@ -2117,8 +2141,10 @@ export function buildDecisionRecord(facts: DeliveryFacts): string {
   // readings, and the design's comparison beside them as a proposal.
   if (d.weighing) {
     const cell = (s: string) => s.replace(/\|/g, '\\|').replace(/\s+/g, ' ').trim();
+    // Model text is shown as text: no link, picture, markup or bare address of its own (SEC-2026-1267).
+    const literal = (s: string) => cell(s.replace(/[\\`*_[\]()<>!#~]/g, '\\$&').replace(/\b(https?|ftp|mailto):/gi, '$1\\:').replace(/\bwww\./gi, 'www\\.'));
     const designWho = decisionDesignAuthorship(facts);
-    const proposalCell = (s: string) => `${aiOriginMarkdownOpen(designWho)}${cell(s)}${AI_ORIGIN_MARKDOWN_CLOSE}`;
+    const proposalCell = (s: string) => `${aiOriginMarkdownOpen(designWho)}${literal(s)}${AI_ORIGIN_MARKDOWN_CLOSE}`;
     lines.push('### The weighing', '');
     lines.push("The engine's reading of each option, from the signed run — no figure is filled in that Economics does not hold. The design's comparison is model text and stands beside it as a proposal.", '');
     lines.push("| Option | Engine's reading | Why | Design's comparison (proposal) |", '|---|---|---|---|');

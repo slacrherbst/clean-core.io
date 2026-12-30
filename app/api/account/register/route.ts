@@ -145,7 +145,10 @@ export async function POST(request: NextRequest) {
     // an account activated without consent would then meet the Terms gate on
     // its first screen instead of here. The gate belongs here, at the one door
     // into an active account.
-    if (!termsVersion) {
+    // An acceptance of an earlier version does not activate a waiting account
+    // either (SEC-2026-1266); an account already active is not asked here, that
+    // is /api/consent's part.
+    if (!termsVersion || (termsVersion !== TERMS_VERSION && (profile.status || 'pending') === 'pending')) {
       return NextResponse.json(
         { error: 'The Terms of Service and Privacy Policy must be accepted before an account can be activated.' },
         { status: 400 },

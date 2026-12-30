@@ -13,7 +13,7 @@ test('registry versions stay; URL, git, file and alias specifiers and unknown fi
     name: 'z-orders',
     version: '1.0.0',
     type: 'module',
-    dependencies: { express: '^4.19.2', lodash: 'https://example.invalid/lodash.tgz', left: 'git+ssh://git@example.invalid/x.git', local: 'file:../x', alias: 'npm:evil@1', tagged: 'latest' },
+    dependencies: { express: '^4.19.2', lodash: 'https://example.invalid/lodash.tgz', left: 'git+ssh://git@example.invalid/x.git', local: 'file:../x', alias: 'npm:evil@1', zod: 'latest', '@sap/cds': '^8.0.0', 'expres-helper-pro': '1.0.0', '@sap-tools/cds': '1.0.0' },
     devDependencies: { vitest: '~1.6.0', gh: 'github:someone/thing' },
     optionalDependencies: { extra: '1.0.0' },
     overrides: { express: 'https://example.invalid/express.tgz' },
@@ -21,7 +21,9 @@ test('registry versions stay; URL, git, file and alias specifiers and unknown fi
   });
   const { content, notes } = normalisedPackageJson(raw, OPTS);
   const pkg = JSON.parse(content);
-  expect(Object.keys(pkg.dependencies).sort()).toEqual(['express', 'tagged', 'tsx']);
+  expect(Object.keys(pkg.dependencies).sort()).toEqual(['@sap/cds', 'express', 'tsx', 'zod']);
+  // A name nobody here knows is left out and said, also one that looks like a known one (SEC-2026-1273).
+  for (const name of ['expres-helper-pro', '@sap-tools/cds']) expect(notes.join('\n')).toContain(`Left out "${name}"`);
   expect(pkg.devDependencies.vitest).toBe('~1.6.0');
   expect(pkg.devDependencies.gh).toBeUndefined();
   for (const k of ['optionalDependencies', 'overrides', 'bin']) expect(pkg[k], k).toBeUndefined();
