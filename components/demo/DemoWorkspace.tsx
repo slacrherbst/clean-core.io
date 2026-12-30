@@ -1,5 +1,6 @@
 'use client';
 
+import { useMemo } from 'react';
 import Link from 'next/link';
 import { ArrowRight, PencilLine } from 'lucide-react';
 import { SourceDialog, UiButton } from '@/components/ui393';
@@ -18,6 +19,9 @@ import DemoDesign from './DemoDesign';
 import DemoRequirements from './DemoRequirements';
 import { reachedFindings } from '@/lib/abap/reached-findings';
 import { useBrowserReady } from '@/hooks/useBrowserReady';
+import { proposeEffort, proposeMaintenanceBaseline } from '@/lib/cost-assumptions';
+import { initialCostAssumptions } from '@/lib/cost-options';
+import { effectiveAssumptions } from '@/lib/economics-view';
 import { APP_VERSION } from '@/lib/version';
 import type { DemoDesignData } from '@/lib/demo-design';
 import {
@@ -64,6 +68,11 @@ export default function DemoWorkspace({
   sub?: 'requirements' | null;
 }) {
   const ready = useBrowserReady();
+  // The typical figures the demo's Economics and Decide show too, so every page names the same amounts.
+  const typical = useMemo(() => {
+    const { loc, scoreBefore } = demo.economics;
+    return effectiveAssumptions(initialCostAssumptions(), { effort: proposeEffort(loc), baseline: proposeMaintenanceBaseline(loc, scoreBefore) });
+  }, [demo]);
   const current = demo.rail.find((r) => r.key === stage) ?? demo.rail[0];
 
   return (
@@ -102,7 +111,7 @@ export default function DemoWorkspace({
 
       <div data-testid={`demo-stage-${stage}`} className="space-y-6">
         {stage === 'design' && sub === 'requirements' && <DemoRequirements demo={demo} data={design} />}
-        {stage === 'design' && sub !== 'requirements' && <DemoDesign demo={demo} data={design} economics={null} />}
+        {stage === 'design' && sub !== 'requirements' && <DemoDesign demo={demo} data={design} economics={typical} />}
         {stage === 'transformation' && <Transformation demo={demo} />}
         {stage === 'documentation' && <DemoDocumentation demo={demo} source={source} reading={documentation} />}
         {stage === 'testing' && <DemoTesting demo={demo} />}

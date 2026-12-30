@@ -30,9 +30,6 @@ import type { PhaseState } from './workflow-steps';
 
 export const ANALYSIS_READ_KEY = 'cc.workspace.analysis.read';
 
-/** The key of the demo, which has no project id. */
-export const DEMO_ANALYSIS_KEY = 'demo';
-
 /** Fired in this tab after a mark, so every open hint updates without a reload. */
 export const ANALYSIS_READ_EVENT = 'cc-analysis-read';
 

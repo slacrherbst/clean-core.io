@@ -192,7 +192,7 @@ export default function DeliveryView(p: DeliveryViewProps) {
           label="The first page of the package"
           head={{ title: p.program, text: `${firstPageLine(p.page, today)}${p.nothingOpen ? ` ${p.nothingOpen}` : ''}` }}
           columns={['What', 'Where it stands', 'Who', 'Look at it in']}
-          widths={[1.35, 1.95, 0.95, 0.85]}
+          widths={[1.3, 1.8, 0.9, 1.1]}
           groups={GROUPS.filter((g) => p.page[g.key].length > 0).map((g) => ({ key: g.key, title: g.title, note: g.note, dot: DOT[g.key], open: true, rows: p.page[g.key].map(row) }))}
         />
       </Section>

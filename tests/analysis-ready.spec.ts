@@ -4,7 +4,6 @@ import path from 'path';
 import {
   ANALYSIS_READ_EVENT,
   ANALYSIS_READ_KEY,
-  DEMO_ANALYSIS_KEY,
   analysisKeyOfBase,
   analysisRead,
   markAnalysisRead,
@@ -48,7 +47,7 @@ test.describe('the analysis-ready rules (pure)', () => {
   });
 
   test('a stage bar finds its key in its base', () => {
-    expect(analysisKeyOfBase('/demo')).toBe(DEMO_ANALYSIS_KEY);
+    expect(analysisKeyOfBase('/demo')).toBeNull() /* the demo stores nothing (ADR-154) */;
     expect(analysisKeyOfBase('/project/abc-123')).toBe('abc-123');
     expect(analysisKeyOfBase('/project/a%20b')).toBe('a b');
     expect(analysisKeyOfBase('/project/abc/analyze')).toBeNull();
