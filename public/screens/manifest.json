@@ -1,9 +1,9 @@
 {
-  "version": "v3.9.4",
+  "version": "v3.9.5",
   "taken": "2026-12-30",
   "shots": {
     "hero-analyze": {
-      "drawnBy": "7ab61ac0d04e1bf7",
+      "drawnBy": "bef4bb2185eb85e3",
       "files": {
         "hero-analyze.webp": {
           "bytes": 13384,
@@ -24,7 +24,7 @@
       }
     },
     "hero-decide": {
-      "drawnBy": "20a639d21f3e2bc2",
+      "drawnBy": "8d7470da4485d6d9",
       "files": {
         "hero-decide.webp": {
           "bytes": 14212,
@@ -45,7 +45,7 @@
       }
     },
     "hero-delivery": {
-      "drawnBy": "64d2ee2b33b4a2c5",
+      "drawnBy": "a881f267402b7811",
       "files": {
         "hero-delivery.webp": {
           "bytes": 29458,
@@ -66,7 +66,7 @@
       }
     },
     "decide": {
-      "drawnBy": "20a639d21f3e2bc2",
+      "drawnBy": "8d7470da4485d6d9",
       "files": {
         "decide.webp": {
           "bytes": 9450,
@@ -87,7 +87,7 @@
       }
     },
     "economics": {
-      "drawnBy": "ce2e03e61f4871ca",
+      "drawnBy": "b88b038ebb96f99d",
       "files": {
         "economics.webp": {
           "bytes": 12890,
@@ -108,7 +108,7 @@
       }
     },
     "design": {
-      "drawnBy": "a10eb0fd5dc41020",
+      "drawnBy": "b1fc03cdeba3c932",
       "files": {
         "design.webp": {
           "bytes": 19206,
@@ -129,7 +129,7 @@
       }
     },
     "transformation": {
-      "drawnBy": "c22d3a52dc86ea56",
+      "drawnBy": "e72aaeee87869f71",
       "files": {
         "transformation.webp": {
           "bytes": 12442,
@@ -150,7 +150,7 @@
       }
     },
     "testing": {
-      "drawnBy": "d773726c0353b3aa",
+      "drawnBy": "75f64dcab8201202",
       "files": {
         "testing.webp": {
           "bytes": 11908,
@@ -171,7 +171,7 @@
       }
     },
     "delivery": {
-      "drawnBy": "64d2ee2b33b4a2c5",
+      "drawnBy": "a881f267402b7811",
       "files": {
         "delivery.webp": {
           "bytes": 11006,
