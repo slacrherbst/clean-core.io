@@ -24,6 +24,20 @@ export interface EngineRuleOptions {
    * its work to.
    */
   reads390?: boolean;
+  /** From 3.9.2: a field exit is a hook, and a customer exit's include is known by its header comment. */
+  reads392?: boolean;
+  /** The include the header comment names (`includeNameOf`). */
+  includeName?: string | null;
+}
+
+/** The customer include (`ZX…`) the comment lines at the top of a source say it is: SAP's editor writes them for every include. */
+export function includeNameOf(source: string): string | null {
+  for (const line of source.split(/\r?\n/, 12)) {
+    if (!/^\s*(?:\*|"|$)/.test(line)) return null;
+    const name = /\bINCLUDE:?\s+(ZX\w+)/i.exec(line)?.[1];
+    if (name) return name.toUpperCase();
+  }
+  return null;
 }
 
 const CUSTOMER = /^[ZY]/i;
@@ -157,7 +171,11 @@ function storedField(before: string): boolean {
  * (2) Exit, BAdI and VOFM implementations: logic in the hook or delegated
  * ------------------------------------------------------------------ */
 
-export type HookKind = 'user-exit' | 'customer-exit' | 'badi' | 'vofm';
+export type HookKind = 'user-exit' | 'customer-exit' | 'badi' | 'vofm'
+  /** From engine 3.9.2: `FUNCTION FIELD_EXIT_…`, called for a screen field of SAP's. */
+  | 'field-exit'
+  /** From engine 3.9.2: the function SAP's IDoc layer (ALE) calls to post an inbound message. */
+  | 'idoc-inbound';
 
 export interface HookImplementation {
   kind: HookKind;
@@ -182,7 +200,7 @@ const DECLARATION = new Set(['DATA', 'TYPES', 'CONSTANTS', 'FIELD-SYMBOLS', 'STA
 /** At most this many executable statements may stand beside the call for the hook to count as delegated. */
 const DELEGATION_LIMIT = 3;
 
-function hookKindOf(statement: AbapStatement, badiInterfaces: ReadonlySet<string>): { kind: HookKind; name: string } | null {
+function hookKindOf(statement: AbapStatement, badiInterfaces: ReadonlySet<string>, reads392 = false): { kind: HookKind; name: string } | null {
   const code = maskLiterals(statement.text);
   const form = /^FORM\s+([\w\/]+)/i.exec(code);
   if (form) {
@@ -193,6 +211,7 @@ function hookKindOf(statement: AbapStatement, badiInterfaces: ReadonlySet<string
   }
   const fn = /^FUNCTION\s+([\w\/]+)/i.exec(code);
   if (fn && /^EXIT_\w+/i.test(fn[1])) return { kind: 'customer-exit', name: fn[1].toUpperCase() };
+  if (reads392 && fn && /^FIELD_EXIT_\w+/i.test(fn[1])) return { kind: 'field-exit', name: fn[1].toUpperCase() };
   const method = /^METHOD\s+([\w\/]+)~([\w\/]+)/i.exec(code);
   if (method) {
     const intf = method[1].toUpperCase();
@@ -207,8 +226,24 @@ const HOOK_END: Record<HookKind, string> = {
   'user-exit': 'ENDFORM',
   vofm: 'ENDFORM',
   'customer-exit': 'ENDFUNCTION',
+  'field-exit': 'ENDFUNCTION',
+  'idoc-inbound': 'ENDFUNCTION',
   badi: 'ENDMETHOD',
 };
+
+/**
+ * From 3.9.2: is this `FUNCTION` the posting function of an inbound IDoc? The interface is fixed by SAP: the control
+ * record comes in as `IDOC_CONTRL`, the segments as `IDOC_DATA`, and the result goes back in `IDOC_STATUS`.
+ */
+function idocInboundAt(statements: readonly AbapStatement[], at: number): { kind: HookKind; name: string } | null {
+  const name = /^FUNCTION\s+([\w\/]+)/i.exec(statements[at].text)?.[1];
+  if (!name) return null;
+  const seen = new Set<string>();
+  for (let i = at + 1; i < statements.length && statements[i].keyword !== 'ENDFUNCTION'; i++) {
+    for (const m of maskLiterals(statements[i].text).matchAll(/\bIDOC_(CONTRL|DATA|STATUS)\b/gi)) seen.add(m[1].toUpperCase());
+  }
+  return seen.has('CONTRL') && seen.size > 1 ? { kind: 'idoc-inbound', name: name.toUpperCase() } : null;
+}
 
 /**
  * Every exit, BAdI or VOFM implementation in the source, with how much of its
@@ -239,7 +274,7 @@ export function readHookImplementations(statements: readonly AbapStatement[], fi
   for (let i = 0; i < statements.length; i++) {
     const impl = /^CLASS\s+([\w\/]+)\s+IMPLEMENTATION\b/i.exec(statements[i].text);
     if (impl) { owner = impl[1].toUpperCase(); ownerBlock += 1; }
-    const hook = hookKindOf(statements[i], badiInterfaces);
+    const hook = hookKindOf(statements[i], badiInterfaces, options.reads392) ?? (options.reads392 ? idocInboundAt(statements, i) : null);
     if (!hook) continue;
     const end = statements.findIndex((s, j) => j > i && s.keyword === HOOK_END[hook.kind]);
     const body = statements.slice(i + 1, end < 0 ? statements.length : end);
@@ -248,7 +283,9 @@ export function readHookImplementations(statements: readonly AbapStatement[], fi
     if (measured.statements > 0 || measured.includes.length > 0) out.push(hook.kind === 'badi' ? { ...measured, ...(owner ? { owner } : {}), ownerBlock } : measured);
     if (end > i) i = end;
   }
-  const file = fileName.replace(/\.[^.]*$/, '').toUpperCase();
+  // From 3.9.2 the header comment SAP's editor writes (`*&  Include  ZXQQMU20`) names the include as well as the file does.
+  const byFile = fileName.replace(/\.[^.]*$/, '').toUpperCase();
+  const file = !/^ZX\w+/.test(byFile) && options.includeName ? options.includeName : byFile;
   if (out.length === 0 && /^ZX\w+/.test(file) && statements.length > 0 && !statements.some((s) => /^(REPORT|PROGRAM|FUNCTION-POOL|CLASS|FORM|FUNCTION)$/.test(s.keyword))) {
     out.push(measureHook('customer-exit', file, statements[0].lineStart, statements[statements.length - 1].lineEnd, [...statements], options));
   }
@@ -287,6 +324,18 @@ function measureHook(kind: HookKind, name: string, lineStart: number, lineEnd: n
     delegatedTo: delegatedTo === '(OBJECT)' ? 'an object of a class' : delegatedTo,
     includes,
   };
+}
+
+/**
+ * From 3.9.2: the processing routines of output control. SAP calls them from the output type's customizing (table NAST
+ * holds the message) and passes a return code and a screen flag: `FORM entry USING return_code us_screen`. Nothing in
+ * the source calls them, so their two parameters are what identifies them.
+ */
+export function readOutputControlRoutines(statements: readonly AbapStatement[]): Array<{ name: string; lineStart: number; lineEnd: number }> {
+  return statements.flatMap((s) => {
+    const m = /^FORM\s+([\w\/]+)\s+USING\s+(?:VALUE\()?\w*RETURN_?CODE\w*[\s\S]*\b\w*SCREEN\b/i.exec(s.text);
+    return m ? [{ name: m[1].toUpperCase(), lineStart: s.lineStart, lineEnd: s.lineEnd }] : [];
+  });
 }
 
 /* ------------------------------------------------------------------ *
