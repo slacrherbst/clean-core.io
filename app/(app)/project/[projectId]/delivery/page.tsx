@@ -380,7 +380,7 @@ export default function DeliveryPage() {
     if (source.kind !== 'package') return none;
     return {
       incomplete: incompleteGenerationOf(storedGenerationRecord((project as HandoverProject).generationBinding), source.files),
-      designGap: isAbapCloud ? readDesignAgainstPackage(project.solutionDesign, source.files, project.legacyCode) : null,
+      designGap: isAbapCloud ? readDesignAgainstPackage(project.solutionDesign, source.files, project.legacyCode, engineVersionOfProject(project)) : null,
     };
   }, [project, isAbapCloud]);
   const uploadedFiles = useMemo(() => (signedSource ? sourceFilesOf(signedSource.source) : null), [signedSource]);

@@ -53,7 +53,46 @@ export function runFactsOf(source: string, engineVersion: string | null): RunFac
 }
 
 /** Literals blanked, so a name inside a text does not count. */
-const withoutLiterals = (text: string) => text.replace(/'(?:[^']|'')*'|`(?:[^`]|``)*`|\|(?:[^|\\]|\\.)*\|/g, "''");
+const blanked = (text: string) => text.replace(/'(?:[^']|'')*'|`(?:[^`]|``)*`|\|(?:[^|\\]|\\.)*\|/g, "''");
+
+/** The code of a string template that starts at `from`: what stands in its braces, nested templates and texts read alike. */
+function templateCode(text: string, from: number): { code: string; end: number } {
+  let code = '';
+  let i = from + 1;
+  while (i < text.length && text[i] !== '|') {
+    if (text[i] === '\\') { i += 2; continue; }
+    if (text[i] !== '{') { i += 1; continue; }
+    const inner = codeUntil(text, i + 1, '}');
+    code += ` ${inner.code} `;
+    i = inner.end;
+  }
+  return { code, end: i + 1 };
+}
+
+function codeUntil(text: string, from: number, stop: string | null): { code: string; end: number } {
+  let code = '';
+  let i = from;
+  while (i < text.length && text[i] !== stop) {
+    const ch = text[i];
+    if (ch === "'" || ch === '`') {
+      i += 1;
+      while (i < text.length && (text[i] !== ch || text[i + 1] === ch)) i += text[i] === ch ? 2 : 1;
+      code += "''";
+      i += 1;
+    } else if (ch === '|') {
+      const inner = templateCode(text, i);
+      code += `'' {${inner.code}} ''`;
+      i = inner.end;
+    } else {
+      code += ch;
+      i += 1;
+    }
+  }
+  return { code, end: i + 1 };
+}
+
+/** From 3.9.2 a name in the braces of a string template (`|Status { c_status }|`) is a use, the text around them is not. */
+const withoutLiterals = (text: string, templates = false) => (templates ? codeUntil(text, 0, null).code : blanked(text));
 
 /**
  * Where the constant `name` (declared on `declaredAt`) filters what the program reads or sets what it writes. A
@@ -78,7 +117,7 @@ export function constantUsesOf(statements: readonly AbapStatement[], name: strin
     if (keyword === 'ENDFORM' || keyword === 'ENDMETHOD') routine = null;
     // From 3.9.2 a statement written on the line of the declaration is a use of its own.
     if ((s.lineStart === declaredAt && !run?.reads392) || /^(?:CONSTANTS|DATA|TYPES|STATICS|CLASS-DATA|IF|ELSEIF|WHEN|CHECK|WHILE|CASE)$/.test(keyword)) continue;
-    const text = withoutLiterals(s.text);
+    const text = withoutLiterals(s.text, run?.reads392);
     if (!named.test(text) || (run && !run.reached(s.lineStart))) continue;
     const at = { lineStart: s.lineStart, lineEnd: s.lineEnd, routine };
     // A filter: the name after the statement's WHERE or WITH (TABLE) KEY.
@@ -115,7 +154,7 @@ export function onlyPassedOn(statements: readonly AbapStatement[], name: string,
   let found = false;
   for (const s of statements) {
     if (/^(?:CONSTANTS|DATA|TYPES|STATICS|CLASS-DATA)$/i.test(s.keyword) || (home && (s.lineStart < home.lineStart || s.lineStart > home.lineEnd))) continue;
-    const text = withoutLiterals(s.text);
+    const text = withoutLiterals(s.text, true);
     // A text the program builds or an SQL statement kept as text can name it too; what that does is not read here.
     if (!named.test(text) || !run.reached(s.lineStart)) continue;
     if (/^(?:IF|ELSEIF|WHEN|CHECK|WHILE|CASE|PARAMETERS|SELECT-OPTIONS)$/i.test(s.keyword) || calculated.test(text)) return false;

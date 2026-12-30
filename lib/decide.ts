@@ -189,11 +189,15 @@ export interface StandardNote {
   /** The area the program works in mainly, with its SAP objects, or `null`. */
   area: string | null;
   /**
-   * The standard functions known for the task (`ItFindingsSource.standard`, 3.9.2), each with its lines and what to
-   * check. `null` for a run read before that; `known` is empty where none is known, and `sentence` says so.
+   * The standard functions known for the task (`ItFindingsSource.standard`, 3.9.2), each with its lines, what to
+   * check and where we know it from. `null` for a run read before that; `known` is empty where none is known, and `sentence` says so.
    */
-  functions: { sentence: string; known: { name: string; does: string; lines: string[]; check: string[] }[] } | null;
+  functions: { sentence: string; known: { name: string; does: string; lines: string[]; check: string[]; sources: { label: string; url: string | null }[] }[] } | null;
 }
+
+/** Where a function is known from, each source once. */
+const sourcesOf = (m: StandardAnswer['matches'][number]): { label: string; url: string | null }[] =>
+  m.sources.filter((s, i) => m.sources.findIndex((x) => x.label === s.label && x.url === s.url) === i).map(({ label, url }) => ({ label, url }));
 
 const SIGN_WORDS: Readonly<Record<'A' | 'B' | 'C', string>> = Object.freeze({
   A: 'This code changes a standard SAP process.',
@@ -228,7 +232,7 @@ export function standardNote(touch: StandardTouch | null, chosen: DecisionOption
     functions: standard
       ? {
           sentence: standard.sentence,
-          known: standard.matches.map((m) => ({ name: m.name, does: m.does, lines: linesOfMatch(m).slice(0, 4).map((l) => `L${l}`), check: m.check })),
+          known: standard.matches.map((m) => ({ name: m.name, does: m.does, lines: linesOfMatch(m).slice(0, 4).map((l) => `L${l}`), check: m.check, sources: sourcesOf(m) })),
         }
       : null,
   };

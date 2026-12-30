@@ -1,4 +1,4 @@
-import { conjuncts, disjuncts, subjectOf } from '../effect/conditions';
+import { conjuncts, disjuncts, subjectOf, type Condition } from '../effect/conditions';
 import { covers, declarationOf, programOf, reads, touches, writesOf, type Line, type Program } from '../effect/program';
 import { NEUTRAL, value, word } from '../effect/words';
 import { some } from '../nouns';
@@ -7,9 +7,12 @@ import { around, body, branchOf, capital, condition, leaves, literalOf, notes, n
 
 type Options = { engineVersion: string | null };
 
+/** `sy-subrc` against zero: against another number, "equal" is the way of the missing record, not of the found one. */
+const asksZero = (p: Program, s: Line, c: Condition, op: '=' | '<>'): boolean =>
+  c.k === 'test' && subjectOf(c.test) === 'SY-SUBRC' && c.test.op === op && c.test.right.length === 1 && numberOf(literalOf(p, c.test.right[0], s.index)) === 0;
 /** `IF sy-subrc <> 0`, `IF sy-subrc <> 0 OR x = 0`. */
-const asksMissing = (p: Program, s: Line): boolean => disjuncts(condition(s)).some((c) => c.k === 'test' && subjectOf(c.test) === 'SY-SUBRC' && c.test.op === '<>');
-const asksFound = (p: Program, s: Line): boolean => { const c = condition(s); return c.k === 'test' && subjectOf(c.test) === 'SY-SUBRC' && c.test.op === '='; };
+const asksMissing = (p: Program, s: Line): boolean => disjuncts(condition(s)).some((c) => asksZero(p, s, c, '<>'));
+const asksFound = (p: Program, s: Line): boolean => asksZero(p, s, condition(s), '=');
 
 /**
  * Where an entry is missing, the program goes on with a value of its own.

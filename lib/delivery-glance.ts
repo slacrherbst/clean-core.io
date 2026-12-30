@@ -52,7 +52,10 @@ export function readGlance(input: {
   const parts = (status: PackageStatus): string => capabilities.filter((c) => c.status === status).map((c) => inSentence(c.label)).join(', ');
 
   if (facts.run.id && facts.source.matchesSignedRun) done.push('The program is analysed and the analysis is signed.');
-  else if (facts.run.id) open.push('The program was changed after the signed analysis.');
+  else if (facts.run.id) {
+    // Without a digest nothing shows a change, only that the two cannot be compared.
+    open.push(facts.source.sha256 ? 'The program was changed after the signed analysis.' : 'The program could not be compared with the signed analysis.');
+  }
   else open.push('There is no signed analysis of this program.');
 
   if (facts.decision.state === 'confirmed') done.push('The target is decided and confirmed.');

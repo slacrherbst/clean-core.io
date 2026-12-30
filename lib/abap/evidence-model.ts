@@ -39,7 +39,8 @@ import { engineReads340Apply } from './engine-reads-340-gate';
 import { engineReads350Apply } from './engine-reads-350-gate';
 import { readSapClassReferences, type SapClassKind, type SapClassReference } from './sap-class-references';
 import type { PartnerClassificationRef } from './partner-classification';
-import { nativeSchemas, sourceForEngine } from './input-hygiene';
+import { cleanSource, nativeSchemas, sourceForEngine } from './input-hygiene';
+import { deletesWithoutFrom } from './delete-without-from';
 import { readStatedRequirements, statedRequirementsApply, type StatedRequirement } from './stated-requirements';
 import { keyUserApplies } from './key-user-gate';
 import { readKeyUserCandidates, type KeyUserReading } from './key-user-candidates';
@@ -910,6 +911,8 @@ function buildAbapEvidenceRead(
       engineReads320Apply(engine),
     )
     : null;
+  // From 3.9.2: the readers get `DELETE dbtab WHERE …` with its FROM; the finding quotes and says what is written.
+  const withoutFrom = reads392 ? new Map(deletesWithoutFrom(cleanSource(uploaded)).map((d) => [d.lineStart, d.table])) : new Map<number, string>();
   let idCounter = 1;
   const isPublicCloud = deployment === 'public';
   /**
@@ -1009,6 +1012,7 @@ function buildAbapEvidenceRead(
     const finding = Object.fromEntries(
       Object.entries(raw).filter(([, value]) => value !== undefined),
     ) as typeof raw;
+    if (finding.lineStart !== undefined && withoutFrom.has(finding.lineStart)) finding.snippet = finding.snippet.replace(/\bDELETE\s+FROM\s+(?=[\w/]+\s+WHERE\b)/i, (m) => `${m.slice(0, 6)} `);
     findings.push({
       ...finding,
       // Every snippet passes through the redaction, here rather than at the
@@ -1241,7 +1245,7 @@ function buildAbapEvidenceRead(
           objectType: 'Database Table',
           lineStart: line,
           snippet: text,
-          technicalDetail: `Direct modification statement on standard SAP table ${table}.${routeNote}${sapStates.releaseState === 'released' ? ' SAP has released this object — for use, which is the read. The release carries no permission to write its rows directly.' : ''}`,
+          technicalDetail: `Direct modification statement on standard SAP table ${table}.${routeNote}${sapStates.releaseState === 'released' ? ' SAP has released this object — for use, which is the read. The release carries no permission to write its rows directly.' : ''}${withoutFrom.get(line) === table ? ` The statement is written without FROM. ABAP does not accept it like that for a database table, and the source declares no internal table ${table}: it is read as DELETE FROM ${table}.` : ''}`,
           cleanCoreImpact: reads391
             ? 'A direct write to an SAP standard table bypasses the checks and follow-up updates of the SAP application, is not covered by SAP support, and can break when SAP changes the table.'
             : 'Directly modifying standard SAP tables destroys system integrity, invalidates SAP guarantees, and blocks upgrades completely.',
@@ -2366,15 +2370,15 @@ function buildAbapEvidenceRead(
       for (const routine of readOutputControlRoutines(read)) {
         addFinding({
           kind: 'form-output',
-          title: `Processing routine of output control (${routine.name})`,
+          title: `${routine.certain ? 'Processing' : 'Possible processing'} routine of output control (${routine.name})`,
           severity: 'Info',
-          confidence: 'Medium',
+          confidence: routine.certain ? 'Medium' : 'Low',
           lineStart: routine.lineStart,
           lineEnd: routine.lineEnd,
           snippet: statements.find((s) => s.line === routine.lineStart)?.text.trim() ?? routine.name,
-          technicalDetail: `The routine ${routine.name} takes a return code and a screen flag: the interface SAP's output control (table NAST) calls a processing routine with. Which output type uses it stands in customizing, not in this source.`,
-          cleanCoreImpact: 'The routine runs only where the classic output control calls it. ABAP for Cloud Development has no subroutines, so on that route the output is started another way.',
-          recommendation: 'Check which output types name this program. On SAP S/4HANA output management the output type takes over the start and the form is an Adobe form; the selection of the data moves into a class.',
+          technicalDetail: `The routine ${routine.name} takes a return code and a screen flag: the interface SAP's output control (table NAST) calls a processing routine with. ${routine.certain ? 'The program also reads NAST. ' : 'Nothing else in the source shows that output control calls it: the names of the two parameters are the only sign. '}Which output type uses it stands in customizing, not in this source.`,
+          cleanCoreImpact: `${routine.certain ? 'The routine runs only where the classic output control calls it.' : 'If output control calls it, the routine runs only there.'} ABAP for Cloud Development has no subroutines, so on that route the output is started another way.`,
+          recommendation: `Check which output types name this program${routine.certain ? '' : '; where none does, it is a routine of your own and this finding does not apply'}. On SAP S/4HANA output management the output type takes over the start and the form is an Adobe form; the selection of the data moves into a class.`,
           targetOptions: ['Developer Extensibility / RAP'],
         });
       }
@@ -2493,7 +2497,7 @@ function buildAbapEvidenceRead(
     };
     // The run's own level rule (and from 3.5.8 the partner classifications): a run of an older engine reads the
     // references it signed.
-    for (const ref of readSapClassReferences(code, catalogSnapshot, catalogOptions)) {
+    for (const ref of readSapClassReferences(code, catalogSnapshot, { ...catalogOptions, dataReferences: reads392 })) {
       if (named.has(ref.name)) continue;
       const first = statementNaming(ref.lines[0], ref.name);
       const lines = [...new Set(ref.lines.map((l) => statementNaming(l, ref.name)?.line ?? l))];
