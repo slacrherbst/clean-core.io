@@ -1,4 +1,4 @@
-import type { Block } from '../../../engine4/blocks';
+import type { Block } from './program';
 import type { TalkingPoint } from '../types';
 import { conditionOf, conjuncts, subjectOf, tests, type Condition } from './conditions';
 import { around, body, covers, declarationOf, inside, isLoop, leaves, literalOf, messageType, numberOf, programOf, reads, touches, unitAround, writesOf, type Line, type Program } from './program';

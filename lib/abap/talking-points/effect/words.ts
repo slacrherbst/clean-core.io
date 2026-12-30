@@ -2,7 +2,7 @@ import { readableDate, reportWords, routineWordsOf, tableWords, valueWords, vari
 import { ruleConditionText } from '../../plain-language';
 import type { Test } from './conditions';
 import { subjectOf } from './conditions';
-import { lookup } from '../../../engine4/symbols';
+import { lookup } from './program';
 import { literalOf, numberOf, type Line, type Program, type Unit } from './program';
 
 /** Words that name a place in the program and nothing in the business: a point about them says no more than "a value". */

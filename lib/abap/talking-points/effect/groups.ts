@@ -1,5 +1,5 @@
-import { typeOf, type SymbolTable } from '../../../engine4/symbols';
-import type { TypeUse } from '../../../engine4/declarations';
+import { typeOf, type SymbolTable } from './program';
+import type { TypeUse } from './program';
 import type { TalkingPoint } from '../types';
 import { around, body, programOf, unitAround, type Program } from './program';
 import { word } from './words';

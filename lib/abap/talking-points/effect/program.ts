@@ -7,6 +7,11 @@ import { plainContext, type PlainContext } from '../../plain-language';
 import { readReachability, type Reachability } from '../../reachability';
 import { parsedSourceOf, withParsedSource } from '../../statement-reader';
 
+/** The one door of the talking points to the layers of engine 4: every other file of this folder takes them from here. */
+export { lookup, typeOf, type SymbolTable } from '../../../engine4/symbols';
+export type { TypeUse } from '../../../engine4/declarations';
+export type { Block, BlockNode, Branch } from '../../../engine4/blocks';
+
 /**
  * One program as the detectors of this folder read it: the statements and blocks of engine 4 with each statement cut
  * into units (a name with its components, a literal, a word), what each statement writes and reads, and which

@@ -1,4 +1,4 @@
-import type { Block, BlockNode } from '../../../engine4/blocks';
+import type { Block, BlockNode } from './program';
 import type { TalkingPoint } from '../types';
 import { conditionOf, subjectOf } from './conditions';
 import {
