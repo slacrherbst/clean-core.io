@@ -131,6 +131,7 @@ export function namesThisProgram(
   statements: readonly AbapStatement[],
   programName: string | null,
   site?: AbapStatement,
+  reads391 = false,
 ): boolean {
   if (value.startsWith("'")) return !!programName && value.slice(1, -1).toUpperCase() === programName;
   const v = value.toUpperCase();
@@ -172,12 +173,15 @@ export function namesThisProgram(
   // `valueAlongTheRun`. Only where that path decides nothing does the reading
   // by line below take over.
   if (site) {
-    const alongTheRun = valueAlongTheRun(statements, site, writeOf);
+    const alongTheRun = valueAlongTheRun(statements, site, writeOf, reads391);
     if (alongTheRun) return alongTheRun === 'self';
   }
   const writes: Write[] = [];
+  let macro = false;
   for (const s of statements) {
-    if (s === site) continue;
+    if (reads391 && s.keyword === 'DEFINE') macro = true;
+    if (s.keyword === 'END-OF-DEFINITION') macro = false;
+    if (s === site || macro) continue;
     const write = writeOf(s);
     if (write) writes.push({ line: s.lineStart, self: write === 'self' });
   }
@@ -190,6 +194,8 @@ export function namesThisProgram(
 
 const ROUTINE_OPENER = /^(FORM|METHOD|FUNCTION|MODULE)$/;
 const ROUTINE_CLOSER = /^(ENDFORM|ENDMETHOD|ENDFUNCTION|ENDMODULE|ENDCLASS)$/;
+const BLOCK_OPENER = /^(?:IF|CASE|LOOP|DO|WHILE)$/;
+const BLOCK_CLOSER = /^(?:ENDIF|ENDCASE|ENDLOOP|ENDDO|ENDWHILE)$/;
 const EVENT_OPENER = /^(?:INITIALIZATION|START-OF-SELECTION|END-OF-SELECTION|LOAD-OF-PROGRAM|TOP-OF-PAGE|END-OF-PAGE)\b|^AT\s+(?:SELECTION-SCREEN|LINE-SELECTION|USER-COMMAND|PF\d)/i;
 /** How many routines deep `valueAlongTheRun` follows a `PERFORM` or a caller. */
 const MAX_VALUE_DEPTH = 6;
@@ -215,11 +221,16 @@ function performedForm(statement: AbapStatement): string | null {
  * event block with no write before the call, a FORM nothing performs, a
  * chain deeper than `MAX_VALUE_DEPTH`) — the caller then falls back to the
  * reading by line.
+ *
+ * From 3.9.1 a macro's body is passed over (it runs where the macro is called),
+ * and so is another value written in a branch or a loop the call does not stand
+ * in: on the way that leaves it out the earlier value still holds.
  */
 function valueAlongTheRun(
   statements: readonly AbapStatement[],
   site: AbapStatement,
   writeOf: (s: AbapStatement) => 'self' | 'other' | null,
+  reads391: boolean,
 ): 'self' | 'other' | null {
   const formBody = new Map<string, { open: number; close: number }>();
   for (let i = 0; i < statements.length; i++) {
@@ -233,8 +244,20 @@ function valueAlongTheRun(
 
   /** Walk back from `from` (exclusive) to the start of its block. */
   const before = (from: number, depth: number, seen: Set<string>, upward: boolean): 'self' | 'other' | null => {
+    /** Blocks closed between here and the call; `otherArm`: the arm of a decision the call stands in another arm of. */
+    let closed = 0;
+    let otherArm = false;
     for (let i = from - 1; i >= 0; i--) {
       const s = statements[i];
+      if (reads391) {
+        if (s.keyword === 'END-OF-DEFINITION') {
+          while (i > 0 && statements[i].keyword !== 'DEFINE') i--;
+          continue;
+        }
+        if (BLOCK_CLOSER.test(s.keyword)) closed += 1;
+        else if (BLOCK_OPENER.test(s.keyword)) { if (closed > 0) closed -= 1; else otherArm = false; }
+        else if (closed === 0 && /^(?:ELSE|ELSEIF|WHEN)$/.test(s.keyword)) otherArm = true;
+      }
       if (ROUTINE_CLOSER.test(s.keyword)) return null;
       if (ROUTINE_OPENER.test(s.keyword)) {
         if (s.keyword !== 'FORM') return null;
@@ -245,14 +268,14 @@ function valueAlongTheRun(
       }
       if (EVENT_OPENER.test(s.text)) return null;
       const write = writeOf(s);
-      if (write) return write;
+      if (write && !(write === 'other' && (closed > 0 || otherArm))) return write;
       const form = performedForm(s);
       if (form && depth < MAX_VALUE_DEPTH && !seen.has(form)) {
         const body = formBody.get(form);
         if (body) {
           const inner = before(body.close, depth + 1, new Set([...seen, form]), false);
           // `null` from inside means "nothing there decides": keep walking back.
-          if (inner) return inner;
+          if (inner && !(inner === 'other' && (closed > 0 || otherArm))) return inner;
         }
       }
     }
@@ -291,12 +314,13 @@ export function alvCallbackForms(
   statement: AbapStatement,
   programName: string | null,
   isForm: (form: string) => boolean,
+  reads391 = false,
 ): FormCallback[] {
   const text = statement.text;
   if (!/^CALL\s+FUNCTION\s+'REUSE_ALV_[\w]*'/i.test(text)) return [];
   const program = /\bI_CALLBACK_PROGRAM\s*=\s*('[^']*'|[\w/-]+)/i.exec(text);
   if (!program) return [];
-  if (!namesThisProgram(program[1], statements, programName, statement)) return [];
+  if (!namesThisProgram(program[1], statements, programName, statement, reads391)) return [];
   const out: FormCallback[] = [];
   for (const m of text.matchAll(/\b(I_CALLBACK_(?!PROGRAM\b)[\w]+)\s*=\s*'([\w/]+)'/gi)) {
     const form = m[2].toUpperCase();
@@ -338,8 +362,9 @@ export function formCallbacksOf(
   statement: AbapStatement,
   programName: string | null,
   isForm: (form: string) => boolean,
+  reads391 = false,
 ): FormCallback[] {
-  const out = alvCallbackForms(statements, statement, programName, isForm);
+  const out = alvCallbackForms(statements, statement, programName, isForm, reads391);
   const task = taskCallbackForm(statement, isForm);
   if (task) out.push(task);
   return out;

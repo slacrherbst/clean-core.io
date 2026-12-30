@@ -11,6 +11,7 @@ import { engineReads320Apply } from './engine-reads-320-gate';
 import { engineReads350Apply } from './engine-reads-350-gate';
 import { engineReads360Apply } from './engine-reads-360-gate';
 import { engineReads390Apply } from './engine-reads-390-gate';
+import { engineReads391Apply } from './engine-reads-391-gate';
 import { readReachability } from './reachability';
 import { CANDIDATES_READ, engine4ProcessSkeleton, type Engine4Contracts } from './engine4-process';
 import { macroExpansionEnds } from './skeleton/macro-budget';
@@ -517,7 +518,7 @@ export function buildProcessSkeletonFrom(facts: ProcessFacts, options: SkeletonB
     const text = sourceOfFacts(facts);
     if (text === undefined) throw new Error('buildProcessSkeletonFrom: engine 3.6.0 needs facts built by buildProcessFacts (they carry their source).');
     if (reads.reads390) {
-      const drawn = reachedSkeleton(text, facts, options.engine4Contracts);
+      const drawn = reachedSkeleton(text, facts, options.engine4Contracts, reads.reads391);
       readFor.set(drawn, reads);
       return drawn;
     }
@@ -553,7 +554,7 @@ export function buildProcessSkeletonFrom(facts: ProcessFacts, options: SkeletonB
  * sub-process; its routines are listed under `notDrawn.unreached`. The statements keep their numbers, so every node still
  * points into `facts.statements`.
  */
-function reachedSkeleton(text: string, facts: ProcessFacts, contracts: SkeletonBuildOptions['engine4Contracts']): ProcessSkeleton {
+function reachedSkeleton(text: string, facts: ProcessFacts, contracts: SkeletonBuildOptions['engine4Contracts'], reads391: boolean): ProcessSkeleton {
   const reached = readReachability(text);
   const statements = reached.statements.size
     // The frame of a FORM stays: it ends the event block before it.
@@ -562,10 +563,10 @@ function reachedSkeleton(text: string, facts: ProcessFacts, contracts: SkeletonB
   const drawn = withParsedSource(() => {
     const structure = reached.statements.size ? readBlocks(statements) : facts.structure;
     const control = reached.statements.size ? readControlFlowFrom(statements, structure) : facts.control;
-    const calls = readCallGraphFrom(statements, structure, { programRead: true });
-    const labels = new SkeletonBuilder(statements, structure, control, calls, true, true, true, true, true).build();
+    const calls = readCallGraphFrom(statements, structure, { programRead: true, reads391 });
+    const labels = new SkeletonBuilder(statements, structure, control, calls, true, true, true, true, true, reads391).build();
     const limits = { macrosEndAt: macroExpansionEnds(statements, structure), candidates: CANDIDATES_READ };
-    return engine4ProcessSkeleton(reached.reached, statements, labels, contracts, limits, true);
+    return engine4ProcessSkeleton(reached.reached, statements, labels, contracts, limits, true, reads391);
   });
   // A FORM something the source leaves open may perform is not said to be unreached, but noted: it is not drawn, and why.
   // A screen module keeps its own rule.
@@ -611,11 +612,12 @@ function readsOf(engineVersion: string | null | undefined): SkeletonReadings {
     reads360: engineReads360Apply(version),
     reads352Fixes: engineReads352FixesApply(version),
     reads390: engineReads390Apply(version),
+    reads391: engineReads391Apply(version),
   };
 }
 
 function sameReadings(a: SkeletonReadings, b: SkeletonReadings): boolean {
-  return a.reads310 === b.reads310 && a.reads320 === b.reads320 && a.reads350 === b.reads350 && a.reads352Fixes === b.reads352Fixes && a.reads360 === b.reads360 && a.reads390 === b.reads390;
+  return a.reads310 === b.reads310 && a.reads320 === b.reads320 && a.reads350 === b.reads350 && a.reads352Fixes === b.reads352Fixes && a.reads360 === b.reads360 && a.reads390 === b.reads390 && a.reads391 === b.reads391;
 }
 
 /** The readings each skeleton built here was drawn with — kept beside it, so the skeleton's own shape is unchanged. */
@@ -747,16 +749,18 @@ class SkeletonBuilder {
     private reads352Fixes = false,
     /** Engine 3.9.0 (`ENGINE_READS_390_FROM`): macro calls are expanded up to a limit (`macro-budget.ts`). False for a run of an older engine. */
     private reads390 = false,
+    /** Engine 3.9.1 (`ENGINE_READS_391_FROM`): a routine that grades a case by a limit is a step (`gradesByLimit`). False for a run of an older engine. */
+    private reads391 = false,
   ) {}
 
   /** The gated readings of this build, as the passes take them. */
   private readings(): SkeletonReadings {
     // This builder draws engines before 3.6.0 only; from 3.6.0 engine 4 draws the map (`buildProcessSkeletonFrom`).
-    return { reads310: this.reads310, reads320: this.reads320, reads350: this.reads350, reads352Fixes: this.reads352Fixes, reads360: false, reads390: false };
+    return { reads310: this.reads310, reads320: this.reads320, reads350: this.reads350, reads352Fixes: this.reads352Fixes, reads360: false, reads390: false, reads391: this.reads391 };
   }
 
   build(): ProcessSkeleton {
-    const d = readDeclarations({ statements: this.statements, structure: this.structure, control: this.control });
+    const d = readDeclarations({ statements: this.statements, structure: this.structure, control: this.control, reads391: this.reads391 });
     this.localData = d.localData;
     this.batchInput = d.batchInput;
     this.blockAt = d.blockAt;
@@ -884,7 +888,7 @@ class SkeletonBuilder {
     // Roadmap 2.12, after every pass that can still drop a node.
     const luw = attachLuwStates(this.graph, {
       statements: this.statements, structure: this.structure, control: this.control, calls: this.calls,
-      reads352Fixes: this.reads352Fixes,
+      reads352Fixes: this.reads352Fixes, reads391: this.reads391,
     });
 
     return {

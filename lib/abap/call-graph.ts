@@ -493,6 +493,8 @@ function findCycles(edges: Array<{ from: string; to: string }>): string[][] {
 /** `programRead` (from engine 3.9.0): the program a `PERFORM … IN PROGRAM` names is read, see `readProgramOf`. */
 export interface CallGraphOptions {
   programRead?: boolean;
+  /** From engine 3.9.1: a callback program is read past macro bodies and past branches the call does not stand in. */
+  reads391?: boolean;
 }
 
 /**
@@ -575,7 +577,7 @@ export function readCallGraphFrom(
         continue;
       }
       case 'CALL': {
-        for (const c of formCallbacksOf(statements, statement, programName, (form) => defined.has(form))) {
+        for (const c of formCallbacksOf(statements, statement, programName, (form) => defined.has(form), options.reads391)) {
           // One edge per registering caller: the same FORM registered from an
           // unreached routine and from the program level must keep the second.
           if (callbacks.some((x) => x.to === c.form && x.from === site.caller)) continue;

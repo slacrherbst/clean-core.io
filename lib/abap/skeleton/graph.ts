@@ -41,6 +41,8 @@ export interface SkeletonReadings {
    * macros and lists open names up to a limit (`macro-budget.ts`).
    */
   reads390: boolean;
+  /** Engine 3.9.1 (`ENGINE_READS_391_FROM`): a routine that grades a case by a limit is a step, not a technical helper. */
+  reads391: boolean;
 }
 
 /** A way out of what the walk drew last, not yet connected to what comes next. */

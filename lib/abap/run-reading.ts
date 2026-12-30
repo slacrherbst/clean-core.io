@@ -1,6 +1,7 @@
 import { readCallGraph, type CallGraphReport } from './call-graph';
 import { closedNames, OPEN } from './closed-names';
 import { engineReads390Apply } from './engine-reads-390-gate';
+import { engineReads391Apply } from './engine-reads-391-gate';
 import { nativeSchemas, sourceForEngine } from './input-hygiene';
 import { readReachability } from './reachability';
 import { withParsedSource } from './statement-reader';
@@ -33,7 +34,7 @@ export function tablesOfRun(source: string, engineVersion: string | null | undef
   if (!engineReads390Apply(engineVersion)) return readTableDependencies(source);
   const clean = sourceForEngine(source, engineVersion ?? null);
   return withParsedSource(() => {
-    const read = readTableDependencies(clean, { ...TABLE_READINGS_390, schemas: nativeSchemas(source) });
+    const read = readTableDependencies(clean, { ...TABLE_READINGS_390, schemas: nativeSchemas(source), reads391: engineReads391Apply(engineVersion) });
     const { at } = readReachability(clean);
     const reached = <T extends { line: number; snippet: string }>(items: T[]) => options.unreachedToo ? items : items.filter((d) => at(d.line, d.snippet) === null);
     return { dependencies: reached(read.dependencies), unresolved: reached(read.unresolved), adbc: reached(read.adbc) };
@@ -50,7 +51,7 @@ export function callsOfRun(source: string, engineVersion: string | null | undefi
   if (!engineReads390Apply(engineVersion)) return readCallGraph(source);
   const clean = sourceForEngine(source, engineVersion ?? null);
   return withParsedSource(() => {
-    const read = readCallGraph(clean, { programRead: true });
+    const read = readCallGraph(clean, { programRead: true, reads391: engineReads391Apply(engineVersion) });
     const reach = readReachability(clean);
     const names = closedNames(clean);
     const reached = <T extends { lineStart: number; text?: string }>(items: T[]) => options.unreachedToo ? items : items.filter((c) => reach.at(c.lineStart, c.text) === null);
@@ -58,7 +59,7 @@ export function callsOfRun(source: string, engineVersion: string | null | undefi
       const texts = name && /^[A-Za-z_][\w/-]*$/.test(name) ? names.textsOf(name, line) : [];
       return texts.length === 1 && !texts[0].includes(OPEN) ? texts[0].trim() : null;
     };
-    const written = new Set(readTableDependencies(clean, TABLE_READINGS_390).dependencies.filter((d) => d.access === 'write').map((d) => `${d.table}@${d.line}`));
+    const written = new Set(readTableDependencies(clean, { ...TABLE_READINGS_390, reads391: engineReads391Apply(engineVersion) }).dependencies.filter((d) => d.access === 'write').map((d) => `${d.table}@${d.line}`));
     // With an include missing nothing is called dead; that no call stands in this source is still said, as before.
     const unreached: Array<{ name: string; lineStart: number; lineEnd: number }> = reach.includeMissing
       ? read.forms.filter((f) => read.unreachable.includes(f.name))

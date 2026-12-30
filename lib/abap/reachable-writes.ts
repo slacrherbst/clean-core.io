@@ -2,6 +2,7 @@ import type { AbapStatement, SourceRange } from './statement-reader';
 import type { CallGraphReport } from './call-graph';
 import { readConstantGates, isUnreachableLine } from './constant-gates';
 import { engineReads390Apply } from './engine-reads-390-gate';
+import { engineReads391Apply } from './engine-reads-391-gate';
 import { sourceForEngine } from './input-hygiene';
 import { readReachability } from './reachability';
 
@@ -27,6 +28,8 @@ import { readReachability } from './reachability';
 export type ProgramWriteKind = 'table-write' | 'posting-call' | 'batch-input' | 'entity-modify';
 
 export interface ProgramWrite extends SourceRange {
+  /** The statement as the source writes it. */
+  text: string;
   kind: ProgramWriteKind;
   /** The table, function module, transaction or business object, upper case. */
   object: string;
@@ -39,7 +42,7 @@ const BDC_MODULE = /^BDC_(?:INSERT|OPEN_GROUP)$/;
 /** Every write of the program, reached or not, in source order. */
 export function programWrites(facts: { statements: readonly AbapStatement[]; graph: Pick<CallGraphReport, 'databaseWrites' | 'functionModules' | 'transactions'> }): ProgramWrite[] {
   const out: ProgramWrite[] = [];
-  const at = (s: SourceRange) => ({ lineStart: s.lineStart, lineEnd: s.lineEnd });
+  const at = (s: SourceRange & { text: string }) => ({ lineStart: s.lineStart, lineEnd: s.lineEnd, text: s.text });
   for (const w of facts.graph.databaseWrites) {
     if (/^ENTIT(?:Y|IES)$/i.test(w.table)) continue;
     out.push({ ...at(w), kind: 'table-write', object: w.table.toUpperCase() });
@@ -73,7 +76,9 @@ export function reachableWrites(facts: {
   if (all.length === 0) return all;
   if (engineReads390Apply(facts.engineVersion)) {
     const { at } = readReachability(sourceForEngine(facts.source, facts.engineVersion ?? null));
-    return all.filter((w) => at(w.lineStart) === null);
+    // From 3.9.1 by the statement: on `IF 1 = 2. UPDATE …` in one line the IF runs and the write does not.
+    const byStatement = engineReads391Apply(facts.engineVersion);
+    return all.filter((w) => at(w.lineStart, byStatement ? w.text : undefined) === null);
   }
   const hasEntry = facts.statements.some((s) => /^\s*(?:REPORT|PROGRAM)\b/i.test(s.text));
   const dead = hasEntry && facts.graph.reachabilityCertain ? facts.graph.forms.filter((f) => facts.graph.unreachable.includes(f.name)) : [];
