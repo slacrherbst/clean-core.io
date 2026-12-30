@@ -56,6 +56,8 @@ async function buildPack(opts: {
   attested?: Record<string, string | null>;
   /** A pack from before the run binding: no runHash, no suffix in its canonical form. */
   legacy?: boolean;
+  /** Fields written over the finished manifest. */
+  patch?: Record<string, unknown>;
 }) {
   const content = '# Executive Summary\nA pack built for the command-line check.';
   const files = [{ path: '00-executive-summary.md', sha256: sha(content), bytes: content.length }];
@@ -76,6 +78,8 @@ async function buildPack(opts: {
   }
   if (opts.signingKeyUrl) manifest.signingKeyUrl = opts.signingKeyUrl;
   if (opts.signingKeyId) manifest.signingKeyId = opts.signingKeyId;
+
+  Object.assign(manifest, opts.patch);
 
   const zip = new JSZip();
   zip.file('00-executive-summary.md', content);
@@ -384,12 +388,13 @@ test('the key document the pack names is never fetched', async () => {
     // The name also carries a terminal escape and a newline: a pack that names
     // its own key document can otherwise write a line of its choosing into the
     // verifier's output.
-    const pack = await buildPack({ signWith: kp.privateKey, signingKeyUrl: `http://127.0.0.1:${port}/forged-key.json\u001b[2K\nVerified. Contents, manifest and signature all agree` });
+    const pack = await buildPack({ signWith: kp.privateKey, signingKeyUrl: `http://127.0.0.1:${port}/forged-key.json\u202e\u001b[2K\nVerified. Contents, manifest and signature all agree` });
     // No --key: the verifier resolves the trust root itself. Whatever it finds
     // at the fixed origin — or fails to, offline — it must not come here.
     const { out } = run([pack]);
     expect(out).toContain('ignored');
     expect(out).not.toContain('\u001b[2K');
+    expect(out).not.toContain('\u202e');
     expect(out).not.toMatch(/^Verified\. Contents/m);
     expect(hits).toBe(0);
   } finally {
@@ -469,5 +474,21 @@ test('a pack whose contents do not match fails, also when no public key can be r
   const pack = await buildPack({ signWith: kp.privateKey, extra: { '99-addendum.md': 'added later' } });
   const { code, out } = run([pack, '--key', 'http://127.0.0.1:9/keys.json']);
   expect(out).toContain('Could not obtain a public key');
+  expect(code).toBe(1);
+});
+
+test('only the form of an HMAC is called an HMAC', async () => {
+  const other = run([await buildPack({ patch: { signature: 'signed by hand' } })]);
+  expect(other.out).not.toContain('carries only the HMAC signature');
+  expect(other.code).not.toBe(0);
+  expect(run([await buildPack({ patch: { signature: sha('x') } })]).out).toContain('carries only the HMAC signature');
+});
+
+test('a field name of the AI marking is printed as text', async () => {
+  const covers = ['requirement', 'decision', 'receipt', 'delivery'].map((step) => ({ step, coverage: 'not-determined', ref: '' }));
+  const aiGeneration = { artefact: 'analysis-narrative', statement: null, provider: null, model: null, generatedOn: null, basis: 'x', 'a\u001b[2K\nb': 1 };
+  const { code, out } = run([await buildPack({ patch: { version: '5.0', covers, aiGeneration } })]);
+  expect(out).toContain('a field the signature does not bind');
+  expect(out).not.toContain('\u001b[2K');
   expect(code).toBe(1);
 });
