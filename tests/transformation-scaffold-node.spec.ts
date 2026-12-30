@@ -123,7 +123,7 @@ test('branded decimals carry the declared places and bounds; the input contract 
   const guards = files.find((f) => f.path === 'srv/lib/guards.ts')!.content;
   expect(guards).toContain('export function guard_BR_002_G0029(');
   expect(guards).toContain('rule: "BR-002"');
-  expect(guards).toContain('export function skip_G0074(');
+  expect(guards).toContain('export function skip_BR_007_G0074(');
 });
 
 test('decimal.ts: exact arithmetic and commercial rounding, as the engine cases compute them', () => {

@@ -95,7 +95,7 @@ test('a refused body keeps its stub; an accepted one next to it is spliced', () 
     s,
     [
       { regionId: 'U01', body: "const n = parseInt('12', 10);\nst.local.n = n;" },
-      { regionId: 'U03', body: 'st.records = st.records.filter((r) => !skip_G0074(sel, st, r));\nst.local.allocated = true;' },
+      { regionId: 'U03', body: 'st.records = st.records.filter((r) => !skip_BR_007_G0074(sel, st, r));\nst.local.allocated = true;' },
     ],
     ctxFor(s),
   );
