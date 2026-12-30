@@ -1,6 +1,8 @@
 import { decidingReading, type DecidingCondition, type RangeFill, type ValueFlow } from './deciding-conditions';
 import { engineReads391Apply } from './engine-reads-391-gate';
 import { engineReads392Apply } from './engine-reads-392-gate';
+import { engineReads394Apply } from './engine-reads-394-gate';
+import { sqlLimits } from './sql-limits';
 import { engineReads380Apply } from './engine-reads-380-gate';
 import { engineReads390Apply } from './engine-reads-390-gate';
 import {
@@ -1081,7 +1083,7 @@ export function readBusinessRulesFrom(
     const reading = decidingReading(parsed, engineVersion);
     more = { flows: reading.flows, screenRows: reading.screenRows, meanings: reading.meanings };
     const known = new Set(reader.drafts.map((d) => placeKey(d.origin, d.lineStart, d.conditionText)));
-    candidates.push(...finish(readDeciding(reading.conditions, parsed, statements, structure, controlFlow, index, declared, known, reads391), candidates.length, reads392));
+    candidates.push(...finish(readDeciding(engineReads394Apply(engineVersion) ? [...reading.conditions, ...sqlLimits(parsed)] : reading.conditions, parsed, statements, structure, controlFlow, index, declared, known, reads391), candidates.length, reads392));
   }
 
   return {

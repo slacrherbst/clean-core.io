@@ -188,6 +188,8 @@ const RANGES_EXCEPTION = {
 const READS_391_EXCEPTIONS = new Map([
   [path.join('lib', 'abap', 'run-order.ts'), new Set(['../engine4/blocks', '../engine4/calls', '../engine4/statements', '../engine4/symbols'])],
   [path.join('lib', 'abap', 'skeleton', 'effects.ts'), new Set(['../../engine4/process-lookups'])],
+  // Engine 6b, 3.9.4 (`engineReads394Apply`): the limits in a HAVING and a SQL CASE, from the same statements and symbols.
+  [path.join('lib', 'abap', 'sql-limits.ts'), new Set(['../engine4/parsed-source', '../engine4/statements', '../engine4/symbols'])],
 ]);
 
 /**

@@ -313,9 +313,27 @@ function fieldStem(subject: string | null | undefined): string {
   return last.replace(/^(?:lv|gv|ls|lt|gt|gs|iv|ev|cv|rv|it|et|ct|is|es|cs|lc|gc|co|mv|ms|p|s|c|r|i|e)_/, '');
 }
 
+const AGGREGATE_WORDS: Readonly<Record<string, string>> = { SUM: 'total', AVG: 'average', MIN: 'lowest', MAX: 'highest' };
+
+/** 3.9.4 (`sql-limits.ts`): the aggregate a limit of a SQL statement is asked of; null for a plain column. */
+function aggregateOf(p: RuleParameter): { word: string } | null {
+  if ((p.origin !== 'where' && p.origin !== 'expression') || !p.subject || !p.conditionText) return null;
+  if (/^COUNT\(/i.test(p.subject.replace(/\s+/g, ''))) return { word: 'number of records' };
+  const name = p.subject.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const by = new RegExp(`\\b(SUM|AVG|MIN|MAX)\\(\\s*(?:DISTINCT\\s+)?${name}\\s*\\)`, 'i').exec(p.conditionText)?.[1].toUpperCase();
+  return by ? { word: AGGREGATE_WORDS[by] } : null;
+}
+
+/** What a filter lets through: a record, or for a `HAVING` a group of records. */
+const recordOf = (rc: RuleContext): string => (rc.tests.some((p) => p.origin === 'where' && aggregateOf(p)) ? 'group' : 'record');
+const recordsOf = (rc: RuleContext): string => (recordOf(rc) === 'group' ? 'groups of records' : 'records');
+
 /** The business words for a subject. A constant is named by its own name, never by its value. */
 function subjectWords(p: RuleParameter | undefined, ctx: PlainContext): string {
   if (!p?.subject) return 'the value';
+  // 3.9.4: `HAVING SUM( dmbtr ) > 10000` asks for the total of a group, not for the amount of a record.
+  const total = aggregateOf(p);
+  if (total) return total.word === 'number of records' ? total.word : `${total.word} ${lcFirst(humaniseField(p.subject, ctx)) || 'value'}`;
   // A constant's name, not its value; from 3.1.0 with the dictionary (`sap-dictionary.ts`): "Weight unit", not "Gewei".
   if (ctx.words && operatorOf(p) === 'VALUE' && systemStatusOf(p)) return 'system status';
   if (operatorOf(p) === 'VALUE') return lcFirst(humaniseField(p.subject, ctx.reads310 ? { ...ctx, constants: new Map() } : undefined)) || 'the value';
@@ -926,7 +944,7 @@ function protectsOf(rc: RuleContext, sidesHolds: string[], sidesOtherwise: strin
     const filled = rule.sentences.flatMap((s) => (s.key === 'range-filled' ? /under the condition on line (\d+)/.exec(s.text)?.[1] ?? [] : []))[0];
     const written = rc.writes.length > 0 ? ` It also writes ${valuesOf(constant!).map((x) => valueWords(x, rc.reads392)).join(', ')} into what it creates or changes (${usesLines(rc.writes)}).` : '';
     return {
-      text: `The program ${rc.records} only records where ${recordsWords(rc, ctx)}${at}; any other record is left out.${filled === undefined ? '' : ` That is so only when the condition on line ${filled} holds; otherwise the records are not limited this way.`}${written}`,
+      text: `The program ${rc.records} only ${recordsOf(rc)} where ${recordsWords(rc, ctx)}${at}; any other ${recordOf(rc)} is left out.${filled === undefined ? '' : ` That is so only when the condition on line ${filled} holds; otherwise the records are not limited this way.`}${written}`,
       anchors: [...anchors, ...usesAnchors([...places.slice(1), ...rc.writes])],
     };
   }
@@ -1088,8 +1106,8 @@ function sidesOf(rc: RuleContext, facts: ExplainFacts, ctx: PlainContext): { hol
   }
   if (rc.records) {
     return {
-      holds: { text: `Where it holds: the program ${rc.records} the record.`, anchors: [rc.anchor] },
-      otherwise: { text: 'Where it does not: the record is left out.', anchors: [rc.anchor] },
+      holds: { text: `Where it holds: the program ${rc.records} the ${recordOf(rc)}.`, anchors: [rc.anchor] },
+      otherwise: { text: `Where it does not: the ${recordOf(rc)} is left out.`, anchors: [rc.anchor] },
       holdsEffects: [],
       otherwiseEffects: [],
     };
@@ -1735,7 +1753,7 @@ function questionOf(group: QuestionInput[], ctx: PlainContext): RuleQuestion | n
     return { ...base, shape: 'values', statement: { text: `The program treats a case differently by comparing its own data, without a fixed value: ${list}.`, anchors }, ask: 'Is that still right?' };
   }
   if (group.length === 1 && first.rc.records) {
-    return { ...base, shape: 'values', statement: { text: `The program ${first.rc.records} only records where ${recordsWords(first.rc, ctx)}.`, anchors }, ask: 'Is that still right?' };
+    return { ...base, shape: 'values', statement: { text: `The program ${first.rc.records} only ${recordsOf(first.rc)} where ${recordsWords(first.rc, ctx)}.`, anchors }, ask: 'Is that still right?' };
   }
   // From 3.1.0: limits on one amount grouped across currencies keep each limit's currency.
   const monies = group.map((g) => amountInCurrency(g.rc, ctx));
