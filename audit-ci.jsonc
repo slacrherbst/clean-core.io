@@ -13,7 +13,9 @@
     // Remediation: no fixed braces release exists yet (every version up to
     // 3.0.3 is affected); remove both entries once one does and the lockfile
     // moves to it.
-    // Review by: 2026-11-02.
+    // Re-checked 2026-12-30: 3.0.3 is still the newest release, and the paths are
+    // still development tooling only.
+    // Review by: 2027-01-31.
     "GHSA-vfj7-8cjw-p6xm|@next/eslint-plugin-next>fast-glob>micromatch>braces",
     "GHSA-vfj7-8cjw-p6xm|firebase-tools>chokidar>braces",
     // tar (21 high advisories, every tar < 8.0.2 affected) - owner decision 13.12.2026.

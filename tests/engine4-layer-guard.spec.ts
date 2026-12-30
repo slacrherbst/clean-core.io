@@ -139,7 +139,7 @@ const REFERENCES_EXCEPTION = { file: path.join('lib', 'abap', 'sap-class-referen
  */
 const SWITCH_EXCEPTION = {
   file: path.join('lib', 'abap', 'engine4-process.ts'),
-  specs: new Set(['../engine4/blocks', '../engine4/objects', '../engine4/process', '../engine4/process-facets', '../engine4/statements']),
+  specs: new Set(['../engine4/blocks', '../engine4/objects', '../engine4/process', '../engine4/process-facets', '../engine4/statements', '../engine4/values']),
 };
 
 /**

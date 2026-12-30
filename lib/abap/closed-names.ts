@@ -15,9 +15,9 @@ export { OPEN };
 
 export interface ClosedNames {
   /** The texts `name` can hold on `line`; `OPEN` stands for what the source does not say. */
-  textsOf(name: string, line: number): string[];
+  textsOf(name: string, line: number): readonly string[];
   /** The SQL text `object->execute_…( )` on `line` runs: the argument of the `prepare_statement` before it. */
-  preparedFor(object: string, line: number): string[];
+  preparedFor(object: string, line: number): readonly string[];
 }
 
 export function closedNames(source: string): ClosedNames {
@@ -25,9 +25,14 @@ export function closedNames(source: string): ClosedNames {
   const list = parsed.statements;
   let context: ValueContext | null = null;
   const ctx = () => (context ??= valueContext(list, parsed.tree));
+  let startingAt: Map<number, number> | null = null;
   const at = (line: number): number => {
-    const starting = list.findIndex((s) => s.start.row === line);
-    return starting >= 0 ? starting : list.findIndex((s) => s.start.row <= line && line <= s.end.row);
+    if (!startingAt) {
+      startingAt = new Map();
+      for (let i = list.length - 1; i >= 0; i--) startingAt.set(list[i].start.row, i);
+    }
+    const starting = startingAt.get(line);
+    return starting !== undefined ? starting : list.findIndex((s) => s.start.row <= line && line <= s.end.row);
   };
   return {
     textsOf: (name, line) => {

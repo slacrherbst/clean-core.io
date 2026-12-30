@@ -156,9 +156,8 @@ test.describe('CSP report-only — source', () => {
     expect(src).toContain("source: '/((?!api|_next/static|_next/image|favicon.ico|icon.svg|screenshots|og-image).*)'");
   });
 
-  test('the nonce goes to exactly the pages rendered per request', () => {
-    // Every page.tsx, as the URL it serves. A nonce on a cached page would be
-    // shared by every visitor; a per-request page without one loses the trial.
+  /** Every page.tsx under app/, relative to the root. */
+  function allPages(): string[] {
     const pages: string[] = [];
     const walk = (dir: string) => {
       for (const entry of fs.readdirSync(path.join(ROOT, dir), { withFileTypes: true })) {
@@ -171,6 +170,22 @@ test.describe('CSP report-only — source', () => {
       }
     };
     walk('app');
+    return pages;
+  }
+
+  /** The URL a page file serves, each dynamic segment filled with a sample. */
+  function urlOf(rel: string): string {
+    return rel
+      .replace(/^app/, '')
+      .replace(/\/page\.tsx$/, '')
+      .replace(/\/\([^)]+\)/g, '')
+      .replace(/\[([^\]]+)\]/g, 'sample-$1') || '/';
+  }
+
+  test('the nonce goes to exactly the pages rendered per request', () => {
+    // Every page.tsx, as the URL it serves. A nonce on a cached page would be
+    // shared by every visitor; a per-request page without one loses the trial.
+    const pages = allPages();
     expect(pages.length).toBeGreaterThan(40);
 
     // Next's rules, as the build applies them (route table of 03.10.2026):
@@ -190,11 +205,7 @@ test.describe('CSP report-only — source', () => {
     const drift: string[] = [];
     const nonced: string[] = [];
     for (const rel of pages) {
-      const url = rel
-        .replace(/^app/, '')
-        .replace(/\/page\.tsx$/, '')
-        .replace(/\/\([^)]+\)/g, '')
-        .replace(/\[([^\]]+)\]/g, 'sample-$1') || '/';
+      const url = urlOf(rel);
       const dynamic = perRequest(rel, read(rel));
       if (isNonceRoute(url)) nonced.push(url);
       if (isNonceRoute(url) !== dynamic) {
@@ -260,7 +271,8 @@ test.describe('CSP report-only — source', () => {
       '/portfolio/invitation/s1/i1', '/portfolio/shared/s1', '/portfolio', '/portfolio/s1',
       '/','/dashboard', '/verify-pack', '/catalog', '/catalog/acdoca', '/project/p1/other', '/demo/analyze', '/settings',
     ];
-    for (const url of samples) {
+    // Every page the app has, so a new one is held to both lists without being named here.
+    for (const url of [...samples, ...allPages().map(urlOf)]) {
       expect(sources.some((match) => match(url) !== false), `next.config sources vs isNonceRoute on ${url}`).toBe(isNonceRoute(url));
     }
     // Re-design (ADR-143, 3.5.0) is in both lists, not only in the classifier.
@@ -318,6 +330,10 @@ test.describe('CSP report-only — source', () => {
     expect(normalizeDocumentPath('https://clean-core.io/auth/action?mode=resetPassword&oobCode=SECRET')).toBe('/auth/action');
     expect(normalizeDocumentPath('https://clean-core.io/project/abc123/analyze#x')).toBe('/project/[projectId]/analyze');
     expect(normalizeDocumentPath('https://clean-core.io/survey/tok-123')).toBe('/survey/[token]');
+    expect(normalizeDocumentPath('https://clean-core.io/portfolio/invitation/s1/i1')).toBe('/portfolio/invitation/[selectionId]/[invitationId]');
+    expect(normalizeDocumentPath('https://clean-core.io/portfolio/shared/s1')).toBe('/portfolio/shared/[selectionId]');
+    expect(normalizeDocumentPath('https://clean-core.io/portfolio/s1')).toBe('/portfolio/[selectionId]');
+    expect(normalizeDocumentPath('https://clean-core.io/portfolio')).toBe('/portfolio');
 
     const legacy = parseCspReports({
       'csp-report': {

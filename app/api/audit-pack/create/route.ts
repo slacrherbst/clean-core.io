@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { logger, errMessage } from '@/lib/logger';
+import { readBoundedRequestJson, SMALL_REQUEST_BODY_LIMITS } from '@/lib/url-validation';
 import crypto from 'crypto';
 import JSZip from 'jszip';
 import type { DocumentReference, Transaction } from 'firebase-admin/firestore';
@@ -65,7 +66,9 @@ export async function POST(req: NextRequest) {
 
     await assertRateLimit(`audit-pack-create:${decodedToken.uid}`, 10, 60_000);
 
-    const body = await req.json().catch(() => ({}));
+    const read = await readBoundedRequestJson(req, SMALL_REQUEST_BODY_LIMITS);
+    if (read.tooLarge) return NextResponse.json({ error: 'The request is too large.', code: 'too-large' }, { status: 413 });
+    const body = (read.body && typeof read.body === 'object' ? read.body : {}) as Record<string, unknown>;
     const { projectId } = body;
     if (!projectId || typeof projectId !== 'string') {
       return NextResponse.json({ error: 'Missing required parameter: projectId.' }, { status: 400 });

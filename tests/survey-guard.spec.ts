@@ -1,4 +1,5 @@
 import { test, expect } from './helpers/test';
+import { adminSetDoc } from './helpers/admin-seed';
 import { createSurveyToken, verifySurveyToken } from '../lib/survey/token';
 import { summarise, headline, type SurveyResponse } from '../lib/survey/store';
 import {
@@ -178,7 +179,10 @@ test.describe('a second tap wins, however the requests come back', () => {
 
   test('the read-back ends on the option the reader tapped last', async ({ page }) => {
     test.setTimeout(120 * 1000);
-    const token = createSurveyToken(SURVEY_CAMPAIGN, `race-${Date.now()}`, Date.now() + HOUR);
+    // The link opens for an account that exists.
+    const uid = `race-${Date.now()}`;
+    await adminSetDoc('users', uid, { status: 'approved' });
+    const token = createSurveyToken(SURVEY_CAMPAIGN, uid, Date.now() + HOUR);
 
     // The delay has to happen inside the page, not in a Playwright route handler:
     // route handlers are dispatched one at a time, so delaying one there would

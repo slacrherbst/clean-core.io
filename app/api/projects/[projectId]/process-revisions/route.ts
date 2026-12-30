@@ -17,6 +17,7 @@ import { getAuditSigningKey, MISSING_SIGNING_KEY_LOG } from '@/lib/audit-signing
 import { buildBpmnExportFromSource } from '@/lib/bpmn/export';
 import { refreshSummaryMap } from '@/lib/project-summary-server';
 import { revisionDocData, storedRevisionXml } from '@/lib/process-revision-store';
+import { REVISIONS_PER_PROJECT, accountForReader, createRevision } from '@/lib/process-revision-write';
 import {
   PROCESS_REVISION_COLLECTION,
   PROCESS_REVISION_FORMAT_VERSION,
@@ -71,8 +72,9 @@ import { engineVersionOfProject } from '@/lib/run-engine-version';
  *      name forward rather than measuring anything again, which is what makes
  *      "the chain descends from one verified run" a property of the store and
  *      not of the caller.
- *   2. **A written revision is never written again.** Documents are created with
- *      `DocumentReference.create()`, which fails when the document exists. No
+ *   2. **A written revision is never written again.** Documents are created in one
+ *      transaction with the project (`createRevision`, `lib/process-revision-write.ts`),
+ *      which refuses a number that is taken and a project that is gone. No
  *      `set`, no `update`, no merge, no delete. A second save makes the next
  *      revision; two saves that race leave one of them with a 409 and no write.
  *   3. **The account and the time come from the server.** The account is the
@@ -111,7 +113,7 @@ interface ProjectShape {
 }
 
 type Gate =
-  | { ok: true; uid: string; projectId: string; project: ProjectShape }
+  | { ok: true; uid: string; owner: boolean; projectId: string; project: ProjectShape }
   | { ok: false; response: NextResponse };
 
 async function openProject(
@@ -216,7 +218,7 @@ async function openProject(
     // refusal keeps saying nothing.
     return { ok: false, response: NextResponse.json({ error: 'Project not found.' }, { status: 404 }) };
   }
-  return { ok: true, uid: decodedToken.uid, projectId, project };
+  return { ok: true, uid: decodedToken.uid, owner: project.userId === decodedToken.uid, projectId, project };
 }
 
 /* ------------------------------------------------------------------ */
@@ -294,11 +296,11 @@ async function accountOf(
   return { uid, name: name || email || uid, email };
 }
 
-const ALREADY_EXISTS = 6;
+const projectGone = () => NextResponse.json({ error: 'Project not found.' }, { status: 404 });
 
-function isAlreadyExists(err: unknown): boolean {
-  const e = err as { code?: unknown; message?: unknown };
-  return e?.code === ALREADY_EXISTS || String(e?.message ?? '').includes('ALREADY_EXISTS');
+/** The owner reads the account as stored; an invited reader reads the name (`accountForReader`). */
+function forCaller<T extends ProcessRevisionSummary>(gate: Extract<Gate, { ok: true }>, revision: T): T {
+  return gate.owner ? revision : { ...revision, account: accountForReader(revision.account) };
 }
 
 interface Written {
@@ -489,18 +491,15 @@ async function ensureBaseline(
     };
   }
 
-  try {
-    await revisionsOf(db, gate.projectId).doc('1').create({ ...record, ...stored });
-    return { record, created: true };
-  } catch (err: unknown) {
-    // Two calls reconstructed at once. The one that lost reads the winner's
-    // document rather than overwriting it.
-    if (!isAlreadyExists(err)) throw err;
-    const again = await revisionsOf(db, gate.projectId).doc('1').get();
-    const stored = recordOf((again.data() || {}) as Record<string, unknown>);
-    if (isProcessRevisionRecord(stored)) return { record: stored, created: false };
-    throw err;
-  }
+  const outcome = await createRevision(db, gate, 1, { ...record, ...stored });
+  if (outcome === 'gone') return { refusal: projectGone() };
+  if (outcome === 'written') return { record, created: true };
+  // Two calls reconstructed at once. The one that lost reads the winner's
+  // document rather than overwriting it.
+  const again = await revisionsOf(db, gate.projectId).doc('1').get();
+  const winner = recordOf((again.data() || {}) as Record<string, unknown>);
+  if (isProcessRevisionRecord(winner)) return { record: winner, created: false };
+  throw new Error('Revision 1 exists and could not be read.');
 }
 
 /* ------------------------------------------------------------------ */
@@ -549,7 +548,7 @@ export async function GET(
       // A document of another format version is not a revision this build can
       // read. Saying so is true; handing it over as one is not.
       return isProcessRevisionRecord(record)
-        ? NextResponse.json({ record })
+        ? NextResponse.json({ record: forCaller(gate, record) })
         : NextResponse.json({ error: 'This revision was written in a shape this build cannot read.', code: 'format-version' }, { status: 409 });
     }
 
@@ -562,7 +561,7 @@ export async function GET(
     const page = await readRevisionPage(collection, before);
     const summaries = (docs: Array<Record<string, unknown>>) =>
       docs
-        .map((d): ProcessRevisionSummary => summaryOf(d))
+        .map((d): ProcessRevisionSummary => forCaller(gate, summaryOf(d)))
         .filter((r: ProcessRevisionSummary) => r.formatVersion === PROCESS_REVISION_FORMAT_VERSION);
     const revisions = summaries(page.docs);
     const newest = before === null ? revisions : summaries((await readRevisionPage(collection, null, 1)).docs);
@@ -639,6 +638,13 @@ export async function POST(
       );
     }
 
+    if (latest.revision >= REVISIONS_PER_PROJECT) {
+      return NextResponse.json(
+        { error: `A project keeps at most ${REVISIONS_PER_PROJECT} revisions of its process.`, code: 'revision-limit' },
+        { status: 409 },
+      );
+    }
+
     const record: ProcessRevisionRecord = {
       formatVersion: PROCESS_REVISION_FORMAT_VERSION,
       revision: latest.revision + 1,
@@ -666,10 +672,9 @@ export async function POST(
       );
     }
 
-    try {
-      await revisionsOf(db, gate.projectId).doc(String(record.revision)).create({ ...record, ...stored });
-    } catch (err: unknown) {
-      if (!isAlreadyExists(err)) throw err;
+    const outcome = await createRevision(db, gate, record.revision, { ...record, ...stored });
+    if (outcome === 'gone') return projectGone();
+    if (outcome === 'exists') {
       // Somebody else got this number between the read and the write. Nothing
       // was overwritten, and the caller is told which revision to open.
       const now = await latestRevision(db, gate.projectId);

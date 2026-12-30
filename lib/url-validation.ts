@@ -92,6 +92,13 @@ function isBlockedV6(ip: string): boolean {
   if (allZeroUpto(10) && b[10] === 0xff && b[11] === 0xff) {
     return isBlockedV4(`${b[12]}.${b[13]}.${b[14]}.${b[15]}`);
   }
+  // Transition ranges that carry an IPv4 destination inside the address: IPv4-compatible
+  // ::/96, 6to4 2002::/16, Teredo 2001::/32 and the locally assigned NAT64 64:ff9b:1::/48.
+  // No tenant is published in one of them, so none is read further.
+  if (allZeroUpto(12)) return true;
+  if (b[0] === 0x20 && b[1] === 0x02) return true;
+  if (b[0] === 0x20 && b[1] === 0x01 && b[2] === 0 && b[3] === 0) return true;
+  if (b[0] === 0x00 && b[1] === 0x64 && b[2] === 0xff && b[3] === 0x9b && b[4] === 0 && b[5] === 1) return true;
   // NAT64 64:ff9b::/96
   if (b[0] === 0x00 && b[1] === 0x64 && b[2] === 0xff && b[3] === 0x9b && b.slice(4, 12).every((x) => x === 0)) {
     return isBlockedV4(`${b[12]}.${b[13]}.${b[14]}.${b[15]}`);
@@ -393,9 +400,7 @@ export const ODATA_BODY_LIMITS = { maxBytes: 8 * 1024 * 1024, timeoutMs: 20_000 
  * credentials can read — the credentials being the stored ones, which is the
  * whole point of the allowlist in the first place.
  *
- * Lived only in test-s4-odata-read (removed in 3.5.0) while fetch-s4-metadata
- * concatenated the raw body value. One copy, because the next OData route will be
- * written by copying an existing one.
+ * One copy, because the next OData route will be written by copying an existing one.
  */
 export function isSafeODataServicePath(servicePath: string): boolean {
   if (typeof servicePath !== 'string' || !servicePath) return false;
@@ -404,14 +409,4 @@ export function isSafeODataServicePath(servicePath: string): boolean {
   if (servicePath.includes('..')) return false;
   if (/%2e|%2f|%5c/i.test(servicePath)) return false;
   return /^\/sap\/opu\/odata\/[A-Za-z0-9_/-]+$/.test(servicePath);
-}
-
-/**
- * The service path a request asked for: the default when the field is absent,
- * `null` or empty; the string itself when it is one; `null` for any other value,
- * which the caller refuses instead of reading the default service.
- */
-export function requestedODataServicePath(raw: unknown, fallback: string): string | null {
-  if (raw === undefined || raw === null || raw === '') return fallback;
-  return typeof raw === 'string' ? raw : null;
 }

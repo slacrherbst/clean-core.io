@@ -12,7 +12,8 @@ import { engineReads350Apply } from './engine-reads-350-gate';
 import { engineReads360Apply } from './engine-reads-360-gate';
 import { engineReads390Apply } from './engine-reads-390-gate';
 import { readReachability } from './reachability';
-import { engine4ProcessSkeleton, type Engine4Contracts } from './engine4-process';
+import { CANDIDATES_READ, engine4ProcessSkeleton, type Engine4Contracts } from './engine4-process';
+import { macroExpansionEnds } from './skeleton/macro-budget';
 import { engineReads352FixesApply } from './engine-reads-352-fixes-gate';
 import { APP_VERSION } from '../version';
 import { SkeletonGraph, type SkeletonReadings } from './skeleton/graph';
@@ -419,7 +420,9 @@ export type SkeletonNoteReason =
   | 'entry-not-applicable'
   | 'entry-trigger-not-determined'
   | 'fork-without-join'
-  | 'expansion-depth-reached';
+  | 'expansion-depth-reached'
+  /** Engine 3.9.0: from here on macro calls are not expanded, or an open name lists no candidates (`macro-budget.ts`). */
+  | 'reading-limit-reached';
 
 export interface SkeletonNote extends SourceRange {
   reason: SkeletonNoteReason;
@@ -538,6 +541,7 @@ export function buildProcessSkeletonFrom(facts: ProcessFacts, options: SkeletonB
     reads.reads320,
     reads.reads350,
     reads.reads352Fixes,
+    reads.reads390,
   ).build());
   readFor.set(skeleton, reads);
   return skeleton;
@@ -559,8 +563,9 @@ function reachedSkeleton(text: string, facts: ProcessFacts, contracts: SkeletonB
     const structure = reached.statements.size ? readBlocks(statements) : facts.structure;
     const control = reached.statements.size ? readControlFlowFrom(statements, structure) : facts.control;
     const calls = readCallGraphFrom(statements, structure, { programRead: true });
-    const labels = new SkeletonBuilder(statements, structure, control, calls, true, true, true, true).build();
-    return engine4ProcessSkeleton(reached.reached, statements, labels, contracts, true);
+    const labels = new SkeletonBuilder(statements, structure, control, calls, true, true, true, true, true).build();
+    const limits = { macrosEndAt: macroExpansionEnds(statements, structure), candidates: CANDIDATES_READ };
+    return engine4ProcessSkeleton(reached.reached, statements, labels, contracts, limits, true);
   });
   // A FORM something the source leaves open may perform is not said to be unreached; a screen module keeps its own rule.
   const unreached = drawn.notDrawn.unreached.filter((u) => u.kind === 'module');
@@ -716,6 +721,8 @@ class SkeletonBuilder {
      * run of an older engine, whose map stays as it was.
      */
     private reads352Fixes = false,
+    /** Engine 3.9.0 (`ENGINE_READS_390_FROM`): macro calls are expanded up to a limit (`macro-budget.ts`). False for a run of an older engine. */
+    private reads390 = false,
   ) {}
 
   /** The gated readings of this build, as the passes take them. */
@@ -817,6 +824,7 @@ class SkeletonBuilder {
       readers: this.readers,
       entryReader: this.entryReader,
       runEntries: this.runEntries,
+      macrosEndAt: this.reads390 ? macroExpansionEnds(this.statements, this.structure) : null,
     }, this.walk, this.readings());
     walkEntries(walker, entries);
     // ADR-054, once every region is walked: an early end is only early where

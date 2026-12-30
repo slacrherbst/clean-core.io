@@ -60,6 +60,9 @@ const ID_SEGMENTS: ReadonlyArray<[RegExp, string]> = [
   [/^\/project\/[^/]+/, '/project/[projectId]'],
   [/^\/survey\/[^/]+/, '/survey/[token]'],
   [/^\/invitation\/[^/]+\/[^/]+/, '/invitation/[projectId]/[invitationId]'],
+  [/^\/portfolio\/invitation\/[^/]+\/[^/]+/, '/portfolio/invitation/[selectionId]/[invitationId]'],
+  [/^\/portfolio\/shared\/[^/]+/, '/portfolio/shared/[selectionId]'],
+  [/^\/portfolio\/(?!invitation(?:\/|$)|shared(?:\/|$))[^/]+/, '/portfolio/[selectionId]'],
 ];
 
 /** The document's path, without query or fragment, with identifiers replaced. */

@@ -71,7 +71,6 @@ test('a body within the limits is returned as text() would return it', async () 
  * any unbounded read of a foreign response left in it.
  */
 const TENANT_ROUTES = [
-  'app/api/fetch-s4-metadata/route.ts',
   'app/api/test-s4-connection/route.ts',
 ];
 

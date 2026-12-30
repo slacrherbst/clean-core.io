@@ -137,6 +137,49 @@ test('one step admits one document, not two', async () => {
   expect(await denied(() => setDoc(doc(owner.db, 'projects', stored.projectId), project(uids.owner))), 'the id of an earlier step').toBe(true);
 });
 
+for (const { kind, collectionName, make } of [
+  { kind: 'project', collectionName: 'projects', make: project },
+  { kind: 'ticket', collectionName: 'support_tickets', make: ticket },
+] as const) {
+  test(`every ${kind} create takes a step of its own, whatever id it names`, async () => {
+    const ceilingRef = doc(owner.db, 'write_ceilings', uids.owner);
+    const create = (id: string, fields: Record<string, unknown> | null) => {
+      const batch = writeBatch(owner.db);
+      if (fields) batch.set(ceilingRef, { [`${kind}Id`]: id, ...fields }, { merge: true });
+      batch.set(doc(owner.db, collectionName, id), make(uids.owner));
+      return batch.commit();
+    };
+    const stored = async () => (await admin().collection('write_ceilings').doc(uids.owner).get()).data()!;
+    const remove = (id: string) => admin().collection(collectionName).doc(id).delete();
+    const id = doc(collection(owner.db, collectionName)).id;
+
+    // The first step ever: no ceiling document before the request.
+    await admin().collection('write_ceilings').doc(uids.owner).delete();
+    await create(id, { [`${kind}Count`]: 1, [`${kind}Window`]: serverTimestamp() });
+    expect((await stored())[`${kind}Count`]).toBe(1);
+
+    // The same id again, once its document is gone: only with a new step.
+    await remove(id);
+    expect(await denied(() => create(id, null)), 'no write to the ceiling').toBe(true);
+    expect(await denied(() => create(id, {})), 'the ceiling written unchanged').toBe(true);
+    await create(id, { [`${kind}Count`]: 2 });
+    expect((await stored())[`${kind}Count`]).toBe(2);
+
+    // A step of the other kind is not one of this kind.
+    await remove(id);
+    const otherKind = kind === 'project' ? 'ticket' : 'project';
+    expect(await denied(() => create(id, { [`${otherKind}Count`]: 1, [`${otherKind}Window`]: serverTimestamp(), [`${otherKind}Id`]: id })), 'a step of the other kind').toBe(true);
+
+    // A new window is a step too, also from one to one and for the same id.
+    const stale = AdminTimestamp.fromMillis(Date.now() - 2 * 24 * 60 * 60 * 1000);
+    await seedCeiling({ [`${kind}Count`]: 1, [`${kind}Window`]: stale, [`${kind}Id`]: id });
+    expect(await denied(() => create(id, null)), 'the old window, no step').toBe(true);
+    await create(id, { [`${kind}Count`]: 1, [`${kind}Window`]: serverTimestamp() });
+    expect((await stored())[`${kind}Count`]).toBe(1);
+    expect((await stored())[`${kind}Window`].toMillis()).toBeGreaterThan(stale.toMillis());
+  });
+}
+
 test('the count only moves up by one, inside its window, up to the ceiling', async () => {
   const { ceiling } = WRITE_CEILINGS.projects;
   const fresh = AdminTimestamp.fromMillis(Date.now() - 60 * 60 * 1000);

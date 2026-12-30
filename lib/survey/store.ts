@@ -81,6 +81,18 @@ export function docId(campaign: string, uid: string): string {
   return `${campaign}__${uid}`;
 }
 
+/**
+ * Is there still an account behind this survey link? The account erasure removes the
+ * profile and the answers; a link opened afterwards must not write a new document.
+ */
+export async function surveyAccountExists(
+  db: { collection(name: string): { doc(id: string): { get(): Promise<{ exists: boolean; data(): Record<string, unknown> | undefined }> } } },
+  uid: string,
+): Promise<boolean> {
+  const profile = await db.collection('users').doc(uid).get();
+  return profile.exists && profile.data()?.status !== 'deleted';
+}
+
 /** The one method of the Admin SDK document reference this needs. `getAdminDb` hands back an untyped handle. */
 export interface AnswerDocRef {
   set: (data: Record<string, unknown>, options?: { merge?: boolean }) => Promise<unknown>;

@@ -38,7 +38,7 @@
     },
     "rules": {
       "file": "firestore.rules",
-      "sha256OfLfNormalisedText": "1d16db07ee3aed4c5bb1051cf91ed330a35c53e3d8dbfdc33c0d47f8ab200017",
+      "sha256OfLfNormalisedText": "7caf3f173ab6c9f672ec10541583b1e654e55aff272d1f0a46aa7092c4645059",
       "deploymentRecord": "docs/registers/rules-deployment.json",
       "note": "Hashed after normalising CRLF to LF so the value is the same on Windows and on CI.",
       "projectDocument": {

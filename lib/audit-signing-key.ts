@@ -58,6 +58,20 @@ export function getAuditSigningKey(): string | null {
   return key && key.length >= MIN_SIGNING_KEY_LENGTH ? key : null;
 }
 
+/**
+ * Keys that signed audit packs before the current one, for **checking** those
+ * packs and nothing else: `AUDIT_SIGNING_KEY_RETIRED`, separated by
+ * semicolons (or commas, or newlines), optional. The same length floor holds. A key is listed here as long
+ * as the operator still vouches for what it signed; a key that is no longer
+ * trusted is left out. Nothing is ever signed with one of these.
+ */
+export function getRetiredAuditSigningKeys(): string[] {
+  return (process.env.AUDIT_SIGNING_KEY_RETIRED ?? '')
+    .split(/[,;\r\n]+/)
+    .map((key) => key.trim())
+    .filter((key) => key.length >= MIN_SIGNING_KEY_LENGTH);
+}
+
 /** The response body every route returns when the key is absent or too weak. */
 export const MISSING_SIGNING_KEY_LOG =
   `CRITICAL: AUDIT_SIGNING_KEY is not set, or is shorter than the ${MIN_SIGNING_KEY_LENGTH}-character minimum. ` +

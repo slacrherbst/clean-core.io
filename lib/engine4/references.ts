@@ -23,7 +23,9 @@
 import type { BlockTree } from './blocks';
 import type { Statement } from './statements';
 import type { Token } from './tokens';
-import { valueAt, valueContext, type Provenance } from './values';
+import { valueAt, valueContext, type CandidateLimit, type Provenance } from './values';
+
+export { CANDIDATES_READ } from './values';
 
 export type ReferenceKind =
   | 'class'
@@ -107,7 +109,7 @@ export interface Reference {
   /** For a resolved or unresolved dynamic name: the variable and where its value was set. */
   via?: { variable: string; row: number | null };
   /** For `dynamic`: every literal the source writes into the variable, upper-cased, in order. */
-  candidates?: string[];
+  candidates?: readonly string[];
   /** The source defines this name itself (a local class, interface or type, the uploaded class). */
   defined: boolean;
   /** A message number (`MESSAGE e001(zmsg)`). */
@@ -482,7 +484,7 @@ function sqlReferences(s: Statement, u: readonly Unit[], emit: Emit, dyn: Dyn, d
 const KINDS: ReferenceKind[] = ['class', 'interface', 'classOrInterface', 'exception', 'type', 'table', 'functionModule', 'messageClass', 'authorizationObject', 'transaction', 'program', 'transformation', 'typePool'];
 
 /** Every reference of a read source (L1 statements, L2 tree), in source order. */
-export function references(list: readonly Statement[], tree: BlockTree): ReferenceTable {
+export function references(list: readonly Statement[], tree: BlockTree, limit: CandidateLimit | null = null): ReferenceTable {
   const defs = collectDefinitions(list);
   const out: Reference[] = [];
   const pending: Array<{ s: Statement; kind: ReferenceKind; n: NameAt; use: ReferenceUse; extra: Partial<Reference> }> = [];
@@ -505,7 +507,7 @@ export function references(list: readonly Statement[], tree: BlockTree): Referen
     statementReferences(s, u, emit, dyn, defs);
   }
   // Dynamic names: the scoped, sound value reading (values.ts). The use statements only read their variable.
-  const context = valueContext(list, tree, new Set(pending.map((p) => p.s.index)));
+  const context = valueContext(list, tree, new Set(pending.map((p) => p.s.index)), undefined, limit);
   for (const p of pending) {
     const variable = p.n.variable!;
     const a = valueAt(context, variable, p.s.index);
@@ -513,11 +515,13 @@ export function references(list: readonly Statement[], tree: BlockTree): Referen
       name: a.name,
       resolution: a.resolution,
       via: { variable, row: a.row },
-      provenance: a.provenance,
+      provenance: [],
       scope: a.scope,
       ...(a.resolution === 'dynamic' ? { candidates: a.candidates ?? [] } : {}),
     };
-    out.push({ kind: p.kind, use: p.use, statement: p.s.index, row: p.n.unit.token.row, col: p.n.unit.token.col, defined: isDefined(p.kind, r.name), ...p.extra, ...r });
+    const reference: Reference = { kind: p.kind, use: p.use, statement: p.s.index, row: p.n.unit.token.row, col: p.n.unit.token.col, defined: isDefined(p.kind, r.name), ...p.extra, ...r };
+    // Read when asked for: the list is as long as the writes and call sites of the name.
+    out.push(Object.defineProperty(reference, 'provenance', { enumerable: true, configurable: true, get: () => a.provenance }));
   }
   out.sort((a, b) => a.row - b.row || a.col - b.col);
   const counts = Object.fromEntries(KINDS.map((k) => [k, 0])) as Record<ReferenceKind, number>;

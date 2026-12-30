@@ -1,8 +1,8 @@
 import { NextRequest, NextResponse } from 'next/server';
 import crypto from 'crypto';
 import { assertRateLimit, getClientIp } from '@/lib/rate-limit';
-import { getAuditSigningKey, MISSING_SIGNING_KEY_LOG } from '@/lib/audit-signing-key';
-import { getSigningKeypair, verifyEd25519 } from '@/lib/audit-signing-keypair';
+import { getAuditSigningKey, getRetiredAuditSigningKeys, MISSING_SIGNING_KEY_LOG } from '@/lib/audit-signing-key';
+import { getPublishedKeyring, publicKeyFromBase64, verifyEd25519 } from '@/lib/audit-signing-keypair';
 import { parseCanonicalManifest } from '@/lib/audit-pack-canonical';
 import { manifestHmacValid } from '@/lib/pack-signature';
 import { readBoundedRequestJson } from '@/lib/url-validation';
@@ -72,8 +72,9 @@ export async function POST(req: NextRequest) {
      * nobody mistakes the weaker guarantee for the stronger.
      */
     if (typeof signatureEd25519 === 'string' && signatureEd25519.length > 0) {
-      const pair = getSigningKeypair();
-      if (!pair) {
+      // Every key this instance publishes: the active one and the retired ones it still vouches for.
+      const keyring = getPublishedKeyring();
+      if (keyring.length === 0) {
         return NextResponse.json(
           {
             error:
@@ -85,12 +86,16 @@ export async function POST(req: NextRequest) {
         );
       }
       const manifestHash = crypto.createHash('sha256').update(canonicalManifest).digest('hex');
-      const valid = verifyEd25519(manifestHash, signatureEd25519, pair.publicKey);
+      const signer = keyring.find((entry) => {
+        const publicKey = publicKeyFromBase64(entry.publicKey);
+        return publicKey !== null && verifyEd25519(manifestHash, signatureEd25519, publicKey);
+      });
       return NextResponse.json({
-        valid,
+        valid: signer !== undefined,
         manifestHash,
         algorithm: 'Ed25519',
-        keyId: pair.keyId,
+        // The key that made the signature; the active key when none of them did.
+        keyId: (signer ?? keyring[0]).keyId,
         // Said out loud because it is the whole difference: this one did not need
         // a shared secret and the caller could have run it themselves.
         verifiableOffline: true,
@@ -124,7 +129,10 @@ export async function POST(req: NextRequest) {
     const manifestHash = crypto.createHash('sha256').update(canonicalManifest).digest('hex');
     // Under the key derived for pack manifests, or — for a pack issued before
     // 3.0.21 — the legacy form (`lib/pack-signature.ts`).
-    const valid = manifestHmacValid(manifestHash, signature.toLowerCase(), signingKey);
+    // A pack signed before a rotation is checked under the retired keys as well.
+    const valid = [signingKey, ...getRetiredAuditSigningKeys()]
+      .map((key) => manifestHmacValid(manifestHash, signature.toLowerCase(), key))
+      .includes(true);
 
     return NextResponse.json({ valid, manifestHash });
   } catch (error: any) {

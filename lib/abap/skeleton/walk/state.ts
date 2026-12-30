@@ -77,6 +77,8 @@ export interface WalkState {
    * `ROLLBACK WORK` has run yet, in the order registered (`walkPerform`, `walkLuwEnd`).
    */
   pendingLuwForms: PendingLuwForm[];
+  /** Engine 3.9.0: is it noted that macro calls are no longer expanded (`walkMacroCall`)? */
+  macroLimitNoted: boolean;
 }
 
 /** Engine 3.5.0: a form registered to run when the logical unit of work ends (`PERFORM … ON COMMIT|ROLLBACK`). */
@@ -114,5 +116,6 @@ export function newWalkState(): WalkState {
     earlyEnds: [],
     regionLast: new Map(),
     pendingLuwForms: [],
+    macroLimitNoted: false,
   };
 }
