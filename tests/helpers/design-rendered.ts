@@ -130,6 +130,14 @@ export const ROUTES: RouteDef[] = [
     url: `/project/{project}/${stage}${stage === 'analyze' ? '?view=it' : ''}`,
     ready: stage === 'analyze' ? ['[data-stage-title]', VIEW_READY.it] : ['[data-stage-title]'],
   })),
+  // Design's own address is its Business view; its other two are measured as well (3.9.3).
+  ...(['it', 'management'] as const).map((view) => ({
+    key: `stage-design-${view}`,
+    route: `/project/[id]/design (${view})`,
+    session: 'signed-in' as const,
+    url: `/project/{project}/design?view=${view}`,
+    ready: [`[data-design-opening="${view}"]`, view === 'it' ? '#design-canvas [data-lanes]' : '#design-check'],
+  })),
   {
     key: 'stage-design-requirements',
     route: '/project/[id]/design/requirements',
