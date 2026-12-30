@@ -437,6 +437,10 @@ function effectOf(statement: AbapStatement, facts: ExplainFacts, ctx: PlainConte
   const text = statement.text.trim();
   const keyword = statement.keyword.toUpperCase();
   const index = facts.statements.indexOf(statement);
+  // From 3.9.1: which class does the work is what a branch decides that only creates an object.
+  const made = ctx.reads391
+    ? /^CREATE\s+OBJECT\s+([\w<>~>-]+)\s+TYPE\s+([\w/]+)/i.exec(text) ?? /^([\w<>~>-]+)\s*\??=\s*NEW\s+([\w/]+)\s*\(/i.exec(text) : null;
+  if (made) return `uses the class ${made[2].toUpperCase()} for the ${lcFirst(humaniseField(made[1], ctx))}`;
   switch (keyword) {
     case 'PERFORM': {
       const name = /^PERFORM\s+([\w/]+)/i.exec(text)?.[1];

@@ -65,7 +65,8 @@ import {
  * conditions together only when they test the same fixed values. `waers = 'EUR'
  * AND diff > gc_tol_eur` and `ELSEIF waers = 'USD' AND diff > gc_tol_usd` are two
  * limits, so two rules with a decision each. A constant several rules read is
- * declared in each of them.
+ * declared in each of them. Two things stay one rule: the filters (`WHERE`) that
+ * read one constant, and the arms of one `COND` or `SWITCH`, which fill one field.
  *
  * **Rule or control, read off the code.** A test is a *control* when the code
  * ends the flow on it: the branch where it holds leaves the routine (`RETURN`,
