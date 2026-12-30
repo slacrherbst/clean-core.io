@@ -20,6 +20,7 @@ import {
 } from './german-terms';
 import { engineReads310Apply } from './engine-reads-310-gate';
 import { ENGINE_READS_390_FROM, engineReads390Apply } from './engine-reads-390-gate';
+import { engineReads391Apply } from './engine-reads-391-gate';
 import {
   authorizationWords, callOutcome, constantMeaning, exceptionWords, functionWords, limitWords, newTrace, readableDate, reportWords, routineWordsOf,
   tableWords, transactionWords, valueWords, variableWords, variableWordsOrUnknown, type SourceWords, type WordTrace,
@@ -119,6 +120,8 @@ export interface PlainContext {
   readonly reads310?: boolean;
   /** From 3.9.0: a subroutine or method call ends the search for what set `sy-subrc`. */
   readonly reads390?: boolean;
+  /** From 3.9.1: a constant named after its value has no meaning beside it, and every rule asks its own question. */
+  readonly reads391?: boolean;
   /**
    * Where an internal table's rows come from, by lower-case table name → lower-case database table: the table a
    * `SELECT … INTO TABLE` fills it from, or the row type of `TYPE [STANDARD] TABLE OF <dbtab>`. Read for 3.1.0.
@@ -296,6 +299,7 @@ export function plainContext(source: string, options: PlainOptions = {}): PlainC
     const flags = new Set<string>();
     const reads310 = engineReads310Apply(options.engineVersion === undefined ? APP_VERSION : options.engineVersion);
     const reads390 = engineReads390Apply(options.engineVersion === undefined ? APP_VERSION : options.engineVersion);
+    const reads391 = engineReads391Apply(options.engineVersion === undefined ? APP_VERSION : options.engineVersion);
     const sources = new Map<string, string>();
     const selected = new Set<string>();
     /** Tables whose `sources` entry is only their declared row type: a `SELECT` that fills them says more. */
@@ -350,7 +354,7 @@ export function plainContext(source: string, options: PlainOptions = {}): PlainC
     const words = wordingEngine(options.engineVersion)
       ? { words: sourceWords(lines, statements, { constants, types, flags, sources }) } : {};
     return reads310
-      ? { lines, statements, selections, constants, types, tables, flags, reads310, ...(reads390 ? { reads390 } : {}), sources, selected, stateMachine, ...words, ...(customer ? { customer, customerUsed: new Map<string, string>() } : {}) }
+      ? { lines, statements, selections, constants, types, tables, flags, reads310, ...(reads390 ? { reads390 } : {}), ...(reads391 ? { reads391 } : {}), sources, selected, stateMachine, ...words, ...(customer ? { customer, customerUsed: new Map<string, string>() } : {}) }
       : { lines, statements, selections, constants, types, tables, flags };
   } catch {
     return EMPTY_CONTEXT;
@@ -1943,7 +1947,9 @@ function atomText(c: Extract<Cond, { k: 'cmp' }>, env: Env): AtomText {
     const right = cleanIdentifier(c.right);
     const constant = env.ctx.constants.get(right);
     const raw = constant ?? unquote(c.right.trim());
-    const said = valueMeaning(left, raw, env.ctx) ?? (constant !== undefined && !/^\s*-?\d+[.,]?\d*\s*$/.test(constant) ? constantMeaning(right, subject, env.ctx.words) : null);
+    // 3.9.1: `gc_eur` VALUE 'EUR' says its value twice, not what the value means.
+    const itself = env.ctx.reads391 && right.replace(/^[a-z]{1,2}_/, '') === raw.trim().toLowerCase();
+    const said = valueMeaning(left, raw, env.ctx) ?? (!itself && constant !== undefined && !/^\s*-?\d+[.,]?\d*\s*$/.test(constant) ? constantMeaning(right, subject, env.ctx.words) : null);
     if (said) value.text = env.short && !env.rule ? said : `${said} (${raw})`;
   } else if (meaning) value.text = `${value.text} (${meaning})`;
   if (c.op === '=' && value.literal) {

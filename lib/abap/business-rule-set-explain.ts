@@ -1199,7 +1199,11 @@ function placesOf(rc: RuleContext): number {
  * processed"). Null for every other rule: its condition already names it.
  */
 function headlineOf(rc: RuleContext, technical: boolean, ctx: PlainContext, holdsStops: boolean): string | null {
-  const decl = rc.rule.parameters[0];
+  // From 3.9.1 a rule is not named after a value no one can explain while another of its constants has a name.
+  const testOf = (d: RuleParameter) => rc.tests.find((p) => p.viaConstant?.toLowerCase() === d.subject?.toLowerCase());
+  const explained = ctx.reads391
+    ? rc.rule.parameters.find((d) => operatorOf(d) === 'VALUE' && testOf(d) && !/^(?:the )?unexplained/i.test(subjectWords(testOf(d), ctx))) : undefined;
+  const decl = explained ?? rc.rule.parameters[0];
   if (!decl || operatorOf(decl) !== 'VALUE') return null;
   const value = valuesOf(decl)[0] ?? '';
   const status = ctx.words ? systemStatusOf(decl) : undefined;
@@ -1742,7 +1746,7 @@ function amountInCurrency(rc: RuleContext, ctx: PlainContext): { limit: RulePara
 /** How many comparisons one question names before it counts the rest. */
 const COMPARISONS_SHOWN = 4;
 
-function questionOf(group: QuestionInput[], ctx: PlainContext): RuleQuestion {
+function questionOf(group: QuestionInput[], ctx: PlainContext): RuleQuestion | null {
   const first = group[0];
   const ids = group.map((g) => g.explanation.id);
   const anchors = group.map((g) => g.rc.anchor);
@@ -1795,6 +1799,8 @@ function questionOf(group: QuestionInput[], ctx: PlainContext): RuleQuestion {
       ask: 'Are these still the right values?',
     };
   }
+  // From 3.9.1 several rules on one subject that do not read as one list are asked about one by one.
+  if (ctx.reads391 && group.length > 1) return null;
   // One rule — or several on one subject that do not read as one list: the weightiest speaks for them.
   const more = group.length > 1 ? ` The same subject is tested at ${group.length - 1} more ${group.length === 2 ? 'place' : 'places'}.` : '';
   // A constant that filters or sets (3.0.21): what it does, and whether that is still the business's choice.
@@ -1844,7 +1850,11 @@ function questionsOf(inputs: readonly QuestionInput[], ctx: PlainContext): RuleQ
     groups.set(key, [...(groups.get(key) ?? []), q]);
   }
   return [...groups.values()]
-    .map((g) => questionOf([...g].sort((a, b) => b.explanation.impact.score - a.explanation.impact.score || numberOf(a.explanation.id) - numberOf(b.explanation.id)), ctx))
+    .flatMap((g) => {
+      const sorted = [...g].sort((a, b) => b.explanation.impact.score - a.explanation.impact.score || numberOf(a.explanation.id) - numberOf(b.explanation.id));
+      const together = questionOf(sorted, ctx);
+      return together ? [together] : sorted.flatMap((one) => questionOf([one], ctx) ?? []);
+    })
     .sort((a, b) => b.weight - a.weight || RULE_TOPICS.indexOf(a.topic) - RULE_TOPICS.indexOf(b.topic) || numberOf(a.ruleIds[0]) - numberOf(b.ruleIds[0]));
 }
 

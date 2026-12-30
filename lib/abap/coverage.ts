@@ -179,7 +179,9 @@ export interface CoverageOptions {
     /** Macros that call what their caller passes in, upper-cased: a use of one stays open. */
     openMacros: ReadonlySet<string>;
     /** Statements whose first word no table knows. */
-    openStatements: ReadonlyArray<{ word: string; line: number }>;
+    openStatements: ReadonlyArray<{ word: string; line: number; definedLater?: number }>;
+    /** From engine 3.9.1 (`ENGINE_READS_391_FROM`): a macro the source defines after its use is said to be that, not undefined. */
+    macroOrder?: boolean;
     /** Is this function module read in the source, or named by a finding on SAP's word? */
     answersModule: (name: string) => boolean;
   };
@@ -445,11 +447,14 @@ export function assessCoverage(code: string, options: CoverageOptions = {}): Cov
   }
 
   const textAt = options.constructs?.openStatements.length ? new Map(statements.map((s) => [s.line, trim(s.text)] as const).reverse()) : null;
-  for (const { word, line } of options.constructs?.openStatements ?? []) {
+  for (const { word, line, definedLater } of options.constructs?.openStatements ?? []) {
+    const later = options.constructs?.macroOrder ? definedLater : undefined;
     unassessed.push({
       gap: 'macro',
-      label: 'Macro not defined in this source',
-      why: `${word} is no ABAP statement this engine knows and no macro this source defines. It is most likely a macro of an include that was not uploaded, or of SAP's macro table TRMAC: the statements it stands for were not read.`,
+      label: later !== undefined ? 'Macro used before its definition' : 'Macro not defined in this source',
+      why: later !== undefined
+        ? `The macro ${word} is defined on line ${later}, after this use. ABAP knows a macro only from its definition on, so the program does not activate in this order, and the statements the macro stands for were not read here. Where the definition stands in a file of its own, name that file in an INCLUDE statement before this line.`
+        : `${word} is no ABAP statement this engine knows and no macro this source defines. It is most likely a macro of an include that was not uploaded, or of SAP's macro table TRMAC: the statements it stands for were not read.`,
       line,
       snippet: textAt?.get(line) ?? word,
     });

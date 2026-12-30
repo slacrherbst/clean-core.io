@@ -8,7 +8,8 @@
  * the include's text follows between two marker comments that name the
  * include and the file it came from. Includes that name further includes are
  * expanded the same way, depth first. Sources nobody names are read after the
- * program, between the same markers. The result — markers included — is the
+ * program, between the same markers, declarations before routines
+ * (`declarationsFirst`). The result — markers included — is the
  * text a project stores (`legacyCode`), the text every engine reads and the
  * text a signed run digests (`inputFingerprint.sha256`). Nothing about the
  * files is stored beside it, because nothing needs to be: the markers are part
@@ -274,10 +275,43 @@ export function includeCycles(byName: ReadonlyMap<string, IncludeSource>): strin
   return cycles;
 }
 
+/** The first words of the statements that only declare something. */
+const DECLARATIVE = new Set([
+  'ALIASES', 'CLASS', 'CLASS-DATA', 'CLASS-EVENTS', 'CLASS-METHODS', 'CONSTANTS', 'CONTROLS', 'DATA', 'ENDCLASS', 'ENDINTERFACE', 'EVENTS',
+  'FIELD-GROUPS', 'FIELD-SYMBOLS', 'FUNCTION-POOL', 'INCLUDE', 'INFOTYPES', 'INTERFACE', 'INTERFACES', 'METHODS', 'NODES', 'PARAMETERS',
+  'PRIVATE', 'PROGRAM', 'PROTECTED', 'PUBLIC', 'RANGES', 'REPORT', 'SELECT-OPTIONS', 'SELECTION-SCREEN', 'STATICS', 'TABLES', 'TYPE-POOL',
+  'TYPE-POOLS', 'TYPES',
+]);
+
+/** 0: declarations alone (data, types, constants, macros, class definitions); 1: with the methods of a class; 2: anything that runs. */
+function readingRank(text: string): 0 | 1 | 2 {
+  // Literals and chains hold periods of their own, so the literals go first. What a macro or a method holds runs where it is called.
+  const code = withoutComments(text)
+    .replace(/'(?:[^'\n]|'')*'|`(?:[^`\n]|``)*`/g, "''")
+    .replace(/(^|\.)\s*DEFINE\s[\s\S]*?\bEND-OF-DEFINITION\b/gi, '$1');
+  const bare = code.replace(/(^|\.)\s*METHOD\s[\s\S]*?\.\s*ENDMETHOD\b/gi, '$1');
+  const runs = bare.split('.').some((statement) => {
+    const word = /^[\s:]*([^\s:]+)/.exec(statement)?.[1];
+    return word !== undefined && !DECLARATIVE.has(word.toUpperCase());
+  });
+  return runs ? 2 : bare === code ? 0 : 1;
+}
+
+/**
+ * The sources nobody names, in the order a program would include them: ABAP knows a type, a constant or a macro only
+ * from its declaration on, so what only declares comes before what runs. Within each group the upload order stays.
+ */
+function declarationsFirst(sources: readonly IncludeSource[]): IncludeSource[] {
+  return sources
+    .map((source) => ({ source, rank: readingRank(source.text) }))
+    .sort((a, b) => a.rank - b.rank)
+    .map(({ source }) => source);
+}
+
 /**
  * The join itself: the main source with its includes in place, then every
- * source in `rest` nobody named, each between markers. One source with nothing
- * put in place comes back byte for byte.
+ * source in `rest` nobody named, declarations first, each between markers. One
+ * source with nothing put in place comes back byte for byte.
  */
 export function joinIncludeSources(
   main: IncludeSource,
@@ -295,7 +329,7 @@ export function joinIncludeSources(
   const used = [...expanded.used];
   const unreferenced: string[] = [];
   const nl = newlineOf(main.text);
-  for (const s of rest) {
+  for (const s of declarationsFirst(rest)) {
     if (s === main || used.includes(s.object)) continue;
     used.push(s.object);
     unreferenced.push(s.object);

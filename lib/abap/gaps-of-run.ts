@@ -4,6 +4,7 @@ import { assessCoverage, type CoverageReport } from './coverage';
 import { tokenize } from './declaration-parser';
 import { resolveDynamicCalls } from './dynamic-call-resolution';
 import { engineReads390Apply } from './engine-reads-390-gate';
+import { engineReads391Apply } from './engine-reads-391-gate';
 
 /**
  * The gaps of a run as a page can read them, without SAP's catalog.
@@ -32,6 +33,7 @@ export function gapsOfRun(source: string, engineVersion: string | null = APP_VER
     constructs: {
       openMacros: constructs.openMacros,
       openStatements: constructs.open,
+      macroOrder: engineReads391Apply(engineVersion),
       answersModule: (name) => constructs.ownModules.has(name),
     },
   });
