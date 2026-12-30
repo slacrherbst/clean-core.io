@@ -248,7 +248,7 @@ export default function AnalyzeManagement({ projectId, fallback }: { projectId: 
 
   return (
     <StageFrame stage="analyze" data-analyze-management="ready">
-      <StageHeader tools={{ steps, current: 'analyze' }} project={project} stage="analyze" viewHints={guide.on}>
+      <StageHeader tools={{ steps, current: 'analyze' }} project={project} stage="analyze">
         What this program is for, what it risks, and what needs deciding.
       </StageHeader>
 

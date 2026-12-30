@@ -476,7 +476,6 @@ export default function AnalyzeBusiness({
         backToMyWorkspace
         toolsNote={softGateShown(progress) ? wt('abiz.softGate') : null}
         toolsCompact
-        viewHints={guide.on}
         onTool={onTool}
         toolsAfter={gateNote}
         // The Stand the map is drawn from, and the notice when another tab has moved it (CR-15).

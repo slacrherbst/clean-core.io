@@ -23,7 +23,7 @@ import { useUserProfile } from '@/hooks/useUserProfile';
 import { useAccountPage, useAuthWanted } from '@/hooks/useAuthWanted';
 import SapTrademarkNotice from '@/components/SapTrademarkNotice';
 import SiteFooter from '@/components/SiteFooter';
-import { LIST_WIDTH_CLASS, SHELL_WIDTH_CLASS, TOOL_WIDTH_CLASS } from '@/lib/family-frame';
+import { GUTTER_CLASS, LIST_WIDTH_CLASS, SHELL_WIDTH_CLASS, TOOL_WIDTH_CLASS } from '@/lib/family-frame';
 import { END_CONTRACT_FOOTER_CLASS, END_CONTRACT_HREF, END_CONTRACT_LABEL, END_CONTRACT_LABEL_DE } from '@/lib/contract-withdrawal';
 import { APP_VERSION } from '@/lib/version';
 import UserOnboarding from '@/components/UserOnboarding';
@@ -71,8 +71,8 @@ export default function AppLayout({children}: {children: React.ReactNode}) {
   // the way back, the title and the content sideways. The frame inside the
   // column is `StageFrame`; this picks the column's width.
   const isStagePage =
-    /^\/project\/[^/]+\/(analyze|design|transformation|documentation|testing|tco|delivery)\/?$/.test(pathname ?? '') ||
-    /^\/demo\/(analyze|design|transformation|documentation|testing|tco|delivery)\/?$/.test(pathname ?? '');
+    /^\/project\/[^/]+\/(analyze(\/handover)?|design(\/requirements)?|transformation|documentation|testing|tco|delivery|redesign)\/?$/.test(pathname ?? '') ||
+    /^\/demo\/(analyze(\/handover)?|design(\/requirements)?|transformation|documentation|testing|tco|delivery|redesign)\/?$/.test(pathname ?? '');
   const isWidePage = isObjectPage || isStagePage;
 
   // Scroll to top on every page navigation
@@ -267,7 +267,7 @@ export default function AppLayout({children}: {children: React.ReactNode}) {
       <header className="cc-no-print sticky top-0 z-cc-sticky border-b border-cc-line bg-cc-surface">
         {/* One shell width on every page (ADR-140 W1, UX review Q9): the logo, the path and the account menu stand in
             the same place on a list and on a tool; only the content below keeps the reading width of a list. */}
-        <div className={cn('mx-auto flex h-14 items-center gap-3 px-4 sm:gap-5 sm:px-6 lg:px-8', SHELL_WIDTH_CLASS)}>
+        <div className={cn('mx-auto flex h-14 items-center gap-3 sm:gap-4', GUTTER_CLASS, SHELL_WIDTH_CLASS)}>
           {/* Home means the dashboard for someone signed in and the landing page
               for everyone else. The same shell serves both, and a hard link to
               /dashboard was a dead end for a visitor who arrived on /knowledge
@@ -305,15 +305,15 @@ export default function AppLayout({children}: {children: React.ReactNode}) {
                 <Link
                   href="/dashboard"
                   data-shell-path-home=""
-                  className={cn('whitespace-nowrap text-cc-ink-muted no-underline hover:text-cc-ink hover:underline', projectName && 'hidden lg:inline')}
+                  className="whitespace-nowrap text-cc-ink-muted no-underline hover:text-cc-ink hover:underline"
                 >
                   {nav('nav.myWorkspace')}
                 </Link>
               )}
               {projectName && (
                 <>
-                  <ChevronRight size={14} aria-hidden={true} className="hidden shrink-0 lg:block" />
-                  {pathCurrent && projectHref ? (
+                  <ChevronRight size={14} aria-hidden={true} className="shrink-0" />
+                  {pathCurrent && projectHref && !isStagePage ? (
                     <Link
                       href={projectHref}
                       data-shell-path-project=""
@@ -328,7 +328,7 @@ export default function AppLayout({children}: {children: React.ReactNode}) {
                   )}
                 </>
               )}
-              {pathCurrent && !atWorkspace && (
+              {pathCurrent && !atWorkspace && !(isStagePage && projectName) && (
                 <>
                   <ChevronRight size={14} aria-hidden={true} className="shrink-0" />
                   <span aria-current="page" className="truncate font-semibold text-cc-ink">{pathCurrent}</span>
@@ -507,9 +507,10 @@ export default function AppLayout({children}: {children: React.ReactNode}) {
       <TermsReacceptGate />
 
       <main id="main-content" tabIndex={-1} className={cn(
-          'flex-1 w-full mx-auto px-4 sm:px-6 lg:px-8 pb-32',
-          // A tool opens with its frame 16 px under the shell bar, as the family mock-ups draw it; other pages keep 40.
-          isStagePage ? 'pt-4' : 'pt-10',
+          'flex-1 w-full mx-auto pb-24',
+          GUTTER_CLASS,
+          // A tool opens with its tool bar right under the shell bar; other pages keep 40 px.
+          isStagePage ? 'pt-0' : 'pt-10',
           isWidePage ? TOOL_WIDTH_CLASS : LIST_WIDTH_CLASS,
         )}
       >
@@ -539,7 +540,7 @@ export default function AppLayout({children}: {children: React.ReactNode}) {
       {isAppPage ? (
         // The slim footer (UX review Q9): one line at the shell's width, 12 px above and below.
         <footer className="cc-no-print border-t border-cc-line bg-cc-surface" data-app-footer="slim">
-          <div className={cn('mx-auto flex flex-wrap items-center justify-center gap-x-5 gap-y-1 px-4 py-3 sm:px-6 lg:px-8 text-[12px] font-semibold text-cc-ink-muted', SHELL_WIDTH_CLASS)}>
+          <div className={cn('mx-auto flex flex-wrap items-center justify-center gap-x-5 gap-y-1 py-3 text-[12px] font-semibold text-cc-ink-muted', GUTTER_CLASS, SHELL_WIDTH_CLASS)}>
             <Link href="/impressum" className="text-cc-ink-muted hover:text-cc-ink hover:underline">Legal Notice</Link>
             <Link href="/datenschutz" className="text-cc-ink-muted hover:text-cc-ink hover:underline">Privacy Policy</Link>
             <Link href="/terms" className="text-cc-ink-muted hover:text-cc-ink hover:underline">Terms</Link>

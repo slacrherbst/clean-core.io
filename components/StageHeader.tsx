@@ -6,19 +6,8 @@ import NextStepBar from '@/components/NextStepBar';
 import { useJourneyNext } from '@/hooks/useJourneyNext';
 import dynamic from 'next/dynamic';
 import { useParams } from 'next/navigation';
-import {
-  Calculator,
-  ChevronLeft,
-  FileText,
-  FlaskConical,
-  Package,
-  PenTool,
-  Route,
-  ScanSearch,
-  Shuffle,
-  Users,
-  type LucideIcon,
-} from 'lucide-react';
+import { ChevronLeft } from 'lucide-react';
+import { DECIDE_ICON as Route, TOOL_ICONS } from '@/components/ui393/tool-icons';
 import { PHASES, type PhaseKey, type RailStep } from '@/lib/workflow-steps';
 import { familyBackLink, stageBackLink } from '@/lib/workspace-back-href';
 import { useShellProjectName } from '@/lib/shell-context';
@@ -33,53 +22,33 @@ import StageViewSwitch from '@/components/StageViewSwitch';
 const InviteToView = dynamic(() => import('@/components/family/InviteToView'));
 import { useLocationSearch } from '@/lib/location-search';
 import { familyTitleOf } from '@/lib/family-title';
-import { stageViewOf } from '@/lib/location-search';
-import { VIEW_LABELS } from '@/lib/workspace-model';
-import { familyViewMode, ONE_PAGE_NOTE, SHELL_BAR_PX, TOOL_LEADS } from '@/lib/family-frame';
+import { familyViewMode, SHELL_BAR_PX, TOOL_LEADS } from '@/lib/family-frame';
 import FamilyChip from '@/components/family/FamilyChip';
 
 /**
- * The header of a tool — the frame every tool of the family shares (mock-ups of 15.11.2026: Economics, Design,
- * Transformation, Documentation, Testing, Delivery, Analyze; ADR-126, ADR-139, ADR-140). There is exactly one.
+ * The head of a tool: one frame for every tool (release 3.9.3, `DESIGN.md` §2.13; before it ADR-126, ADR-139, ADR-140,
+ * ADR-148). There is exactly one.
  *
- *   ‹ My workspace · Emergency purchase approval          One page for every reader · [Invite to view]
- *   TOOLS  [✓ Analyze] [Economics] [Design] [Transformation] …                                             (i)
- *   ▢ TOOL · ECONOMICS  [From the engine]
- *   Emergency purchase approval                                                         [stage actions]
- *   Z_MM_PO_APPROVAL
- *   What keeping, rebuilding, moving to SAP standard or retiring this program would cost.
+ *   shell bar  Clean-Core.io   My workspace › Emergency purchase approval                                  Help  A
+ *   pinned     Tools [Analyze] [Decide] [Economics] [Design] …                         [Invite to view] (i)
+ *              [ Business             ] [ IT                  ] [ Management            ]   Analyze and Design only
+ *   page       the opening card, the sections, the closing card (`components/ui393`)
  *
- *   scrolled:  ‹  ▢ Economics · Emergency purchase approval                                       IT view
+ * 1. **Pinned.** The tool bar and the view switch stand under the shell bar while the page scrolls, on every width; the
+ *    switch gets lower then (`data-stuck`), and the page keeps its height, so nothing jumps. The pinned height is
+ *    written to `--cc-stage-pin` on the root; scroll padding and the "On this page" bar read it.
+ * 2. **The way back** is the shell bar's path. Where that path is not drawn (phone, demo, a page under a tool, a choice
+ *    reached through `?origin=`) one quiet line stands under the pinned rows.
+ * 3. **The title.** A page built from the kit passes `opening` and draws its own opening card with the page's `h1`
+ *    (`Opening`) and its own closing card. A page without it gets the title block below: the tool, the program's
+ *    business name as the `h1`, its technical name, the lead.
  *
- * 1. **The head row.** On the left the one way back (`familyBackLink`, a chevron, the place and the program); a choice
- *    reached through `?origin=` keeps its own way back (`ChoiceBackLink`). On the right the view: the Business | IT |
- *    Management switch on the tools whose views differ (Analyze, Design — ADR-126 (2), ADR-140), the quiet note *One
- *    page for every reader* on the others (ADR-126 (1), ADR-131, ADR-132); the view stays in the address either way.
- *    Beside it *Invite to view* for the project's owner (UX review L7), the existing invitation flow.
- * 2. **The tool row** (`StageToolBar`): the same row on every tool and every width (ADR-140, Q9, Q12, L5).
- * 3. **The title block.** The tool as the eyebrow with its icon — "Tool · Economics" — and the program's business
- *    name as the page's `h1` (`lib/family-title.ts`: the source header's title the engine read, else the project's
- *    name), its technical name in mono under it, then the lead. Until the project is read the `h1` is the tool's name.
- *    The `h1` is 22 px / 800, `-0.02em`, `--cc-ink` (`cc-text-title`, `DESIGN.md` §1.2, §2.3).
- *    **Every tool has its lead** (release 3.5.4, Q2): the page's own, else the tool's from `TOOL_LEADS`.
- *    **"From the engine" once per page** (release 3.5.4, Q5): beside the eyebrow, for everything on the page that no
- *    chip of its own says otherwise about; a block shows a chip only where it departs (`FamilyChip`).
- * 4. **The pinned head** (release 3.6.1, ADR-148, owner request 16.12.2026: "the rows with the views, the tools and the tool
- *    sections should scroll along"). The head row and the tool row stay under the shell bar while the page scrolls;
- *    the title block scrolls away under them. On a phone (below 640 px) only the tool row stays — the way back, the
- *    view switch and *Invite to view* take two or three rows there, and pinned they would cover a third of the window;
- *    on the tools with views the tool row then starts with the view's name (owner decision 16.12.2026).
- *    The "On this page" bar stands right under whatever is pinned: the pinned height is written to `--cc-stage-pin`
- *    on the root, which the bar's `top` and the browser's scroll padding read (`app/globals.css`). It replaces the
- *    slim line of release 3.5.4 (M1), which said the program's name but not the tools.
- *
- *    How: the `<header>` is `display: contents`, so the rows are laid out in the tool's frame and their sticky range
- *    is the whole page, not the header's own box. On a phone the wrapper of the two rows is `contents` as well and
- *    the tool row sticks by itself. Nothing changes height when it sticks, so nothing under it moves.
+ *    How: the `<header>` is `display: contents`, so the pinned rows are laid out in the tool's frame and their sticky
+ *    range is the whole page, not the header's own box.
  *
  * **Re-design (ADR-143).** On Analyze the six tools after it stand in one group of the tool row, "Re-design ›", whose
  * label opens the Re-design page (`/project/[id]/redesign`). That page is not a tool: it passes `place="redesign"`,
- * which names it in the eyebrow, marks the group's label as current and leads back to Analyze.
+ * which marks Decide as current in the tool bar.
  *
  * `stage` names the tool from `PHASES` in `lib/workflow-steps.ts`, the list the tool bar, the rail and the dashboard
  * read, so a tool cannot be called one thing in the bar and another in its own eyebrow (UX-169). Navigation does not
@@ -92,17 +61,6 @@ import FamilyChip from '@/components/family/FamilyChip';
 /** What the head's one "From the engine" says for the page (release 3.5.4, Q5). */
 const PAGE_PROVENANCE_MEANING =
   'Unless a block says otherwise, what this page shows was read from the code by the engine, the same on every run. Nobody has confirmed it.';
-
-/** Each tool's mark before "Tool · …" in the eyebrow — neutral, 16 px, in `--cc-ink-muted`. */
-const TOOL_ICONS: Readonly<Record<PhaseKey, LucideIcon>> = {
-  analyze: ScanSearch,
-  tco: Calculator,
-  design: PenTool,
-  transformation: Shuffle,
-  documentation: FileText,
-  testing: FlaskConical,
-  delivery: Package,
-};
 
 /** What the header reads of a project: its name and business title, and whose it is (for *Invite to view*). */
 export type StageHeaderProject = Parameters<typeof familyTitleOf>[0] & {
@@ -129,10 +87,10 @@ export default function StageHeader({
   onTool,
   toolsAfter,
   backToMyWorkspace = false,
-  viewHints = false,
   view,
   place,
   backTo,
+  opening = false,
   children,
 }: {
   /** The tool this header belongs to; its name comes from `PHASES`. */
@@ -169,13 +127,13 @@ export default function StageHeader({
   /** The way back is My workspace whatever the address says — Analyze in the Business view, the project's entry. */
   backToMyWorkspace?: boolean;
   /**
-   * The view switch says under each view what it answers — Analyze's guide through the three views, while it runs and
-   * only then (owner decision 13.12.2026, ADR-146).
+   * The page is built from the kit (`components/ui393`): it draws its own opening card with the `h1` and its own closing
+   * card with the way on, so the header draws neither its title block nor the bar at the foot.
    */
-  viewHints?: boolean;
+  opening?: boolean;
   /**
-   * The right end of the head row: `switch` (Business | IT | Management), `one-page` (the note), or `none`. Defaults
-   * by tool (`familyViewMode`): the switch on Analyze and Design, the note on the five others.
+   * `switch` draws Business | IT | Management under the tool bar; `one-page` and `none` draw nothing. Defaults by tool
+   * (`familyViewMode`): the switch on Analyze and Design.
    */
   view?: 'switch' | 'one-page' | 'none';
   /**
@@ -206,12 +164,9 @@ export default function StageHeader({
   const back = stageBackLink({ projectId, search, demo });
   const familyWay = familyBackLink({ projectId, search, demo, toMyWorkspace: backToMyWorkspace });
   const onRedesign = place === 'redesign';
-  // The Re-design page leads back to Analyze, where every way into it starts (mock-up of 23.11.2026, screen 2).
   const way: typeof familyWay =
     backTo && familyWay.kind === 'link'
       ? { kind: 'link', href: backTo.href, place: backTo.place, to: 'analyze' }
-      : onRedesign && (projectId || demo) && familyWay.kind === 'link'
-      ? { kind: 'link', href: demo ? `${DEMO_ROUTE}/analyze` : `/project/${encodeURIComponent(projectId)}/analyze`, place: 'Analyze', to: 'analyze' }
       : familyWay;
   // The program: the page's project, or the name the loader announced to the shell bar, or the demo's name.
   const announcedName = useShellProjectName(projectId || null);
@@ -251,7 +206,6 @@ export default function StageHeader({
   // padding; `data-stuck` on the tool row draws its rule once the page runs under it. Read on every scroll of the
   // document and on every change of size, once per frame.
   const pinRef = useRef<HTMLDivElement>(null);
-  const toolRowRef = useRef<HTMLDivElement>(null);
   const [stuck, setStuck] = useState(false);
   useEffect(() => {
     if (typeof window === 'undefined') return undefined;
@@ -259,16 +213,11 @@ export default function StageHeader({
     let frame = 0;
     const read = () => {
       frame = 0;
-      const wrap = pinRef.current;
-      const row = toolRowRef.current;
-      if (!wrap) return;
-      // Above 640 px the wrapper sticks (head row and tool row); below it the wrapper is `contents` and the tool row
-      // sticks alone.
-      const wrapSticks = getComputedStyle(wrap).position === 'sticky';
-      const pinned = wrapSticks ? wrap : row;
-      const height = pinned ? pinned.getBoundingClientRect().height : 0;
-      root.style.setProperty('--cc-stage-pin', `${Math.round(height)}px`);
-      setStuck(Boolean(pinned) && window.scrollY > 0 && pinned!.getBoundingClientRect().top <= SHELL_BAR_PX + 1);
+      const pin = pinRef.current;
+      if (!pin) return;
+      const box = pin.getBoundingClientRect();
+      root.style.setProperty('--cc-stage-pin', `${Math.round(box.height)}px`);
+      setStuck(window.scrollY > 24 && box.top <= SHELL_BAR_PX + 1);
     };
     const schedule = () => {
       if (!frame) frame = window.requestAnimationFrame(read);
@@ -276,7 +225,6 @@ export default function StageHeader({
     read();
     const observer = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(schedule);
     if (pinRef.current) observer?.observe(pinRef.current);
-    if (toolRowRef.current) observer?.observe(toolRowRef.current);
     document.addEventListener('scroll', schedule, { capture: true, passive: true });
     window.addEventListener('resize', schedule, { passive: true });
     return () => {
@@ -303,73 +251,9 @@ export default function StageHeader({
     <>
     {/* `contents`: the header draws no box of its own, so the pinned rows below stick for the whole page (see 4.). */}
     <header data-stage-header={stage ?? ''} data-family-header="" className={`contents ${centred ? 'text-center' : ''}`}>
-      <div
-        ref={pinRef}
-        data-stage-head-pin=""
-        className="cc-no-print z-cc-sticky bg-cc-page max-sm:contents sm:sticky sm:top-14"
-      >
-      {back.kind === 'link' && way.kind === 'link' && (
-        <div data-stage-head-row="" className="cc-no-print flex min-h-8 flex-wrap items-center justify-between gap-x-4 gap-y-2 pt-2">
-          <div className="min-w-0">
-            {back.origin ? (
-              // A choice made here was asked for elsewhere (`?origin=`, a key of the closed list in
-              // `lib/choice-addresses.ts`): the way back leads there, one level deep.
-              <ChoiceBackLink href={back.origin.href} label={back.origin.label} stage />
-            ) : (
-              <Link
-                href={way.href}
-                data-stage-back={way.to}
-                className={`${BACK_LINK_CLASS} cc-no-print min-w-0 max-w-full max-sm:min-h-11`}
-              >
-                <ChevronLeft size={16} aria-hidden="true" className="shrink-0" />
-                <span data-stage-back-lead="">{way.place}</span>
-                {/* On a phone the way back is the place alone, on one line: the program is the title right under it
-                    (release 3.5.4, M1 — the program cut short beside "My workspace" broke the row in two). */}
-                {family?.title ? (
-                  <span data-stage-back-place="" className="inline-flex min-w-0 font-medium max-sm:hidden">
-                    <span aria-hidden="true" className="pr-1">·</span>
-                    <span data-stage-back-project="" className="inline-block max-w-[20rem] truncate align-bottom">
-                      {family.title}
-                    </span>
-                  </span>
-                ) : null}
-              </Link>
-            )}
-          </div>
-          <div data-stage-head-end="" className={`flex flex-wrap items-center gap-2 ${mode === 'switch' ? 'max-[720px]:w-full' : ''}`}>
-            {mode === 'switch' ? <StageViewSwitch search={search} hints={viewHints} /> : null}
-            {mode === 'one-page' ? (
-              // On a phone the note steps back: the header's chrome stays short (UX review 22.11.2026, finding 10).
-              <p data-one-page-note="" className="m-0 inline-flex min-h-8 items-center gap-2 cc-text-cell text-cc-ink-muted max-sm:hidden">
-                <Users size={16} aria-hidden={true} className="shrink-0" />
-                {ONE_PAGE_NOTE}
-              </p>
-            ) : null}
-            {projectId && !demo ? (
-              <InviteToView projectId={projectId} projectName={family?.title ?? projectId} ownerId={project?.userId ?? null} />
-            ) : null}
-          </div>
-        </div>
-      )}
-
-      {tools && (toolCurrent || onRedesign) && toolBase && (
-        <div
-          ref={toolRowRef}
-          data-stage-toolbar=""
-          data-stuck={stuck ? 'true' : 'false'}
-          className="cc-no-print z-cc-sticky flex flex-wrap items-center gap-x-4 gap-y-2 bg-cc-page pt-2 pb-2 max-sm:sticky max-sm:top-14 max-sm:flex-nowrap max-sm:gap-x-2"
-        >
-          {/* On a phone the view switch scrolls away with the head row; the pinned tool row still says the view it is
-              read in (owner decision 16.12.2026). Above 640 px the switch itself is pinned, so the label is not drawn. */}
-          {mode === 'switch' ? (
-            <span
-              data-stage-head-view={stageViewOf(search)}
-              className="shrink-0 border-r border-cc-line pr-2 cc-text-meta font-semibold whitespace-nowrap text-cc-ink sm:hidden"
-            >
-              {VIEW_LABELS[stageViewOf(search)]}
-            </span>
-          ) : null}
-          <div className="min-w-0 flex-1 basis-[36rem]">
+      <div ref={pinRef} data-stage-head-pin="" data-stuck={stuck ? 'true' : 'false'} className="u3-pin cc-no-print">
+        {tools && (toolCurrent || onRedesign) && toolBase ? (
+          <div data-stage-toolbar="" data-stuck={stuck ? 'true' : 'false'} className="u3-tools">
             <StageToolBar
               steps={tools.steps}
               current={onRedesign ? undefined : toolCurrent}
@@ -378,15 +262,36 @@ export default function StageHeader({
               onTool={onTool}
               group={group}
               journeyNextKey={journeyNextKey}
+              end={
+                projectId && !demo ? (
+                  <InviteToView projectId={projectId} projectName={family?.title ?? projectId} ownerId={project?.userId ?? null} />
+                ) : null
+              }
             />
           </div>
-        </div>
-      )}
+        ) : null}
+        {mode === 'switch' ? <StageViewSwitch search={search} tool={toolCurrent} /> : null}
       </div>
+      <div aria-hidden={true} className="u3-pin-gap" />
+      {/* The way back. The shell bar's path leads back on a project from 640 px up, so the line is drawn where that path
+          is not: on a phone, in the demo, on a page under a tool, and for a choice another page asked for (`?origin=`). */}
+      {back.kind === 'link' && way.kind === 'link' ? (
+        <div data-stage-head-row="" className={`cc-no-print min-h-8 min-w-0 pt-2 ${demo || back.origin || backTo ? '' : 'sm:hidden'}`}>
+          {back.origin ? (
+            <ChoiceBackLink href={back.origin.href} label={back.origin.label} stage />
+          ) : (
+            <Link href={way.href} data-stage-back={way.to} className={`${BACK_LINK_CLASS} min-w-0 max-w-full max-sm:min-h-11`}>
+              <ChevronLeft size={16} aria-hidden="true" className="shrink-0" />
+              <span data-stage-back-lead="">{way.place}</span>
+            </Link>
+          )}
+        </div>
+      ) : null}
+
       {/* The one next step of the journey, at the foot of the window on every tool after Analyze (journey review
           26.11.2026, M2). Not on Re-design: that page is the step list and carries the step as its own action. Not on
           Analyze: there the walk-through leads first and the way on stands in the page (plan AB-4, ADR-099). */}
-      {tools && toolCurrent && toolCurrent !== 'analyze' && !onRedesign && toolBase ? <NextStepBar way={journey} base={toolBase} /> : null}
+      {!opening && tools && toolCurrent && toolCurrent !== 'analyze' && !onRedesign && toolBase ? <NextStepBar way={journey} base={toolBase} /> : null}
       {/* The soft-gate note stands under the tool row, not in it: pinned, it took a second line of the row on a phone. */}
       {tools && (toolCurrent || onRedesign) && toolBase && toolsNote ? (
         <p data-stage-tools-note="" className="m-0 cc-text-meta font-medium text-cc-ink-muted">
@@ -395,7 +300,8 @@ export default function StageHeader({
       ) : null}
       {toolsAfter ? <div data-stage-tools-after="">{toolsAfter}</div> : null}
 
-      <div data-stage-head-main="" className={centred ? 'mt-2 mb-6' : 'mt-2 mb-6 flex flex-col gap-4 md:flex-row md:items-start md:justify-between'}>
+      {opening ? null : (
+      <div data-stage-head-main="" className={centred ? 'mt-2 mb-6' : 'mt-6 mb-6 flex flex-col gap-4 md:flex-row md:items-start md:justify-between'}>
         <div className="min-w-0">
           {(eyebrowTool || onRedesign) && (
             <div className={`flex flex-wrap items-center gap-2 ${centred ? 'justify-center' : ''}`}>
@@ -416,7 +322,7 @@ export default function StageHeader({
 
           {/* A program name without spaces ("Z_SALES_ORDER_CREATOR" until it has a business name) breaks inside itself
               rather than widening a phone's page. */}
-          <h1 data-stage-title className="m-0 mt-1 cc-text-title text-cc-ink text-balance [overflow-wrap:anywhere]">
+          <h1 data-stage-title className="u3-h1 text-cc-ink">
             {heading}
           </h1>
           {programId ? (
@@ -434,6 +340,7 @@ export default function StageHeader({
 
         {actions && <div className={`flex flex-wrap gap-3 ${centred ? 'justify-center mt-6' : 'shrink-0'}`}>{actions}</div>}
       </div>
+      )}
     </header>
     </>
   );

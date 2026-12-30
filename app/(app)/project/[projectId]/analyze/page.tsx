@@ -1794,7 +1794,6 @@ function AnalyzeScorePage() {
         stage="analyze"
         // Analyze is the project's entry in every view (ADR-109; AB-11): its way back is My workspace, never itself.
         backToMyWorkspace
-        viewHints={guide.on && hasResults && !!project?.activeRunId}
         actions={
           // The family has no header actions (ADR-140 A11): *Add evidence* and *Export* stand in the answer card. A
           // project without a signed run has no answer card — one analysed before runs existed, or one whose code is

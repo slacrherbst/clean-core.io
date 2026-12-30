@@ -1,11 +1,11 @@
 'use client';
 
 import React, { useEffect, useRef } from 'react';
-import CcSegmentedControl from '@/components/cc/SegmentedControl';
-import { VIEW_LABELS, WORKSPACE_VIEWS } from '@/lib/workspace-model';
+import { ViewSwitch } from '@/components/ui393/ViewSwitch';
+import type { PhaseKey } from '@/lib/workflow-steps';
 import { stageViewOf, switchStageView } from '@/lib/location-search';
 import { wt } from '@/lib/workspace-messages';
-import { VIEW_ANSWERS } from '@/lib/analyze-opening';
+import { VIEW_ASKS } from '@/lib/family-frame';
 import type { WorkspaceView } from '@/lib/workspace-model';
 
 /**
@@ -19,23 +19,14 @@ let focusHandOff: { view: WorkspaceView; at: number } | null = null;
 const HAND_OFF_MS = 60_000;
 
 /**
- * The view a tool is read in, and the switch to the other two — top right of
- * every tool's header (owner decision 22.10.2026, roadmap 3.0.21). Until then
- * the view was a few words at the end of the way back ("· Business view"),
- * easy to miss and with no way to change it short of going back.
+ * Who is reading? The switch between the three views of a tool, in the pinned head under the tool bar (owner decision
+ * 30.12.2026: as prominent as the tools). Each view says under its name what it answers on this tool (`VIEW_ASKS`).
  *
- * The same segmented control as the workspace's own view switch (`DESIGN.md`
- * §1.5): "Business | IT | Management", the active one in ink. One click
- * changes the view and stays on the same tool, every other parameter of the
- * address kept (`switchStageView`). A view is a view only — it lives in the
- * address and nowhere else, never on an artefact, a run or a signature.
- *
- * On a phone the three segments share the row under the way back (`stretch`).
- *
- * `hints`: each segment says under its name what the view answers — while Analyze's guide runs, and only then
- * (ADR-146). The words are drawn, not spoken: the guide's card says them, and a radio's name stays the view's.
+ * One click changes the view and stays on the same tool, every other parameter of the address kept
+ * (`switchStageView`). A view is a view only: it lives in the address and nowhere else, never on an artefact, a run or
+ * a signature.
  */
-export default function StageViewSwitch({ search, hints = false }: { search: string; hints?: boolean }) {
+export default function StageViewSwitch({ search, tool = 'analyze' }: { search: string; tool?: PhaseKey }) {
   const view = stageViewOf(search);
   const ref = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -52,14 +43,8 @@ export default function StageViewSwitch({ search, hints = false }: { search: str
     switchStageView(next);
   };
   return (
-    <div ref={ref} data-stage-view-switch={view} className="cc-no-print shrink-0 max-[600px]:w-full">
-      <CcSegmentedControl
-        stretch
-        label={wt('page.view')}
-        value={view}
-        onChange={onChange}
-        segments={WORKSPACE_VIEWS.map((v) => ({ value: v, label: VIEW_LABELS[v], ...(hints ? { hint: VIEW_ANSWERS[v] } : {}) }))}
-      />
+    <div ref={ref} data-stage-view-switch={view} className="cc-no-print">
+      <ViewSwitch label={wt('page.view')} value={view} asks={tool === 'design' ? VIEW_ASKS.design : VIEW_ASKS.analyze} onChange={onChange} />
     </div>
   );
 }
