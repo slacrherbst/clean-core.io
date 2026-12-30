@@ -56,7 +56,11 @@ export interface DecisionTableReading {
 const ASSIGNMENT = /^((?:<[\w/]+>|[\w/]+)(?:-[\w/]+)*)\s*=(?!=)\s*([\s\S]+?)\s*\.?$/;
 const CALL_IN_VALUE = /->|=>|\(|\bNEW\b|\bCONV\b|\bCOND\b|\bSWITCH\b|\bVALUE\b\s*#/i;
 
-export function readDecisionTable(branch: Branch, statements: readonly AbapStatement[]): DecisionTableReading | null {
+/**
+ * From engine 3.9.2 (`reads392`) the last arm of a branch no `ENDIF`/`ENDCASE` closes runs through `closeIndex`, which is
+ * then its last body statement and not the closer.
+ */
+export function readDecisionTable(branch: Branch, statements: readonly AbapStatement[], reads392 = false): DecisionTableReading | null {
   const minArms = branch.kind === 'case' ? 2 : 3;
   if (branch.arms.length < minArms) return null;
   let field: string | null = null;
@@ -64,7 +68,7 @@ export function readDecisionTable(branch: Branch, statements: readonly AbapState
   for (let a = 0; a < branch.arms.length; a++) {
     const arm = branch.arms[a];
     const from = arm.headerIndex + 1;
-    const to = (a + 1 < branch.arms.length ? branch.arms[a + 1].headerIndex : branch.closeIndex) - 1;
+    const to = (a + 1 < branch.arms.length ? branch.arms[a + 1].headerIndex : branch.closeIndex + (reads392 && !branch.terminated ? 1 : 0)) - 1;
     if (to < from) return null;
     let value: { text: string; statement: AbapStatement } | null = null;
     for (let i = from; i <= to; i++) {

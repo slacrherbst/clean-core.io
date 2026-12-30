@@ -310,9 +310,13 @@ function objectsByRoutine(source: string, engineVersion: string | null): Map<Rou
   return out;
 }
 
-/** The subject of the rule — the field it decides — normalised for grouping. */
+/**
+ * The subject of the rule — the field it decides — normalised for grouping. `sy-subrc` (a rule since 3.9.1: no entry
+ * found, a fixed value) is what the read before it reported: no subject, and never one that joins the reads of two tables.
+ */
 function subjectOf(rule: BusinessRule): string | null {
   const subject = rule.parameters[0]?.subject;
+  if (/^(?:sy|syst)-subrc$/i.test(subject ?? '')) return null;
   return typeof subject === 'string' && subject.trim().length > 0 ? subject : null;
 }
 

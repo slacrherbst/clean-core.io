@@ -995,7 +995,6 @@ ausschuss|scrap
 auslast|utilization
 bedarf|requirement
 beginn|start
-behaelt|container
 bestaet|confirmation
 bewert|valuation
 bruttogew|gross weight

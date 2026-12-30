@@ -1,7 +1,7 @@
 import { test, expect } from '@playwright/test';
 import fs from 'fs';
 import path from 'path';
-import { buildRapScaffold } from '../lib/transformation';
+import { buildRapScaffold, planUnits, readEngineFacts } from '../lib/transformation';
 import { abaplintPackageCheck } from '../lib/transformation/abaplint-check';
 import { goldenMasterForScaffold } from '../lib/transformation/golden-master';
 import { SCAFFOLD_VERSION, type Scaffold } from '../lib/transformation/types';
@@ -26,8 +26,10 @@ import { fixture, planOf, poDemo } from './helpers/transformation-scaffold';
 
 const GM_FIXTURE = path.join(__dirname, 'fixtures', 'golden-master', 'three-cases.abap');
 
-function rap(source: string, options: Parameters<typeof buildRapScaffold>[2] = {}) {
-  const { facts, plan } = planOf(source);
+function rap(source: string, options: Parameters<typeof buildRapScaffold>[2] = {}, engineVersion?: string) {
+  const { facts, plan } = engineVersion
+    ? { facts: readEngineFacts(source, engineVersion), plan: planUnits(source, { engineVersion }) }
+    : planOf(source);
   return { scaffold: buildRapScaffold(plan, facts, options), cases: engineCasesOfFacts(facts).cases };
 }
 const include = (s: Scaffold) => s.files.find((f) => f.path.endsWith('.clas.testclasses.abap'))!.content;
@@ -115,7 +117,8 @@ test.describe('(7) the engine cases run in ABAP', () => {
   });
 
   test('PO demo: a CHECK on a flag the engine wrote no value for is read from its condition', () => {
-    const { scaffold, cases } = rap(poDemo());
+    // From 3.9.2 the checks on a read's result take this place in the budget of guard cases; 3.9.1 still writes the flag's.
+    const { scaffold, cases } = rap(poDemo(), {}, '3.9.1');
     const text = include(scaffold);
     const first = cases.find((c) => c.engineCase.trace.quote?.startsWith('CHECK gv_rejected = abap_false'))!;
     expect(first.engineCase.examples[0].call).toBeUndefined();
@@ -129,7 +132,7 @@ test.describe('(7) the engine cases run in ABAP', () => {
   test('a check against a quoted zero is broken by a filled value, never by a cleared one (QA 7b6b773c5216)', () => {
     // The PO demo's flag case, which the engine wrote no value for, read against `gv_count = '0'` on an integer:
     // a cleared integer is 0, which the condition holds for, so "cleared" is not a value that breaks it.
-    const { cases } = rap(poDemo());
+    const { cases } = rap(poDemo(), {}, '3.9.1');
     const flag = cases.find((c) => c.engineCase.trace.quote?.startsWith('CHECK gv_rejected = abap_false'))!;
     expect(flag.engineCase.examples[0].call).toBeUndefined();
     const line = flag.engineCase.trace.lines[0].start;
@@ -153,9 +156,9 @@ test.describe('(7) the engine cases run in ABAP', () => {
   });
 
   test('counts per fixture: executable cases far outnumber the honest skips (version 11: every guard and contract case skipped)', () => {
-    const counts = Object.fromEntries(
+    const countsAt = (engineVersion?: string) => Object.fromEntries(
       SOURCES.map(([name, source]) => {
-        const { scaffold, cases } = rap(source());
+        const { scaffold, cases } = rap(source(), {}, engineVersion);
         const text = include(scaffold);
         const skipped = cases.filter((c) => /=>skip\(/.test(body(text, c.id.toLowerCase()))).length;
         return [name, `${cases.length - skipped}/${cases.length}`];
@@ -163,7 +166,11 @@ test.describe('(7) the engine cases run in ABAP', () => {
     );
     // 3.9.0 adds two kinds of case the logic class alone cannot run, each skipped with its reason: the original's branch
     // at the boundary of a rule, and a failing call nothing checks. Every case that ran before still runs.
-    expect(counts).toEqual({ 'co-shape': '32/41', 'pp-shape': '26/32', 'sd-shape': '20/26', 'PO demo': '24/38' });
+    // 3.9.1 derives the boundary cases from the filters of the reads as well, and the PO demo has two rules more (limit not
+    // kept, no department head): eight more cases, all of the skipped kind.
+    expect(countsAt('3.9.1')).toEqual({ 'co-shape': '32/41', 'pp-shape': '26/32', 'sd-shape': '20/27', 'PO demo': '24/45' });
+    // 3.9.2: the boundary of one rule more in the PO demo (a supplier on the block list), skipped like the others.
+    expect(countsAt()).toEqual({ 'co-shape': '32/41', 'pp-shape': '26/32', 'sd-shape': '20/27', 'PO demo': '24/46' });
   });
 
   test('deterministic: the same source gives the same include', () => {
