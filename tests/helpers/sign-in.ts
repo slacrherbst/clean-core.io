@@ -71,7 +71,8 @@ export async function signInViaLanding(
   else await page.goto('/', { timeout: gotoTimeout });
   // The header's "Sign in" is a link to `?auth=signin`. A click that lands before the landing has hydrated opens
   // nothing on a dev server under load; the address it leads to opens the same dialog on any server.
-  await page.click('[data-header-sign-in]');
+  // Below 480 px "Sign in" stands in the menu; "Start free" beside it opens the same dialog (ADR-155).
+  await page.locator('[data-header-sign-in]:visible, [data-header-start]:visible').first().click();
   if (!(await page.locator('input[type="email"]').isVisible().catch(() => false))) {
     await page.waitForSelector('input[type="email"]', { timeout: 20_000 }).catch(async () => {
       await page.goto('/?auth=signin');

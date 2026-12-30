@@ -164,10 +164,10 @@ test.describe('a stored analysis with amounts in its prose', () => {
     await page.goto(`/project/${PROJECT_ID}/tco`, { waitUntil: 'domcontentloaded' });
     const plan = page.locator('[data-business-value-plan="model"]');
     await expect(plan).toHaveCount(1, { timeout: 60000 });
-    // Since ADR-126 the model's view is a fold of the Economics page, closed when the page opens: open it first.
-    await page.locator('#economics-model [data-economics-fold-toggle]').click();
-    await expect(page.locator('#economics-model')).toHaveAttribute('data-economics-fold', 'open');
-    await plan.locator('[data-cc-disclosure-trigger]').first().click();
+    // The model's plan is a fold of the Economics page, closed when the page opens (ADR-126, ADR-153): open it first.
+    await expect(plan).not.toHaveAttribute('open', /.*/);
+    await plan.locator('summary').first().click();
+    await expect(plan).toHaveAttribute('open', /.*/);
     await expect(plan.locator('[data-action-plan-origin="model"]')).toBeVisible();
     const text = await plan.innerText();
     for (const amount of AMOUNTS) expect(text, `Economics' business value shows ${amount}`).not.toContain(amount);
