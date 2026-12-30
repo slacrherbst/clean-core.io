@@ -11,6 +11,7 @@ import { readBusinessRules, readBusinessRulesFrom } from '../lib/abap/business-r
 import { buildProcessFacts } from '../lib/abap/process-facts';
 import { parsedSourceOf } from '../lib/abap/statement-reader';
 import { buildProcessSkeleton } from '../lib/abap/process-skeleton';
+import { APP_VERSION } from '../lib/version';
 import { corpusFiles, pinnedExamplePath } from './helpers/starter-example-files';
 
 /**
@@ -80,9 +81,33 @@ type Pinned = [
   folded?: { ids: string[]; inNoRule?: string[] },
 ];
 
+// Engine 3.9.1: the test in front of a fixed value decides it ("no material master": the finding), and each arm of an
+// IF … ELSEIF with a value of its own is a rule (blocked customers and export customers are two decisions). Every rule
+// of 3.9.0 keeps its number.
+const PINNED: Pinned[] = [
+  // + the two reads that find nothing (L268, L327); 'BLOCKED' / 'EXPORT' (L357, L359) and 'WARN' / 'ERROR' (L638, L640) apart.
+  [LEGACY, 145, 36, { rule: 31, control: 5 }, 25, { unreached: 4, 'technical-helper': 2, 'not-in-skeleton': 5 },
+    { ids: ['BR-002'], inNoRule: ['C_DEFAULT_WERKS'] }],
+  ['Z_BUSINESS_PARTNER_SYNC.txt', 1, 1, { rule: 1, control: 0 }, 1, {}],
+  ['Z_EMPLOYEE_EXPENSE_VAL.txt', 2, 2, { rule: 2, control: 0 }, 2, {}],
+  ['Z_INVOICE_EXTRACTOR.txt', 1, 1, { rule: 1, control: 0 }, 1, {}],
+  ['Z_MATERIAL_STOCK_CALC.txt', 4, 4, { rule: 4, control: 0 }, 4, {}],
+  // + the emergency mark (2 days, group E01), the rating without an entry (50), the limit not kept, the missing
+  // department head ('PURCH_LEAD').
+  [PO, 39, 30, { rule: 24, control: 6 }, 15, { unreached: 13, 'not-in-skeleton': 2 }],
+  ['Z_ORDER_INTEGRITY_CHECK.txt', 1, 1, { rule: 1, control: 0 }, 0, { unreached: 1 }],
+  ['Z_SALES_ORDER_CREATOR.txt', 0, 0, { rule: 0, control: 0 }, 0, {}],
+  // + no entry in the rule table: class C.
+  ['Z_SD_DELIVERY_PRIORITY.abap', 8, 6, { rule: 4, control: 2 }, 1, { 'not-in-skeleton': 5 }],
+  // + no valid rate card entry (L252); 'G' / 'TO' and 'CCM' / 'L' apart. BR-023 was the test run mark that only writes
+  // a line on the list: it shows, it decides nothing.
+  ['Z_SD_FREIGHT_RATE_CHECK.abap', 41, 21, { rule: 18, control: 3 }, 20, { 'not-in-skeleton': 1 },
+    { ids: ['BR-004', 'BR-005', 'BR-006', 'BR-007', 'BR-023'], inNoRule: ['P_TEST'] }],
+];
+
 // Engine 3.9.0 (ADR-151): a condition without a fixed number is a rule too (`lv_total > p_limit`), and so is a WHERE
 // that says which records are processed. The rules of 3.8.0 are pinned beside it, in PINNED_380.
-const PINNED: Pinned[] = [
+const PINNED_390: Pinned[] = [
   // 143 candidates: the 121 of 3.8.0 and 22 conditions without a fixed number. `c_default_werks` is the default of a
   // selection field: neither a rule nor "declared, not used", so its number stays free and its candidate is in no rule.
   [LEGACY, 143, 32, { rule: 27, control: 5 }, 23, { unreached: 4, 'technical-helper': 1, 'not-in-skeleton': 4 },
@@ -126,22 +151,23 @@ const PINNED_380: Pinned[] = [
 ];
 
 /** What the reader finds from 3.9.0: the candidates of 2.8 and the conditions without a fixed number. */
-function candidates390(source: string) {
+function candidatesSince390(source: string, engine: string) {
   const facts = buildProcessFacts(source);
-  return readBusinessRulesFrom(facts.statements, facts.structure, facts.control, '3.9.0', parsedSourceOf(source)).candidates;
+  return readBusinessRulesFrom(facts.statements, facts.structure, facts.control, engine, parsedSourceOf(source)).candidates;
 }
 
 test.describe('the programs this product ships', () => {
   test('the pinned table covers every shipped program', () => {
     expect(PINNED.map(([file]) => file).sort()).toEqual(FILES);
+    expect(PINNED_390.map(([file]) => file).sort()).toEqual(FILES);
     expect(PINNED_380.map(([file]) => file).sort()).toEqual(FILES);
   });
 
-  for (const [engine, table] of [[undefined, PINNED], ['3.8.0', PINNED_380]] as const) {
+  for (const [engine, table] of [[undefined, PINNED], ['3.9.0', PINNED_390], ['3.8.0', PINNED_380]] as const) {
     for (const [file, candidates, rules, byType, withElement, without, folded] of table) {
       test(`${file} — ${candidates} candidates become ${rules} rules${engine ? ` (engine ${engine})` : ''}`, () => {
         const set = deriveBusinessRules(read(file), engine);
-        const read28 = engine ? readBusinessRules(read(file)).candidates : candidates390(read(file));
+        const read28 = engine === '3.8.0' ? readBusinessRules(read(file)).candidates : candidatesSince390(read(file), engine ?? APP_VERSION);
         expect(read28, '2.8 moved underneath').toHaveLength(candidates);
         expect(set.counts.candidates).toBe(candidates);
         expect(set.counts.rules).toBe(rules);
@@ -170,14 +196,16 @@ test.describe('the programs this product ships', () => {
   // The eight programs until 3.0.15 gave 140 candidates, 34 rules, one control and 21 rules with an element;
   // the freight charge check adds 30, 14, one and 10; the key-user example of 3.0.19 adds 3, 1, none and none.
   // 3.9.0 adds the conditions without a fixed number: 60 candidates and 41 rules, 14 controls in all.
-  test('all ten together: 233 candidates, 91 rules, 14 controls', () => {
+  // 3.9.1 adds the tests in front of a fixed value (9 candidates) and one rule per arm: 11 rules more, one no longer.
+  test('all ten together: 242 candidates, 102 rules, 16 controls', () => {
     const sumOf = (engine: string | undefined, pick: (s: BusinessRuleSet) => number) =>
       FILES.map((file) => deriveBusinessRules(read(file), engine)).reduce((n, s) => n + pick(s), 0);
     const totals = (engine?: string) => [
       sumOf(engine, (s) => s.counts.candidates), sumOf(engine, (s) => s.counts.rules),
       sumOf(engine, (s) => s.counts.byType.control), sumOf(engine, (s) => s.counts.withProcessElement),
     ];
-    expect(totals()).toEqual([233, 91, 14, 65]);
+    expect(totals()).toEqual([242, 102, 16, 69]);
+    expect(totals('3.9.0')).toEqual([233, 91, 14, 65]);
     expect(totals('3.8.0')).toEqual([173, 49, 2, 31]);
   });
 
@@ -317,12 +345,14 @@ test.describe('candidates that are one rule become one rule', () => {
     expect(rules.map((r) => r.sentences[0].anchors.map((a) => a.lineStart))).toEqual([[57, 58], [57, 60], [57, 62], [39]]);
   });
 
-  test('a CASE with two arms stays one rule', () => {
+  test('a CASE with two arms is one rule per arm from 3.9.1, one rule before', () => {
     const source = program([
       '  CASE lv_kind.', "    WHEN 'A'.", "      lv_x = 'X'.", "    WHEN 'B'.", "      lv_x = 'Y'.", '  ENDCASE.',
     ].join('\n'));
-    const rules = deriveBusinessRules(source).rules;
-    expect(rules.map((r) => r.label)).toEqual(["CASE lv_kind: 'A', 'B'"]);
+    const labels = (engine?: string) => deriveBusinessRules(source, engine).rules.map((r) => r.label);
+    // Two values, two outcomes: two decisions, as with three arms.
+    expect(labels()).toEqual(["CASE lv_kind: 'A'", "CASE lv_kind: 'B'"]);
+    expect(labels('3.9.0')).toEqual(["CASE lv_kind: 'A', 'B'"]);
   });
 
   test('a constant and the two conditions that read it are one rule — two thresholds stay two', () => {
@@ -469,7 +499,7 @@ test.describe('a rule tied to no process element says why', () => {
       .map((r) => `${r.id} ${r.withoutProcessElement?.reason} ${r.label}`);
     // 3.9.0: the constants stand in a WHERE, so BR-002 and BR-003 have an element. The one filter that reads
     // `c_doc_type` stands in a routine nothing performs, so BR-001 is not reached.
-    expect(withoutOf(set)).toEqual([
+    const since390 = [
       'BR-001 unreached k~lifnr = @gs_eban-flief AND k~bsart = @c_doc_type AND p~elikz = @space',
       "BR-007 unreached CASE gs_eban-knttp: 'K'",
       "BR-008 unreached lv_mmsta = '01' OR lv_mmsta = 'Z9'",
@@ -482,6 +512,14 @@ test.describe('a rule tied to no process element says why', () => {
       'BR-020 unreached lv_used + gv_amount > lv_budget',
       'BR-021 unreached gs_eban-waers IS INITIAL',
       'BR-022 unreached gs_eban-peinh = 0',
+    ];
+    expect(withoutOf(deriveBusinessRules(read(PO), '3.9.0'))).toEqual(since390);
+    // 3.9.1: a mark or a missing entry in front of a fixed value (2 days, 50 points, 'PURCH_LEAD') is a rule too.
+    expect(withoutOf(set)).toEqual([
+      ...since390,
+      'BR-027 unreached gv_emergency = abap_true',
+      'BR-028 unreached sy-subrc = 0',
+      'BR-030 not-in-skeleton sy-subrc <> 0',
     ]);
     expect(withoutOf(deriveBusinessRules(read(PO), '3.8.0'))).toEqual([
       "BR-001 declaration-only c_doc_type VALUE 'NB'",
@@ -496,9 +534,14 @@ test.describe('a rule tied to no process element says why', () => {
   });
 
   test(`${LEGACY}:638 — a log level in a technical helper`, () => {
-    const rule = ruleAt(deriveBusinessRules(read(LEGACY)), 638);
-    expect(rule?.withoutProcessElement?.reason).toBe('technical-helper');
-    expect(rule?.parameters.map((p) => p.values[0])).toEqual(['WARN', 'ERROR']);
+    const at = (line: number, engine?: string) => ruleAt(deriveBusinessRules(read(LEGACY), engine), line);
+    // 3.9.1: each level is a rule of its own; both stand in the helper.
+    for (const [line, level] of [[638, 'WARN'], [640, 'ERROR']] as const) {
+      expect(at(line)?.withoutProcessElement?.reason).toBe('technical-helper');
+      expect(at(line)?.parameters.map((p) => p.values[0])).toEqual([level]);
+    }
+    expect(at(638, '3.9.0')?.withoutProcessElement?.reason).toBe('technical-helper');
+    expect(at(638, '3.9.0')?.parameters.map((p) => p.values[0])).toEqual(['WARN', 'ERROR']);
   });
 
   test('Z_ORDER_INTEGRITY_CHECK.txt:48 — a method, which the skeleton does not draw', () => {

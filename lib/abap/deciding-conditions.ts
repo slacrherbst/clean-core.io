@@ -761,6 +761,7 @@ export function decidingReading(parsed: ParsedSource, engineVersion: string | nu
   const list = parsed.statements;
   const reads392 = engineReads392Apply(engineVersion);
   const known: Known = { table: symbols(list, parsed.tree), itabs: usedAsTable(list), reads391 };
+  const before391: Known = { ...known, reads391: false };
   const out: DecidingCondition[] = [];
   const screenRows = new Set<number>();
   const rangeAt = reads391 ? filledRanges(parsed, known) : () => null;
@@ -826,7 +827,7 @@ export function decidingReading(parsed: ParsedSource, engineVersion: string | nu
       }
       const around = new Set(headersAround(parsed, s.index));
       const under = made.rows.filter((r) => r.sign === 'I').map((r) => headersAround(parsed, r.at).find((h) => !around.has(h)) ?? null);
-      ranges.push({ name: range.name, lines: placesOf(made.rows.map((r) => r.lines)), onlyUnder: under.length && under.every((h) => h !== null) ? under[0] : null });
+      ranges.push({ name: range.name, lines: placesOf(made.rows.map((r) => r.lines)), onlyUnder: under.length && under.every((h) => h === under[0]) ? under[0] : null });
     }
     out.push({ statement: s.index, origin: 'where', text, tests: read, ranges });
   };
@@ -881,7 +882,8 @@ export function decidingReading(parsed: ParsedSource, engineVersion: string | nu
       const divided = divisorsAfter(parsed, s, leaves);
       const tests = testsOf(units.slice(1));
       const plainOne = reads391 && units.slice(1).some((u) => u.kind === 'name' && raisedToOne(parsed, s, u.up));
-      const first = (plainOne ? undefined : tests.find((t) => decides(known, t, s.index, divided)))
+      // A fact of the case names the rule before an own amount asked for zero: `lv_confirmed = 0 AND is_order-open_qty > 0`.
+      const first = (plainOne ? undefined : tests.find((t) => decides(before391, t, s.index, divided)) ?? tests.find((t) => decides(known, t, s.index, divided)))
         ?? (reads391 && s.kind !== 'Check' ? settling(parsed, known, s, tests, divided) : undefined)
         ?? (reads392 ? recordAsked(parsed, s, tests, divided) : undefined);
       add(s, s.kind === 'If' ? 'if' : s.kind === 'ElseIf' ? 'elseif' : 'check', units.slice(1), first ? [first] : []);

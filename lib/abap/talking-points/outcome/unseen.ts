@@ -89,6 +89,8 @@ export function neverShown(r: Reading): TalkingPoint[] {
     if (used(r, key) !== false) continue;
     // The same text elsewhere: an export, a dynamic access by name, a component of a public structure.
     const looked = uses.some((x) => x.mode === 'test' || x.mode === 'read');
+    // `READ TABLE … WITH KEY` and `LOOP … WHERE` ask for one kind of entry, not whether there is any.
+    const picks = uses.some((x) => x.mode !== 'fill' && ((p.list[x.statement].kind === 'ReadTable' && p.units[x.statement].includes('KEY')) || (p.list[x.statement].kind === 'Loop' && p.units[x.statement].includes('WHERE'))));
     const trouble = TROUBLE.test(e.name) || fills.some((x) => /'E'/.test(p.units[x.statement].join(' ')) || afterFailure(p, x.statement) || p.usesAt(x.statement).some((y) => y.mode === 'read' && messages.has(y.key)));
     const words = r.words.source ? variableWords(e.name, { ...r.words.source, trace: newTrace() }) : null;
     const lead = fills[0].statement;
@@ -96,7 +98,7 @@ export function neverShown(r: Reading): TalkingPoint[] {
     if (table && trouble) {
       out.push(point(p, 'problems-never-shown', 3, lead, proof,
         'The program collects problems in a list that nobody gets to see.',
-        `Each time something goes wrong, the program notes it in a list. ${looked ? 'It only looks whether the list is empty' : 'It never reads that list again'}; no output, file or message shows what was noted.`,
+        `Each time something goes wrong, the program notes it in a list. ${looked ? `It only looks whether ${picks ? 'a certain entry is in the list' : 'the list is empty'}` : 'It never reads that list again'}; no output, file or message shows what was noted.`,
         'Who should hear about these cases, and how do they find out today?'));
     } else if (!table && trouble && !looked && fills.some((x) => !reported(p, x.statement))) {
       const what = words && /reject|refus|skip|miss|fail|error/i.test(words) ? words.toLowerCase() : 'the cases that did not go through';

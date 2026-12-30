@@ -283,7 +283,8 @@ test.describe('the route’s own derivation, on the product’s largest example'
     expect(built.rows.length).toBe(58);
     expect(built.rows.filter((r) => r.objectName !== null).length).toBe(33);
     // 17 before 3.9.0; WHERE filters and conditions without a fixed value are rules now.
-    expect(built.rulesDerived).toBe(32);
+    // 36 since 3.9.1: a failed read, a score other than zero, the export risk class and the log level ERROR decide too.
+    expect(built.rulesDerived).toBe(36);
     const batchInput = built.rows.find((r) => r.objectName === 'VBAK' && r.level === 'D');
     expect(batchInput, 'the write through batch input is not the new row').toBeTruthy();
 
@@ -318,7 +319,8 @@ test.describe('the route’s own derivation, on the product’s largest example'
     expect(view.chainEnds.find((e) => e.link === 'requirement')?.count).toBe(54);
     expect(view.chainEnds.find((e) => e.link === 'target')?.count).toBe(1);
     expect(view.chainCoverage.counted).toBe(3);
-    expect(view.requirementNote).toContain('30 of 58');
+    // 31 since 3.9.1: one more routine holds a derived rule.
+    expect(view.requirementNote).toContain('31 of 58');
     expect(view.requirementNote).toContain('neighbourhood, not a cause');
 
     // C 22, B 2, Unknown 1 — measured 23.09.2026; D 1 since 10.10.2026, the

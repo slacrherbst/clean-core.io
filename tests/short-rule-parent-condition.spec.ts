@@ -12,6 +12,7 @@ import { buildProcessDocument } from '../lib/process-document-build';
 import { buildProcessDocumentation } from '../lib/process-documentation-build';
 import { processDocumentationToMarkdown } from '../lib/process-documentation';
 import { since390 } from './helpers/reads-390';
+import { since391 } from './helpers/reads-391';
 
 /**
  * Roadmap 3.0.18 item 13 (QM-06, FI-F11; QM and FI reviews of 18.10.2026): a
@@ -120,7 +121,7 @@ ENDFORM.
     const md = processDocumentationToMarkdown(buildProcessDocumentation({ source: NESTED, map }));
     const rules = md.slice(md.indexOf('### Rules as the code states them'), md.indexOf('<a id="exceptions"></a>'));
     expect(rules).toContain(since390('Only when the value "first" is F (L6): if the score is at least 80', 'Only when the field lv_first is F (L6): if the field lv_score is at least 80'));
-    expect(rules).toContain(since390('Only when an unexplained value is at least 2 (L15): if the value "final" is set', 'Only when the field lv_reviewers is at least 2 (L15): if the field p_final is set'));
+    expect(rules).toContain(since390(`Only when ${since391('the value "reviewers"', 'an unexplained value')} is at least 2 (L15): if the value "final" is set`, 'Only when the field lv_reviewers is at least 2 (L15): if the field p_final is set'));
     expect(rules).not.toMatch(/^- If the (?:field lv_)?score/m);
 
     // The functional requirement and the process document's rule rows carry it too.

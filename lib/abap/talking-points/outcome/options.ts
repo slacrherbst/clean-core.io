@@ -20,7 +20,11 @@ export function realRun(p: Program): Map<string, string> {
   return out;
 }
 
-const wordsOf = (name: string) => name.split('_').slice(name.includes('_') ? 1 : 0);
+/** The words of a name without its prefix (`P_TEST`); a first word that says "test" or "live" itself is none (`TEST_RUN`). */
+const wordsOf = (name: string) => {
+  const words = name.split('_');
+  return words.length === 1 || TEST.has(words[0]) || LIVE.has(words[0]) ? words : words.slice(1);
+};
 
 export function options(p: Program): Option[] {
   const out: Option[] = [];

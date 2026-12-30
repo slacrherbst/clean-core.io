@@ -59,7 +59,8 @@ test.describe('ATC results', () => {
     const error = (message: string) => `<error line="3" severity="error" message="${message}"/>`;
     const read = parseAtcXmlText(file(`<!-- ${error('old')} --><![CDATA[${error('quoted')}]]>${error('real')}`));
     expect(read.findings.map((f) => f.message)).toEqual(['real']);
-    expect(parseAtcXmlText(file(`${error('real')}<!-- ${error('open')}`)).findings).toHaveLength(1);
+    // One that never ends hides findings: the file is refused, not read in part.
+    expect(() => parseAtcXmlText(file(`${error('real')}<!-- ${error('open')}`))).toThrow(/never closed/);
   });
 
   test('a malformed escape in an address does not refuse the file, and the include stays the include', () => {

@@ -141,7 +141,8 @@ test.describe('a signed run is an analysis of ABAP', () => {
         uploadedFileName: 'z.abap',
       },
     });
-    expect(res.status(), await res.text()).toBe(403);
+    // 3.9.1: a project of somebody else answers like one that does not exist.
+    expect(res.status(), await res.text()).toBe(404);
     const after = await read(`projects/${PROJECT_ID}`);
     expect(after?.legacyCode, 'a stranger\'s source was overwritten').toBe(before?.legacyCode);
     expect(after?.activeRunId, 'a stranger\'s active run was replaced').toBe(before?.activeRunId);

@@ -43,7 +43,7 @@ export function inShortSentencesOf(source: string, engineVersion: string): Aroun
     const { skeleton } = readProcess(source);
     const story = processStory(skeleton, source, null, engineVersion);
     const labels = plainLabels(skeleton, source, { engineVersion });
-    const lead = whatItDoesLead({ story, skeleton, labelOf: (id) => labels.nodes.get(id) ?? '', facts });
+    const lead = whatItDoesLead({ story, skeleton, labelOf: (id) => labels.shared?.(id) ?? labels.nodes.get(id) ?? '', facts });
     // `null`: no model's proposal is ever taken here.
     return doesOf(lines, null, lead)
       .sentences.map((s) => ({ text: s.text.replace(/\s+/g, ' ').trim(), anchor: s.anchor }))

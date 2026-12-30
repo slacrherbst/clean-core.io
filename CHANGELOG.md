@@ -5,6 +5,37 @@ All notable changes to the Clean-Core.io platform are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [v3.9.1] — 2026-12-30
+
+What the engine reads became more complete, and the pages name it more clearly. New runs only: a signed run of an earlier engine keeps its findings, score, rules, route and contract.
+
+### Added
+
+- The IT view tells effort, risk and coverage apart: what a change costs, what can go wrong at run time, and what the engine could not assess, each with its lines.
+- Every finding list, on the page and in the exports, says whether a run reaches the line.
+- A delivery package that still lacks its connection to the SAP system calls itself a rebuild draft.
+- The engine recognises points worth a conversation, for example a rollback that also takes back records that were fine, or a step that never runs. Each has its proof in the code. The pages show them with v3.9.3.
+
+### Changed — more rules, one rule for one condition
+
+- The rule register reads value ranges filled in the program, every filter of a read, default values a branch gives, and marks a read collects by. On programs the engine had not seen, it finds 90 of 100 expected rules; it was 86.
+- One condition is one rule, whatever words the code uses for it. Rules kept their numbers wherever the condition stayed the same.
+
+### Changed — clearer names in the process
+
+- Steps of one program carry different names: 96 of 100 are unique on unseen programs; it was 72.
+- The business glossary grew to 1,833 terms in English, with their sources named, and is also used for German programs.
+- The map draws grading routines and reads of a single record.
+
+### Fixed
+
+- Commits, update tasks, parallel tasks, callbacks, macros and native SQL are read in more of the forms ABAP allows.
+- An output printed after a loop is no longer described as printed for every hit.
+- Imports take over what the file holds, and say what they leave out.
+- The offline verifier of the audit pack says what it checked.
+- Management counts serious findings the way the IT view does.
+- The assistant loads after the page stands, so pages open faster.
+
 ## [v3.9.0] — 2026-12-30
 
 Engine 5: every ABAP statement has an answer, the rule register holds the conditions that decide, and tests, transformation and delivery package follow it. New runs only — a signed run of an earlier engine keeps its findings, score, rules, route and contract.
