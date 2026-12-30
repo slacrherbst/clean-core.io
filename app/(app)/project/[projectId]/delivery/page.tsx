@@ -509,7 +509,7 @@ export default function DeliveryPage() {
       // The model's raw line references are held against the engine's anchors of the source (3.0.12).
       if (project.analysis) docs.file("business-analysis.md", formatAnalysisToMarkdown(project.analysis, { code: project.legacyCode }));
       // 3.0.18 item 13 (QM-07, FI-F02): the design names the objects this package delivers, read from its files.
-      if (project.solutionDesign) docs.file("solution-design.md", formatDesignToMarkdown(project.solutionDesign, { code: project.legacyCode, packageFiles: source.kind === 'package' ? source.files.map((f) => f.path) : null }));
+      if (project.solutionDesign) docs.file("solution-design.md", formatDesignToMarkdown(project.solutionDesign, { code: project.legacyCode, packageFiles: source.kind === 'package' ? source.files.map((f) => f.path) : null, engineVersion: engineVersionOfProject(project) }));
       if (project.documentation) docs.file(DOCUMENTATION_FILE, formatDocumentationToMarkdown(project.documentation, { code: project.legacyCode }));
       // 3.0.21 (T08): each element the SOP model wrote is marked where it stands, with the layer's recorded model.
       if (project.businessDocumentation) {

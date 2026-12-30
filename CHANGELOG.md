@@ -15,6 +15,10 @@ Engine 6. It finds more of the problems and rules a program holds, says why a de
 - **More points worth a conversation**, each with its proof in the code: 48 of 100 expected ones, 30 in v3.9.1. The pages show them with v3.9.3.
 - The delivery package opens with a first page: what is done, what is open, and what is for you to test or decide. The answer on SAP standard stands below it.
 
+### Fixed
+
+- The solution design no longer describes a business object with its own table for a program whose only write no run reaches. It names the objects the package delivers.
+
 ### Changed — what the engine reads
 
 - A finding marks the whole statement, also where it runs over several lines. 91 of 100 expected problem fields carry a finding; it was 85.

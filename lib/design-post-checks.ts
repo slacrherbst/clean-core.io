@@ -44,6 +44,9 @@ import { programArchitecture } from './transformation/architecture';
 import { abapDeliveryOf } from './transformation/abap-delivery';
 import { accessPointsOf } from './transformation/access-layer';
 import { readExternalEffects, unreachedRanges, writesBesideTheCallGraph } from './transformation/external-effects';
+import { calledFromOutsideOf } from './transformation/routine-scope';
+import { reachedEffects } from './transformation/unit-plan';
+import { APP_VERSION } from './version';
 import { programNameOf } from './abap/callback-registrations';
 import { readStatements } from './abap/statement-reader';
 import { readBlocks } from './abap/block-structure';
@@ -209,18 +212,25 @@ export function rapDeliveredFromFiles(paths: readonly string[]): RapDelivered {
   return { variant: rapVariantOfObjects(objects), objects, basis: 'package' };
 }
 
-/** The objects the RAP scaffold writes for this source, or null when there is no readable source. */
-export function rapDeliveredFromSource(code: string | null | undefined): RapDelivered | null {
+/**
+ * The objects the RAP scaffold writes for this source, or null when there is no readable source. `engineVersion`: the
+ * engine of the project's run; from 3.9.0 the scaffold leaves out what no run reaches, and so does this list.
+ */
+export function rapDeliveredFromSource(code: string | null | undefined, engineVersion: string | null = APP_VERSION): RapDelivered | null {
   if (typeof code !== 'string' || !code.trim()) return null;
   try {
     const text = code.replace(/\r\n?/g, '\n');
-    const statements = readStatements(text);
-    const graph = readCallGraphFrom(statements, readBlocks(statements));
+    const read = readStatements(text);
+    const blocks = readBlocks(read);
+    const { statements, graph } = reachedEffects(text, read, blocks, engineVersion);
     const contract = readOriginalContract(text);
     const n = rapDesignNames(programNameOf(statements));
     // Scaffold version 26: the scaffold decides both from the original's external effects, so the design reads the same view.
-    const effects = readExternalEffects({ statements, graph, source: text }, { notCarried: unreachedRanges(graph), program: programNameOf(statements) });
-    const variant: RapVariant = programArchitecture({ graph, source: text, statements }) === 'writing' || writesBesideTheCallGraph(effects) ? 'managed-bo' : 'custom-entity';
+    // A FORM another program calls is carried although nothing here performs it.
+    const outside = new Set(calledFromOutsideOf({ statements, blocks, graph }));
+    const notCarried = unreachedRanges({ ...graph, unreachable: graph.unreachable.filter((n) => !outside.has(n)) });
+    const effects = readExternalEffects({ statements, graph, source: text }, { notCarried, program: programNameOf(statements) });
+    const variant: RapVariant = programArchitecture({ graph, source: text, statements, engineVersion }) === 'writing' || writesBesideTheCallGraph(effects) ? 'managed-bo' : 'custom-entity';
     const delivery = abapDeliveryOf({ statements, graph, contract });
     const withJob = delivery.kind !== 'ui-service';
     const withService = delivery.kind !== 'application-job';
@@ -669,8 +679,8 @@ export interface DesignPostCheck<T> {
   prePosting: PrePostingCheck | null;
 }
 
-/** The checks of this module on one parsed design, in the order they apply. */
-export function postCheckDesign<T>(design: T, code?: string | null, packageFiles?: readonly string[] | null): DesignPostCheck<T> {
+/** The checks of this module on one parsed design, in the order they apply. `engineVersion`: the engine of the project's run. */
+export function postCheckDesign<T>(design: T, code?: string | null, packageFiles?: readonly string[] | null, engineVersion: string | null = APP_VERSION): DesignPostCheck<T> {
   const route = designRouteOf(design);
   const program = programOfSource(code);
   const twoCutoffs = readsAtTwoCutoffs(code);
@@ -681,7 +691,7 @@ export function postCheckDesign<T>(design: T, code?: string | null, packageFiles
   const remnants = rapTemplateRemnants(mvcc.design);
   // 3.0.18 item 13: the package's own file list when there is one, else what the scaffold writes for this source.
   const fromFiles = packageFiles && packageFiles.length ? rapDeliveredFromFiles(packageFiles) : null;
-  const delivered = fromFiles && fromFiles.objects.length ? fromFiles : rapDeliveredFromSource(code);
+  const delivered = fromFiles && fromFiles.objects.length ? fromFiles : rapDeliveredFromSource(code, engineVersion);
   // Without a source the scaffold's names cannot be derived: the model's stay, and the export says so.
   const aligned = program ? alignRapDesignNames(mvcc.design, program, delivered) : { design: mvcc.design, renamed: [], beyond: [] };
   const refusal = delivered?.variant === 'custom-entity' ? refuseCustomEntityDcl(aligned.design) : { design: aligned.design, refused: [] };
