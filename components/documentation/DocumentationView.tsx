@@ -6,6 +6,7 @@ import Link from 'next/link';
 import { ArrowRight, BookOpen, Check, CircleDashed, Download, FileDown, FileText, Hash, ListChecks, ScanLine, UserRound, Workflow } from 'lucide-react';
 import FamilyChip from '@/components/family/FamilyChip';
 import {
+  ActionNote,
   Appendix,
   Chapter,
   Closing,
@@ -136,7 +137,6 @@ function formats(p: DocumentationViewProps): FormatItem[] {
         ),
         note: (
           <>
-            {k === 'bpmn' ? x.bpmnNote : null}
             {x.note}
           </>
         ),
@@ -394,6 +394,8 @@ export default function DocumentationView(p: DocumentationViewProps) {
           {items.length ? (
             <div data-documentation-exports="">
               <FormatPicker label="Format" items={items} />
+              {/* Said for every reader, whichever format is picked (UX-029). */}
+              {p.exports.bpmnNote ? <ActionNote>{p.exports.bpmnNote}</ActionNote> : null}
             </div>
           ) : (
             <Honest title="No file yet" text="The files are made from the code the last analysis signed, and this project has none." />

@@ -118,8 +118,8 @@ export interface TransformationObjectPageProps {
   checkDetails?: React.ReactNode;
   /** What the stored package was built on, drawn by the page. */
   builtOn?: React.ReactNode;
-  /** Which way the code goes, in the track's words, and the contract it follows. */
-  about?: React.ReactNode;
+  /** What the draft is a conversion of, and the contract it follows: at the foot of the page, never folded. */
+  about?: readonly React.ReactNode[];
   /** The Transformation phase as the tool bar reads it (`workflowSteps`): the first station ticks only when it is done. */
   codePhase?: { state: string; badge: string; detail: string } | null;
   /** The closing card. */
@@ -691,7 +691,6 @@ export default function TransformationObjectPage(p: TransformationObjectPageProp
             )}
           </Fold>
           <Fold id="tf-made" title="How the draft was made, and writing it again" data-generate-again="">
-            {p.about}
             {p.builtOn}
             {p.again ?? (state === 'none' || state === 'demo' ? <p>Nothing is written yet, so there is nothing to write again.</p> : null)}
           </Fold>
@@ -706,7 +705,7 @@ export default function TransformationObjectPage(p: TransformationObjectPageProp
       </Section>
 
       <Closing title={p.closing.title} text={p.closing.text} actions={p.closing.actions} />
-      <FootNotes items={[generated ? 'Draft code. Not activated, not tested, not approved.' : 'Nothing is written, activated or tested yet.', 'Every check here reads the text of the code; none of them runs it.']} />
+      <FootNotes items={[...(p.about ?? []), generated ? 'Draft code. Not activated, not tested, not approved.' : 'Nothing is written, activated or tested yet.', 'Every check here reads the text of the code; none of them runs it.']} />
       <CodeDrawer content={drawer} onClose={() => setDrawer(null)} />
     </div>
   );
