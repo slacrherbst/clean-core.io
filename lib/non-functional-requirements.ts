@@ -7,6 +7,7 @@ import { engineReads352FixesApply } from '@/lib/abap/engine-reads-352-fixes-gate
 import { APP_VERSION } from '@/lib/version';
 import type { TableDependencyReport } from '@/lib/abap/table-dependencies';
 import { engineReads390Apply } from '@/lib/abap/engine-reads-390-gate';
+import { engineReads391Apply } from '@/lib/abap/engine-reads-391-gate';
 import { sourceForEngine } from '@/lib/abap/input-hygiene';
 import { readReachability, type Unreached } from '@/lib/abap/reachability';
 import { callsOfRun, tablesOfRun } from '@/lib/abap/run-reading';
@@ -294,6 +295,7 @@ interface Ctx {
   unreachable: Set<string>;
   /** From engine 3.9.0: why no run reaches a line (`reachability.ts`); null before. */
   unreachedAt: ((line: number) => Unreached | null) | null;
+  reads391: boolean;
   tables: TableDependencyReport;
   constants: Map<string, string>;
   messageClass: string | null;
@@ -838,7 +840,7 @@ function errors(ctx: Ctx, out: Out, claimed: Claimed, messages: MessageUse[]): v
   }
   // Commit and rollback.
   // The release's own engine reads the unit of work (3.5.2 gate: `IN PROGRAM` outside literals).
-  const luw = readLuwStates(ctx.facts, { reads352Fixes: engineReads352FixesApply(APP_VERSION) });
+  const luw = readLuwStates(ctx.facts, { reads352Fixes: engineReads352FixesApply(APP_VERSION), reads391: ctx.reads391 });
   const events = luw.events.filter((e) => reached(ctx, e.lineStart, 'errors', e.token));
   const paired = new Set<number>();
   for (const commit of events.filter((e) => e.kind === 'commit')) {
@@ -1365,6 +1367,7 @@ export function buildNfrSet(input: { source: string; /** The engine of the signe
     statements: facts.statements,
     unreachable: new Set(facts.calls.unreachable.map((n) => n.toUpperCase())),
     unreachedAt: reads390 ? readReachability(sourceForEngine(source, engineVersion)).at : null,
+    reads391: engineReads391Apply(engineVersion),
     tables: tablesOfRun(source, engineVersion, { unreachedToo: true }),
     constants: readConstants(facts.statements),
     messageClass: report ? /\bMESSAGE-ID\s+([\w/]+)/i.exec(report.text)?.[1]?.toUpperCase() ?? null : null,
