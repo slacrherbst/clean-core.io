@@ -141,21 +141,22 @@ export function fillGuardLines(track: 'node' | 'rap'): string[] {
  */
 export function fillRapLines(): string[] {
   return [
-    '- "types" of a unit is the logic class around the body, engine-written and fixed: its types, constants, attributes, the methods you may call with their exact signatures, its guards and the SAP access methods. Use only those names; declare your own locals (DATA, inline DATA( ), FIELD-SYMBOLS).',
-    '- The original\'s globals and selection inputs are attributes under their original names (gt_claims, gv_status, p_org, s_show): read and write them as the original does. There is no is_sel, cs_st, ty_selection or ty_state.',
+    '- "types" of a unit is the logic class around the body, engine-written: its types, constants, attributes, the methods you may call with their exact signatures, its guards and the SAP access methods. Use only those; declare your own locals (DATA, DATA( ), FIELD-SYMBOLS).',
+    '- The original\'s globals and selection inputs are attributes under their original names (gt_claims, gv_status, p_org, s_show): used as there. There is no is_sel, cs_st, ty_selection or ty_state.',
     '- A PERFORM of the original is a call of its method with the signature shown: check_stamp( EXPORTING iv_stamp = p_eff CHANGING cv_code = lv_code ). A routine that is not listed was folded into this unit: write its lines in place. Where the original runs demo-data routines, call load_input( ) once if the class lists it, else leave them out.',
     '- ABAP Cloud has no WRITE, ULINE, SKIP, NEW-LINE, NEW-PAGE, FORMAT, MESSAGE, DESCRIBE, FORM, PERFORM, CALL FUNCTION, CALL SCREEN, SUBMIT, TABLES, OCCURS, header lines or SELECT on an SAP table: never write them.',
-    '- MESSAGE … TYPE \'E\', \'A\' or \'X\' becomes the RAISE EXCEPTION NEW … refusal the class names (guard and the original\'s text); MESSAGE … TYPE \'I\', \'S\' or \'W\' becomes APPEND <text> TO mt_messages; MESSAGE … INTO stays; a list (WRITE, ULINE) is left out — its data is in the attributes the run returns; DESCRIBE TABLE t LINES n becomes n = lines( t ).',
+    '- MESSAGE … TYPE \'E\', \'A\' or \'X\' becomes the RAISE EXCEPTION NEW … refusal the class names (guard and the original\'s text); MESSAGE … TYPE \'I\', \'S\' or \'W\' becomes APPEND <text> TO mt_messages; MESSAGE … INTO stays; a list (WRITE, ULINE) is left out: the run returns its data; DESCRIBE TABLE t LINES n becomes n = lines( t ).',
     // Owner decision 14.10.2026: the parser errors of three real acceptance runs (14.10.2026) — "mo_access" (a call with
     // its parameter groups out of order, commas, or a tail after the parenthesis) and "lv_buffer" (WRITE … TO's
     // additions left behind an assignment) — each measured with abaplint against ABAP Cloud.
     '- WRITE x TO y becomes y = |{ x }|, its options inside the braces: |{ x DECIMALS = 2 }|, |{ x CURRENCY = lv_waers }|, |{ x DATE = USER }| — never an addition after an assignment.',
-    '- SAP is reached only through mo_access-><method>( … ) with the parameters "types" lists; never call SAP directly and never an access method that is not listed.',
+    '- SAP is reached only through mo_access-><method>( … ) with the parameters "types" lists; never SAP directly, never an unlisted method.',
     '- A method call is one statement: parameter groups in the order EXPORTING, IMPORTING, CHANGING, RECEIVING, no commas, and nothing after its ")" but "." — mo_access->read_x( EXPORTING iv_key = lv_key IMPORTING es_row = ls_row ). (no INTO, WHERE or TO behind it).',
     // Acceptance run 4 (14.10.2026): written ones too, through write_<table>; data typed by one keeps its type.
     '- A customer table (Z…, Y…) the original reads is not in this package: read it through its access method, write it through mo_access->write_zmm_x( is_row = ls_x ) or ( it_rows = lt_x ); never SQL on it.',
     // Scaffold version 28: one method per statement, its condition's values are the parameters.
-    '- A read method takes the values of its WHERE (checklist).',
+    // Scaffold version 29: a body is compared with its ABAP (`fill-coverage.ts`).
+    '- A read method takes the values of its WHERE. No calculation, decision, ASSERT, call or message is left out: do or mark it " @cc-decision L120 <question>.',
     '- Numbers keep the types the class declares (packed with its DECIMALS, i, n, d): compute and compare them as the original does, never through text and never TYPE f.',
   ];
 }

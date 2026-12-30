@@ -73,7 +73,7 @@ import { pathToFileURL } from 'node:url';
 import { GoogleGenAI } from '@google/genai';
 import JSZip from 'jszip';
 
-import { prepareEngineLed, preflightFactsOf, guardBodyOf, normalizeBodyOf, repairBodyOf, candidateFiles, assembleEngineLed, type CheckSummary, type EngineLedPrepared } from '../../lib/transformation/engine-led';
+import { prepareEngineLed, preflightFactsOf, guardBodyOf, normalizeBodyOf, repairBodyOf, candidateFiles, assembleEngineLed, originalCheckOf, type CheckSummary, type EngineLedPrepared } from '../../lib/transformation/engine-led';
 import { runGeneration, type CheckKind, type FillModel, type GenerationRunResult, type Verify } from '../../lib/transformation/orchestrator';
 import { createRunnerVerifier, abapScaffoldCheck, nodeScaffoldCheck, markerSpans, unitAt, type TypeCheckAnswer, type VerifyRunAnswer } from '../../lib/transformation/verify';
 import { packageFormatsHook } from '../../lib/transformation/abapgit-check';
@@ -980,6 +980,7 @@ export async function runOne(p: ProgramEntry, track: Track, run: number, source:
       lint: (candidate) => generatedCodeLints(candidate, { decimalFields: packedDecimalFields(source) }).map((f) => ({ path: f.file, line: f.line, message: `${f.severity} ${f.message}` })),
       runOnRunner,
       formats: prepared.scaffold.track === 'rap' ? packageFormatsHook(affSchemaSource) : undefined,
+      original: originalCheckOf(prepared),
     }),
     rec.loop,
     lastRound,

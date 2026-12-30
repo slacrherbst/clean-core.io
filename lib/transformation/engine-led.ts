@@ -29,13 +29,14 @@ import type { AgainstDecision } from './decision-header';
 import { checkSapReferences, sapIdStateWord } from '../sap-reference-check';
 import { sliceFor } from './abap-slice';
 import { stateMergedEffects } from './unit-checklist';
+import { compareWithOriginal } from './fill-coverage';
 import { fillGuardsOf, planUnits, readEngineFacts, type PlanInput } from './unit-plan';
 import { engineVersionOfProject, type ProjectEngineStamp } from '../run-engine-version';
 import { camelName } from './naming';
 import { nodeStopFlagNote } from './part-exit';
 import { parameterShapes, regionSignature, typeDeclarations, typesText, type TypeDeclaration } from './type-shapes';
 import { traceJson, traceMarkdown, withTrace } from './trace';
-import { checkSummaryOf, type AbapActivation, type NodeTypeCheck } from './check-words';
+import { checkSummaryOf, leavesWorkOpen, ORIGINAL_FAILURE, type AbapActivation, type NodeTypeCheck } from './check-words';
 import {
   PlanRefusal,
   type BodyGuardContext,
@@ -393,6 +394,12 @@ export function normalizeBodyOf(prep: Pick<EngineLedPrepared, 'fillUnits' | 'sca
   };
 }
 
+/** The verifier's `original` (3.9.3): each written body against the ABAP it stands for; undefined on the Node route. */
+export function originalCheckOf(prep: Pick<EngineLedPrepared, 'scaffold'>): ((bodies: ReadonlyMap<string, string>) => ReturnType<typeof compareWithOriginal>) | undefined {
+  const regions = prep.scaffold.track === 'rap' ? prep.scaffold.rap?.regions : undefined;
+  return regions ? (bodies) => compareWithOriginal(regions, bodies) : undefined;
+}
+
 /** The candidate package with these bodies (by region) spliced in — what the checks read. */
 export function candidateFiles(prep: Pick<EngineLedPrepared, 'scaffold'>, bodies: ReadonlyMap<string, string>): ScaffoldFile[] {
   const result = spliceBodies(prep.scaffold, [...bodies].map(([regionId, body]) => ({ regionId, body })), () => null);
@@ -408,7 +415,7 @@ export function candidateFiles(prep: Pick<EngineLedPrepared, 'scaffold'>, bodies
  * a check of the written functions (`lib/transformation/check-words.ts`).
  */
 export interface CheckSummary {
-  kind: 'guards' | 'lint' | 'cases' | 'probes' | 'formats' | 'abap' | 'types';
+  kind: 'guards' | 'lint' | 'cases' | 'probes' | 'formats' | 'abap' | 'types' | 'original';
   total: number;
   failed: number;
   passed?: number;
@@ -422,8 +429,8 @@ export interface CheckSummary {
 /** What the server writes into the binding of an engine-led generation (§12.2), and STATUS.md reads. */
 export interface EngineLedSummary {
   /**
-   * `complete`: every function written; `partial`: at least one left as a stub (Q4). Failing checks are findings
-   * either way — except, on the ABAP route since 3.0.13, abaplint's parser and syntax errors: with one left after
+   * `complete`: every function written; `partial`: at least one left as a stub (Q4), and since 3.9.3 one left empty
+   * or missing a line of its ABAP (`leavesWorkOpen`). Other failing checks are findings either way — except, on the ABAP route since 3.0.13, abaplint's parser and syntax errors: with one left after
    * the last round the package is `not-activatable` (the server checks again when it stores, `withAbaplint`).
    */
   status: GenerationStatus;
@@ -602,8 +609,12 @@ export function assembleEngineLed(
       if (t.filledBy !== 'engine') t.filledBy = u.filledBy === 'not-filled' ? 'model' : u.filledBy;
       statusOf.set(t.unitId, u.failures.length > 0 ? 'failing' : 'written');
       if (u.failures.length > 0) {
-        failing.push({ unitId: t.unitId, title: title(t.unitId), failure: u.failures[0] });
-        t.note = `checks still failing: ${u.failures[0]}`;
+        // What the body leaves out of its ABAP is said first: it is why the unit is not done.
+        const left = u.failures.find((f) => f.startsWith(ORIGINAL_FAILURE));
+        const other = u.failures.find((f) => f !== left);
+        const failure = left ? `${left}${other ? ` | ${other}` : ''}` : u.failures[0];
+        failing.push({ unitId: t.unitId, title: title(t.unitId), failure });
+        t.note = `checks still failing: ${failure}`;
       }
     }
     // A mechanical repair of the engine on an accepted body (a missing final period) is said, never hidden.
@@ -619,7 +630,7 @@ export function assembleEngineLed(
       ? 'not-activatable'
       : node && options.typeCheck && !options.typeCheck.runnable
         ? 'not-runnable'
-        : notWritten.length > 0
+        : leavesWorkOpen({ notWritten, empty, failing })
           ? 'partial'
           : node && unverified.length > 0
             ? 'not-verified'
@@ -641,7 +652,7 @@ export function assembleEngineLed(
     if (named.length > 0) t.note = [t.note, `SAP identifiers to check: ${named.map((x) => `${x.id} (${x.state}${x.sapName ? `; SAP: ${x.sapName}` : ''})`).join(', ')}`].filter(Boolean).join('; ');
   }
   const summary: EngineLedSummary = {
-    // Partial is a function left as a stub (owner, Q4); a check that still fails on a written body is a finding.
+    // Partial is a function left as a stub (owner, Q4), empty or without a line of its ABAP; another check that still fails on a written body is a finding.
     status,
     ...(node && unverified.length > 0 ? { unverified } : {}),
     ...(sapIds.length > 0 ? { sapIds: sapIds.slice(0, 40) } : {}),

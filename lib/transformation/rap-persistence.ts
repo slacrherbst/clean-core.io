@@ -118,6 +118,8 @@ export function tableFieldOfPhrase(rawName: string, phrase: string, contract: Pi
   if ((m = /^TYPE\s+n(?:\s+LENGTH\s+(\d+))?$/i.exec(p))) return { name, builtin: 'NUMC', length: Math.min(Number(m[1] ?? 1), 255) };
   if ((m = /^TYPE\s+c(?:\s+LENGTH\s+(\d+))?$/i.exec(p))) return { name, builtin: 'CHAR', length: Math.min(Number(m[1] ?? 1), 1333) };
   if ((m = /^TYPE\s+p(?:\s+LENGTH\s+(\d+))?(?:\s+DECIMALS\s+(\d+))?$/i.exec(p))) return { name, builtin: 'DEC', length: 2 * Number(m[1] ?? 8) - 1, decimals: Number(m[2] ?? 0) };
+  // A number whose places the code does not say (field-types.ts): the widest packed column, not text.
+  if (/^TYPE\s+decfloat34$/i.test(p)) return { name, builtin: 'DEC', length: 31, decimals: 9 };
   if (/^TYPE\s+(?:any|data|simple|numeric|xsequence|x|xstring|f|decfloat\d*|utclong)\b/i.test(p)) return null;
   const element = simpleTypeName(p);
   if (!element) return null;

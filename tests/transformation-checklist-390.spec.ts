@@ -391,7 +391,7 @@ START-OF-SELECTION.
   });
 
   test('the scaffold says its version', () => {
-    expect(SCAFFOLD_VERSION).toBe(28);
-    expect(prepared(LEFT_OUT).scaffold.version).toBe(28);
+    expect(SCAFFOLD_VERSION).toBe(29);
+    expect(prepared(LEFT_OUT).scaffold.version).toBe(29);
   });
 });

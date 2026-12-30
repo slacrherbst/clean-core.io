@@ -76,6 +76,7 @@ function nounOf(kind: string, scope: CheckScopeWord | undefined): { one: string;
   if (kind === 'abaplint') return { one: 'ABAP file', many: 'ABAP files', of: "checked again by Clean-Core.io's server before saving, abaplint for parser and syntax errors (shipped config)" };
   if (kind === 'abap') return { one: 'ABAP file', many: 'ABAP files', of: 'checked by abaplint for parser and syntax errors (shipped config)' };
   if (kind === 'formats') return { one: 'object file', many: 'object files', of: "against SAP's ABAP file formats (AFF schemas) and abapGit's serializer format" };
+  if (kind === 'original') return { one: 'written function', many: 'written functions', of: 'compared with their ABAP lines (calculations, decisions, calls, messages; not their meaning)' };
   if (kind === 'types') return { one: 'TypeScript file', many: 'TypeScript files', of: "type-checked with the package's tsconfig.json (tsc --noEmit)" };
   if (kind === 'tsc') return { one: 'TypeScript file', many: 'TypeScript files', of: "type-checked by Clean-Core.io's server before saving (the package's tsconfig.json)" };
   return { one: kind, many: kind, of: '' };
@@ -123,7 +124,7 @@ export function checkStateOf(checks: readonly CheckLike[]): 'met' | 'warning' | 
 
 /** The order the phrases of one kind are said in: the written functions first, then the engine's own code. */
 export function orderedChecks<T extends CheckLike>(checks: readonly T[]): T[] {
-  const rank = (c: CheckLike) => ['guards', 'lint', 'types', 'tsc', 'abap', 'abaplint', 'cases', 'probes', 'formats'].indexOf(c.kind) * 3 + (c.scope === 'fills' ? 0 : c.scope === 'engine-code' ? 1 : 2);
+  const rank = (c: CheckLike) => ['guards', 'original', 'lint', 'types', 'tsc', 'abap', 'abaplint', 'cases', 'probes', 'formats'].indexOf(c.kind) * 3 + (c.scope === 'fills' ? 0 : c.scope === 'engine-code' ? 1 : 2);
   return [...checks].sort((a, b) => rank(a) - rank(b));
 }
 
@@ -452,6 +453,15 @@ export function notVerifiedPhrase(reasons: readonly string[]): string {
   return `generated — not verified: ${shown.join('; ')}${reasons.length > shown.length ? `; and ${reasons.length - shown.length} more` : ''}`;
 }
 
+/** How a failure of the comparison with the original starts, in every record. */
+export const ORIGINAL_FAILURE = 'original:';
+
+/** Whether a function is a stub, empty, or written without a line of its ABAP: such a generation is never complete. */
+export function leavesWorkOpen(e: { notWritten?: unknown; empty?: unknown; failing?: unknown }): boolean {
+  const some = (x: unknown): x is unknown[] => Array.isArray(x) && x.length > 0;
+  return some(e.notWritten) || some(e.empty) || (Array.isArray(e.failing) && e.failing.some((f) => String((f as { failure?: unknown } | null)?.failure ?? '').startsWith(ORIGINAL_FAILURE)));
+}
+
 /**
  * The engine-led record of a Node package with the server's type check in place of anything the page sent
  * under `tsc` (3.0.13): the page cannot report this check for itself. With the check, the status is the
@@ -473,7 +483,7 @@ export function withTypeCheck<
     notRun: [...engine.notRun.filter((n) => n.kind !== 'tsc'), ...(t ? [] : [{ kind: 'tsc', reason: (notRunReason ?? 'The type check did not run on the server.').slice(0, 500) }])],
   };
   if (typeof engine.status !== 'string') return out;
-  const stubs = Array.isArray(engine.notWritten) && engine.notWritten.length > 0;
+  const stubs = leavesWorkOpen(engine);
   if (t && !t.runnable) out.status = 'not-runnable';
   else if (engine.status === 'not-runnable') {
     // The page saw errors the server does not: the status is the functions' and the runs' again.

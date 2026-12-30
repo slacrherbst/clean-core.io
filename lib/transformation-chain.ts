@@ -816,9 +816,9 @@ export function pendingEngineChecks(): GenerationCheck[] {
  */
 export function setCheck(checks: GenerationCheck[], key: string, state: GenerationCheckState, result?: string): GenerationCheck[] {
   // The type check of a Node candidate (3.0.13) the same way: an ABAP candidate has none.
-  if ((key === 'abap' || key === 'types') && !checks.some((c) => c.key === key)) {
+  if ((key === 'abap' || key === 'types' || key === 'original') && !checks.some((c) => c.key === key)) {
     const at = checks.findIndex((c) => c.key === 'lint') + 1;
-    const row: GenerationCheck = { key, label: M[key === 'abap' ? 'transformation.check.abap' : 'transformation.check.types'], state: 'pending' };
+    const row: GenerationCheck = { key, label: M[key === 'abap' ? 'transformation.check.abap' : key === 'types' ? 'transformation.check.types' : 'transformation.check.original'], state: 'pending' };
     checks = at > 0 ? [...checks.slice(0, at), row, ...checks.slice(at)] : [...checks, row];
   }
   return checks.map((c) => (c.key === key ? { ...c, state, ...(result !== undefined ? { result } : {}) } : c));
