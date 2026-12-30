@@ -61,7 +61,7 @@ const RUN_ID = unique('a11y-run');
 
 async function signIn(page: Page): Promise<void> {
   await page.goto('/');
-  await page.click('[data-header-sign-in]');
+  await page.locator('[data-header-sign-in]:visible, [data-header-start]:visible').first().click();
   await page.waitForSelector('input[type="email"]');
   await page.fill('input[type="email"]', ADMIN);
   await page.fill('input[type="password"]', PASSWORD);

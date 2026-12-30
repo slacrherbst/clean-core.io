@@ -158,7 +158,7 @@ test.describe('Clean-Core.io End-to-End Pipeline & Safe Examples Verification', 
     await expect(page).toHaveTitle(/Clean[- ]Core/i);
 
     // Open Sign-In Modal
-    await page.click('[data-header-sign-in]');
+    await page.locator('[data-header-sign-in]:visible, [data-header-start]:visible').first().click();
     await page.waitForSelector('input[type="email"]');
 
     // Fill Credentials

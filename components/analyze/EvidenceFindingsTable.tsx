@@ -448,7 +448,8 @@ export default function EvidenceFindingsTable({
           ) : null}
 
           <ObjectSection
-            id="analyze-kinds"
+            // On the IT view the fold around the list carries the address (`ANALYZE_IT_IDS.kinds`): one id, one place.
+            id={layout === 'list' ? 'analyze-kinds-list' : 'analyze-kinds'}
             fold={phone ? { open: kindsOpen, onToggle: () => setKindsOpen((v) => !v) } : undefined}
             title={
               <>
