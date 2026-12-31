@@ -291,6 +291,7 @@ function Management({ data }: { data: DemoAnalyzeData }) {
       standard={m.standard}
       cost={m.cost}
       options={m.options}
+      weighs={m.weighs}
       decision={{ decided: false, answer: null, who: null }}
       consequences={m.consequences}
       risks={m.risks}

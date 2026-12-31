@@ -280,7 +280,8 @@ test.describe('the demo is operable, and its state never leaves the browser', ()
     const view = page.locator('[data-analyze-management="ready"][data-demo-ready="true"] [data-analyze-management-view]');
     await expect(view).toBeVisible({ timeout: 60000 });
     await expect(view.locator('h1')).toHaveText('Keep it, rebuild it, or let SAP standard do it?');
-    await expect(view).toContainText('The evidence points to Rebuild. An indication, not a decision.');
+    // Since 3.9.4 the example run names reasons for and against each way and puts none first.
+    await expect(view).toContainText('There are reasons for and against each way. Nobody has decided yet.');
     await openFold(page, '[data-management-options]');
     for (const [option, label] of Object.entries(DECISION_OPTION_LABELS)) {
       const way = view.locator(`[data-management-option="${option}"]`);
