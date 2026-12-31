@@ -1,6 +1,6 @@
 import { test, expect } from '@playwright/test';
 import { abapCheck } from '../lib/transformation/abap-check';
-import { changingCalls } from '../lib/transformation/local-dispatch';
+import { changingCalls, withoutMethodCalls } from '../lib/transformation/local-dispatch';
 import { candidateFiles, guardBodyOf, normalizeBodyOf, prepareEngineLed } from '../lib/transformation/engine-led';
 
 /**
@@ -138,4 +138,25 @@ test('a check is written by hand only where the body asks its condition: not in 
   expect(says(`${calls}\ngv_state = '${lit}'.`)).not.toContain('itself — call the guard instead');
   expect(says(`${calls}\nIF gv_state = '${lit}'.\n  RETURN.\nENDIF.`)).toContain('itself — call the guard instead');
   expect(says(`${calls}\nDATA(lv_y) = xsdbool( gv_state = '${lit}' ).`)).toContain('itself — call the guard instead');
+});
+
+test('a check on what a method gives takes the result as a value', () => {
+  const r = withoutMethodCalls("mo_store->exists( iv_client = is_context-client iv_id = f( 1 ) ) = abap_true AND lv_a <> 'X'");
+  expect(r.condition).toBe("iv_exists = abap_true AND lv_a <> 'X'");
+  expect(r.values).toEqual([{ name: 'iv_exists', phrase: 'TYPE abap_bool', arg: 'mo_store->exists( iv_client = is_context-client iv_id = f( 1 ) )' }]);
+  expect(withoutMethodCalls('lcl_a=>get( ) > lcl_b=>get( )')).toMatchObject({ condition: 'iv_get > iv_get_2', values: [{ phrase: 'TYPE any' }, { name: 'iv_get_2' }] });
+  for (const same of ['lv_a = lv_b', 'lo->a( )->b( ) = 1', "lv_t = 'mo->x( )'", 'lines( lt_x ) > 3']) expect(withoutMethodCalls(same)).toEqual({ condition: same, values: [] });
+});
+
+test('the engine writes such a check, and the body hands the result over', () => {
+  const q = prepareEngineLed({
+    source: ['REPORT z_exists.', 'CLASS lcl_store DEFINITION.', '  PUBLIC SECTION.', '    METHODS exists IMPORTING iv_id TYPE string RETURNING VALUE(rv_yes) TYPE abap_bool.', 'ENDCLASS.', 'CLASS lcl_store IMPLEMENTATION.', '  METHOD exists.', '    IF iv_id IS NOT INITIAL.', '      rv_yes = abap_true.', '    ENDIF.', '  ENDMETHOD.', 'ENDCLASS.', 'PARAMETERS p_id TYPE string.', 'DATA go_store TYPE REF TO lcl_store.', 'START-OF-SELECTION.', '  CREATE OBJECT go_store.', '  PERFORM work.', 'FORM work.', '  IF go_store->exists( iv_id = p_id ) = abap_true.', "    MESSAGE 'The request exists already' TYPE 'E'.", '  ENDIF.', 'ENDFORM.', ''].join('\n'),
+    track: 'rap', program: null, decisions: [], contextText: '',
+  });
+  if (!q.ok) throw new Error(q.reason);
+  const logic = q.scaffold.files.find((f) => f.path.endsWith('_logic.clas.abap'))!.content;
+  expect(logic).toContain('rv_holds = xsdbool( iv_exists = abap_true ).');
+  expect(logic).toMatch(/METHODS when_g\d+\s+IMPORTING\s+iv_exists TYPE abap_bool/);
+  const r = abapCheck(q.scaffold.files);
+  expect(r.ran && r.findings.filter((f) => /iv_exists|iv_id/i.test(f.message))).toEqual([]);
 });

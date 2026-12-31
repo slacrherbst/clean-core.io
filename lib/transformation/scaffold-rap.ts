@@ -101,7 +101,7 @@ import { engineReads392Apply } from '../abap/engine-reads-392-gate';
 import { engineReads395Apply } from '../abap/engine-reads-395-gate';
 import { lastRowNote, lastRowsOfLists } from './last-row';
 import { pointsOf } from './fill-coverage';
-import { readLocalDispatch } from './local-dispatch';
+import { readLocalDispatch, withoutMethodCalls } from './local-dispatch';
 import { checklistLines, checklistOf, readListOutput, type UnitChecklist } from './unit-checklist';
 import { answerIsRead, cdsTypeOfField, persistedFieldsOf, rangeInputsOf, RECORD_ADMIN_FIELDS, RUN_FIELDS, saveBufferClass, savedMethods, saverClass, type PersistedField, type PersistMethod } from './rap-persistence';
 import { RAP_DECISION_TAG } from './rap-decisions';
@@ -689,15 +689,17 @@ export function buildRapScaffold(plan: UnitPlan, facts: EngineFacts, options: Ra
   for (const g of carried) {
     const routine = routineOfLine(g.line);
     const scope = routine ? contract.scopeOf(routine.name, routine.lineStart) : null;
-    const condition = fullCondition(facts.statements, g);
+    // What a method of an object gives is handed in as a value: the predicate knows neither the object nor its class.
+    const { condition, values } = withoutMethodCalls(fullCondition(facts.statements, g));
     const { operands, unsupported } = conditionOperands(condition);
-    const params: Predicate['params'] = [];
+    const params: Predicate['params'] = values.map((v) => ({ ...v }));
     let why: string | null = unsupported;
     const replace: Array<{ start: number; end: number; text: string }> = [];
     for (const o of operands) {
       if (why) break;
       const base = o.base;
       const local = scope?.locals.get(base);
+      if (values.some((v) => v.name === base)) continue;
       if (base === 'sy') {
         const field = o.component.slice(1).split('-')[0].toLowerCase();
         if (STATEMENT_SY.has(field)) {

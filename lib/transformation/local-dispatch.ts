@@ -410,3 +410,32 @@ export function changingCalls(body: string, signatures: Readonly<Record<string, 
   }
   return out.join('');
 }
+
+/**
+ * A condition on what a method gives (`mo_store->exists( iv_id = … ) = abap_true`) as a condition on a value, with the
+ * call as the argument that hands it over. Only a call through an object or a class, whole, up to three of them.
+ */
+export function withoutMethodCalls(condition: string): { condition: string; values: Array<{ name: string; phrase: string; arg: string }> } {
+  const code = maskNonCode(condition);
+  const same = { condition, values: [] };
+  if (code.length !== condition.length) return same;
+  const values: Array<{ name: string; phrase: string; arg: string }> = [];
+  let out = '';
+  let at = 0;
+  for (const m of code.matchAll(/(?<![\w/>~-])[a-z_][\w/]*(?:-[\w/]+)*(?:->|=>)([a-z_][\w/]*(?:~[\w/]+)?)\(/gi)) {
+    if (m.index < at) continue;
+    let depth = 1;
+    let to = m.index + m[0].length;
+    for (; to < code.length && depth > 0; to++) depth += code[to] === '(' ? 1 : code[to] === ')' ? -1 : 0;
+    // A chain (`a->b( )->c( )`, `a->b( )-field`) or one without its end is not read.
+    if (depth > 0 || /^(?:->|-\w|\[)/.test(code.slice(to)) || values.length === 3) return same;
+    const stem = `iv_${m[1].split('~').pop()!.toLowerCase()}`.slice(0, 27);
+    let name = stem;
+    for (let i = 2; values.some((v) => v.name === name) || new RegExp(`(?<![\\w])${esc(name)}(?![\\w])`, 'i').test(code); i++) name = `${stem}_${i}`;
+    const asked = /^\s*(?:=|<>|EQ|NE)\s*abap_(?:true|false)\b/i.test(code.slice(to));
+    values.push({ name, phrase: asked ? 'TYPE abap_bool' : 'TYPE any', arg: condition.slice(m.index, to).replace(/\s+/g, ' ') });
+    out += condition.slice(at, m.index) + name;
+    at = to;
+  }
+  return values.length === 0 ? same : { condition: out + condition.slice(at), values };
+}
