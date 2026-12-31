@@ -1224,7 +1224,7 @@ export function workflowSteps(project: Project | null, context: { keyUserList?: 
   // The figures were stored against a score the signed run no longer has.
   const econScoreMoved = Boolean(econ && econProgress && econ.basis.score !== score);
 
-  const gaps = keyUser
+  const missing = keyUser
     ? // Roadmap 3.0.19: the step list replaces the code, and its checks are a key user's to run in the system.
       ([!keyUserChecksDone && 'key-user checks not recorded as run', !hasDocs && 'no documentation'].filter(Boolean) as string[])
     : ([
@@ -1235,6 +1235,8 @@ export function workflowSteps(project: Project | null, context: { keyUserList?: 
         tests.total === 0 ? 'no test suite' : testing.state !== 'done' ? (tests.failed > 0 ? 'failing tests' : 'tests not run') : null,
         !hasDocs && 'no documentation',
       ].filter(Boolean) as string[]);
+  // Analyze is not proven while its signed run cannot be read, and Delivery does not read "Ready" over it.
+  const gaps = runUnreadable ? ['signed run could not be read', ...missing] : missing;
 
   // The one place where generated work earns green, and only because something
   // checked it: `gaps` is empty exactly when every generated case carries an

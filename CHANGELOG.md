@@ -30,6 +30,13 @@ What the engine reads and writes beyond 3.9.4. It applies to new runs; a run sig
 - **Large routines are written instead of left out.** A part of a routine that is still long after it was split goes to the model whole, up to 48,000 characters instead of 28,000. Three large programs lost one function each to the old limit.
 - A parameter of a function module that two places call with different types takes both.
 - A generated body is no longer refused because a comment repeats the condition of a check it calls, or because it sets the value the check asks for.
+- A check on what a method returns (`store->exists( … ) = abap_true`) is a check of its own in the generated class: the body hands the result over.
+
+### Fixed
+
+- Native SQL that names a table in a database schema outside SAP's is a table of that schema, also where SAP has a table of the same name. A copy of VBAK in a warehouse was reported as a write to SAP's own VBAK.
+- A character field that is compared with quoted values is compared as text. The engine no longer says that a branch is never reached because "10" is larger than "2".
+- Delivery no longer reads "Ready" while the signed run of the analysis cannot be read.
 
 ## [v3.9.4] — 2026-12-31
 

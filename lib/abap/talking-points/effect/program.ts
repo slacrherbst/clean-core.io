@@ -5,11 +5,12 @@ import type { Token } from '../../../engine4/tokens';
 import { sourceForEngine } from '../../input-hygiene';
 import { plainContext, type PlainContext } from '../../plain-language';
 import { engineReads392Apply } from '../../engine-reads-392-gate';
+import { engineReads395Apply } from '../../engine-reads-395-gate';
 import { readReachability, type Reachability } from '../../reachability';
 import { parsedSourceOf, withParsedSource } from '../../statement-reader';
 
 /** The one door of the talking points to the layers of engine 4: every other file of this folder takes them from here. */
-export { lookup, typeOf, type SymbolTable } from '../../../engine4/symbols';
+export { lookup, typeOf, typeOfPath, type SymbolTable } from '../../../engine4/symbols';
 export type { TypeUse } from '../../../engine4/declarations';
 export type { Block, BlockNode, Branch } from '../../../engine4/blocks';
 
@@ -62,6 +63,8 @@ export interface Program {
   calls: Map<string, Line[]>;
   /** From 3.9.2: the nouns the points of this program have used. Its presence asks `word` for a noun that a sentence can carry. */
   nouns?: Set<string>;
+  /** From 3.9.5: a character field against a quoted value is no range of numbers. */
+  reads395?: boolean;
 }
 
 const LITERAL = new Set(['textLiteral', 'stringLiteral', 'template']);
@@ -233,7 +236,7 @@ let last: { source: string; engine: string | null; program: Program } | null = n
 
 /** The reading of the last source asked about: every detector of one run asks for the same one. */
 export function programOf(source: string, engineVersion: string | null): Program {
-  if (last?.source !== source || last.engine !== engineVersion) last = { source, engine: engineVersion, program: read(source, engineVersion) };
+  if (last?.source !== source || last.engine !== engineVersion) last = { source, engine: engineVersion, program: { ...read(source, engineVersion), reads395: engineReads395Apply(engineVersion) } };
   return last.program;
 }
 

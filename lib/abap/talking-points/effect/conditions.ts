@@ -1,5 +1,5 @@
 import type { Program, Unit } from './program';
-import { literalOf, numberOf } from './program';
+import { literalOf, lookup, numberOf, typeOfPath } from './program';
 
 /** A condition as a tree. `NOT` is already resolved into the operators; what cannot be read is `open`. */
 export type Condition =
@@ -129,8 +129,20 @@ export interface Span { from: number; fromIn: boolean; to: number; toIn: boolean
 const ALL: Span = { from: -Infinity, fromIn: false, to: Infinity, toIn: false };
 const isEmpty = (s: Span): boolean => s.from > s.to || (s.from === s.to && !(s.fromIn && s.toIn));
 
+/**
+ * A character field against a quoted value is compared as text: '10' stands before '2'. Only where the source declares
+ * the field so; a field of the dictionary has a type this source does not show.
+ */
+function readsAsText(p: Program, t: Test, at: number): boolean {
+  const name = p.reads395 ? subjectOf(t) : null;
+  const type = name ? typeOfPath(p.table, name, at) : null;
+  if (!type?.name || type.table || !/^(?:C|STRING|CSEQUENCE|CLIKE|CHAR\d*)$/.test(type.name)) return false;
+  return [...t.right, ...(t.to ?? [])].some((u) => u.kind === 'text' || (u.kind === 'name' && /^['`]/.test(lookup(p.table, u.up, at)?.value ?? '')));
+}
+
 /** The numbers a test lets through, or null where its value is not a number the source states. */
 export function spansOf(p: Program, t: Test, at: number, value: (u: readonly Unit[], at: number) => number | null = (u) => single(p, u, at)): Span[] | null {
+  if (readsAsText(p, t, at)) return null;
   const a = value(t.right, at);
   if (a === null) return null;
   const below = (n: number, on: boolean): Span => ({ ...ALL, to: n, toIn: on });

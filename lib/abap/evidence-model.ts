@@ -26,6 +26,7 @@ import { engineReads380Apply } from './engine-reads-380-gate';
 import { engineReads390Apply } from './engine-reads-390-gate';
 import { engineReads391Apply } from './engine-reads-391-gate';
 import { engineReads392Apply } from './engine-reads-392-gate';
+import { engineReads395Apply } from './engine-reads-395-gate';
 import { isCustomerLockModule } from './abcd-classification';
 import { closedNames, OPEN } from './closed-names';
 import { readReachability } from './reachability';
@@ -1124,12 +1125,14 @@ function buildAbapEvidenceRead(
     // A reserved-namespace table SAP does not list is of unknown provenance —
     // more likely a partner or customer object than SAP standard. Calling it a
     // standard SAP table produced a Critical finding on someone else's table.
+    // From 3.9.5 the schema decides also for a name SAP's files list: a copy of VBAK in a warehouse is not SAP's VBAK.
+    const inOtherSchema = schema !== undefined && (!knownToSap || engineReads395Apply(engine));
     const isCustom =
       table.startsWith('Z') ||
       table.startsWith('Y') ||
       (!knownToSap && /^\/[^/]+\//.test(table)) ||
       // From 3.9.0: native SQL names it in a schema that is not SAP's, and no SAP file lists it.
-      (!knownToSap && schema !== undefined);
+      inOtherSchema;
     const hasReplacement = STANDARD_TABLE_MAP[table] !== undefined;
 
     // A `/NS/` name SAP does not list is not SAP standard, but the namespace
@@ -1146,7 +1149,7 @@ function buildAbapEvidenceRead(
       ? ` ${partnerWho(partnerOf)} classifies ${table} as ${partnerState} in ${partnerFileAt(partnerOf)}; SAP merged that file into its Cloudification Repository, and the classification is the partner's, not SAP's.`
       : '';
     // The schema says whose table it is, not the first letter: a Z name there is no table of this ABAP system either.
-    if (!knownToSap && schema !== undefined) {
+    if (inOtherSchema) {
       addFinding({
         kind: isWrite ? 'custom-table-write' : 'table-access',
         title: `${isWrite ? 'Direct Write to' : 'Direct Read from'} Table ${table} of Database Schema ${schema}`,
@@ -1156,7 +1159,7 @@ function buildAbapEvidenceRead(
         objectType: 'Database Table',
         lineStart: line,
         snippet: text,
-        technicalDetail: `Native SQL ${isWrite ? 'changes' : 'reads'} ${table} in the database schema ${schema}. ${/^[ZY/]/.test(table) ? 'The schema is not one of SAP\'s, so it is no custom table of the ABAP dictionary.' : 'The table is not in SAP\'s dictionary, so it is no SAP standard table.'}`,
+        technicalDetail: `Native SQL ${isWrite ? 'changes' : 'reads'} ${table} in the database schema ${schema}. ${/^[ZY/]/.test(table) ? 'The schema is not one of SAP\'s, so it is no custom table of the ABAP dictionary.' : knownToSap ? `SAP has a table of this name, but the schema is not one of SAP's: it is a table of that database, for example a copy.` : 'The table is not in SAP\'s dictionary, so it is no SAP standard table.'}`,
         cleanCoreImpact: 'The program depends on a database schema outside SAP S/4HANA: no dictionary, no authorization check and no lock of the ABAP system covers it, and ABAP Cloud cannot reach it this way.',
         recommendation: `Exchange the data with the system that owns ${schema} through a released interface (an OData service or SAP Integration Suite) instead of its database tables.`,
         targetOptions: ['Side-by-Side CAP', 'Integration Suite'],
