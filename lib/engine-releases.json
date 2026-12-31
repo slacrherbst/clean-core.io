@@ -61,6 +61,11 @@
       "digest": "2a15813c0747d2ba0714ce116e274db48c4ad5e89151f16debdc79eba7c2c953",
       "commit": "eccdf046",
       "captured": "2026-12-31"
+    },
+    "v3.9.5": {
+      "digest": "4f50d46242b0b3ef831eba5a2545abe15f4cbdee2f0d676b89ee09c34c736273",
+      "commit": "38aff2e4",
+      "captured": "2026-12-31"
     }
   }
 }
