@@ -96,7 +96,7 @@ export function pointsOf(input: PointsInput): OriginalPoint[] {
       readers.set(name, program.filter((s) => {
         if (/^(?:DATA|TYPES|CONSTANTS|STATICS|FIELD-SYMBOLS|CLEAR|REFRESH|FREE)$/i.test(s.keyword)) return false;
         const t = blank(s.text);
-        const target = /^(?:COMPUTE\s+)?[^\s=(]+\s*[-+*/]?=(?!=)\s*/i.exec(t);
+        const target = /^(?:COMPUTE\s+)?[^\s=(]+\s*[-+*/]?=(?![=>])\s*/i.exec(t);
         return re.test(target ? t.slice(target[0].length) : t);
       }));
     }
@@ -156,7 +156,7 @@ export function pointsOf(input: PointsInput): OriginalPoint[] {
       continue;
     }
     // A value: `x = …`, `COMPUTE x = …`, `MOVE a TO x`, `ADD 1 TO x`.
-    const assign = /^(?:COMPUTE\s+)?((?:me->)?<?[a-z_][^\s=(]*(?:\[[^\]]*\][^\s=]*)?)\s*([-+*/]?=)(?!=)\s*([\s\S]+)$/i.exec(text);
+    const assign = /^(?:COMPUTE\s+)?((?:me->)?<?[a-z_][^\s=(]*(?:\[[^\]]*\][^\s=]*)?)\s*([-+*/]?=)(?![=>])\s*([\s\S]+)$/i.exec(text);
     const moved = /^MOVE\s+([\s\S]+?)\s+TO\s+(\S+)$/i.exec(text);
     const old = /^(ADD|SUBTRACT)\s+([\s\S]+?)\s+(?:TO|FROM)\s+(\S+)/i.exec(text) ?? /^(MULTIPLY|DIVIDE)\s+(\S+)\s+BY\s+([\s\S]+)$/i.exec(text);
     const target = assign?.[1] ?? moved?.[2] ?? (old ? (/^(?:ADD|SUBTRACT)$/i.test(old[1]) ? old[3] : old[2]) : null);
@@ -202,9 +202,10 @@ export function missingPoints(body: string, points: readonly OriginalPoint[]): O
   const names = (n: string, text = all) => new RegExp(`(?<![\\w/])${esc(n)}(?![\\w/])`, 'i').test(text);
   const conditional = statements.flatMap((s, i) => (/^(?:IF|ELSEIF|CHECK|CASE|WHEN|WHILE|ASSERT|LOOP)$/i.test(s.keyword) || /\b(?:COND|SWITCH|FILTER|WHERE|WHEN|xsdbool|line_exists)\b/i.test(code[i]) ? [code[i]] : []));
   const asks = conditional.join('\n');
-  const writes = statements.map((s, i) => (/^(?:IF|ELSEIF|CHECK|WHEN|WHILE|CASE|ASSERT|LOOP)$/i.test(s.keyword) ? code[i].replace(/(?<![\w/])[\w/<>-]+\s*=(?!=)/g, ' ') : code[i]));
+  const writes = statements.map((s, i) => (/^(?:IF|ELSEIF|CHECK|WHEN|WHILE|CASE|ASSERT|LOOP)$/i.test(s.keyword) ? code[i].replace(/(?<![\w/])[\w/<>-]+\s*=(?![=>])/g, ' ') : code[i]));
   const written = (n: string) => {
-    const set = new RegExp(`(?<![\\w/])<?${esc(n)}>?(?:\\[[^\\]]*\\])?\\s*(?:[-+*/]|&&)?=(?!=)|\\b(?:into|to|changing|receiving|importing|assigning|append)\\b[^.]*(?<![\\w/])<?${esc(n)}>?(?![\\w/])|\\bdata\\(\\s*${esc(n)}\\s*\\)`, 'i');
+    // A structure filled field by field is written too: `rs_result-code = 'CREATED'`. `lcl_x=>do( )` writes nothing.
+    const set = new RegExp(`(?<![\\w/])<?${esc(n)}>?(?:\\[[^\\]]*\\])?(?:-[\\w-]+)?\\s*(?:[-+*/]|&&)?=(?![=>])|\\b(?:into|to|changing|receiving|importing|assigning|append)\\b[^.]*(?<![\\w/])<?${esc(n)}>?(?![\\w/])|\\bdata\\(\\s*${esc(n)}\\s*\\)`, 'i');
     return writes.some((t) => set.test(t));
   };
   const texts = statements.flatMap((s) => [...(s.text.match(LITERAL) ?? []), ...(s.text.match(TEMPLATE) ?? [])]).join('\n').toLowerCase();
@@ -214,6 +215,9 @@ export function missingPoints(body: string, points: readonly OriginalPoint[]): O
   // `CATCH … INTO DATA(lx)` names the exception, it does not use it.
   const used = code.filter((_, i) => !/^CATCH$/i.test(statements[i].keyword)).join('\n');
   const setsLiteral = (l: string) => literal(l) && (!body.includes(`'${l}'`) || set.includes(`'${l}'`) || set.includes(`\`${l}\``));
+  // An operand under a new name is a field of a structure or a parameter (`is_item-quantity`, `iv_quantity`); another
+  // variable in its place is another calculation.
+  const renamedIn = (t: string, p: OriginalPoint) => new Set([...blank(t).matchAll(/(?:-|->|~)([a-z_]\w*)(?![\w(]|-|\s*\()|(?<![\w>~-])(i[vsto]_\w+)(?![\w(]|-)/gi)].map((m) => (m[1] ?? m[2]).toLowerCase()).filter((n) => n !== p.target && !p.names.some((o) => o.toLowerCase() === n)));
   const carries = (p: OriginalPoint): boolean => {
     switch (p.kind) {
       case 'calculation':
@@ -221,7 +225,7 @@ export function missingPoints(body: string, points: readonly OriginalPoint[]): O
         // The same names with another operator are another calculation.
         if (p.operators?.some((o) => !OPERATOR_FORMS[o].test(all))) return false;
         if (p.local && !written(p.target!)) return p.names.length > 0 ? p.names.every((n) => names(n)) : ARITHMETIC.test(all) || /[-+*/]=|\b(?:lines|reduce|add|subtract)\b/i.test(all);
-        return (written(p.target!) || (/^r[vetrs]_|^result$/i.test(p.target!) && statements.some((s) => /^RETURN$/i.test(s.keyword) && s.text.trim().length > 6))) && (p.names.length === 0 || p.names.every((n) => names(n)) || writes.some((t) => CALCULATES.test(t) && p.names.some((n) => names(n, t)) && new Set(namesIn(t).filter((n) => n.toLowerCase() !== p.target)).size >= p.names.length));
+        return (written(p.target!) || (/^r[vetrs]_|^result$/i.test(p.target!) && statements.some((s) => /^RETURN$/i.test(s.keyword) && s.text.trim().length > 6))) && (p.names.length === 0 || p.names.every((n) => names(n)) || writes.some((t) => CALCULATES.test(t) && p.names.some((n) => names(n, t)) && renamedIn(t, p).size >= p.names.filter((n) => !names(n, t)).length));
       case 'value':
         // The text or flag it sets has to be there too: another line may write the same field.
         if (written(p.target!)) return p.literals.every(setsLiteral);

@@ -14,10 +14,21 @@ test('a calculation is carried when its operands are there, or a calculation wit
   expect(missingPoints('lv_sum = lv_price + lv_qty.', [sum])).toHaveLength(0);
   expect(missingPoints('lv_sum = lv_price + is_item-quantity.', [sum])).toHaveLength(0);
   expect(missingPoints('lv_sum = lv_price.', [sum])).toHaveLength(1);
+  expect(missingPoints('lv_sum = lv_price + iv_quantity.', [sum])).toHaveLength(0);
+  // Another variable in the place of an operand is another calculation.
+  expect(missingPoints('lv_sum = lv_price + lv_tax.', [sum])).toHaveLength(1);
   // One operand replaced by a number is another calculation.
   expect(missingPoints('lv_sum = lv_price + 2.', [sum])).toHaveLength(1);
   // A calculation of something else is none of this one.
   expect(missingPoints("lv_sum = lv_price.\nlv_tax = lv_rate * 2.", [sum])).toHaveLength(1);
+});
+
+test('a structure filled field by field is written; a static call writes nothing', () => {
+  const result = { kind: 'value', line: 20, target: 'rs_result', names: [], literals: ['CREATED'] } as unknown as OriginalPoint;
+  expect(missingPoints("rs_result-ok = abap_true.\nrs_result-code = 'CREATED'.", [result])).toHaveLength(0);
+  expect(missingPoints("IF rs_result-code = 'CREATED'.\n  RETURN.\nENDIF.", [result])).toHaveLength(1);
+  const guard = { kind: 'value', line: 21, target: 'lcl_guard', names: ['lv_ok'], literals: [] } as unknown as OriginalPoint;
+  expect(missingPoints('lcl_guard=>require( lv_other ).', [guard])).toHaveLength(1);
 });
 
 test('an interface view gives data; a transactional one takes changes', () => {
