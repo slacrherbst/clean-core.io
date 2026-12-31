@@ -44,6 +44,7 @@ import {
   type CostOption,
   type EffortDays,
 } from '@/lib/cost-assumptions';
+import { DECISION_OPTION_LABELS } from '@/lib/decision-options';
 import { CURRENCY_OPTIONS, currencyName, readOtherCurrency } from '@/lib/currency-options';
 import { ECONOMICS_LIMITS } from '@/lib/economics-record';
 import { readFigure } from '@/lib/economics-help';
@@ -638,7 +639,7 @@ export default function EconomicsView(p: EconomicsViewProps) {
 
       <Closing
         data-economics-where-next=""
-        title={!p.chosen ? 'Next: decide which way to take' : p.chosen === 'Rebuild' ? 'Next: what would the new solution look like?' : 'Next: see what your choice means'}
+        title={!p.chosen ? 'Next: decide which way to take' : p.chosen === DECISION_OPTION_LABELS.retire ? 'Nothing to build on this way.' : p.chosen === 'Rebuild' ? 'Next: what would the new solution look like?' : 'Next: see what your choice means'}
         text={
           <>
             {p.chosen ? null : 'The lowest cost is not the decision by itself. '}
@@ -651,9 +652,11 @@ export default function EconomicsView(p: EconomicsViewProps) {
               <UiButton icon={<ArrowLeft />} href={p.decideHref} data-economics-decide="">
                 Back to Decide
               </UiButton>
-              <UiButton variant="primary" iconEnd={<ArrowRight />} href={p.designHref} data-economics-design-link="">
-                Open Design
-              </UiButton>
+              {p.chosen === DECISION_OPTION_LABELS.retire ? null : (
+                <UiButton variant="primary" iconEnd={<ArrowRight />} href={p.designHref} data-economics-design-link="">
+                  Open Design
+                </UiButton>
+              )}
             </>
           ) : (
             <>
