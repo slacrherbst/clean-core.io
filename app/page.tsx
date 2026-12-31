@@ -58,8 +58,8 @@ import '@/components/landing/landing-393.css';
 /**
  * The public start page in the picture language of the tools (release 3.9.3, ADR-155): a build of the accepted mockup of
  * 30.12.2026, on the story of the landing page 3.5 (ADR-122): one shared story for Business, IT and Management, a plain
- * headline for everyone, one line per reader in every section, the depth in closed "For IT" folds. No reader gate, no
- * measurement: a signed-out visit contacts only its own origin.
+ * headline for everyone, one line per reader in every section, the depth in closed "For IT" folds. No reader gate and
+ * no measurement.
  *
  * What holds the page together:
  *

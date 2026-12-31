@@ -14,7 +14,7 @@ export function DocFigure({ figure, open, onStep }: { figure: ProcessFigure; ope
     <div data-doc-figure="">
       {/* Print / PDF (owner 26.11.2026, "im Bildumbruch nicht lesbar"): the screen figure scrolls sideways and would be
           cut at the sheet's edge, so paper gets the parts the files carry — whole rows, a wide figure on landscape
-          sheets (`figureParts`, `figurePage`). Our own markup: every text in it is escaped by `processFigureSvg`. */}
+          sheets (`figureParts`, `figurePage`). The markup is our own, from `processFigureSvg`; a text added there has to be escaped there. */}
       <div data-doc-figure-print={figurePage(figure).orientation} className="hidden print:block">
         {figureParts(figure).map((part) => (
           <div key={part.index} data-doc-figure-print-part={part.index} className="break-inside-avoid">

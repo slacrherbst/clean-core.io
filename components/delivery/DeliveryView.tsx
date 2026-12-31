@@ -261,7 +261,7 @@ export default function DeliveryView(p: DeliveryViewProps) {
             {
               key: 'three',
               rows: [
-                { key: 'signed', icon: <ShieldCheck size={20} aria-hidden={true} />, tone: 'proven', title: <b>{p.demo ? 'Signed in a package of your own' : 'Signed by Clean-Core.io'}</b>, sub: 'the analysis: findings, score, reasons', cells: ['It is exactly what the analysis found in the program you uploaded. Anyone can check that.', 'Whether the program does what your department wants.'] },
+                { key: 'signed', icon: <ShieldCheck size={20} aria-hidden={true} />, tone: 'proven', title: <b>{p.demo ? 'A signature: not in the demo' : 'Signed by Clean-Core.io'}</b>, sub: 'the analysis: findings, score, reasons', cells: [p.demo ? 'In a package of your own: it is exactly what the analysis found in your program, and anyone can check that.' : 'It is exactly what the analysis found in the program you uploaded. Anyone can check that.', 'Whether the program does what your department wants.'] },
                 { key: 'word', icon: <UserRound size={20} aria-hidden={true} />, title: <b>Your own word</b>, sub: 'what you chose or stated', cells: [p.demo ? 'With an account it is kept with your name and the time. Here nothing is kept.' : 'It is kept with your account and the time.', 'Whether it is true. We did not check it.'] },
                 { key: 'not-signed', icon: <PencilLine size={20} aria-hidden={true} />, title: <b>Not signed</b>, sub: 'new code, tests, texts, slides, costs', cells: ['The list of files has a fingerprint for each, so you can see if one was changed.', 'Whether the code works. A draft stays a draft until SAP has run it.'] },
               ],

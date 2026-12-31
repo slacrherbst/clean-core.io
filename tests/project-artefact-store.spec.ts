@@ -20,7 +20,7 @@ import {
   withStoredArtefacts,
   writeArtefactParts,
 } from '../lib/project-artefact-store';
-import { storeBusinessLayer, storeDocumentation, storeTestSuite, textDigest } from '../lib/project-artefact-writes';
+import { MAX_TEST_CASES, storeBusinessLayer, storeDocumentation, storeTestSuite, textDigest } from '../lib/project-artefact-writes';
 import {
   checkProjectWrite,
   estimateDocumentSize,
@@ -426,8 +426,11 @@ test.describe('the store, against the Firestore emulator', () => {
     // A project with no analysis: refused, as the rules refused the status.
     const fresh = await seed({ ...BASE, status: 'uploaded' });
     expect(await storeTestSuite(db(), { projectId: fresh.id, uid: 'owner', body })).toMatchObject({ status: 409 });
+    // A long program has more cases than a hundred: 71 of the engine and the model's own (31.12.2026).
+    const many = Array.from({ length: 140 }, (_, i) => ({ id: `TC_${i + 1}`, title: `Case ${i + 1}` }));
+    expect(await storeTestSuite(db(), { projectId: ref.id, uid: 'owner', body: { ...body, testCases: many } })).toMatchObject({ status: 200 });
+    expect(await storeTestSuite(db(), { projectId: ref.id, uid: 'owner', body: { ...body, testCases: Array.from({ length: MAX_TEST_CASES + 1 }, (_, i) => ({ id: `TC_${i}` })) } })).toMatchObject({ status: 400, code: 'too-many-cases' });
     expect(await storeTestSuite(db(), { projectId: ref.id, uid: 'owner', body: { ...body, testCases: [] } })).toMatchObject({ status: 400 });
-    expect(await storeTestSuite(db(), { projectId: ref.id, uid: 'owner', body: { ...body, testCases: Array.from({ length: 100 }, (_, i) => ({ id: `T${i}` })) } })).toMatchObject({ status: 400 });
   });
 
   test('deleting a project deletes its artefact documents', async () => {

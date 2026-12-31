@@ -59,7 +59,7 @@ export const ARTEFACT_PART_VALUE_BYTES = PROJECT_DOCUMENT_BUDGET_BYTES - 8 * 102
 
 /**
  * At most this many parts per artefact. A field is bounded long before this
- * (1,000,000 characters; 100 test cases), so the bound is a backstop against a
+ * (1,000,000 characters; 400 test cases), so the bound is a backstop against a
  * runaway value, not a limit anyone reaches.
  */
 export const MAX_ARTEFACT_PARTS = 8;

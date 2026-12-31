@@ -20,9 +20,11 @@ export function reasonParts(text: string, max = 190): { short: string; cut: bool
   const calm = calmText(text);
   const sentences = calm.split(/(?<=\.)\s+(?=[A-Z(])/);
   let short = sentences[0] ?? calm;
+  let taken = 1;
   for (const s of sentences.slice(1)) {
     if (short.length + s.length + 1 > max) break;
     short += ` ${s}`;
+    taken += 1;
   }
-  return { short, cut: short.length < calm.length };
+  return { short, cut: taken < sentences.length };
 }
