@@ -446,7 +446,7 @@ export function phaseHeadline(facts: OpeningFacts, phase: OpeningPhase, signed =
         sub: `${facts.lines !== null && facts.lines > 1 ? `All ${plural(facts.lines, 'line', 'lines')}, from the first to the last` : 'From the first line to the last'}. The program is read, not run.`,
       };
     case 'process':
-      return { title: facts.path.length ? 'Every line finds its place' : 'What the lines do', sub: facts.path.length ? 'The lines you just saw become the steps of the process.' : 'This program has no steps to draw as a process.' };
+      return { title: facts.path.length ? 'The lines find their place' : 'What the lines do', sub: facts.path.length ? 'The lines you just saw become the steps of the process.' : 'This program has no steps to draw as a process.' };
     case 'rules':
       return { title: 'The rules inside the code', sub: facts.rules === 0 ? 'No fixed rule was found in this code.' : 'What the program decides, and the line that says so.' };
     case 'sign':

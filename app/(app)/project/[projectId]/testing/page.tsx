@@ -1013,6 +1013,7 @@ export default function TestingSandboxPage() {
       />
 
       <TestingView
+        key={String(projectId)}
         screen={screen}
         program={programName}
         code={hasCode ? 'draft' : 'none'}

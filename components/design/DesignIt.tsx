@@ -105,11 +105,12 @@ function lanesOf(r: DesignReading, board: RuleBoard, decisions: readonly Archite
       ]
     : [];
   const logicUses = access.length ? ['acc'] : ends;
+  const ruleLines = r.steps.flatMap((s) => s.lines);
   const logic = part('log', <Workflow aria-hidden={true} />, rap ? U(rap.logic) : 'Logic class', mid, logicUses, {
     text: `It holds the routines${board.total > 0 ? ` and the ${plural(board.total, 'rule', 'rules')}` : ''}, without a direct SAP call.`,
     artefact: 'Global class with ABAP Unit tests',
-    lines: r.steps.flatMap((s) => s.lines).slice(0, LANES),
-    moreLines: Math.max(0, r.steps.length - LANES),
+    lines: ruleLines.slice(0, LANES),
+    moreLines: Math.max(0, ruleLines.length - LANES),
     open: rulesOpen,
     openNow: board.open > 0,
   });

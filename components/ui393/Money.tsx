@@ -139,7 +139,7 @@ export function CostChart({
         ))}
         {[...lines].reverse().map((l) => {
           const c = WAY_COLOURS[l.colour];
-          const flat = l.from[0] === l.from[1];
+          const flat = l.from[0] === l.from[1] && l.to[0] === l.to[1];
           return (
             <g key={l.key} data-u3-cost-line={l.key}>
               {flat ? null : (

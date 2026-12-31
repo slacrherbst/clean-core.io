@@ -83,7 +83,8 @@ export default function DemoGuide({ facts }: { facts: DemoGuideFacts }) {
     const look = () => {
       const el = document.querySelector(target);
       if (!el) {
-        if (tries++ < 60) timer = window.setTimeout(look, 80);
+        // Often at first; then for a minute more, for a slow connection.
+        if (tries++ < 180) timer = window.setTimeout(look, tries < 60 ? 80 : 500);
         return;
       }
       mark ??= outline(target);
