@@ -415,10 +415,18 @@ test.describe('with projects', () => {
     // the error look), and the next step is the analysis again.
     await expect(row.locator('[data-tone="warn"]')).toHaveText('Code changed since the analysis');
     await expect(row.locator(`[data-home-next-run="${STALE_ID}"]`)).toHaveText('Run the analysis again');
-    // The count "Need attention" holds it, and its filter shows it.
-    await page.locator('[data-kpi="attention"]').click();
+    // The count "Need attention" holds it, and its filter shows it; "Re-design running" leaves it out.
+    const attention = page.locator('[data-kpi="attention"]');
+    const redesign = page.locator('[data-kpi="redesign"]');
+    await redesign.click();
+    await expect(redesign).toHaveAttribute('aria-pressed', 'true');
+    await expect(row).toHaveCount(0);
+    await attention.click();
+    await expect(attention).toHaveAttribute('aria-pressed', 'true');
+    await expect(redesign).toHaveAttribute('aria-pressed', 'false');
     await expect(row).toBeVisible();
-    await page.locator('[data-kpi="attention"]').click();
+    await attention.click();
+    await expect(attention).toHaveAttribute('aria-pressed', 'false');
 
     // It counted the findings that are on record, and did not invent a level.
     await page.locator('[data-home-figures]').click();

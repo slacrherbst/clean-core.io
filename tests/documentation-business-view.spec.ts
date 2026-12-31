@@ -266,7 +266,9 @@ test.describe('the Documentation stage in a browser', () => {
     const facts = page.locator('[data-doc-answer-facts]');
     await expect(facts).toBeVisible({ timeout: 120000 });
     await expect(facts.locator('[data-u3-line]').first()).toBeVisible();
-    for (const term of ['It starts', 'It ends']) await expect(facts).toContainText(term);
+    const labels = await facts.locator('dt').allInnerTexts();
+    expect(labels).toEqual(['It starts', 'It ends', 'It changes', 'Good to know', 'Also good to know']);
+    for (const label of labels) await expect(facts.locator('dl > div').filter({ has: page.getByText(label, { exact: true }) }).locator('dd'), label).toHaveText(/\w{2}/);
 
     // The page reads like the Word file; the SOP and RACI proposal stands in chapter 6, folded once on record.
     await expect(page.locator('[data-doc-appendix]')).toBeAttached({ timeout: 60000 });

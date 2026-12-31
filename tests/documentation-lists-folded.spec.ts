@@ -249,7 +249,7 @@ test.describe('the signed-in Documentation stage', () => {
     await expect(steps.locator('[data-doc-step]').last()).toBeVisible();
     await open(statements);
     await expect(statements.locator('[data-cc-disclosure-region] ul > li')).toHaveCount(unique.length);
-    await expect(statements).toContainText('50000.00');
+    await expect(statements).toContainText('50,000');
     // And it closes again with the keyboard.
     const trigger = steps.locator('[data-cc-disclosure-trigger]');
     await trigger.focus();

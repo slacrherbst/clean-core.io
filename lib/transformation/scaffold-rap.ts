@@ -1267,7 +1267,9 @@ export function buildRapScaffold(plan: UnitPlan, facts: EngineFacts, options: Ra
   const macroLines = (u: Unit): string[] => {
     const at = new Map<number, string[]>();
     for (const st of effects.live) if (st.index >= facts.statements.length && u.abap.some((a) => st.lineStart >= a.lineStart && st.lineStart <= a.lineEnd)) at.set(st.lineStart, [...(at.get(st.lineStart) ?? []), `${st.text.replace(/\s+/g, ' ')}.`]);
-    return at.size === 0 ? [] : ['" What the macro calls in these lines stand for - write it in place:', ...[...at].slice(0, 20).map(([line, code]) => `"   L${line} ${code.join(' ').slice(0, 600)}`)];
+    const said = [...at].slice(0, 60);
+    const cut = said.filter(([, code]) => code.join(' ').length > 2000).map(([line]) => `L${line}`).concat([...at].slice(60).map(([line]) => `L${line}`));
+    return at.size === 0 ? [] : ['" What the macro calls in these lines stand for - write it in place:', ...said.map(([line, code]) => `"   L${line} ${code.join(' ').slice(0, 2000)}`), ...(cut.length ? [`"   Not written out in full here, read the macro itself: ${cut.slice(0, 40).join(', ')}`] : [])];
   };
   // Scaffold version 29: what a body has to carry besides the checklist (`fill-coverage.ts`).
   const droppedRanges = plan.rules.filter((r) => r.decision === 'drop').flatMap((r) => r.ranges);

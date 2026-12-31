@@ -108,6 +108,27 @@ test.describe('Economics, rendered', () => {
     await expect(page.locator('[data-economics-reset]')).toHaveCount(0);
   });
 
+  test('an upgrade that keeping holds back: open until it is stated, said in words, never priced', async ({ page }) => {
+    await openView(page, {});
+    const later = page.locator('.u3-card').filter({ has: page.getByRole('heading', { name: 'A later SAP upgrade' }) });
+    const open = 'If the old program holds back your next upgrade, keeping it costs more than shown.';
+    await expect(later).toContainText(open);
+    const amounts = await page.locator('[data-economics-cost]').allInnerTexts();
+    await page.locator('#economics-effort > summary').click();
+    const field = page.getByLabel('Keep, SAP upgrades held back');
+    await expect(field).toHaveValue('');
+    await expect(page.locator('[data-cost-option="do-nothing"]')).toContainText('This is noted, not priced.');
+    await field.fill('2');
+    await field.blur();
+    await expect(later).toContainText('The old program holds back 2 SAP upgrades, by your own figure. Keeping it costs more than shown.');
+    expect(await page.locator('[data-economics-cost]').allInnerTexts()).toEqual(amounts);
+    // Emptied, it is not determined again.
+    await field.fill('');
+    await field.blur();
+    await expect(later).toContainText(open);
+    await expect(field).toHaveValue('');
+  });
+
   test('a program without lines shows no amount and says what would give one', async ({ page }) => {
     await openView(page, { loc: null, sourceLoc: null, score: null }, 390);
     await expect(page.locator('[data-economics-page]')).toHaveAttribute('data-economics-page', 'needs-figures');

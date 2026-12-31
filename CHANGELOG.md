@@ -108,6 +108,8 @@ New screens, and a first repair of what is generated. Signed runs, signatures an
 - Management explains the clean core Levels A to D of the case where it says how far it is from clean core. Every view of the demo's Analyze says that it is a demo and never signed.
 - Economics has its way back at the foot of the page again. The map of the demo can no longer be switched into editing. The IT view of Analyze names the program in the system.
 - Two ways to start the same example no longer carry the same name for screen readers. With a contrast theme of the system the chosen view and the current tool are marked again.
+- Two-factor authentication reads *On* only after the sign-in service has answered. A second analysis that runs at the same time can be cancelled in its own row. The demo says that its answers are gone when you leave the page and that nothing in it is signed.
+- A calculation counts as carried over only with all its operands, or as a calculation with other names. The cost chart draws a range that opens after today.
 - One indirect library, `ws`, is raised to its current patch releases (8.23.4 and 7.5.16).
 
 ## [v3.9.2] — 2026-12-30

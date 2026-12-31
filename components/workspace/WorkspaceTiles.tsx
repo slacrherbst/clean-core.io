@@ -406,7 +406,16 @@ export default function WorkspaceTiles(props: WorkspaceTilesProps) {
     return actions && runOf(tile.id)?.phase !== 'running' ? <WorkspaceRowActions id={tile.id} name={tile.projectName} handlers={actions} /> : undefined;
   };
   const exampleMark = (tile: ProgramTile) => (tile.example ? <Pill>{wt('ws.tile.example')}</Pill> : null);
-  const actionOf = (tile: ProgramTile) => (runOf(tile.id)?.phase === 'running' ? null : <NextButton tile={tile} onRun={onRun(tile)} />);
+  const actionOf = (tile: ProgramTile) => {
+    const run = runOf(tile.id);
+    if (run?.phase !== 'running') return <NextButton tile={tile} onRun={onRun(tile)} />;
+    // The first running analysis is stopped in the opening card; another one at the same time in its own row.
+    return tile.id === running?.tile.id ? null : (
+      <UiButton onClick={run.onCancel} aria-label={`${wt('ws.run.cancel')}: ${tile.projectName}`} data-tile-run-cancel={tile.id}>
+        {wt('ws.run.cancel')}
+      </UiButton>
+    );
+  };
   const rows = props.rowsOpen ? shown : shown.slice(0, props.firstRows);
   const controls = tiles.length >= COUNTS_FROM;
 

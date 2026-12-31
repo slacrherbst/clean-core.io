@@ -5,6 +5,7 @@ import { openUi, sideways } from './helpers/ui393-harness';
 import { buildDemoWorkspace } from '../lib/demo-workspace';
 import { demoDecideFacts } from '../lib/demo-decide';
 import { standardAnswerOf } from '../lib/standard-library';
+import { STANDARD_NONE_SENTENCE } from '../lib/abap/standard-answer';
 import { decideCostLine } from '../lib/decide';
 import { initialCostAssumptions } from '../lib/cost-options';
 import { proposeEffort, proposeMaintenanceBaseline } from '../lib/cost-assumptions';
@@ -138,6 +139,12 @@ test.describe('Decide, rendered', () => {
     // On a run read before that, and where nothing matches, the page says so.
     await openProject(page, { at: 'standard', facts: { ...base.facts, findings: { ...facts.findings, standard: undefined } } });
     await expect(page.locator('[data-decide-known="0"]')).toContainText('made before we compared programs with SAP functions');
+    const nothing = standardAnswerOf('REPORT zt.\nWRITE 1.', '3.9.2');
+    expect(nothing.matches).toEqual([]);
+    await openProject(page, { at: 'standard', facts: { ...base.facts, findings: { ...facts.findings, standard: nothing } } });
+    await page.locator('[data-decide-standard] summary').click();
+    await expect(page.locator('[data-decide-known="0"]')).toBeVisible();
+    await expect(page.locator('[data-decide-known="0"]')).toContainText(STANDARD_NONE_SENTENCE);
     await openProject(page, { at: 'standard', facts: { ...base.facts, findings: { ...facts.findings, standard: answer } } });
     await page.locator('[data-decide-standard] summary').click();
     await page.screenshot({ path: path.join(SHOTS, 'standard-1440.png'), fullPage: true });

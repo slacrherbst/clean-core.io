@@ -252,7 +252,7 @@ export default function DeliveryView(p: DeliveryViewProps) {
         ) : null}
       </Section>
 
-      <Section id="proof" title="What is proven, and what is not" sub="A signature shows that nothing was changed. It does not show that something is right." data-proof="">
+      <Section id="proof" title="What is proven, and what is not" sub={p.demo ? 'So it is in a package of your own. In the demo nothing is signed and nothing is kept.' : 'A signature shows that nothing was changed. It does not show that something is right.'} data-proof="">
         <SectionRows
           label="What is proven, and what is not"
           columns={['What', 'What you can rely on', 'What it does not say']}

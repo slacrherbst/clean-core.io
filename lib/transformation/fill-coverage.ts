@@ -49,6 +49,8 @@ const literalsIn = (text: string) => [...new Set([...text.matchAll(LITERAL)].map
 /** Structures of the dialog and of batch input: the target has none. */
 const NOT_CARRIED_TARGET = /fcat|fieldcat|layout|variant|_alv|^bdc|bdcdata|^(?:program|dynpro|dynbegin|fnam|fval)$|^(?:screen|sy|syst)$|okcode|ok_code|ucomm|titlebar|pfstatus/i;
 const OUTPUT = /^(?:WRITE|ULINE|SKIP|FORMAT|NEW-LINE|NEW-PAGE|POSITION|HIDE|TOP-OF-PAGE|END-OF-PAGE|SET|LEAVE|COMMIT|ROLLBACK|CLEAR|REFRESH|FREE|DATA|CONSTANTS|STATICS|TYPES|FIELD-SYMBOLS|FORM|ENDFORM|METHOD|ENDMETHOD|TRY|ENDTRY|CATCH|CLEANUP|ENDIF|ELSE|ENDLOOP|ENDCASE|ENDDO|ENDWHILE|ENDSELECT|EXIT|CONTINUE|RETURN|STOP|BREAK-POINT|INCLUDE|PARAMETERS|SELECT-OPTIONS|SELECTION-SCREEN|START-OF-SELECTION|INITIALIZATION|END-OF-SELECTION|AT|ENDAT|DO|LOOP|WHILE|UNASSIGN|DESCRIBE)$/i;
+/** Any form of a calculation in the new code: one operand of several alone (`sum = price`) is no sum. */
+const CALCULATES = /\s(?:[-+*/]|\*\*|DIV|MOD)\s|[-+*/]=|\b(?:sum|reduce|lines|collect|add|subtract|multiply|divide|cond|switch|abs|round|floor|ceil|nmin|nmax)\b/i;
 const ARITHMETIC = /\s(?:[-+*/]|\*\*|DIV|MOD)\s/i;
 /** How a body may write an operator of the original. A plus has too many forms (a sum, a text, REDUCE) to be asked for. */
 const OPERATOR_FORMS = {
@@ -219,7 +221,7 @@ export function missingPoints(body: string, points: readonly OriginalPoint[]): O
         // The same names with another operator are another calculation.
         if (p.operators?.some((o) => !OPERATOR_FORMS[o].test(all))) return false;
         if (p.local && !written(p.target!)) return p.names.length > 0 ? p.names.every((n) => names(n)) : ARITHMETIC.test(all) || /[-+*/]=|\b(?:lines|reduce|add|subtract)\b/i.test(all);
-        return (written(p.target!) || (/^r[vetrs]_|^result$/i.test(p.target!) && statements.some((s) => /^RETURN$/i.test(s.keyword) && s.text.trim().length > 6))) && (p.names.length === 0 || p.names.some((n) => names(n)));
+        return (written(p.target!) || (/^r[vetrs]_|^result$/i.test(p.target!) && statements.some((s) => /^RETURN$/i.test(s.keyword) && s.text.trim().length > 6))) && (p.names.length === 0 || p.names.every((n) => names(n)) || (p.names.some((n) => names(n)) && CALCULATES.test(all)));
       case 'value':
         // The text or flag it sets has to be there too: another line may write the same field.
         if (written(p.target!)) return p.literals.every(setsLiteral);
