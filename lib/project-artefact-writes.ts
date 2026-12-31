@@ -57,7 +57,8 @@ const STATUS_AFTER_ANALYSIS = ['analyzed', 'designed', 'transformed', 'testing',
 
 /** The bound `firestore.rules` set on these texts from the browser. */
 const MAX_TEXT_CHARS = 999_999;
-const MAX_TEST_CASES = 99;
+/** The engine's own cases of a long program (up to 60 rule cases, guards, inputs, dependencies) and the model's fit. The suite is stored in documents of its own (`STORED_ARTEFACT_FIELDS`), so the list bound of the rules on the project does not meet it; its size is checked with the write. */
+export const MAX_TEST_CASES = 400;
 const MAX_MANUAL_REQUIREMENTS = 500;
 
 export type ArtefactWriteOutcome =

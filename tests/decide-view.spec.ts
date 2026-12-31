@@ -85,7 +85,7 @@ test('nothing on the page claims that SAP standard covers the work, in any answe
     }
 });
 
-test('SAP standard: signs in the code only where the gate is offered with class A, B or C; D alone says nothing', () => {
+test('SAP standard: signs in the code only where the gate is offered with class B or C; A is a reason against from engine 6b on, D alone says nothing', () => {
   const touch = (gate: StandardTouch['gate']): StandardTouch => ({ areas: [], areasNotRecorded: false, departures: [], gate, sentence: '' });
   // Without the library's answer, which speaks first where it names a function (the test below holds that).
   const bare: DecideFacts = { ...facts, findings: { ...facts.findings!, standard: standardAnswerOf('REPORT zt.\nWRITE 1.', '3.9.2') } };
@@ -93,7 +93,9 @@ test('SAP standard: signs in the code only where the gate is offered with class 
   const open = (t: StandardTouch | null) => reasonsOf('rebuild', { ...bare, touch: t }, NO_ANSWERS).open.find((r) => r.title === 'Whether SAP standard already does it')!.text;
   for (const [cls, line] of [['A', 12], ['B', 230], ['C', 475]] as const) {
     const offered = touch({ outcome: 'offered', classes: [cls], signals: [{ cls, text: 'x', anchors: [{ lineStart: line, lineEnd: null }] }] });
-    expect(signs(offered), cls).toMatchObject({ lines: [[line, line]] });
+    // An own rule inside an SAP function (A) shows what the standard lacks; it is no closeness to it.
+    if (cls === 'A') expect(signs(offered), cls).toBeUndefined();
+    else expect(signs(offered), cls).toMatchObject({ lines: [[line, line]] });
     expect(open(offered), cls).toContain('Signs in the code point there.');
   }
   for (const t of [null, touch({ outcome: 'not-determined', sentence: 'x' }), touch({ outcome: 'not-offered', exclusion: 'own-persistence', sentence: 'x', anchors: [] }), touch({ outcome: 'offered', classes: ['D'], signals: [{ cls: 'D', text: 'x', anchors: [] }] })]) {
