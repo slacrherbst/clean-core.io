@@ -121,3 +121,21 @@ test('a body may name a type of the package’s own access interface, and no oth
   expect(says(`DATA lv_a TYPE ${name}=>ty_x.`)).not.toContain('calls outside the logic class');
   expect(says('DATA lv_a TYPE zif_other_access=>ty_x.')).toContain('calls outside the logic class');
 });
+
+test('a check is written by hand only where the body asks its condition: not in a comment, not where it sets the value', () => {
+  const q = prepareEngineLed({
+    source: ['REPORT z_state.', 'DATA gv_state TYPE c LENGTH 1.', 'DATA gt_x TYPE STANDARD TABLE OF string.', 'START-OF-SELECTION.', '  PERFORM work.', 'FORM work.', '  LOOP AT gt_x INTO DATA(lv_x).', '    gv_state = lv_x(1).', "    IF gv_state = 'E'.", '      CONTINUE.', '    ENDIF.', "    IF gv_state = 'P'.", "      MESSAGE 'Not allowed in this state' TYPE 'E'.", '    ENDIF.', '    APPEND lv_x TO gt_x.', '  ENDLOOP.', 'ENDFORM.', ''].join('\n'),
+    track: 'rap', program: null, decisions: [], contextText: '',
+  });
+  if (!q.ok) throw new Error(q.reason);
+  const id = q.plan.units.find((x) => x.routine?.toUpperCase() === 'WORK')!.id;
+  const needed = q.scaffold.required[id] ?? [];
+  expect(needed.length).toBeGreaterThan(0);
+  const lit = needed.flatMap((x) => x.literals)[0];
+  const calls = needed.map((x) => `IF ${x.helper}( ) = abap_true. " gv_state = '${lit}'\n  RETURN.\nENDIF.`).join('\n');
+  const says = (body: string) => guardBodyOf(q)(id, body, []) ?? '';
+  expect(says(calls)).not.toContain('itself — call the guard instead');
+  expect(says(`${calls}\ngv_state = '${lit}'.`)).not.toContain('itself — call the guard instead');
+  expect(says(`${calls}\nIF gv_state = '${lit}'.\n  RETURN.\nENDIF.`)).toContain('itself — call the guard instead');
+  expect(says(`${calls}\nDATA(lv_y) = xsdbool( gv_state = '${lit}' ).`)).toContain('itself — call the guard instead');
+});

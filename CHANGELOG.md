@@ -29,6 +29,7 @@ What the engine reads and writes beyond 3.9.4. It applies to new runs; a run sig
 - **Calls between the parts of the package fit.** A generated body that still calls a class of the old program (`lcl_guard=>require( … )`) calls the method it became in the new class, and takes back what a method returns the way that method declares it. In an equipment program this took the syntax errors abaplint reports from 19 to 1.
 - **Large routines are written instead of left out.** A part of a routine that is still long after it was split goes to the model whole, up to 48,000 characters instead of 28,000. Three large programs lost one function each to the old limit.
 - A parameter of a function module that two places call with different types takes both.
+- A generated body is no longer refused because a comment repeats the condition of a check it calls, or because it sets the value the check asks for.
 
 ## [v3.9.4] — 2026-12-31
 

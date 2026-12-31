@@ -913,8 +913,11 @@ function requiredGuardRefusals(body: string, ctx: BodyGuardContext): BodyRefusal
       : body
           .split('\n')
           .filter((l) => !/^\s*\*/.test(l))
-          .map((l) => l.replace(/"[^']*$/, ''))
+          // The end comment as the reader of ABAP sees it: `" status = 'E'` behind the call is no condition.
+          .map(withoutEndComment)
           .join('\n');
+  // `status = 'E'.` sets the value, it asks nothing.
+  const asked = ctx.track === 'node' ? code : code.replace(/(^|\.\s*|\n\s*)(?:me->)?[\w<>~\[\]-]+(?:->[\w-]+)*\s*=\s*(?:'[^'\n]*'|`[^`\n]*`|[\w.-]+)\s*(?=\.(?:\s|$))/g, '$1');
   const flags = ctx.track === 'rap' ? 'i' : '';
   const out: BodyRefusal[] = [];
   const missing = required.filter((g) => !new RegExp(`(?:^|[^\\w$])${escapeRe(g.helper)}\\s*\\(`, flags).test(code));
@@ -930,7 +933,7 @@ function requiredGuardRefusals(body: string, ctx: BodyGuardContext): BodyRefusal
       const opPatterns = ops.map((o) => (ctx.track === 'node' ? JS_OP[o] : ABAP_OP[o])).filter(Boolean);
       const compare = new RegExp(`(?:${opPatterns.join('|')})\\s*['"\`]?${l}['"\`]?(?![\\w.])`, flags);
       const viaDec = ctx.track === 'node' ? new RegExp(`compare\\([^()]*['"\`]${l}['"\`]`) : null;
-      if (compare.test(code) || (viaDec && viaDec.test(code))) {
+      if (compare.test(asked) || (viaDec && viaDec.test(code))) {
         inlined.push(`${g.helper} (${lit})`);
         break;
       }
