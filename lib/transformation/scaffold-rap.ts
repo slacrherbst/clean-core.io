@@ -855,7 +855,8 @@ export function buildRapScaffold(plan: UnitPlan, facts: EngineFacts, options: Ra
   // ---- the access layer: a method per SAP object, a call's parameters typed from its call sites
   const typeRef = (phrase: string) => {
     const named = simpleTypeName(phrase);
-    return named && contract.typeNames.has(named.toLowerCase()) ? `TYPE ${logic}=>${named}` : phrase;
+    // A field of a structure the class declares counts too: `TYPE zmm_wb_c-source_id`.
+    return named && contract.typeNames.has(named.split('-')[0].toLowerCase()) ? `TYPE ${logic}=>${named}` : phrase;
   };
   /** The phrase of a component of a structure-typed declaration (`TYPE ty_rcv`, `TYPE LINE OF ty_rcv_tab`). */
   const componentPhrase = (phrase: string, component: string): string | null => {
