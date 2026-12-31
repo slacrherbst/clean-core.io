@@ -26,7 +26,7 @@ import { TARGET_EDITION_NAMES } from '@/lib/sap-naming';
  * Design in the demo: the same view a project opens (`components/design/DesignView.tsx`), filled from the server
  * (`lib/demo-design.ts`). Two things differ, and both are said on the page:
  *
- *   - an answer to a rule stays in this browser tab. It is kept in memory only, belongs to nobody and is gone on reload;
+ *   - an answer to a rule stays on this page. It is kept in memory only, belongs to nobody and is gone on leaving;
  *   - the design document is a model's work. The demo calls none and shows none.
  */
 const DOCUMENT_PARTS = ['Architecture overview', 'Project blueprint', 'API endpoints', 'SAP standard API mapping', 'Cloud services', 'Data sync pattern', 'Security hardening', 'Roadmap', 'Non-functional requirements'];
@@ -70,7 +70,7 @@ export default function DemoDesign({ demo, data, economics }: { demo: DemoProjec
       onRecord: (choices) => setEntries((before) => ({ ...before, ...Object.fromEntries(choices.map((c) => [c.subject, entryOf(c)])) })),
       say: (text) => ({ text, engine: text, worded: false }),
       registerHref: '/demo/analyze?view=it',
-      note: 'In the demo your answers stay in this browser tab and are gone when you reload.',
+      note: 'In the demo your answers are not stored. They are gone when you leave this page.',
     },
     hrefs: {
       decide: demoRedesignHref(),

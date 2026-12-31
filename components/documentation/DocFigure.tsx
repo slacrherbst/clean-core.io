@@ -109,7 +109,7 @@ export function DocFigure({ figure, open, onStep }: { figure: ProcessFigure; ope
         </svg>
       </div>
       <p data-doc-figure-phone="" className="m-0 hidden max-sm:block">
-        The picture needs a wider screen. It is in every file you download and in Analyze. The list below has every step.
+        The picture needs a wider screen. It is in Analyze and in the files you download, except the plain text. The list below has every step.
       </p>
     </div>
   );

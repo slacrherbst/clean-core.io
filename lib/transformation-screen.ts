@@ -201,6 +201,7 @@ export function screenRoutines({ files, trace, rows, routines, totalLines, nameO
   const different = (ranges: readonly Range[], state: ScreenRoutine['state']) => {
     const hit = rows.filter((r) => r.lines.some((l) => ranges.some((x) => l >= x.lineStart && l <= x.lineEnd)));
     if (hit.length === 0 && state === 'unknown') return 'This draft does not name the old lines it was written from, so the two cannot be compared here.';
+    if (hit.length === 0 && state === 'empty') return 'The draft of this routine is empty, so there is nothing to compare yet.';
     if (hit.length === 0) return state === 'none' ? 'Nothing here has to change its way of working.' : 'Nothing here had to change its way of working. The draft should do the same.';
     const first = hit.slice(0, 2).map((r) => plain(`${r.title.replace(/^CRITICAL:\s*/, '')}: ${targetWords(r)}`));
     return `${first.join('. ')}.${hit.length > 2 ? ` And ${hit.length - 2} more, below.` : ''}`;
@@ -228,12 +229,13 @@ export function draftLines(files: readonly GeneratedFile[] | null, r: ScreenRout
 
 /** What the new code does differently on purpose: only what the frame of the package enforces, only where the old program does it. */
 export function screenDifferences(findings: readonly EvidenceFinding[], track: ProjectTrack): Difference[] {
-  const lines = (...kinds: string[]) => [...new Set(findings.filter((f) => kinds.includes(f.kind)).map((f) => f.lineStart))].sort((a, b) => a - b).slice(0, 3).map(at);
+  const all = (...kinds: string[]) => [...new Set(findings.filter((f) => kinds.includes(f.kind)).map((f) => f.lineStart))].sort((a, b) => a - b).map(at);
+  const lines = (...kinds: string[]) => all(...kinds).slice(0, 3);
   const out: Difference[] = [];
   const direct = lines('standard-table-write');
   if (direct.length) out.push({ key: 'direct', title: 'It never changes SAP’s data directly', text: 'The old program writes into SAP’s own tables, past every check.', lines: direct, now: 'the rules ask the connector, and SAP makes the change.' });
   const commit = lines('commit-work');
-  if (commit.length) out.push({ key: 'commit', title: 'It saves once', text: commit.length > 1 ? `The old program saves in ${commit.length} places on the way. If a later step fails, the earlier ones stay.` : 'The old program saves by itself, in the middle of the work.', lines: commit, now: track === 'in-app' ? 'the business object saves, once, at the end.' : 'the service saves at the end of the request.' });
+  if (commit.length) out.push({ key: 'commit', title: 'It saves once', text: commit.length > 1 ? `The old program saves in ${all('commit-work').length} places on the way. If a later step fails, the earlier ones stay.` : 'The old program saves by itself, in the middle of the work.', lines: commit, now: track === 'in-app' ? 'the business object saves, once, at the end.' : 'the service saves at the end of the request.' });
   const screen = lines('bdc', 'batch-input');
   if (screen.length) out.push({ key: 'screen', title: 'It does not type into SAP screens', text: 'The old program fills in an SAP screen by itself, like a person at the keyboard.', lines: screen, now: 'the screen is not filled in any more. What replaces it is a decision.' });
   return out;

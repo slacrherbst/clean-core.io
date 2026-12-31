@@ -225,8 +225,8 @@ function pointsOf(model: ScoreHeroModel): ItPoint[] {
   return out;
 }
 
-/** A CDS interface view (`I_…`) gives data and takes none: it never stands in for a change of a table. */
-const readsOnly = (name: string | null | undefined): boolean => /^I_/i.test(name ?? '');
+/** A CDS interface view (`I_…`) gives data and takes none: it never stands in for a change of a table. A transactional one (`I_SALESORDERTP`, `I_PURCHASEORDERTP_2`) takes changes. */
+export const readsOnly = (name: string | null | undefined): boolean => /^I_/i.test(name ?? '') && !/TP(?:_\d+)?$/i.test(name ?? '');
 
 const plural = (n: number, one: string, many = `${one}s`) => `${n.toLocaleString('en-US')} ${n === 1 ? one : many}`;
 

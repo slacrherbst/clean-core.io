@@ -297,7 +297,7 @@ export default function TransformationObjectPage(p: TransformationObjectPageProp
     links > 0
       ? { icon: <Plug size={20} aria-hidden={true} />, title: `${plural(links, 'connection')} to SAP not linked`, text: 'Until they are, each one stops with a message.' }
       : { icon: <Plug size={20} aria-hidden={true} />, title: `${plural(released.open, 'finding')} without a target`, text: released.open > 0 ? 'Each one needs a decision.' : 'Every finding has one.' },
-    { icon: <MonitorX size={20} aria-hidden={true} />, title: 'Never started in SAP', text: 'No test has run. Only your system can do that.' },
+    { icon: <MonitorX size={20} aria-hidden={true} />, title: abap ? 'Never started in SAP' : 'Never started against your SAP system', text: abap ? 'No test has run. Only your system can do that.' : 'Checks here use stand-ins for SAP. Only your own environment can do that.' },
   ];
 
   const step = codeGeneratedStep({ generated, packageNote: engineLed ? 'By a language model, inside a fixed frame' : 'By a language model', emptyNote: files === null ? 'Not in the demo.' : 'Not yet.', phase: codePhase ?? null });

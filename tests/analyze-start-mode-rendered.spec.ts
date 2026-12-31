@@ -1,6 +1,7 @@
 import { test, expect, type Page } from './helpers/test';
 import { seedLayoutProject } from './helpers/analyze-layout';
 import { signInThroughForm, type SeededProject } from './helpers/seed-project';
+import { adminGetDoc } from './helpers/admin-seed';
 
 /**
  * Analyze's start mode, rendered (ADR-146; mockup `docs/roadmap/analyze-start-mode-mockup.html`; owner decisions
@@ -15,10 +16,17 @@ import { signInThroughForm, type SeededProject } from './helpers/seed-project';
 test.describe.configure({ mode: 'serial' });
 
 let seeded: SeededProject & { po: string };
+/** Critical and high findings of the signed run, counted here from its own record. */
+let serious = 0;
 
 test.beforeAll(async () => {
   test.setTimeout(300_000);
   seeded = await seedLayoutProject('start-mode');
+  const runId = String((await adminGetDoc('projects', seeded.po))?.activeRunId);
+  const report = (await adminGetDoc(`projects/${seeded.po}/runs`, runId))?.evidenceReport as { severity: string }[];
+  serious = report.filter((f) => f.severity === 'Critical' || f.severity === 'High').length;
+  expect(serious).toBeGreaterThan(0);
+  expect(serious, 'the example also has findings that are not serious').toBeLessThan(report.length);
 });
 
 async function startModeOn(page: Page): Promise<void> {
@@ -39,7 +47,10 @@ async function findingsConsistent(page: Page): Promise<void> {
   expect(text).toMatch(/serious weak spots/);
   // Before the signature there is no figure: a dash, never a 0 that would read as "none".
   if (value === null) expect(text).toContain('–');
-  else expect(text.replace(/[,.\s]/g, ' ').split(' '), 'the number shown is the counter\'s value').toContain(value);
+  else {
+    expect(text.replace(/[,.\s]/g, ' ').split(' '), 'the number shown is the counter\'s value').toContain(value);
+    expect(Number(value), 'never past the serious findings of the run').toBeLessThanOrEqual(serious);
+  }
 }
 
 /**
@@ -80,7 +91,7 @@ for (const [name, width, height] of [
     await startModeOn(page);
     // Every phase the opening stands in, with what its picture says: the ready frame is too short to be sampled.
     await page.addInitScript(() => {
-      const seen: { phase: string; text: string }[] = [];
+      const seen: { phase: string; text: string; findings?: string }[] = [];
       (window as unknown as { __PHASES__: typeof seen }).__PHASES__ = seen;
       new MutationObserver(() => {
         const el = document.querySelector<HTMLElement>('[data-analyze-opening]');
@@ -89,6 +100,8 @@ for (const [name, width, height] of [
         if (seen[seen.length - 1]?.phase !== phase) seen.push({ phase, text: '' });
         // The last text of the ready frame: it may first wait for a piece of the page ("Almost there").
         if (phase === 'ready') seen[seen.length - 1].text = el.textContent ?? '';
+        const tile = el.querySelector('[data-analyze-opening-counter="findings"]');
+        seen[seen.length - 1].findings = `${tile?.getAttribute('data-value')}: ${tile?.querySelector('dd')?.textContent}`;
       }).observe(document, { subtree: true, childList: true, characterData: true, attributes: true, attributeFilter: ['data-analyze-opening'] });
     });
     await signInThroughForm(page, seeded);
@@ -138,7 +151,8 @@ for (const [name, width, height] of [
     // The handover is under a second (owner, 30.12.2026), too short to sample here: the ready frame with its button is
     // held by the reduced-motion test below, the clock by tests/analyze-start-mode.spec.ts. Analyze opens by itself.
     await expect(opening).toHaveCount(0, { timeout: 15_000 });
-    const phases = await page.evaluate(() => (window as unknown as { __PHASES__: { phase: string; text: string }[] }).__PHASES__);
+    const phases = await page.evaluate(() => (window as unknown as { __PHASES__: { phase: string; text: string; findings?: string }[] }).__PHASES__);
+    expect(phases[phases.length - 1].findings, 'the counter ends on the serious findings of the signed run').toBe(`${serious}: ${serious}`);
     expect(phases.slice(-2).map((p) => p.phase), 'the opening closes from its ready frame, never before it').toEqual(['sign', 'ready']);
     expect(phases[phases.length - 1].text, 'what the ready frame says last').toMatch(/Your analysis is ready[\s\S]*Opens by itself/);
     await expect(page.locator('[data-analyze-business="ready"]')).toBeVisible();

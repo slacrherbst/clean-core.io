@@ -347,7 +347,7 @@ Individual SAP architects, developers, and modernization decision-makers. It is 
 
 ### What every user gets (Free Community Edition)
 - Every tool and every feature — nothing is locked behind a paywall: Analyze, Decide, Economics, Design, Transformation, Documentation (BPMN/Confluence), Testing, Delivery (ZIP bundle), and the server-signed audit evidence pack.
-- ${COMMUNITY_QUOTA_FALLBACK} free analysis runs on the shared platform Gemini key. Only the analysis is counted; the six tools after it are included.
+- ${COMMUNITY_QUOTA_FALLBACK} free analysis runs on the shared platform Gemini key. Only the analysis is counted; every tool after it is included.
 
 ### BYOK (Bring Your Own Key) — unlimited, still free
 - Add your own model key (${OWN_KEY_PROVIDERS_PHRASE}) in Settings (AI model, "Your own model key") for UNLIMITED analysis runs. Your key is encrypted at rest (AES-256-GCM) in a server-only store and used exclusively via the secure backend proxy — it is never returned to the client. Usage is billed by the provider (Google or Anthropic) to your key; Clean-Core.io charges no platform fee.

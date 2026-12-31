@@ -234,6 +234,13 @@ test('a currency outside the list is entered under "Other currency…" and every
   const list = page.locator('[data-cost-field="currency"]');
   await list.selectOption({ label: 'Other currency…' });
   const other = page.locator('[data-cost-field="currency-other"]');
+  await expect(list).toHaveAccessibleName('Currency');
+  await expect(other).toHaveAccessibleName('Three-letter code of the currency');
+  // Back to a listed one: the field goes, and it is there again on the next choice.
+  await list.selectOption('USD');
+  await expect(other).toHaveCount(0);
+  await list.selectOption({ label: 'Other currency…' });
+  await expect(other).toHaveValue('');
 
   // Not a code: said inline, and nothing stated.
   await other.fill('k1');

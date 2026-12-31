@@ -372,7 +372,7 @@ export function compareRows(f: DecideFacts, r: DecideReading): CompareRow[] {
       : []),
     { title: 'At every SAP upgrade', cells: { keep: 'Test by hand, repair if it breaks', rebuild: 'Test the extension', standard: 'A short test', retire: 'Nothing' } },
     { title: `Cost${over(f)}`, cells: { keep: cost('keep'), rebuild: cost('rebuild'), standard: cost('standard'), retire: cost('retire') }, strong: true },
-    { title: 'Works only if', cells: { keep: 'you accept the weak spots', rebuild: f.route === 'cap' ? 'you have developers for SAP BTP' : f.route === 'keyuser' ? 'key-user tools are enough' : 'you have developers for ABAP Cloud', standard: 'the standard does the work', retire: 'nobody needs it any more' } },
+    { title: 'Works only if', cells: { keep: 'you accept the weak spots', rebuild: f.route === 'cap' ? 'you have developers for SAP BTP' : f.route === 'keyuser' ? 'key-user tools are enough' : f.route === 'integration' || f.route === 'event' ? 'you have developers for SAP integration' : f.route === null ? 'you have developers for the new version' : 'you have developers for ABAP Cloud', standard: 'the standard does the work', retire: 'nobody needs it any more' } },
   ];
 }
 export const compareSub = (rows: number) => `The same ${count(rows)} questions, put to each way.`;

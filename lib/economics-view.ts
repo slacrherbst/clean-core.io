@@ -333,8 +333,8 @@ function firmRows(a: CostAssumptions, ways: readonly WayCost[], y: number, x: Ra
     key: 'day',
     title: 'Price of a working day',
     now: `${formatMoney(a.devDayRate, cur)} and ${formatMoney(a.testDayRate, cur)}`,
-    strong: together ? 'No effect on keep or rebuild.' : 'It can change the order.',
-    rest: together ? 'Both rise and fall together.' : 'Developer and key-user days pull in different directions here.',
+    strong: together ? 'Keep and rebuild stay in the same order.' : 'It can change the order.',
+    rest: together ? 'A higher price moves their costs, not which one is lower.' : 'Developer and key-user days pull in different directions here.',
     value: 0,
     limit: null,
   });

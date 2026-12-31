@@ -322,7 +322,10 @@ test.describe('a returning account: next step, counts, tiles', () => {
 
     await page.locator('[data-kpi="attention"]').click();
     await expect(page.locator('[data-kpi="attention"]')).toHaveAttribute('aria-pressed', 'true');
+    // The one whose code changed and the one never analyzed, and no other.
     await expect(page.locator('[data-program-tile]')).toHaveCount(2);
+    const kept = await page.locator('[data-program-tile]').evaluateAll((els) => els.map((el) => el.getAttribute('data-program-tile')));
+    expect(kept.sort()).toEqual([programs[3].id, programs[4].id].sort());
     await page.locator('[data-kpi="attention"]').click();
     await expect(page.locator('[data-program-tile]')).toHaveCount(programs.length);
 

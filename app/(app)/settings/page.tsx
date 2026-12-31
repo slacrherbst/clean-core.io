@@ -1284,7 +1284,9 @@ export default function SettingsPage() {
   ];
   // The quota's one name and one way of counting, like the header (roadmap 3.0.21 (2)).
   const runsLeft = runsLeftLabel(profile);
-  const twoFactorOn = !!profile?.mfaEnabled && enrolledFactorCount !== 0;
+  // On only when Firebase knows a factor; until it has answered, the page says that it is checking.
+  const twoFactorChecking = !!profile?.mfaEnabled && enrolledFactorCount === null;
+  const twoFactorOn = !!profile?.mfaEnabled && (enrolledFactorCount ?? 0) > 0;
   const mayConnect = !!(profile?.s4TenantAccessAllowed || profile?.isAdmin);
   const modelName = PROVIDER_LABEL[keyAvailability.provider ?? PLATFORM_PROVIDER];
   const validUntil = profile?.accessUntil ? ` Valid until ${formatTextDate(profile.accessUntil.toDate())}.` : '';
@@ -1301,7 +1303,7 @@ export default function SettingsPage() {
         lead="Your profile, sign-in security, the AI model and your SAP test system. Changes here apply to your account only."
         actions={
           <>
-            {!twoFactorOn ? (
+            {!twoFactorOn && !twoFactorChecking ? (
               <UiButton variant="primary" icon={<Smartphone size={18} aria-hidden={true} />} jump={SIGN_IN_SECURITY_ID}>
                 Protect the sign-in
               </UiButton>
@@ -1319,8 +1321,8 @@ export default function SettingsPage() {
           { icon: <User size={20} aria-hidden={true} />, title: `${profile?.firstName ?? ''} ${profile?.lastName ?? ''}`.trim() || 'Your name', text: profile?.email ?? '' },
           {
             icon: twoFactorOn ? <LockKeyhole size={20} aria-hidden={true} /> : <LockKeyholeOpen size={20} aria-hidden={true} />,
-            title: twoFactorOn ? 'Two-factor authentication is on' : profile?.mfaEnabled ? 'Set your authenticator up again' : 'Two-factor authentication is off',
-            text: twoFactorOn ? 'Every sign-in asks for your authenticator code.' : 'A code from your phone makes the sign-in safer.',
+            title: twoFactorChecking ? 'Checking two-factor authentication' : twoFactorOn ? 'Two-factor authentication is on' : profile?.mfaEnabled ? 'Set your authenticator up again' : 'Two-factor authentication is off',
+            text: twoFactorChecking ? 'The sign-in service is asked for your authenticator.' : twoFactorOn ? 'Every sign-in asks for your authenticator code.' : 'A code from your phone makes the sign-in safer.',
           },
           { icon: <Gauge size={20} aria-hidden={true} />, title: runsLeft === 'Unlimited' ? 'Unlimited analysis runs' : runsLeft, text: `${tierInfo.label}. ${tierInfo.text}${validUntil}`, data: { 'data-settings-quota': '' } },
           {
@@ -1370,8 +1372,8 @@ export default function SettingsPage() {
           <FormCard
             title="Two-factor authentication"
             pill={
-              <Pill tone={profile?.mfaEnabled ? (enrolledFactorCount === 0 ? 'warning' : 'proven') : 'neutral'}>
-                {profile?.mfaEnabled ? (enrolledFactorCount === 0 ? 'Set up again' : 'On') : 'Off'}
+              <Pill tone={twoFactorOn ? 'proven' : profile?.mfaEnabled && !twoFactorChecking ? 'warning' : 'neutral'}>
+                {twoFactorChecking ? 'Checking' : twoFactorOn ? 'On' : profile?.mfaEnabled ? 'Set up again' : 'Off'}
               </Pill>
             }
             foot={
