@@ -15,7 +15,7 @@ import { chromium, type Browser } from '@playwright/test';
 import sharp from 'sharp';
 import { ALL_SHOTS, SHOT_SIZES, shotFile, type ShotSize } from '../lib/landing-shots';
 import { APP_VERSION } from '../lib/version';
-import { checkShots, drawnByDigest, fileDigest, MANIFEST, SCREENS_DIR, sizesOf, SOURCES, type Manifest } from './landing-shots';
+import { checkShots, drawnByDigest, fileDigest, MANIFEST, SCREENS_DIR, sizesOf, SOURCES, type Frame, type Manifest } from './landing-shots';
 
 /** What belongs to the page and not to the part: pinned heads, the guide, the frame of the card and every focus ring. */
 const STILL = `
@@ -26,16 +26,23 @@ const STILL = `
   [data-shot-card] { border-color: transparent !important; box-shadow: none !important; }
 `;
 
+const PHONE_WIDTH = 390;
+/** Pictures taken at the same time. */
+const AT_ONCE = 4;
+
 async function take(browser: Browser, id: string, size: ShotSize, base: string): Promise<Buffer> {
   const source = SOURCES[id];
-  const frame = { ...source.frame, ...(size === 'large' ? source.large : {}) };
+  const phone = size === 'phone' || size === 'phone-large';
+  const frame: Frame = phone
+    ? { view: PHONE_WIDTH, ...source.phone, ...(size === 'phone-large' ? source.phoneLarge : {}) }
+    : { ...source.frame, ...(size === 'large' ? source.large : {}) };
   const zoom = frame.zoom ?? 1;
   const width = Math.round(SHOT_SIZES[size].width * zoom);
   const height = Math.round(SHOT_SIZES[size].height * zoom);
   const page = await browser.newPage({
     viewport: { width: frame.view ?? width + 72, height: 1200 },
     // A close-up is taken finer, so the 2x file stays sharp.
-    deviceScaleFactor: zoom < 1 ? 3 : 2,
+    deviceScaleFactor: zoom < 1 ? 4 : 2,
     reducedMotion: 'reduce',
   });
   try {
@@ -45,6 +52,7 @@ async function take(browser: Browser, id: string, size: ShotSize, base: string):
     await part.waitFor({ state: 'visible', timeout: 120_000 });
     await page.evaluate(() => document.fonts.ready);
     for (const name of frame.press ?? []) await page.getByRole('button', { name }).first().click();
+    if (frame.close) await whole.locator('summary').filter({ hasText: frame.close }).first().click();
     await whole.evaluate((el) => {
       // Only the part itself stays visible, so no neighbour looks into the picture.
       for (let node: Element = el; node.parentElement && node !== document.body; node = node.parentElement) {
@@ -106,11 +114,17 @@ async function main() {
 
   const browser = await chromium.launch();
   try {
-    for (const { id, size } of ALL_SHOTS) {
-      if (only.length && !only.includes(id)) continue;
+    const wanted = ALL_SHOTS.filter(({ id }) => !only.length || only.includes(id));
+    const jobs = wanted.flatMap(({ id, size }) => sizesOf(size).map((s) => ({ id, s })));
+    const taken = new Map<string, Buffer>();
+    const next = async (): Promise<void> => {
+      for (let job = jobs.shift(); job; job = jobs.shift()) taken.set(`${job.id} ${job.s}`, await take(browser, job.id, job.s, base));
+    };
+    await Promise.all(Array.from({ length: AT_ONCE }, next));
+    for (const { id, size } of wanted) {
       const files: Manifest['shots'][string]['files'] = {};
       for (const s of sizesOf(size)) {
-        const png = await take(browser, id, s, base);
+        const png = taken.get(`${id} ${s}`)!;
         for (const density of [1, 2] as const) {
           const name = path.basename(shotFile(id, s, density));
           const { width } = SHOT_SIZES[s];

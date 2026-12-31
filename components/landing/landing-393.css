@@ -591,11 +591,6 @@
     .lp-pics {
       padding: 16px;
     }
-    .lp-shot[data-size='hero'] img {
-      width: 165%;
-      height: 165%;
-      max-width: none;
-    }
     .lp-rules > div,
     .lp-cardnote,
     .lp-share {
@@ -618,6 +613,15 @@
     }
     .lp-tools > div[data-head] {
       display: none;
+    }
+  }
+  /* A phone has pictures of its own (`PHONE_MEDIA` in lib/landing-shots.ts). */
+  @media (max-width: 560px) {
+    .lp-shot {
+      aspect-ratio: 9 / 10;
+    }
+    .lp-bigbody img {
+      min-width: 0;
     }
   }
   @media (pointer: coarse) {

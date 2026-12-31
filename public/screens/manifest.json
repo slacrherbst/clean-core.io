@@ -1,17 +1,17 @@
 {
-  "version": "v3.9.5",
-  "taken": "2026-12-30",
+  "version": "v3.9.6",
+  "taken": "2026-12-31",
   "shots": {
     "hero-analyze": {
-      "drawnBy": "bef4bb2185eb85e3",
+      "drawnBy": "cbf91759c5a592b6",
       "files": {
         "hero-analyze.webp": {
-          "bytes": 13384,
-          "sha256": "567e56cbd7e89d7f"
+          "bytes": 13152,
+          "sha256": "898f1b4ed13eb62c"
         },
         "hero-analyze@2x.webp": {
-          "bytes": 33736,
-          "sha256": "f3a0ee8f0d80f84a"
+          "bytes": 33026,
+          "sha256": "3c13a36b3cd2fd2d"
         },
         "hero-analyze-large.webp": {
           "bytes": 34510,
@@ -20,11 +20,27 @@
         "hero-analyze-large@2x.webp": {
           "bytes": 94976,
           "sha256": "999f5690a5aa0a37"
+        },
+        "hero-analyze-phone.webp": {
+          "bytes": 6938,
+          "sha256": "0448cfd36338fc41"
+        },
+        "hero-analyze-phone@2x.webp": {
+          "bytes": 18360,
+          "sha256": "b1653b89517ba956"
+        },
+        "hero-analyze-phone-large.webp": {
+          "bytes": 13920,
+          "sha256": "5677a31873a01fba"
+        },
+        "hero-analyze-phone-large@2x.webp": {
+          "bytes": 36746,
+          "sha256": "19e4c285564c9ed7"
         }
       }
     },
     "hero-decide": {
-      "drawnBy": "8d7470da4485d6d9",
+      "drawnBy": "e2a1160f76eda40a",
       "files": {
         "hero-decide.webp": {
           "bytes": 14212,
@@ -41,32 +57,64 @@
         "hero-decide-large@2x.webp": {
           "bytes": 136974,
           "sha256": "709dcf2607034c3b"
+        },
+        "hero-decide-phone.webp": {
+          "bytes": 13052,
+          "sha256": "d5e485feaab93791"
+        },
+        "hero-decide-phone@2x.webp": {
+          "bytes": 31930,
+          "sha256": "ef6f3942eeb1f0d6"
+        },
+        "hero-decide-phone-large.webp": {
+          "bytes": 27906,
+          "sha256": "35e2fe5c751d466b"
+        },
+        "hero-decide-phone-large@2x.webp": {
+          "bytes": 71716,
+          "sha256": "95d415f40eb3095c"
         }
       }
     },
     "hero-delivery": {
-      "drawnBy": "a881f267402b7811",
+      "drawnBy": "21baf3d312a60a24",
       "files": {
         "hero-delivery.webp": {
-          "bytes": 29458,
-          "sha256": "dcc4f1be4ebd65e5"
+          "bytes": 29450,
+          "sha256": "1d5a7d98b013a403"
         },
         "hero-delivery@2x.webp": {
-          "bytes": 77642,
-          "sha256": "5c7e8fe3ba2294d7"
+          "bytes": 77528,
+          "sha256": "890a6c950768bc16"
         },
         "hero-delivery-large.webp": {
-          "bytes": 60356,
-          "sha256": "13b360e9e5bb9b6a"
+          "bytes": 60344,
+          "sha256": "41a12284f3289115"
         },
         "hero-delivery-large@2x.webp": {
-          "bytes": 158084,
-          "sha256": "c532c03810feb904"
+          "bytes": 158008,
+          "sha256": "e62439730438aecf"
+        },
+        "hero-delivery-phone.webp": {
+          "bytes": 13396,
+          "sha256": "f1ff3f28933bcf16"
+        },
+        "hero-delivery-phone@2x.webp": {
+          "bytes": 31198,
+          "sha256": "7ac39bcb5db8bbd4"
+        },
+        "hero-delivery-phone-large.webp": {
+          "bytes": 27230,
+          "sha256": "6721d311f54a1b11"
+        },
+        "hero-delivery-phone-large@2x.webp": {
+          "bytes": 65228,
+          "sha256": "9d487ea9e2f7b400"
         }
       }
     },
     "decide": {
-      "drawnBy": "8d7470da4485d6d9",
+      "drawnBy": "e2a1160f76eda40a",
       "files": {
         "decide.webp": {
           "bytes": 9450,
@@ -83,11 +131,27 @@
         "decide-large@2x.webp": {
           "bytes": 136974,
           "sha256": "709dcf2607034c3b"
+        },
+        "decide-phone.webp": {
+          "bytes": 13044,
+          "sha256": "1ab88ce2b8c315df"
+        },
+        "decide-phone@2x.webp": {
+          "bytes": 31938,
+          "sha256": "9eeacb86c29f637b"
+        },
+        "decide-phone-large.webp": {
+          "bytes": 27906,
+          "sha256": "35e2fe5c751d466b"
+        },
+        "decide-phone-large@2x.webp": {
+          "bytes": 71716,
+          "sha256": "95d415f40eb3095c"
         }
       }
     },
     "economics": {
-      "drawnBy": "b88b038ebb96f99d",
+      "drawnBy": "324adaacc92f468b",
       "files": {
         "economics.webp": {
           "bytes": 12890,
@@ -104,11 +168,27 @@
         "economics-large@2x.webp": {
           "bytes": 119990,
           "sha256": "8bca527463a5ecee"
+        },
+        "economics-phone.webp": {
+          "bytes": 14612,
+          "sha256": "d112f4f8d45f21f7"
+        },
+        "economics-phone@2x.webp": {
+          "bytes": 35486,
+          "sha256": "a01b9a5687153ea7"
+        },
+        "economics-phone-large.webp": {
+          "bytes": 27656,
+          "sha256": "6de27aa8f43865a6"
+        },
+        "economics-phone-large@2x.webp": {
+          "bytes": 69942,
+          "sha256": "6c2a13a195972e54"
         }
       }
     },
     "design": {
-      "drawnBy": "b1fc03cdeba3c932",
+      "drawnBy": "2c2a49a67c1b480e",
       "files": {
         "design.webp": {
           "bytes": 19206,
@@ -125,11 +205,27 @@
         "design-large@2x.webp": {
           "bytes": 187986,
           "sha256": "9275411a8693a80a"
+        },
+        "design-phone.webp": {
+          "bytes": 19444,
+          "sha256": "77a2e2cbe4ed2c7d"
+        },
+        "design-phone@2x.webp": {
+          "bytes": 49520,
+          "sha256": "59271c0d48ab4eda"
+        },
+        "design-phone-large.webp": {
+          "bytes": 39552,
+          "sha256": "ea7338a9ee6a3866"
+        },
+        "design-phone-large@2x.webp": {
+          "bytes": 101614,
+          "sha256": "dc7801a2dc18831a"
         }
       }
     },
     "transformation": {
-      "drawnBy": "e72aaeee87869f71",
+      "drawnBy": "871f75f5bb418f36",
       "files": {
         "transformation.webp": {
           "bytes": 12442,
@@ -146,11 +242,27 @@
         "transformation-large@2x.webp": {
           "bytes": 110710,
           "sha256": "6aa24cae1220ce30"
+        },
+        "transformation-phone.webp": {
+          "bytes": 16954,
+          "sha256": "763b5a2cbd13641e"
+        },
+        "transformation-phone@2x.webp": {
+          "bytes": 40346,
+          "sha256": "03bea34533c6e76b"
+        },
+        "transformation-phone-large.webp": {
+          "bytes": 27382,
+          "sha256": "76bda2ce0985aa13"
+        },
+        "transformation-phone-large@2x.webp": {
+          "bytes": 68630,
+          "sha256": "6e9b78d48b33e99d"
         }
       }
     },
     "testing": {
-      "drawnBy": "75f64dcab8201202",
+      "drawnBy": "816c10033fb12415",
       "files": {
         "testing.webp": {
           "bytes": 11908,
@@ -167,11 +279,27 @@
         "testing-large@2x.webp": {
           "bytes": 149190,
           "sha256": "2a48a28995e936aa"
+        },
+        "testing-phone.webp": {
+          "bytes": 13090,
+          "sha256": "538fd893c63e1266"
+        },
+        "testing-phone@2x.webp": {
+          "bytes": 29238,
+          "sha256": "bfb7c9121122bf25"
+        },
+        "testing-phone-large.webp": {
+          "bytes": 29824,
+          "sha256": "ba20b3e67518bba1"
+        },
+        "testing-phone-large@2x.webp": {
+          "bytes": 70094,
+          "sha256": "6617743caa2deed2"
         }
       }
     },
     "delivery": {
-      "drawnBy": "a881f267402b7811",
+      "drawnBy": "21baf3d312a60a24",
       "files": {
         "delivery.webp": {
           "bytes": 11006,
@@ -188,6 +316,22 @@
         "delivery-large@2x.webp": {
           "bytes": 144316,
           "sha256": "b5d4b3102f40be14"
+        },
+        "delivery-phone.webp": {
+          "bytes": 12960,
+          "sha256": "0bd5d48d92025631"
+        },
+        "delivery-phone@2x.webp": {
+          "bytes": 33100,
+          "sha256": "46776a5f58bfd106"
+        },
+        "delivery-phone-large.webp": {
+          "bytes": 30388,
+          "sha256": "22fc64926457c28c"
+        },
+        "delivery-phone-large@2x.webp": {
+          "bytes": 77884,
+          "sha256": "149b83cbf85156a1"
         }
       }
     }

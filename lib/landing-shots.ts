@@ -20,24 +20,33 @@ export interface HeroShot extends Shot {
   caption: string;
 }
 
-/** Sizes in CSS pixels; every file exists once at 1x and once at 2x, all in 8:5. */
+/**
+ * Sizes in CSS pixels; every file exists once at 1x and once at 2x. A phone gets pictures of its own, taken from the
+ * demo at the width of a phone: a wide screen scaled down to one is either unreadable or cut off.
+ */
 export const SHOT_SIZES = {
   card: { width: 480, height: 300 },
   hero: { width: 720, height: 450 },
   large: { width: 1120, height: 700 },
+  phone: { width: 360, height: 400 },
+  'phone-large': { width: 360, height: 760 },
 } as const;
 
 export type ShotSize = keyof typeof SHOT_SIZES;
 
+/** Up to this width the page shows the phone pictures; the same number stands in `landing-393.css`. */
+export const PHONE_MEDIA = '(max-width: 560px)';
+export const phoneSize = (size: 'card' | 'hero' | 'large'): 'phone' | 'phone-large' => (size === 'large' ? 'phone-large' : 'phone');
+
 export const shotFile = (id: string, size: ShotSize, density: 1 | 2): string =>
-  `/screens/${id}${size === 'large' ? '-large' : ''}${density === 2 ? '@2x' : ''}.webp`;
+  `/screens/${id}${size === 'card' || size === 'hero' ? '' : `-${size}`}${density === 2 ? '@2x' : ''}.webp`;
 
 export const HERO_SHOTS: readonly HeroShot[] = [
   {
     id: 'hero-analyze',
     tool: 'analyze',
     name: 'Analyze',
-    alt: 'The process map of the example: check the permission, read the request, read the supplier, check the supplier. Every step carries its program lines.',
+    alt: 'The process map of the example: check the permission, read the request, and the steps that follow. Every step carries its program lines.',
     caption: 'The process as a map. Every step carries its line.',
   },
   {

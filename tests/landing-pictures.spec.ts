@@ -1,7 +1,7 @@
 import fs from 'fs';
 import path from 'path';
 import { test, expect } from './helpers/test';
-import { ALL_SHOTS, CARD_SHOTS, HERO_SHOTS, SHOT_SIZES } from '../lib/landing-shots';
+import { ALL_SHOTS, CARD_SHOTS, HERO_SHOTS, PHONE_MEDIA, SHOT_SIZES } from '../lib/landing-shots';
 import { checkShots } from '../scripts/landing-shots';
 
 /**
@@ -22,6 +22,7 @@ test('page speed: a picture of the first screen stays small', () => {
   const kb = (f: string) => fs.statSync(path.resolve(__dirname, '../public/screens', f)).size / 1024;
   expect(kb(`${HERO_SHOTS[0].id}.webp`), 'the first picture at 1x').toBeLessThan(40);
   expect(kb(`${HERO_SHOTS[0].id}@2x.webp`), 'the first picture at 2x').toBeLessThan(90);
+  expect(kb(`${HERO_SHOTS[0].id}-phone@2x.webp`), 'the first picture on a phone').toBeLessThan(90);
   for (const s of Object.values(CARD_SHOTS)) expect(kb(`${s.id}@2x.webp`), `${s.id} at 2x`).toBeLessThan(80);
 });
 
@@ -74,6 +75,53 @@ test('a picture opens larger by keyboard, and Escape leads back to it', async ({
   await expect(dialog).toHaveCount(0);
   await expect(open).toBeFocused();
 });
+
+// Owner, 31.12.2026: the pictures made no sense on a phone. The first one was cut to half a step, the enlarged ones ran
+// out of the window. A phone gets pictures taken at its own width, and every width shows its picture whole.
+test('the page and the pictures agree on what a phone is', () => {
+  const css = fs.readFileSync(path.resolve(__dirname, '../components/landing/landing-393.css'), 'utf8');
+  expect(css).toContain(`@media ${PHONE_MEDIA}`);
+  expect(SHOT_SIZES.phone.width / SHOT_SIZES.phone.height).toBeCloseTo(9 / 10, 5);
+});
+
+for (const width of [360, 390, 600, 768, 1440]) {
+  test(`every picture is shown whole, at ${width}px`, async ({ page }) => {
+    test.setTimeout(240_000);
+    const phone = width <= 560;
+    await page.setViewportSize({ width, height: 900 });
+    await page.goto('/', { waitUntil: 'load', timeout: 200_000 });
+    for (const shot of ALL_SHOTS) {
+      const open = page.locator(`[data-landing-shot="${shot.id}"]`);
+      if (shot.size === 'hero') {
+        await expect(async () => {
+          await page.locator('.lp-tabs').getByRole('button', { name: shot.name }).click();
+          await expect(open).toBeVisible({ timeout: 1_000 });
+        }).toPass({ timeout: 60_000 });
+      }
+      await open.scrollIntoViewIfNeeded();
+      const img = open.locator('img');
+      await expect(img).toHaveJSProperty('complete', true);
+      const seen = await img.evaluate((el) => {
+        const i = el as HTMLImageElement;
+        const box = i.getBoundingClientRect();
+        const frame = i.closest('button')!.getBoundingClientRect();
+        return { src: i.currentSrc, picture: i.naturalWidth / i.naturalHeight, box: box.width / box.height, over: Math.max(box.right - frame.right, box.bottom - frame.bottom) };
+      });
+      expect(seen.src.includes('-phone'), `${shot.id}: ${seen.src}`).toBe(phone);
+      expect(Math.abs(seen.picture / seen.box - 1), `${shot.id} is cropped by its frame`).toBeLessThan(0.02);
+      expect(seen.over, `${shot.id} runs out of its frame`).toBeLessThanOrEqual(1);
+      if (!phone) continue;
+      await open.click();
+      const big = page.getByRole('dialog').locator('img');
+      await expect(big).toHaveJSProperty('complete', true);
+      const large = await big.evaluate((el) => ({ src: (el as HTMLImageElement).currentSrc, beside: el.closest('.lp-bigbody')!.scrollWidth - el.closest('.lp-bigbody')!.clientWidth }));
+      expect(large.src).toContain(`/screens/${shot.id}-phone-large`);
+      expect(large.beside, `${shot.id} enlarged needs scrolling sideways`).toBe(0);
+      await page.keyboard.press('Escape');
+      await expect(page.getByRole('dialog')).toHaveCount(0);
+    }
+  });
+}
 
 for (const width of [1440, 390]) {
   test(`no layout shift while the page and its pictures load, at ${width}px`, async ({ page }) => {

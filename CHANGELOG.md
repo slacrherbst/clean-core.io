@@ -5,6 +5,14 @@ All notable changes to the Clean-Core.io platform are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [v3.9.6] — 2026-12-31
+
+### Fixed — the pictures on the landing page, on a phone
+
+- On a phone the first picture was cut off: of the process map only the start and half a step were left. The other pictures were a wide screen scaled down until its text could not be read.
+- A phone now gets pictures of its own. All nine are taken from the demo at the width of a phone, where the product arranges its screens for it, so the text is close to its real size and nothing is cut off at the side.
+- *Enlarge* shows a longer part of the same phone screen. Before, it opened a picture twice as wide as the display.
+
 ## [v3.9.5] — 2026-12-31
 
 What the engine reads and writes beyond 3.9.4. It applies to new runs; a run signed before keeps its reading.

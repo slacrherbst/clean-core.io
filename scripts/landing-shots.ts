@@ -32,6 +32,8 @@ export interface Frame {
   mapAt?: string;
   /** Clicks before the picture is taken: accessible names of buttons, in order. */
   press?: readonly RegExp[];
+  /** A folding group that is closed before the picture is taken, by its heading. */
+  close?: RegExp;
 }
 
 export interface ShotSource {
@@ -41,6 +43,9 @@ export interface ShotSource {
   frame: Frame;
   /** The enlarged picture; what it leaves out comes from `frame`. */
   large?: Partial<Frame>;
+  /** The picture for a phone, from the demo in a window of a phone's width; and its enlarged one, which starts from it. */
+  phone: Frame;
+  phoneLarge?: Partial<Frame>;
 }
 
 const KIT = 'components/ui393';
@@ -51,54 +56,67 @@ export const SOURCES: Record<string, ShotSource> = {
     drawnBy: [KIT, 'components/analyze/view', 'components/process-map'],
     frame: { shot: 'analyze-map', inside: '[data-process-map-canvas]', view: 1236, dx: 101, dy: 112, zoom: 0.68, mapAt: '67 %' },
     large: { inside: undefined, dx: 0, dy: -10, zoom: 1 },
+    phone: { shot: 'analyze-map', inside: '[data-process-map-canvas]', dx: 22, dy: 62, zoom: 0.62, mapAt: '45 %' },
   },
   'hero-decide': {
     route: '/demo/redesign',
     drawnBy: [KIT, 'components/decide'],
     frame: { shot: 'decide-ways', inside: '.u3-weigh', dx: 12, dy: 8 },
     large: { dx: 0, dy: 0, zoom: 1.1 },
+    phone: { shot: 'decide-ways', inside: '.u3-weigh' },
   },
   'hero-delivery': {
     route: '/demo/delivery',
     drawnBy: [KIT, 'components/delivery'],
     frame: { shot: 'delivery-page-one', inside: '.u3-foldtable', dx: 12 },
     large: { dx: 0, zoom: 1.1 },
+    phone: { shot: 'delivery-page-one', inside: '.u3-foldtable', dx: 4, zoom: 0.975, close: /^Done/ },
   },
   decide: {
     route: '/demo/redesign',
     drawnBy: [KIT, 'components/decide'],
     frame: { shot: 'decide-ways', inside: '.u3-waylist', zoom: 1.27, view: 652 },
     large: { inside: '.u3-weigh', zoom: 1.1, view: undefined },
+    phone: { shot: 'decide-ways', inside: '.u3-waylist' },
+    phoneLarge: { inside: '.u3-weigh' },
   },
   economics: {
     route: '/demo/tco',
     drawnBy: [KIT, 'components/economics'],
     frame: { shot: 'economics-chart', inside: '.u3-chart' },
     large: { inside: '.u3-try', zoom: 1.03 },
+    phone: { shot: 'economics-chart', inside: '.u3-chart', dx: -21, dy: -91 },
   },
   design: {
     route: '/demo/design',
     drawnBy: [KIT, 'components/design'],
     frame: { shot: 'design-question', inside: 'article.u3-qq > div', dx: -14, dy: -8, zoom: 1.06, view: 552 },
     large: { inside: '.u3-qs', dx: 0, dy: 0, zoom: 1, view: undefined },
+    phone: { shot: 'design-question', inside: 'article.u3-qq > div', dx: -22, dy: -10, zoom: 1.01 },
   },
   transformation: {
     route: '/demo/transformation',
     drawnBy: [KIT, 'components/transformation'],
     frame: { shot: 'transformation-compare', inside: '.u3-words', press: [/^Check cost center/], dy: 10, zoom: 1.235, view: 632 },
     large: { inside: '.u3-compare', dy: 0, zoom: 1, view: undefined },
+    phone: { shot: 'transformation-compare', inside: '.u3-words', press: [/^Check cost center/] },
+    phoneLarge: { inside: '.u3-compare' },
   },
   testing: {
     route: '/demo/testing',
     drawnBy: [KIT, 'components/testing'],
     frame: { shot: 'testing-case', inside: '.u3-case h3', dx: -10, dy: -3, zoom: 1.04, view: 552 },
     large: { inside: '.u3-bench', dx: 0, dy: 0, zoom: 1.15, view: undefined },
+    phone: { shot: 'testing-case', inside: '.u3-case h3', dx: -20, dy: -5 },
+    phoneLarge: { dy: -34 },
   },
   delivery: {
     route: '/demo/delivery',
     drawnBy: [KIT, 'components/delivery'],
     frame: { shot: 'delivery-parts', inside: '.u3-folder:not([hidden])', zoom: 1.04, view: 550 },
     large: { inside: '.u3-bench', zoom: 1, view: undefined },
+    phone: { shot: 'delivery-parts', inside: '.u3-folder:not([hidden])', dy: -14 },
+    phoneLarge: { inside: '.u3-bench', dy: 0 },
   },
 };
 
@@ -128,7 +146,7 @@ export function drawnByDigest(id: string): string {
   return hash.digest('hex').slice(0, 16);
 }
 
-export const sizesOf = (size: 'card' | 'hero'): readonly ShotSize[] => [size, 'large'];
+export const sizesOf = (size: 'card' | 'hero'): readonly ShotSize[] => [size, 'large', 'phone', 'phone-large'];
 export const fileDigest = (buf: Buffer): string => crypto.createHash('sha256').update(buf).digest('hex').slice(0, 16);
 
 /** Every reason why the pictures are not what they claim to be; empty when all is well. */
