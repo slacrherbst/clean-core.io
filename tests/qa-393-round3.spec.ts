@@ -1,5 +1,6 @@
 import { test, expect } from '@playwright/test';
 import { missingPoints } from '../lib/transformation/fill-coverage';
+import { prepareEngineLed } from '../lib/transformation/engine-led';
 import { readsOnly } from '../lib/analyze-it-view';
 import { screenDifferences } from '../lib/transformation-screen';
 
@@ -46,4 +47,14 @@ test('all places where the old program saves are counted, three of them are name
   const [commit] = screenDifferences(at, 'in-app');
   expect(commit.text).toContain('saves in 4 places');
   expect(commit.lines).toHaveLength(3);
+});
+
+test('macro lines past what one call carries are named, every one of them', () => {
+  const calls = Array.from({ length: 260 }, (_, i) => `  add_row 'TEXT NUMBER ${i} OF A LONG LIST' ${i}.`);
+  const source = ['REPORT zmac_shape.', 'DATA: gt_row TYPE STANDARD TABLE OF string, gv_row TYPE string, gv_sum TYPE i.', 'DEFINE add_row.', '  gv_row = &1.', '  APPEND gv_row TO gt_row.', '  gv_sum = gv_sum + &2.', 'END-OF-DEFINITION.', 'START-OF-SELECTION.', '  PERFORM fill.', 'FORM fill.', ...calls, 'ENDFORM.', ''].join('\n');
+  const text = JSON.stringify(prepareEngineLed({ source, track: 'rap', program: null, decisions: [], contextText: '' }));
+  const cut = /read the macro itself: ([L\d, ]+)/.exec(text)?.[1].split(', ') ?? [];
+  const said = new Set([...text.matchAll(/\\"   (L\d+) |"\s{3}(L\d+) /g)].map((m) => m[1] ?? m[2]));
+  expect(cut.length).toBeGreaterThan(40);
+  for (let i = 0; i < 260; i++) expect(cut.includes(`L${11 + i}`) || said.has(`L${11 + i}`), `L${11 + i}`).toBe(true);
 });

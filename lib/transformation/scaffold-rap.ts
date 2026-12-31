@@ -1278,7 +1278,7 @@ export function buildRapScaffold(plan: UnitPlan, facts: EngineFacts, options: Ra
       else said.push([line, code]);
       size += size + length > 8000 ? 0 : length;
     }
-    return at.size === 0 ? [] : ['" What the macro calls in these lines stand for - write it in place:', ...said.map(([line, code]) => `"   L${line} ${code.join(' ')}`), ...(cut.length ? [`"   Not written out in full here, read the macro itself: ${cut.slice(0, 200).join(', ')}${cut.length > 200 ? ` and ${cut.length - 200} more, up to ${cut[cut.length - 1]}` : ''}`] : [])];
+    return at.size === 0 ? [] : ['" What the macro calls in these lines stand for - write it in place:', ...said.map(([line, code]) => `"   L${line} ${code.join(' ')}`), ...(cut.length ? [`"   Not written out in full here, read the macro itself: ${cut.join(', ')}`] : [])];
   };
   // Scaffold version 29: what a body has to carry besides the checklist (`fill-coverage.ts`).
   const droppedRanges = plan.rules.filter((r) => r.decision === 'drop').flatMap((r) => r.ranges);
