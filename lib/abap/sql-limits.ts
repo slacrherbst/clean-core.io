@@ -16,6 +16,8 @@ import { closes, constantOf, unitsOf, type DecidingCondition, type DecidingTest,
 const COMPARISON = /^(?:=|<>|><|<|>|<=|>=|EQ|NE|LT|GT|LE|GE)$/;
 const SPELLED: Readonly<Record<string, string>> = { EQ: '=', NE: '<>', '><': '<>', LT: '<', LE: '<=', GT: '>', GE: '>=' };
 const OPPOSITE: Readonly<Record<string, string>> = { '=': '<>', '<>': '=', '<': '>=', '>=': '<', '>': '<=', '<=': '>' };
+/** `10000 < SUM( x )` is `SUM( x ) > 10000`. */
+const MIRRORED: Readonly<Record<string, string>> = { '=': '=', '<>': '<>', '<': '>', '>': '<', '<=': '>=', '>=': '<=' };
 /** The clause after a `HAVING`. */
 const AFTER_HAVING = /^(?:ORDER|INTO|APPENDING|UNION|INTERSECT|EXCEPT|UP|OFFSET|BYPASSING|CLIENT|PRIVILEGED|CONNECTION|%_HINTS)$/;
 const EMPTY = /^['`](?:X|x|-|\s*)['`]$|^['`]?0+(?:[.,]0+)?['`]?$/;
@@ -116,12 +118,17 @@ function limitsIn(known: Known, s: Statement, condition: readonly Unit[], source
     }
     const at = part.findIndex((u) => COMPARISON.test(u.up));
     if (at < 1) continue;
-    const subject = subjectOf(part.slice(0, at));
+    const left = part.slice(0, at);
     const right = part.slice(at + 1);
-    const value = right.length === 1 ? fixedValue(known, right[0], s.index) : null;
-    if (!subject || !value) continue;
-    const op = SPELLED[part[at].up] ?? part[at].up;
-    out.push({ subject, operator: negated ? OPPOSITE[op] : op, values: [value], at: textOf([condition[0], { ...right[0], end: right[0].token.offset }], source).length });
+    const spelled = SPELLED[part[at].up] ?? part[at].up;
+    const first = left.length === 1 ? fixedValue(known, left[0], s.index) : null;
+    const second = right.length === 1 ? fixedValue(known, right[0], s.index) : null;
+    const value = second ?? first;
+    const subject = second ? subjectOf(left) : subjectOf(right);
+    if (!subject || !value || (first && second)) continue;
+    const place = (second ? right : left)[0];
+    const op = second ? spelled : MIRRORED[spelled];
+    out.push({ subject, operator: negated ? OPPOSITE[op] : op, values: [value], at: textOf([condition[0], { ...place, end: place.token.offset }], source).length });
   }
   return out;
 }

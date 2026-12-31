@@ -27,6 +27,15 @@ test('a HAVING names its limits, whatever stands after it', () => {
   ]);
 });
 
+test('the fixed value may stand first', () => {
+  expect(limits('SELECT kunnr FROM bsid INTO TABLE lt_x GROUP BY kunnr HAVING 10000 < SUM( dmbtr ) AND NOT 3 GE COUNT( * ).')).toEqual([
+    { at: 'where', text: '10000 < SUM( dmbtr ) AND NOT 3 GE COUNT( * )', tests: ['dmbtr > 10000', 'COUNT( * ) > 3'] },
+  ]);
+  expect(limits("SELECT CASE WHEN 20000 <= klimk THEN 'A' WHEN 1 = 1 THEN 'B' END AS class FROM knkk INTO TABLE @lt_x.")).toEqual([
+    { at: 'expression', text: '20000 <= klimk', gives: "class = 'A'", tests: ['klimk >= 20000'] },
+  ]);
+});
+
 test('the arms of a SQL CASE give a value by a limit or by a code', () => {
   expect(limits(`SELECT kunnr, CASE WHEN klimk >= 100000 THEN 'A' WHEN klimk >= 20000 AND ctlpc = '001' THEN 'B' ELSE 'C' END AS class,
          SUM( CASE ctlpc WHEN '002' THEN 1 ELSE 0 END ) AS low FROM knkk INTO TABLE @DATA(lt_x).`)).toEqual([
