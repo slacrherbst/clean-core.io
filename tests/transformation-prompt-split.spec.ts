@@ -166,7 +166,7 @@ test.describe('one statement too large for a call: said in the plan with its rea
     const loopEnd = facts.lines.findIndex((l) => /^\s*ENDLOOP\./.test(l)) + 1;
     expect(over.reason).toContain(`VALIDATE_CLAIM is one statement — LOOP with its block, L${unit.abap[0].lineStart + 1}–L${loopEnd} —`);
     expect(over.reason).toContain('carries 70 checks and 70 rules');
-    expect(over.reason).toContain(`above the ${LEASED_PROMPT_MAX_CHARS.toLocaleString('en-US')} one fill call may carry`);
+    expect(over.reason).toContain(`above the ${LEASED_PROMPT_MAX_CHARS.toLocaleString('en-US')} one fill call aims at`);
     expect(over.reason).toContain('never cuts a statement or its ABAP');
     // Every other function fits and says nothing.
     for (const u of plan.units.filter((x) => x.id !== unit.id)) expect(u.promptOverCap, u.id).toBeUndefined();

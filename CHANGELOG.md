@@ -27,6 +27,8 @@ What the engine reads and writes beyond 3.9.4. It applies to new runs; a run sig
 - In the RAP package a boundary case of a rule calls the method and compares the value, where the method does nothing but work out its return value from its parameters and constants. An amount is tested with its negative as well. Other rule cases keep saying why they do not run.
 - A list that is folded into its caller leaves its last row in a global work area. Where a later step reads that row, the generated class says it, and a body that never fills the work area is not complete.
 - **Calls between the parts of the package fit.** A generated body that still calls a class of the old program (`lcl_guard=>require( … )`) calls the method it became in the new class, and takes back what a method returns the way that method declares it. In an equipment program this took the syntax errors abaplint reports from 19 to 1.
+- **Large routines are written instead of left out.** A part of a routine that is still long after it was split goes to the model whole, up to 48,000 characters instead of 28,000. Three large programs lost one function each to the old limit.
+- A parameter of a function module that two places call with different types takes both.
 
 ## [v3.9.4] — 2026-12-31
 

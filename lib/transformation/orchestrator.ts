@@ -61,7 +61,7 @@
  */
 
 import { decideGenerationRepair, GENERATION_REPAIR_MAX_ROUNDS } from '../repair-draft';
-import { LEASED_PROMPT_MAX_CHARS, bundleFills, isGateFailureLine, parseFillAnswer, type BundleOptions, type FillBundle } from './fill-prompt';
+import { LEASED_PROMPT_HARD_MAX_CHARS, bundleFills, isGateFailureLine, parseFillAnswer, type BundleOptions, type FillBundle } from './fill-prompt';
 import { MODEL_CALL_DEADLINE_MS } from '../model-deadline';
 import { serverCountedCall } from './error-codes';
 
@@ -158,7 +158,7 @@ export interface OrchestratorInput {
    */
   gateRepairBudget?: number;
   maxInFlight?: number;
-  /** The largest prompt a call may carry; the route refuses a leased one above it (default `LEASED_PROMPT_MAX_CHARS`). */
+  /** The largest prompt a call may carry; the route refuses a leased one above it (default `LEASED_PROMPT_HARD_MAX_CHARS`). */
   maxPromptChars?: number;
   signal?: AbortSignal;
   onEvent?: (event: GenerationEvent) => void;
@@ -364,7 +364,7 @@ export async function runGeneration(input: OrchestratorInput): Promise<Generatio
   const halted = (gate = false) => calls.signal.aborted || stoppedBy === 'lease' || (stoppedBy === 'budget' && !(gate && gateCallsLeft() > 0));
 
   type CallOutcome = { text: string } | { error: string; code?: string | null; status?: number | null; final?: boolean };
-  const maxPromptChars = input.maxPromptChars ?? LEASED_PROMPT_MAX_CHARS;
+  const maxPromptChars = input.maxPromptChars ?? LEASED_PROMPT_HARD_MAX_CHARS;
   const ended = (): CallOutcome => (cancelled() ? { error: 'cancelled', code: 'cancelled' } : { error: 'the lease ended', ...(leaseStop ?? {}) });
 
   /**

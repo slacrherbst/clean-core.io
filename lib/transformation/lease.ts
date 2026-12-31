@@ -122,7 +122,7 @@ export const LEASE_CODES = {
   exhausted: 'lease-exhausted',
   busy: 'lease-busy',
   stage: 'lease-stage',
-  /** A leased prompt above `LEASED_PROMPT_MAX_CHARS` (`fill-prompt.ts`): this call is refused, the lease is not touched. */
+  /** A leased prompt above `LEASED_PROMPT_HARD_MAX_CHARS` (`fill-prompt.ts`): this call is refused, the lease is not touched. */
   promptTooLarge: 'lease-prompt-too-large',
   /** A call marked `gateRepair` whose prompt is not a repair of gate errors (`isGateRepairPrompt`): refused, the lease is not touched. */
   gateRepair: 'lease-gate-repair-invalid',

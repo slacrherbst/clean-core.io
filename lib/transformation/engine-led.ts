@@ -21,7 +21,7 @@
  */
 
 import { engineCasesOfFacts } from '../engine-case-provenance';
-import { LEASED_PROMPT_MAX_CHARS, bundleFills } from './fill-prompt';
+import { LEASED_PROMPT_HARD_MAX_CHARS, bundleFills } from './fill-prompt';
 import { bodyGuards, FINAL_PERIOD_NOTE, markForeignLineRefs, repairFinalPeriod, spliceBodies } from './markers';
 import { buildNodeScaffold } from './scaffold-node';
 import { buildRapScaffold } from './scaffold-rap';
@@ -75,7 +75,7 @@ export function preflightFactsOf(prep: EngineLedPrepared, context: string): Omit
     refusal: prep.scaffold.refusal ?? null,
     // The plan's reason where it could not split a function small enough (3.0.17: one statement, or the main path).
     oversize: bundles
-      .filter((b) => b.prompt.length > LEASED_PROMPT_MAX_CHARS)
+      .filter((b) => b.prompt.length > LEASED_PROMPT_HARD_MAX_CHARS)
       .map((b) => {
         const reason = b.unitIds.map((id) => prep.plan.units.find((u) => u.id === id)?.promptOverCap?.reason).find(Boolean);
         return { unitIds: b.unitIds, chars: b.prompt.length, ...(reason ? { reason } : {}) };
@@ -327,7 +327,8 @@ export function guardContextOf(prep: Pick<EngineLedPrepared, 'plan' | 'scaffold'
   const shapes = signature ? parameterShapes(declarationsOf(prep.scaffold), signature) : {};
   return {
     track: prep.scaffold.track,
-    available: prep.scaffold.available[regionId] ?? [],
+    // On RAP the package's own access interface too: a body may name its types.
+    available: [...(prep.scaffold.available[regionId] ?? []), ...(prep.scaffold.track === 'rap' ? prep.scaffold.files.flatMap((f) => /([^/]+_access)\.intf\.abap$/.exec(f.path)?.[1] ?? []) : [])],
     needs,
     sliceChars: prep.sliceChars[regionId] ?? prep.sliceChars[unitId] ?? 2_000,
     guardCalls: regionId === unitId ? (unit?.guardCalls ?? []).map(helperOf).filter((h): h is string => !!h) : [],

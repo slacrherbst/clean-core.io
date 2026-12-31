@@ -12,7 +12,7 @@
 
 import { MODEL_CALL_DEADLINE_MS } from '../model-deadline';
 import { explainCode, type CodeExplanation } from './error-codes';
-import { LEASED_PROMPT_MAX_CHARS } from './fill-prompt';
+import { LEASED_PROMPT_HARD_MAX_CHARS } from './fill-prompt';
 import {
   LEASE_GATE_REPAIR_CALLS,
   LEASE_MAX_CALLS,
@@ -83,7 +83,7 @@ export function preflight(input: PreflightInput): Preflight {
   } else if (expected.lowMs > ttl) {
     blocked = issue('plan-over-time-limit', `Writing it is expected to take ${minutesWords(expected)}; one generation may run ${Math.round(ttl / 60_000)} minutes.`);
   } else if (input.functions > 0 && oversizeIds.length >= input.functions) {
-    blocked = issue('plan-unit-too-large', `Every function's prompt is longer than the ${n(LEASED_PROMPT_MAX_CHARS)} characters one fill call may carry.`);
+    blocked = issue('plan-unit-too-large', `Every function's prompt is longer than the ${n(LEASED_PROMPT_HARD_MAX_CHARS)} characters one fill call may carry.`);
   } else if (input.window && input.window.used >= input.window.limit) {
     const minutes = Math.max(1, Math.ceil((input.window.nextFreeInSeconds ?? 3600) / 60));
     blocked = issue('lease-hourly-limit', `${input.window.used} of ${input.window.limit} generations of this hour are used; the next is free in about ${minutes} minute${minutes === 1 ? '' : 's'}.`, 429);
@@ -95,7 +95,7 @@ export function preflight(input: PreflightInput): Preflight {
         o.unitIds.map((unitId) => ({
           unitId,
           // The plan's reason, where it could not split the function smaller (3.0.17), follows the numbers.
-          issue: issue('lease-prompt-too-large', `Its call would carry ${n(o.chars)} characters, more than the ${n(LEASED_PROMPT_MAX_CHARS)} allowed.${o.reason ? ` ${o.reason}` : ''}`),
+          issue: issue('lease-prompt-too-large', `Its call would carry ${n(o.chars)} characters, more than the ${n(LEASED_PROMPT_HARD_MAX_CHARS)} allowed.${o.reason ? ` ${o.reason}` : ''}`),
         })),
       );
 
@@ -117,8 +117,8 @@ export function preflight(input: PreflightInput): Preflight {
       label: 'Prompt per call',
       value:
         oversizeIds.length === 0
-          ? `at most ${n(LEASED_PROMPT_MAX_CHARS)} characters — every function fits`
-          : `at most ${n(LEASED_PROMPT_MAX_CHARS)} characters — ${n(oversizeIds.length)} function${oversizeIds.length === 1 ? '' : 's'} above it`,
+          ? `at most ${n(LEASED_PROMPT_HARD_MAX_CHARS)} characters — every function fits`
+          : `at most ${n(LEASED_PROMPT_HARD_MAX_CHARS)} characters — ${n(oversizeIds.length)} function${oversizeIds.length === 1 ? '' : 's'} above it`,
       attention: oversizeIds.length > 0,
     },
     {

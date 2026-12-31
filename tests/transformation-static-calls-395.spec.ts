@@ -73,3 +73,51 @@ test('what a method hands back is taken with CHANGING, as the package declares i
   // An inline declaration, a parameter the method does not have, a method with EXPORTING, another object, a text.
   for (const same of ['analyse( IMPORTING et_views = DATA(lt_x) ).', 'analyse( IMPORTING et_none = lt_x ).', 'other( IMPORTING ev_a = lv_a ).', 'lo_x->analyse( IMPORTING et_views = lt_x ).', "lv = 'analyse( IMPORTING et_views = lt_x )'."]) expect(to(same), same).toBe(same);
 });
+
+/** A function module called with a text of 80 characters in one routine and a string in another. */
+const TWO_SITES = `REPORT z_two_sites.
+PARAMETERS p_file TYPE c LENGTH 80.
+DATA gv_path TYPE string.
+START-OF-SELECTION.
+  PERFORM first.
+  PERFORM second USING 'RESULT'.
+FORM first.
+  CALL FUNCTION 'FILE_GET_NAME'
+    EXPORTING parameter_1 = p_file
+    IMPORTING file_name = gv_path
+    EXCEPTIONS OTHERS = 1.
+  IF sy-subrc <> 0.
+    MESSAGE 'No path for the input' TYPE 'E'.
+  ENDIF.
+ENDFORM.
+FORM second USING iv_base TYPE string.
+  CALL FUNCTION 'FILE_GET_NAME'
+    EXPORTING parameter_1 = iv_base
+    IMPORTING file_name = gv_path
+    EXCEPTIONS OTHERS = 1.
+  IF sy-subrc <> 0.
+    MESSAGE 'No path for the output' TYPE 'E'.
+  ENDIF.
+ENDFORM.
+`;
+
+test('a parameter two calls hand different types takes both; one type stays that type', () => {
+  const intfOf = (source: string) => {
+    const q = prepareEngineLed({ source, track: 'rap', program: null, decisions: [], contextText: '' });
+    if (!q.ok) throw new Error(q.reason);
+    return q.scaffold.files.find((f) => f.path.endsWith('_access.intf.abap'))!.content;
+  };
+  expect(intfOf(TWO_SITES)).toMatch(/parameter_1 TYPE any\b/i);
+  expect(intfOf(TWO_SITES)).toMatch(/file_name TYPE string/i);
+  expect(intfOf(TWO_SITES.replace('iv_base TYPE string', 'iv_base LIKE p_file'))).not.toMatch(/parameter_1 TYPE string/i);
+});
+
+test('a body may name a type of the package’s own access interface, and no other interface', () => {
+  const q = prepareEngineLed({ source: TWO_SITES, track: 'rap', program: null, decisions: [], contextText: '' });
+  if (!q.ok) throw new Error(q.reason);
+  const name = /([^/]+_access)\.intf\.abap/.exec(q.scaffold.files.map((f) => f.path).join('\n'))![1];
+  const id = q.plan.units.find((u) => u.routine?.toUpperCase() === 'SECOND')!.id;
+  const says = (body: string) => guardBodyOf(q)(id, body, []) ?? '';
+  expect(says(`DATA lv_a TYPE ${name}=>ty_x.`)).not.toContain('calls outside the logic class');
+  expect(says('DATA lv_a TYPE zif_other_access=>ty_x.')).toContain('calls outside the logic class');
+});

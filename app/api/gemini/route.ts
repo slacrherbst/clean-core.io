@@ -68,7 +68,7 @@ import { readBoundedJson, ResponseLimitError } from '@/lib/url-validation';
 import { LEASE_CODES, leaseReferenceOf } from '@/lib/transformation/lease';
 import { acquireLeaseCall, peekLease, releaseLeaseCall, type HeldLeaseSlot } from '@/lib/transformation/lease-store';
 import { ATTEMPT_LIMIT_CODE, attemptLimitMessage, geminiAttemptLimiter } from '@/lib/attempt-limit';
-import { LEASED_PROMPT_MAX_CHARS, isGateRepairPrompt } from '@/lib/transformation/fill-prompt';
+import { LEASED_PROMPT_HARD_MAX_CHARS, isGateRepairPrompt } from '@/lib/transformation/fill-prompt';
 import { modelUsageLog } from '@/lib/model-usage-log';
 import { thinkingConfigFor } from '@/lib/model-thinking';
 import { planModelCall, type ModelCallPlan } from '@/lib/model-combination';
@@ -326,10 +326,10 @@ export async function POST(request: NextRequest) {
         // goal 4): the general 250,000 would let a lease spend its calls on
         // prompts eighteen times the size the design promises.
         // Refused before the lease is read.
-        if (leased.prompt.length > LEASED_PROMPT_MAX_CHARS) {
+        if (leased.prompt.length > LEASED_PROMPT_HARD_MAX_CHARS) {
           return NextResponse.json(
             {
-              error: `A call under a generation lease carries at most ${LEASED_PROMPT_MAX_CHARS.toLocaleString()} characters; this one has ${leased.prompt.length.toLocaleString()}.`,
+              error: `A call under a generation lease carries at most ${LEASED_PROMPT_HARD_MAX_CHARS.toLocaleString()} characters; this one has ${leased.prompt.length.toLocaleString()}.`,
               code: LEASE_CODES.promptTooLarge,
             },
             { status: 413 },

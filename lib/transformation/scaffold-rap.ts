@@ -957,11 +957,6 @@ export function buildRapScaffold(plan: UnitPlan, facts: EngineFacts, options: Ra
         const routine = routineOfLine(pair.line);
         const scope = routine ? contract.scopeOf(routine.name, routine.lineStart) : null;
         const formal = pair.formal;
-        const hit = byFormal.get(formal);
-        if (hit) {
-          hit.count++;
-          continue;
-        }
         const actual = pair.actual.replace(/^@/, '');
         const base = actual.toLowerCase().split('-')[0];
         let phrase: string | null = null;
@@ -974,6 +969,14 @@ export function buildRapScaffold(plan: UnitPlan, facts: EngineFacts, options: Ra
         }
         const tableParam = pair.section === 'tables';
         const inline = phrase ? contract.paramPhrase(phrase, formal, tableParam ? 'table' : 'any') : tableParam ? 'TYPE STANDARD TABLE' : 'TYPE any';
+        const hit = byFormal.get(formal);
+        if (hit) {
+          hit.count++;
+          // Another call hands over another type (a text of 80 and a string): the parameter takes both.
+          const next = typeRef(inline);
+          if (hit.direction === 'importing' && !tableParam && hit.phrase !== next && !/^TYPE (?:any|STANDARD TABLE)$/i.test(hit.phrase) && !(hit.phrase === 'TYPE csequence' && /^TYPE (?:string|c(?: LENGTH \d+)?)$/i.test(next))) hit.phrase = 'TYPE any';
+          continue;
+        }
         byFormal.set(formal, {
           name: formal,
           // What the function module returns comes back through CHANGING: the caller hands in its own variable, as at the call site.

@@ -11,7 +11,7 @@ import {
   type VerifyOutcome,
 } from '../lib/transformation/orchestrator';
 import type { FillRequest, FillRequestUnit, GenerationEvent } from '../lib/transformation/types';
-import { FILL_PROMPT_MAX_CHARS, LEASED_PROMPT_MAX_CHARS } from '../lib/transformation/fill-prompt';
+import { LEASED_PROMPT_HARD_MAX_CHARS } from '../lib/transformation/fill-prompt';
 import {
   GENERATION_REPAIR_MAX_ROUNDS,
   decideGenerationRepair,
@@ -437,9 +437,9 @@ test.describe('events', () => {
 
 test.describe('a prompt the route would refuse is never sent (QA finding 804d0920fff4)', () => {
   test('a unit whose prompt stays above the leased cap after every cut is not written, with the reason, and costs no call', async () => {
-    // The ABAP slice is never cut, so this unit's prompt stays above 28,000 characters. (Until hotfix 3.0.22 a rule's
+    // The ABAP slice is never cut, so this unit's prompt stays above the cap. (Until hotfix 3.0.22 a rule's
     // text was never cut either; since HF-b a unit over the cap gives up the rules' text beyond their start.)
-    const huge: FillRequestUnit = { ...unit(2), abap: { ...unit(2).abap, text: 'r'.repeat(LEASED_PROMPT_MAX_CHARS + 1_000) } };
+    const huge: FillRequestUnit = { ...unit(2), abap: { ...unit(2).abap, text: 'r'.repeat(LEASED_PROMPT_HARD_MAX_CHARS + 1_000) } };
     const sent: string[] = [];
     const result = await runGeneration(
       base({
@@ -451,18 +451,18 @@ test.describe('a prompt the route would refuse is never sent (QA finding 804d092
       }),
     );
     expect(sent.length).toBeGreaterThan(0);
-    expect(sent.every((p) => p.length <= LEASED_PROMPT_MAX_CHARS)).toBe(true);
+    expect(sent.every((p) => p.length <= LEASED_PROMPT_HARD_MAX_CHARS)).toBe(true);
     expect(sent.some((p) => p.includes('"U02"'))).toBe(false);
     const u02 = result.units.find((u) => u.unitId === 'U02')!;
     expect(u02.state).toBe('not-written');
     // 3.0.13 (B7): the ABAP slice is never cut to fit, and the reason says so.
-    expect(u02.reason).toMatch(/^not written — its prompt has [\d,]+ characters with its whole ABAP slice, more than the 28,000 a fill call may carry — the slice is not sent cut$/);
+    expect(u02.reason).toMatch(/^not written — its prompt has [\d,]+ characters with its whole ABAP slice, more than the 48,000 a fill call may carry — the slice is not sent cut$/);
     expect(result.units.filter((u) => u.state === 'written').map((u) => u.unitId).sort()).toEqual(['U01', 'U03']);
     expect(result.status).toBe('partial');
   });
 
   test('the cap is the one the route enforces, and a smaller one is honoured', async () => {
-    expect(LEASED_PROMPT_MAX_CHARS).toBe(FILL_PROMPT_MAX_CHARS * 2);
+    expect(LEASED_PROMPT_HARD_MAX_CHARS).toBe(48_000);
     let calls = 0;
     const result = await runGeneration(
       base({

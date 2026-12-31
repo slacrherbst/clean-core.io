@@ -48,6 +48,12 @@ export const FILL_PROMPT_MAX_CHARS = 14_000;
  * this; the route refuses one before the lease is read.
  */
 export const LEASED_PROMPT_MAX_CHARS = FILL_PROMPT_MAX_CHARS * 2;
+/**
+ * What the route takes and the orchestrator sends at the most. The plan splits a routine, and a call gives up its
+ * rules' text and context, to stay within `LEASED_PROMPT_MAX_CHARS`; a part that is still above it - its types and signatures cannot be
+ * cut - is written up to here instead of left a stub (three of nine large programs lost one or two functions to it).
+ */
+export const LEASED_PROMPT_HARD_MAX_CHARS = 48_000;
 /** The context pack's share of one prompt (§5). */
 export const FILL_CONTEXT_MAX_CHARS = 3_000;
 /** Units per call (§8.3). */

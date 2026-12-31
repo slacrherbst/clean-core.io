@@ -18,7 +18,7 @@ import {
 } from '../lib/transformation/duration-estimate';
 import { preflight, type Preflight } from '../lib/transformation/preflight';
 import { LEASE_CODES, LEASE_GATE_REPAIR_CALLS, LEASE_MAX_CALLS, LEASE_MAX_CALLS_PER_GENERATION, LEASE_MAX_IN_FLIGHT, LEASES_PER_WINDOW, leaseBudget, leaseTtlMs } from '../lib/transformation/lease';
-import { LEASED_PROMPT_MAX_CHARS } from '../lib/transformation/fill-prompt';
+import { LEASED_PROMPT_HARD_MAX_CHARS } from '../lib/transformation/fill-prompt';
 import { MODEL_CALL_DEADLINE_MS, MODEL_TIMEOUT_CODE } from '../lib/model-deadline';
 import { MODEL_INCOMPLETE_CODE } from '../lib/model-completion';
 import { NO_KEY_CODE, STAGE_DISABLED_CODE } from '../lib/model-stages';
@@ -193,7 +193,7 @@ test.describe('before the click: the plan, its limits, and whether it can succee
     expect(v.parallel).toBe('at most 4 calls');
     expect(v.deadline).toBe(`at most ${MODEL_CALL_DEADLINE_MS / 1000} seconds`);
     expect(v['time-limit']).toBe(`${Math.round(leaseTtlMs(p.budget) / 60_000)} minutes for the whole generation`);
-    expect(v.prompt).toBe(`at most ${LEASED_PROMPT_MAX_CHARS.toLocaleString('en-US')} characters — every function fits`);
+    expect(v.prompt).toBe(`at most ${LEASED_PROMPT_HARD_MAX_CHARS.toLocaleString('en-US')} characters — every function fits`);
     expect(v.hourly).toBe('1 of 3 used');
     expect(v.duration).toContain('about 1–3 minutes');
     expect(v.duration).toContain('estimate');
