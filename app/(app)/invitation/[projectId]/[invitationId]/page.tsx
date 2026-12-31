@@ -166,11 +166,6 @@ export default function InvitationPage() {
                 <PlainText role="status">Checking your session…</PlainText>
               ) : user ? (
                 <>
-                  <Actions>
-                    <UiButton data-invitation-accept="" variant="primary" onClick={accept} busy={busy} disabled={busy}>
-                      {busy ? 'Opening…' : 'Open the invitation'}
-                    </UiButton>
-                  </Actions>
                   {/* Which account is about to open it — the one thing a reader with two addresses needs before a
                       "this invitation is for another address" refusal (roadmap 3.0.21 (4)). */}
                   <Hint>
@@ -182,6 +177,11 @@ export default function InvitationPage() {
                       </TextButton>
                     </span>
                   </Hint>
+                  <Actions>
+                    <UiButton data-invitation-accept="" variant="primary" onClick={accept} busy={busy} disabled={busy}>
+                      {busy ? 'Opening…' : 'Open the invitation'}
+                    </UiButton>
+                  </Actions>
                 </>
               ) : (
                 <>
