@@ -1909,16 +1909,17 @@ Scheduling: **critical** immediately as its own patch step before any other work
 | SEC-2026-1245 | low | P3 | v3.9.1 | fixed |
 | SEC-2026-1246 | low | P3 | v3.9.1 | fixed |
 | SEC-2026-1247 | info | P3 | v3.9.1 | fixed |
-| SEC-2026-1265 | medium | P2 | v3.9.4 | scheduled |
-| SEC-2026-1266 | medium | P2 | v3.9.4 | scheduled |
-| SEC-2026-1267 | low | P3 | v3.9.4 | scheduled |
-| SEC-2026-1268 | low | P3 | v3.9.4 | scheduled |
-| SEC-2026-1273 | medium | P2 | v3.9.4 | scheduled |
-| SEC-2026-1280 | medium | P2 | v3.9.5 | scheduled |
+| SEC-2026-1265 | medium | P2 | v3.9.4 | fixed |
+| SEC-2026-1266 | medium | P2 | v3.9.4 | fixed |
+| SEC-2026-1267 | low | P3 | v3.9.4 | fixed |
+| SEC-2026-1268 | low | P3 | v3.9.4 | fixed |
+| SEC-2026-1273 | medium | P2 | v3.9.4 | fixed |
+| SEC-2026-1280 | medium | P2 | v3.9.5 | fixed |
 | SEC-2026-1286 | low | P3 | after v3.9.5 | scheduled |
 | SEC-2026-1287 | low | P3 | after v3.9.5 | scheduled |
 | SEC-2026-1288 | low | P3 | after v3.9.5 | scheduled |
 | SEC-2026-1289 | low | P3 | after v3.9.5 | scheduled |
+| SEC-2026-1292 | low | P3 | after v3.9.5 | scheduled |
 | SEC-2026-1269 | low | — | — | accepted risk |
 | SEC-2026-1248 | info | P3 | comment-hygiene decision (with SEC-2026-1028) | scheduled |
 | SEC-2026-1249 | info | P3 | comment-hygiene decision (with SEC-2026-1028) | scheduled |
