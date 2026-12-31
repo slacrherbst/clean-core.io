@@ -7,7 +7,8 @@
  *
  * **A value nobody reads.** The same variable assigned twice in a row, where the second assignment does not read the
  * first: the first line is dropped. Only where its right side can do nothing but give a value, and the second one is a
- * text with a letter in it: the variable is then a text, and no value fails on its way into it.
+ * text with a letter in it. The declaration is not read: such a text is a sign that the variable holds text, where no
+ * value fails on its way in.
  *
  * Pure and deterministic.
  */
