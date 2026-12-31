@@ -96,9 +96,14 @@ for (const [width, height] of [[1440, 900], [390, 844]] as const) {
             page.evaluate((selector) => {
               const el = document.querySelector(selector);
               const foot = document.querySelector('[data-demo-guide]')?.getBoundingClientRect().top ?? 0;
+              const pin = document.querySelector('[data-stage-head-pin]')?.getBoundingClientRect().bottom ?? 0;
               if (!el) return 'missing';
               const r = el.getBoundingClientRect();
-              return r.height > 0 && r.top < foot - 40 && r.bottom > 60 ? 'seen' : `at ${Math.round(r.top)}, bar ${Math.round(foot)}`;
+              // All of it, where it fits between the two; a taller one from its start, over at least half of that room.
+              // The guide leaves 14 px of it free under the head.
+              const room = foot - pin - 14;
+              const seen = r.height <= room ? r.bottom <= foot : foot - r.top >= room / 2;
+              return r.height > 0 && r.top >= pin && seen ? 'seen' : `${Math.round(r.top)} to ${Math.round(r.bottom)}, head ${Math.round(pin)}, bar ${Math.round(foot)}`;
             }, DEMO_GUIDE[n - 1].target),
           { timeout: 60_000, message: `step ${n} shows its target` },
         )

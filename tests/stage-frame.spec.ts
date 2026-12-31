@@ -237,10 +237,11 @@ test.describe('a stage as a tool, rendered', () => {
     await page.waitForSelector('[data-stage-title]', { timeout: 60000 });
     // No workspace place in the address: the family's way back is My workspace (ADR-140, `familyBackLink`).
     await expect(page.locator('[data-stage-back]')).toHaveAttribute('href', '/dashboard', { timeout: 30000 });
-    // The eyebrow names the project once it is read; the way back does not wait for it.
     await expect(page.locator('[data-stage-title]').first()).toHaveText(/\S/, { timeout: 60000 });
     const bar = page.locator('[data-stage-tools="open"]');
     await expect(bar).toBeVisible({ timeout: 30000 });
+    // The title and the bar stand before the project is read; the seeded analysis reads as done only once it is.
+    await expect(bar.locator('a[data-workspace-tool="analyze"]')).toHaveAttribute('data-phase-state', 'done', { timeout: 60000 });
     await expect(bar.locator('a[data-workspace-tool]')).toHaveCount(7);
     await expect(bar.locator('a[data-workspace-tool="documentation"]')).toHaveAttribute('aria-current', 'page');
     // One way across, not two: the bar is the one navigation here.

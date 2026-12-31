@@ -49,7 +49,8 @@ test('one picture loads at once, the others when they come near', async ({ page 
     })),
   );
   expect(pictures.map((p) => p.id)).toEqual(ALL_SHOTS.map((s) => s.id));
-  expect(pictures.filter((p) => p.loading === 'eager').map((p) => p.id)).toEqual([HERO_SHOTS[0].id]);
+  // Each says which: without the attribute a browser fetches it at once.
+  expect(pictures.map((p) => `${p.id} ${p.loading}`)).toEqual(ALL_SHOTS.map((s) => `${s.id} ${s.id === HERO_SHOTS[0].id ? 'eager' : 'lazy'}`));
   for (const p of pictures) {
     expect({ width: p.width, height: p.height }, p.id!).toEqual({ ...SHOT_SIZES[p.size] });
     expect(p.alt).toBe(ALL_SHOTS.find((s) => s.id === p.id)!.alt);

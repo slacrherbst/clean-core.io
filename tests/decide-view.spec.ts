@@ -90,9 +90,11 @@ test('SAP standard: signs in the code only where the gate is offered with class 
   const bare: DecideFacts = { ...facts, findings: { ...facts.findings!, standard: standardAnswerOf('REPORT zt.\nWRITE 1.', '3.9.2') } };
   const signs = (t: StandardTouch | null) => reasonsOf('standard', { ...bare, touch: t }, NO_ANSWERS).for.find((r) => r.title === 'It works close to SAP standard already');
   const open = (t: StandardTouch | null) => reasonsOf('rebuild', { ...bare, touch: t }, NO_ANSWERS).open.find((r) => r.title === 'Whether SAP standard already does it')!.text;
-  const c = touch({ outcome: 'offered', classes: ['C'], signals: [{ cls: 'C', text: 'x', anchors: [{ lineStart: 475, lineEnd: null }] }] });
-  expect(signs(c)).toMatchObject({ lines: [[475, 475]] });
-  expect(open(c)).toContain('Signs in the code point there.');
+  for (const [cls, line] of [['A', 12], ['B', 230], ['C', 475]] as const) {
+    const offered = touch({ outcome: 'offered', classes: [cls], signals: [{ cls, text: 'x', anchors: [{ lineStart: line, lineEnd: null }] }] });
+    expect(signs(offered), cls).toMatchObject({ lines: [[line, line]] });
+    expect(open(offered), cls).toContain('Signs in the code point there.');
+  }
   for (const t of [null, touch({ outcome: 'not-determined', sentence: 'x' }), touch({ outcome: 'not-offered', exclusion: 'own-persistence', sentence: 'x', anchors: [] }), touch({ outcome: 'offered', classes: ['D'], signals: [{ cls: 'D', text: 'x', anchors: [] }] })]) {
     expect(signs(t)).toBeUndefined();
     expect(open(t)).toContain('The code cannot say.');

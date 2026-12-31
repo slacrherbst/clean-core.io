@@ -1,5 +1,6 @@
 import { test, expect } from '@playwright/test';
-import fs from 'node:fs';
+import path from 'node:path';
+import { build } from 'esbuild';
 import { valueWords } from '../lib/documentation-reading';
 import { readDesign } from '../lib/design-reading';
 import { readBusinessView, numberHolds } from '../lib/analyze-business-view';
@@ -53,6 +54,73 @@ test('a draft without a record of its old lines is not told as "nothing had to c
   expect(row.different).toContain('cannot be compared');
 });
 
-test('a result is handed out only for the input it was read from', () => {
-  for (const f of ['hooks/useDesignReading.ts', 'hooks/useDocumentationReading.ts']) expect(fs.readFileSync(f, 'utf8'), f).toContain('.every((v, i) => v === read.from[i])');
-});
+/** The hook in a page, over an engine whose reads the test answers one by one: `__READS__[source](result)`. */
+async function hookPage(hook: 'design' | 'documentation'): Promise<string> {
+  const [file, engine, call] = hook === 'design' ? ['useDesignReading', 'design-reading', 'findings: same, contract: null'] : ['useDocumentationReading', 'documentation-reading', 'document: same, customerTexts: null'];
+  const out = await build({
+    stdin: {
+      resolveDir: path.resolve(__dirname, '..'),
+      loader: 'tsx',
+      contents: `import React from 'react';
+import { createRoot } from 'react-dom/client';
+import { ${file} as useReading } from './hooks/${file}';
+const same = [] as any;
+const w = window as any;
+w.__SHOWN__ = [];
+function App() {
+  const [source, setSource] = React.useState('A');
+  w.__SOURCE__ = setSource;
+  const got = useReading({ source, engineVersion: null, ${call} } as any) as any;
+  const reading = got && typeof got === 'object' && 'state' in got ? got.reading : got;
+  w.__SHOWN__.push(source + ':' + (reading ?? 'none'));
+  return <p id="shown">{source + ':' + (reading ?? 'none')}</p>;
+}
+createRoot(document.getElementById('page')!).render(<App />);`,
+    },
+    bundle: true,
+    write: false,
+    format: 'iife',
+    jsx: 'automatic',
+    define: { 'process.env.NODE_ENV': '"production"' },
+    logLevel: 'silent',
+    plugins: [
+      {
+        name: 'engine',
+        setup(b) {
+          b.onResolve({ filter: new RegExp(`^@/lib/${engine}$`) }, () => ({ path: engine, namespace: 'engine' }));
+          b.onLoad({ filter: /.*/, namespace: 'engine' }, () => ({
+            contents: "const read = ({ source }) => new Promise((done) => { (window.__READS__ ??= {})[source] = done; }); export { read as readDesign, read as readDocumentation };",
+          }));
+        },
+      },
+    ],
+  });
+  return `<!doctype html><div id="page"></div><script>${out.outputFiles[0].text.replace(/<\/script/g, '<\\/script')}</script>`;
+}
+
+for (const hook of ['design', 'documentation'] as const)
+  test(`a result is handed out only for the input it was read from: ${hook}`, async ({ page }) => {
+    type Held = { __READS__: Record<string, (r: string) => void>; __SOURCE__: (s: string) => void; __SHOWN__: string[] };
+    const asked = (source: string) => page.waitForFunction((s) => Boolean((window as unknown as Held).__READS__?.[s]), source);
+    const answer = (source: string) => page.evaluate((s) => (window as unknown as Held).__READS__[s](`read of ${s}`), source);
+    const turnTo = (source: string) => page.evaluate((s) => (window as unknown as Held).__SOURCE__(s), source);
+    const shown = page.locator('#shown');
+    await page.setContent(await hookPage(hook));
+    await asked('A');
+    await answer('A');
+    await expect(shown).toHaveText('A:read of A');
+    // Another source: nothing of the first one, from the first draw on.
+    await turnTo('B');
+    await asked('B');
+    await expect(shown).toHaveText('B:none');
+    // Its read is overtaken: the next source answers first, the late one changes nothing.
+    await turnTo('C');
+    await asked('C');
+    await answer('C');
+    await expect(shown).toHaveText('C:read of C');
+    await answer('B');
+    await page.waitForTimeout(100);
+    await expect(shown).toHaveText('C:read of C');
+    const pairs = await page.evaluate(() => (window as unknown as Held).__SHOWN__);
+    expect(pairs.filter((p) => !/^(\w):(none|read of \1)$/.test(p))).toEqual([]);
+  });

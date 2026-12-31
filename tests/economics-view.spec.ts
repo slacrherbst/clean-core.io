@@ -78,6 +78,27 @@ test('no winner, no turning point and no limit while a way has no price', () => 
   expect(costComparison(a).winner).toBeNull();
 });
 
+test('every gap the comparison holds against a way stands on the card of that way, and on no other', () => {
+  const gaps: Array<[string, object]> = [
+    ...typical.options.flatMap((o): Array<[string, object]> => [[o.id, { oneOff: null }], [o.id, { perRelease: null }]]),
+    ['do-nothing', { maintenanceBaselinePerYear: null }],
+  ];
+  expect(gaps).toHaveLength(9);
+  for (const [id, patch] of gaps) {
+    const a = option(typical, id, patch);
+    const name = `${id}: ${Object.keys(patch)[0]}`;
+    const found = costComparison(a);
+    expect(found.coverage.state, name).toBe('rejected');
+    expect(found.winner, name).toBeNull();
+    const says = saysEconomics(a, 10);
+    expect(says.cards.filter((c) => c.amount === 'Not priced yet').map((c) => c.id), name).toEqual([id]);
+    expect(says.cards.find((c) => c.id === id)!.text, name).toBe('its days are not complete');
+    expect(says.drivers.filter((d) => d.part === null).map((d) => d.id), name).toEqual([id]);
+    // Retiring takes no part in "the cheapest that does the work".
+    if (id !== 'retire') expect(says.facts.cheapest, name).toBe('No clear cheapest way that does the work');
+  }
+});
+
 test('a new size changes only what is still typical', () => {
   const a = option(own({ devDayRate: 1200 }), 'rebuild', { oneOff: { low: { devDays: 7, testDays: 7 }, high: { devDays: 9, testDays: 9 } } });
   const next = withNewProposals(a, proposals(5520));

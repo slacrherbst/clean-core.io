@@ -167,7 +167,9 @@ test.describe('the page, rendered', () => {
     await page.locator('#analyze-kinds > summary').click();
     await expect(page.locator('#analyze-kinds [data-evidence-finding], #analyze-kinds [data-findings-groups]').first()).toBeVisible();
     await page.locator('#analyze-kinds > summary').click();
-    await expect(page.locator('#not-determined [data-open-questions]')).toBeAttached({ timeout: 30_000 });
+    await page.locator('#not-determined [data-analyze-open] > summary').click();
+    await expect(page.locator('#not-determined [data-open-questions]')).toBeVisible({ timeout: 30_000 });
+    await page.locator('#not-determined [data-analyze-open] > summary').click();
     await expect(page.locator('#analyze-touch')).toBeVisible();
     // No internal id and one line-anchor notation.
     await expect(page.locator('body')).not.toContainText(/\bCC-\d{3}\b|\bnd-\d+-\d+\b/);

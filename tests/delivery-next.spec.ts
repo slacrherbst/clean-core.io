@@ -240,7 +240,7 @@ test.describe('the page', () => {
       expect(here, at).toBeGreaterThan(last);
       last = here;
     }
-    // Pure: no account, no database, no request in the view.
+    // This file names no Firebase import and no `fetch`; what the parts it draws do is not read here.
     expect(view).not.toMatch(/firebase|getAuth|getDb|fetch\(/);
     // The old pieces are gone: the KPI tiles, the status line, the two chains, the metaline.
     for (const gone of ['DeliveryFacets', 'DeliveryStatusLine', 'DeliveryChainBoxes', 'DeliveryMetaline', 'handoverFacets(', 'CcProvenanceChip', 'gap-0.5'])

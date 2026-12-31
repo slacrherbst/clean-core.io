@@ -91,7 +91,17 @@ test.describe('own code: choose, check, start', () => {
 
     const writes = watchWrites(page);
     // The file is the first way in; the upload address shows the same page.
-    await expect(page.locator('[data-start-choice="file"]')).toHaveAttribute('aria-checked', 'true');
+    const file = page.locator('[data-start-choice="file"]');
+    await expect(file).toHaveAttribute('aria-checked', 'true');
+    // Left for an example and chosen again: the upload stands in place and takes a file.
+    await page.click('[data-start-choice="example"]');
+    await expect(page.locator('[data-new-project-examples]')).toBeVisible();
+    await expect(page.locator('[data-own-code-input]')).toHaveCount(0);
+    await file.click();
+    await expect(file).toHaveAttribute('aria-checked', 'true');
+    await expect(page.locator('[data-new-project-examples]')).toHaveCount(0);
+    await page.locator('[data-own-code-input]').setInputFiles([buffer('Z_MM_PO_APPROVAL.abap', MAIN)]);
+    await expect(page.locator('[data-own-code-file="Z_MM_PO_APPROVAL.abap"]')).toBeVisible();
     await page.goto('/admin/new-project/upload', { waitUntil: 'domcontentloaded' });
     await expect(page.locator('[data-cc-own-code]')).toBeVisible({ timeout: 60000 });
     await page.locator('[data-own-code-input]').setInputFiles([buffer('Z_MM_PO_APPROVAL.abap', MAIN)]);

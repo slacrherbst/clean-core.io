@@ -330,6 +330,12 @@ test.describe('the next-step bar, rendered: a reader waits, a Retire is done, a 
       await openTool(page, id, tool);
       await tagged(page, null);
       if (tool === 'tco') await expect(page.locator('[data-economics-where-next-after]')).toContainText('Retire is decided and builds nothing: no tool follows.');
+      // Nothing can be written after a Retire, and Testing sends nobody back to have code written.
+      if (tool === 'transformation') await expect(page.locator('main').getByRole('button', { name: /^Generate/ }).and(page.locator(':enabled'))).toHaveCount(0);
+      if (tool === 'testing') {
+        await expect(mainWay(page)).toHaveAttribute('href', `/project/${id}/delivery`);
+        await expect(closing(page).locator('a[href*="/design"], a[href*="/transformation"]')).toHaveCount(0);
+      }
       if (tool === 'documentation') {
         await expect(closing(page)).toContainText('Done: Retire builds nothing.', { timeout: 60_000 });
         await expect(closing(page).getByRole('link', { name: 'Open the decision' })).toHaveAttribute('href', `/project/${id}/redesign#decide`);

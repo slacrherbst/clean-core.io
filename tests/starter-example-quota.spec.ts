@@ -11,6 +11,7 @@ import { STARTER_EXAMPLES } from '../lib/starter-examples';
 import { starterExampleIndex, fingerprintExampleSource } from '../lib/starter-example-fingerprints';
 import { starterExampleIsFree } from '../lib/run-quota-rule';
 import { computeRunHash, signRunHash, verifyRunIntegrity } from '../lib/run-signature';
+import { STARTER_BADGE_RAN_BEFORE } from '../lib/run-cost';
 import { readFileSync } from 'fs';
 import { join } from 'path';
 import { observedWhile } from './helpers/observed-while';
@@ -531,6 +532,9 @@ test.describe('the screen says what the click costs, before the click', () => {
     await expect(panel.locator('[data-home-cost="examples"]')).toHaveText('An example, free the first time');
     await expect(panel.getByTestId('starter-example-ran-before')).toHaveCount(1);
     await expect(panel.locator(`[data-example-card="${FIRST_VIEW_EXAMPLE}"] [data-testid="starter-example-ran-before"]`)).toHaveText(/uses a run/i);
+    // The button says it to a reader who does not see the mark; one that has not run carries none.
+    await expect(panel.locator(`[data-example-start="${FIRST_VIEW_EXAMPLE}"]`)).toHaveAccessibleName(`Start ${FIRST_VIEW_EXAMPLE} (${STARTER_BADGE_RAN_BEFORE})`);
+    await expect(panel.locator('[data-example-start="Z_SD_FREIGHT_RATE_CHECK"]')).toHaveAccessibleName('Start Z_SD_FREIGHT_RATE_CHECK');
 
     // No run is asked for while the warning stands: every run request from here on is counted.
     const runRequests: string[] = [];
