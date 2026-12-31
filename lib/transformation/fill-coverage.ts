@@ -221,7 +221,7 @@ export function missingPoints(body: string, points: readonly OriginalPoint[]): O
         // The same names with another operator are another calculation.
         if (p.operators?.some((o) => !OPERATOR_FORMS[o].test(all))) return false;
         if (p.local && !written(p.target!)) return p.names.length > 0 ? p.names.every((n) => names(n)) : ARITHMETIC.test(all) || /[-+*/]=|\b(?:lines|reduce|add|subtract)\b/i.test(all);
-        return (written(p.target!) || (/^r[vetrs]_|^result$/i.test(p.target!) && statements.some((s) => /^RETURN$/i.test(s.keyword) && s.text.trim().length > 6))) && (p.names.length === 0 || p.names.every((n) => names(n)) || (p.names.some((n) => names(n)) && CALCULATES.test(all)));
+        return (written(p.target!) || (/^r[vetrs]_|^result$/i.test(p.target!) && statements.some((s) => /^RETURN$/i.test(s.keyword) && s.text.trim().length > 6))) && (p.names.length === 0 || p.names.every((n) => names(n)) || writes.some((t) => CALCULATES.test(t) && p.names.some((n) => names(n, t))));
       case 'value':
         // The text or flag it sets has to be there too: another line may write the same field.
         if (written(p.target!)) return p.literals.every(setsLiteral);
