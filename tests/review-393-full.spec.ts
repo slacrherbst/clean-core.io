@@ -1,3 +1,4 @@
+import { spawnSync } from 'node:child_process';
 import { test, expect } from '@playwright/test';
 import { buildAbapEvidence } from '../lib/abap/evidence-model';
 import { branchesCaughtBefore } from '../lib/abap/talking-points/effect/ladders';
@@ -30,4 +31,9 @@ test('Delivery is not ready over a signed run that cannot be read', () => {
   expect(delivery({ ...project, _runLoadFailed: true })).toMatchObject({ state: 'partial', badge: 'Review only' });
   expect(delivery({ ...project, _runLoadFailed: true }).detail).toContain('signed run could not be read');
   expect(delivery(project).detail).not.toContain('could not be read');
+});
+
+test('the acceptance run against a server takes no configuration from outside', () => {
+  const run = (mode: string) => spawnSync(process.execPath, ['scripts/release/acceptance.mjs', '--mode', mode, '--base-url', 'http://localhost:1', '--config', 'other.config.ts'], { encoding: 'utf8' });
+  for (const mode of ['rendered', 'all']) expect(run(mode).stdout + run(mode).stderr, mode).toContain('--config is for --mode source only');
 });

@@ -321,6 +321,8 @@ async function main() {
   let unreachable = false;
   if (args.mode === 'rendered' || args.mode === 'all') {
     if (!args.baseUrl) throw new Error('--mode rendered/all needs --base-url or --serve');
+    // The address stands in the written configuration; one handed in could name another.
+    if (args.config) throw new Error('--config is for --mode source only');
     refuseProduction(args.baseUrl);
     if (args.serve) {
       if ([3000, 3300].includes(args.serve)) throw new Error('ports 3000 and 3300 are reserved for the owner and the other agents');
@@ -334,7 +336,7 @@ async function main() {
       unreachable = true;
       runs.push(`rendered specs: not run — ${args.baseUrl}/api/health did not answer`);
     } else {
-      const config = args.config ? path.resolve(ROOT, args.config) : writeConfig(args.baseUrl);
+      const config = writeConfig(args.baseUrl);
       console.log(`rendered specs: ${rendered.length} spec files against ${args.baseUrl} …`);
       const r = runPlaywright(rendered, config, args);
       Object.assign(results, r.files);
