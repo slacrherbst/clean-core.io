@@ -29,6 +29,7 @@ import type { AgainstDecision } from './decision-header';
 import { checkSapReferences, sapIdStateWord } from '../sap-reference-check';
 import { sliceFor } from './abap-slice';
 import { changingCalls, ownStaticCalls } from './local-dispatch';
+import { keptRowNumber, withoutOverwritten } from './row-index';
 import { stateMergedEffects } from './unit-checklist';
 import { compareWithOriginal } from './fill-coverage';
 import { fillGuardsOf, planUnits, readEngineFacts, type PlanInput } from './unit-plan';
@@ -384,14 +385,14 @@ export function repairBodyOf(prep: Pick<EngineLedPrepared, 'plan' | 'scaffold' |
   };
 }
 
-/** The orchestrator's `normalizeBody`: line references a body's comments make outside its given lines, marked (B5); on RAP a call that stands for several effects, said (`stateMergedEffects`), and a call of a class of the original, by its new method (`ownStaticCalls`), with CHANGING where the package's method has it (`changingCalls`). */
+/** The orchestrator's `normalizeBody`: line references a body's comments make outside its given lines, marked (B5); on RAP a call that stands for several effects, said (`stateMergedEffects`), and a call of a class of the original, by its new method (`ownStaticCalls`), with CHANGING where the package's method has it (`changingCalls`); and two slips the engine puts right (`row-index.ts`). */
 export function normalizeBodyOf(prep: Pick<EngineLedPrepared, 'fillUnits' | 'scaffold'>) {
   const cache = new Map<string, Set<number>>();
   return (regionId: string, body: string): string => {
     const key = regionId.split('.')[0];
     if (!cache.has(key)) cache.set(key, givenLinesOf(prep, regionId));
     const rap = prep.scaffold.track === 'rap' ? prep.scaffold.rap : undefined;
-    const own = rap ? changingCalls(ownStaticCalls(body, rap.statics ?? {}), rap.signatures) : body;
+    const own = rap ? withoutOverwritten(keptRowNumber(changingCalls(ownStaticCalls(body, rap.statics ?? {}), rap.signatures))) : body;
     const marked = markForeignLineRefs(own, prep.scaffold.track, cache.get(key)!).body;
     const checklist = prep.scaffold.track === 'rap' ? prep.scaffold.rap?.regions[regionId]?.checklist : undefined;
     return checklist ? stateMergedEffects(marked, checklist) : marked;

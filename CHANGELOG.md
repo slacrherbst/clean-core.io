@@ -5,6 +5,13 @@ All notable changes to the Clean-Core.io platform are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Fixed — generated ABAP
+
+- A loop that deletes or changes its own row by `sy-tabix` keeps the row number at its start. A method called in between could leave another number there, and the change would hit another row.
+- An assignment the next statement overwrites unread is no longer written.
+
 ## [v3.9.6] — 2026-12-31
 
 ### Fixed — the pictures on the landing page, on a phone
