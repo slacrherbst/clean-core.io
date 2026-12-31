@@ -22,7 +22,7 @@ import { engineReads310Apply } from './engine-reads-310-gate';
 import { ENGINE_READS_390_FROM, engineReads390Apply } from './engine-reads-390-gate';
 import { engineReads391Apply } from './engine-reads-391-gate';
 import { engineReads395Apply } from './engine-reads-395-gate';
-import { nameOfContent, saysWork, type ContentStep } from './step-content';
+import { nameOfContent, saysWork, type ContentStep } from './step-naming';
 import { engineReads392Apply } from './engine-reads-392-gate';
 import {
   authorizationWords, callOutcome, constantMeaning, exceptionWords, functionWords, limitWords, newTrace, readableDate, reportWords, routineWordsOf,
@@ -141,7 +141,7 @@ export interface PlainContext {
   readonly reads393?: boolean;
   /** From 3.9.2: a step reads its own statement where several stand on one line, and says what it is about (`step-context.ts`). */
   readonly reads392?: boolean;
-  /** From 3.9.5: a step whose name explains nothing is named by what its routine does (`step-content.ts`). */
+  /** From 3.9.5: a step whose name explains nothing is named by what its routine does (`step-naming.ts`). */
   readonly reads395?: boolean;
   /** 3.9.2: what the rows of an internal table are, where the WHERE that fills it fixes the document category. */
   readonly categories?: ReadonlyMap<string, PlainTerm>;
