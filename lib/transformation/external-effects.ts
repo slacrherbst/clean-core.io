@@ -185,7 +185,8 @@ function macroBodies(statements: readonly AbapStatement[]): { bodies: Map<string
   return { bodies, inBody };
 }
 
-const MAX_EXPANDED = 2000;
+/** As far as the analysis reads (`macro` limit of the engine); past it the map says so. */
+const MAX_EXPANDED = 20_000;
 
 function expandMacros(live: readonly AbapStatement[], bodies: ReadonlyMap<string, string[]>): Array<{ text: string; line: number }> {
   const out: Array<{ text: string; line: number }> = [];
