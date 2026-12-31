@@ -2595,7 +2595,7 @@ export function buildRapScaffold(plan: UnitPlan, facts: EngineFacts, options: Ra
   for (const p of predicates.values()) {
     guards[p.guard.id] = { predicate: p.name, call: callOf(p), calledBy: engineCalled.has(p.guard.id) || answered.has(p.guard.id) ? 'engine' : 'body', written: p.condition !== null ? 'engine' : 'model' };
   }
-  const rap: RapClassContract = { logicClass: logic, refusal, signatures, unitTypes, regions: regionNames, guards, architecture };
+  const rap: RapClassContract = { logicClass: logic, refusal, signatures, unitTypes, regions: regionNames, guards, architecture, ...(Object.keys(dispatch.statics).length > 0 ? { statics: dispatch.statics } : {}) };
   // Two local classes with an attribute of the same name (owner decision 22.10.2026): the program is not generated.
   const collision = attributeCollisionReason(contract.attributeCollisions);
   return {

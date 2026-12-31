@@ -15,7 +15,7 @@
  * Pure: the engine's facts in.
  */
 
-import type { AbapStatement } from '../abap/statement-reader';
+import { maskNonCode, type AbapStatement } from '../abap/statement-reader';
 import { RAP_DECISION_TAG } from './rap-decisions';
 import type { EngineFacts } from './unit-plan';
 import type { ChecklistItem, Unit } from './types';
@@ -34,6 +34,8 @@ export interface LocalDispatch {
   notes: Map<string, string[]>;
   /** By unit: the lines of calls whose class the source does not say. */
   unresolved: Map<string, number[]>;
+  /** `lcl_guard=>require` → the method of the new class it is; the classes themselves are not in the package. */
+  statics: Record<string, string>;
 }
 
 interface LocalClass {
@@ -76,7 +78,7 @@ export function readLocalDispatch(input: {
   taken: ReadonlySet<string>;
 }): LocalDispatch {
   const { facts, live, bodies, units, methodOf } = input;
-  const out: LocalDispatch = { holders: [], items: new Map(), notes: new Map(), unresolved: new Map() };
+  const out: LocalDispatch = { holders: [], items: new Map(), notes: new Map(), unresolved: new Map(), statics: {} };
   const { classes, interfaces } = localClasses(facts.statements);
   if (classes.size === 0) return out;
   const known = (t: string) => classes.has(t) || interfaces.has(t);
@@ -103,6 +105,12 @@ export function readLocalDispatch(input: {
     }
     return null;
   };
+
+  for (const cls of classes.keys()) for (const method of new Set([...implementation.keys()].map((k) => k.split('|')[1]))) {
+    const unit = answering(cls, cls, method);
+    const name = unit ? methodOf(unit.id) : undefined;
+    if (name) out.statics[`${cls}=>${method}`] = name;
+  }
 
   // ---- the references, by name and by the routine that declares them ('' for the program and the classes)
   const refs = new Map<string, string>();
@@ -339,4 +347,66 @@ export function readLocalDispatch(input: {
     }
   }
   return out;
+}
+
+/**
+ * A call of a class of the original, `lcl_guard=>require( … )`, as the method of the new class it became. The model
+ * often keeps the old call; the package has no such class, so it would not activate. Literals and comments stay.
+ */
+export function ownStaticCalls(body: string, statics: Readonly<Record<string, string>>): string {
+  const code = maskNonCode(body);
+  if (code.length !== body.length) return body;
+  let out = '';
+  let at = 0;
+  for (const m of code.matchAll(/(?<![\w/>~-])([a-z_][\w/]*=>[a-z_][\w/]*(?:~[\w/]+)?)(?=\()/gi)) {
+    const key = m[1].toLowerCase();
+    if (!Object.hasOwn(statics, key)) continue;
+    out += body.slice(at, m.index) + statics[key];
+    at = m.index + m[1].length;
+  }
+  return out + body.slice(at);
+}
+
+/**
+ * What a routine hands back is a CHANGING parameter here, as a FORM has it; a method of the original had EXPORTING, and
+ * the model takes it with IMPORTING. The keyword is written the way the package's method has it. An inline declaration
+ * stays: CHANGING takes none.
+ */
+export function changingCalls(body: string, signatures: Readonly<Record<string, string>>): string {
+  const changing = new Map<string, Set<string>>();
+  for (const s of Object.values(signatures)) {
+    const name = /^\s*METHODS\s+([\w/]+)/i.exec(s)?.[1].toLowerCase();
+    const part = /\bCHANGING\b([\s\S]*?)(?=\bRETURNING\b|\bRAISING\b|\.\s*$|$)/i.exec(s)?.[1];
+    if (name && part && !/\bEXPORTING\b/i.test(s)) changing.set(name, new Set([...part.matchAll(/(?:VALUE\(\s*)?([\w/]+)\s*\)?\s+(?:TYPE|LIKE)\b/gi)].map((m) => m[1].toLowerCase())));
+  }
+  if (changing.size === 0) return body;
+  const code = maskNonCode(body);
+  if (code.length !== body.length) return body;
+  const out = body.split('');
+  for (const call of code.matchAll(/(?<![\w/>~-])(?:me->)?([a-z_][\w/]*)\(/gi)) {
+    const names = changing.get(call[1].toLowerCase());
+    if (!names) continue;
+    const from = call.index + call[0].length;
+    let depth = 1;
+    let to = from;
+    let top = '';
+    for (; to < code.length && depth > 0; to++) {
+      const ch = code[to];
+      if (ch === ')') depth--;
+      top += depth === 1 && ch !== '(' && ch !== ')' ? ch : ' ';
+      if (ch === '(') depth++;
+    }
+    const at = [...top.matchAll(/\b(EXPORTING|IMPORTING|CHANGING|RECEIVING|EXCEPTIONS)\b/gi)];
+    const i = at.findIndex((m) => m[1].toUpperCase() === 'IMPORTING');
+    if (i < 0) continue;
+    const list = top.slice(at[i].index + 9, at[i + 1]?.index ?? top.length);
+    const handed = [...list.matchAll(/([\w/]+)\s*=/g)].map((m) => m[1].toLowerCase());
+    if (handed.length === 0 || !handed.every((n) => names.has(n)) || /=\s*(?:@?DATA|FINAL)\b/i.test(list)) continue;
+    // A second CHANGING right behind goes on with the same list.
+    const next = at[i + 1]?.[1].toUpperCase() === 'CHANGING' ? at[i + 1] : null;
+    if (!next && at.some((m) => m[1].toUpperCase() === 'CHANGING')) continue;
+    out.splice(from + at[i].index, 9, 'CHANGING', ...Array.from({ length: 8 }, () => ''));
+    if (next) out.splice(from + next.index, 8, ...Array.from({ length: 8 }, () => ' '));
+  }
+  return out.join('');
 }

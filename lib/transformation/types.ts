@@ -861,6 +861,8 @@ export interface RapClassContract {
   guards: Record<string, { predicate: string; call: string; calledBy: 'engine' | 'body'; written: 'engine' | 'model' }>;
   /** `custom-entity` for a program that writes no table, `managed-bo` for one that does. */
   architecture: 'custom-entity' | 'managed-bo';
+  /** Calls of the original's own classes (`lcl_guard=>require`) and the method each one became. */
+  statics?: Record<string, string>;
 }
 
 /** A guard a fill body must call at the original's position. */
