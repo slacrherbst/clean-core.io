@@ -17,6 +17,8 @@ test('a calculation is carried when its operands are there, or a calculation wit
   expect(missingPoints('lv_sum = lv_price + iv_quantity.', [sum])).toHaveLength(0);
   // Another variable in the place of an operand is another calculation.
   expect(missingPoints('lv_sum = lv_price + lv_tax.', [sum])).toHaveLength(1);
+  // One new name for one missing operand, not a further operand beside it.
+  expect(missingPoints('lv_sum = lv_price + is_item-quantity + is_item-tax.', [sum])).toHaveLength(1);
   // One operand replaced by a number is another calculation.
   expect(missingPoints('lv_sum = lv_price + 2.', [sum])).toHaveLength(1);
   // A calculation of something else is none of this one.
