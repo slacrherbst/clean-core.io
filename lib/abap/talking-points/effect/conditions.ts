@@ -130,13 +130,14 @@ const ALL: Span = { from: -Infinity, fromIn: false, to: Infinity, toIn: false };
 const isEmpty = (s: Span): boolean => s.from > s.to || (s.from === s.to && !(s.fromIn && s.toIn));
 
 /**
- * A character field against a quoted value is compared as text: '10' stands before '2'. Only where the source declares
+ * A character field against a quoted value is compared as text: '10' stands before '2'. A field of digits (`n`) is left
+ * open there as well. Only where the source declares
  * the field so; a field of the dictionary has a type this source does not show.
  */
 function readsAsText(p: Program, t: Test, at: number): boolean {
   const name = p.reads395 ? subjectOf(t) : null;
   const type = name ? typeOfPath(p.table, name, at) : null;
-  if (!type?.name || type.table || !/^(?:C|STRING|CSEQUENCE|CLIKE|CHAR\d*)$/.test(type.name)) return false;
+  if (!type?.name || type.table || !/^(?:C|STRING|CSEQUENCE|CLIKE|CHAR\d*|N|NUMC\d*)$/.test(type.name)) return false;
   return [...t.right, ...(t.to ?? [])].some((u) => u.kind === 'text' || (u.kind === 'name' && /^['`]/.test(lookup(p.table, u.up, at)?.value ?? '')));
 }
 

@@ -22,8 +22,8 @@ export interface LastRow {
   table: string;
   /** The global work area, as the source writes it. */
   row: string;
-  /** Whether the head of the loop leaves rows out: the last row is then the last one that fits. */
-  some: boolean;
+  /** What the head of the loop leaves out, as it stands there (`WHERE …`, `FROM … TO …`), or empty. */
+  only: string;
   /** The first line that reads the row afterwards. */
   readAt: number;
 }
@@ -93,11 +93,11 @@ export function lastRowsOfLists(input: {
       const target = /^[^\s=(]+\s*=(?!=)\s*/.exec(text);
       return !fills.test(text) && names.test(target ? text.slice(target[0].length) : text) && before(i, 0, new Set()) === 'list';
     });
-    if (read) out.push({ line: s.lineStart, table: head[1], row: head[2], some: !!head[3], readAt: read.lineStart });
+    if (read) out.push({ line: s.lineStart, table: head[1], row: head[2], only: head[3] ? s.text.trim().slice(-head[3].length).trim().replace(/\s+/g, ' ') : '', readAt: read.lineStart });
   });
   return out;
 }
 
-/** What the frame says about it. */
-export const lastRowNote = (r: LastRow): string =>
-  `" L${r.line}: the list needs no loop here, but it leaves its last row in ${r.row.toUpperCase()}, and L${r.readAt} reads it there. ${r.some ? `Keep the loop with its condition and an empty body: LOOP AT ${r.table} INTO ${r.row} WHERE ... ENDLOOP.` : `Keep the row: IF ${r.table} IS NOT INITIAL. ${r.row} = ${r.table}[ lines( ${r.table} ) ]. ENDIF.`}`;
+/** What the frame says about it. A table without an index, or a loop over a part of it, keeps the loop. */
+export const lastRowNote = (r: LastRow, indexed: boolean): string =>
+  `" L${r.line}: the list needs no loop here, but it leaves its last row in ${r.row.toUpperCase()}, and L${r.readAt} reads it there. ${r.only || !indexed ? `Keep the loop with an empty body: LOOP AT ${r.table} INTO ${r.row}${r.only ? ` ${r.only}` : ''}. ENDLOOP.` : `Keep the row: IF ${r.table} IS NOT INITIAL. ${r.row} = ${r.table}[ lines( ${r.table} ) ]. ENDIF.`}`;

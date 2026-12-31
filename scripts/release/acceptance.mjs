@@ -309,6 +309,8 @@ async function main() {
   const results = {};
   const runs = [];
 
+  // The address stands in the written configuration; one handed in could name another.
+  if (args.config && args.mode !== 'source') throw new Error('--config is for --mode source only');
   if (args.mode === 'source' || args.mode === 'all') {
     const config = args.config ? path.resolve(ROOT, args.config) : writeConfig(null);
     console.log(`source guards: ${source.length} spec files …`);
@@ -321,8 +323,6 @@ async function main() {
   let unreachable = false;
   if (args.mode === 'rendered' || args.mode === 'all') {
     if (!args.baseUrl) throw new Error('--mode rendered/all needs --base-url or --serve');
-    // The address stands in the written configuration; one handed in could name another.
-    if (args.config) throw new Error('--config is for --mode source only');
     refuseProduction(args.baseUrl);
     if (args.serve) {
       if ([3000, 3300].includes(args.serve)) throw new Error('ports 3000 and 3300 are reserved for the owner and the other agents');

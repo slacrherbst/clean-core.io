@@ -977,6 +977,7 @@ export function buildRapScaffold(plan: UnitPlan, facts: EngineFacts, options: Ra
           // Another call hands over another type (a text of 80 and a string): the parameter takes both.
           const next = typeRef(inline);
           if (hit.direction === 'importing' && !tableParam && hit.phrase !== next && !/^TYPE (?:any|STANDARD TABLE)$/i.test(hit.phrase) && !(hit.phrase === 'TYPE csequence' && /^TYPE (?:string|c(?: LENGTH \d+)?)$/i.test(next))) hit.phrase = 'TYPE any';
+          else if (tableParam && hit.phrase !== next) hit.phrase = 'TYPE STANDARD TABLE';
           continue;
         }
         byFormal.set(formal, {
@@ -1248,17 +1249,18 @@ export function buildRapScaffold(plan: UnitPlan, facts: EngineFacts, options: Ra
 
   // Scaffold version 28: a routine that only shows a table of the run is the engine's to write (display-units.ts).
   const displayOf = new Map<string, string[]>();
+  /** Whether a declared type is a table with an index. */
+  const isTable = (phrase: string | null, depth = 0): boolean => {
+    if (!phrase || depth > 6 || /\bHASHED\b/i.test(phrase)) return false;
+    if (/\bTABLE\b/i.test(phrase)) return true;
+    const named = simpleTypeName(phrase);
+    const def = named ? typeDefinition(contract, named) : null;
+    return !!def && def !== 'STRUCTURE' && isTable(def, depth + 1);
+  };
   for (const u of unitsWithBody) {
     if (u.part || !u.routine || u.kind === 'orchestrator' || u.callees.length > 0 || (required[u.id] ?? []).length > 0 || (checklists.get(u.id)?.items.length ?? 0) > 0 || returningOf.has(u.id)) continue;
     const scope = contract.scopeOf(u.routine, u.abap[0]?.lineStart);
     const declaredAs = (name: string) => facts.statements.find((st) => st.keyword === 'DATA' && new RegExp(`^DATA\\s*:?\\s*${escapeRe(name)}(?![\\w/-])`, 'i').test(st.text) && (!routineOfLine(st.lineStart) || routineOfLine(st.lineStart)!.name === u.routine))?.text.toLowerCase() ?? '';
-    const isTable = (phrase: string | null, depth = 0): boolean => {
-      if (!phrase || depth > 6 || /\bHASHED\b/i.test(phrase)) return false;
-      if (/\bTABLE\b/i.test(phrase)) return true;
-      const named = simpleTypeName(phrase);
-      const def = named ? typeDefinition(contract, named) : null;
-      return !!def && def !== 'STRUCTURE' && isTable(def, depth + 1);
-    };
     const body = displayBody({
       statements: effects.live.filter((st) => u.abap.some((a) => st.lineStart >= a.lineStart && st.lineStart <= a.lineEnd) && !/^(?:FORM|ENDFORM|METHOD|ENDMETHOD)$/i.test(st.keyword)),
       isLocal: (n) => scope.locals.has(n) || scope.params.some((p) => p.name === n),
@@ -1285,7 +1287,7 @@ export function buildRapScaffold(plan: UnitPlan, facts: EngineFacts, options: Ra
   const lastRowsOf = (u: Unit) => (displayOf.has(u.id) ? [] : lastRows.filter((r) => u.abap.some((a) => r.line >= a.lineStart && r.line <= a.lineEnd)));
   for (const u of unitsWithBody) {
     const rows = lastRowsOf(u);
-    if (rows.length > 0) checklists.get(u.id)!.keep = rows.map(lastRowNote);
+    if (rows.length > 0) checklists.get(u.id)!.keep = rows.map((r) => lastRowNote(r, isTable(contract.globals.find((g) => g.name === r.table.toLowerCase())?.phrase ?? null)));
   }
 
   // A macro is defined away from the unit's lines: what each call of one stands for (scaffold version 29).

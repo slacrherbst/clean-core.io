@@ -327,6 +327,7 @@ test.describe('the lease branch of /api/gemini', () => {
     expect(LEASED_PROMPT_MAX_CHARS).toBe(FILL_PROMPT_MAX_CHARS * 2);
     expect(LEASED_PROMPT_HARD_MAX_CHARS).toBeGreaterThan(LEASED_PROMPT_MAX_CHARS);
     expect(LEASED_PROMPT_HARD_MAX_CHARS).toBeLessThan(LEASED_PROMPT_MAX_CHARS * 2);
+    expect(LEASED_PROMPT_HARD_MAX_CHARS).toBeLessThan(250_000);
     expect(LEASE_CODES.promptTooLarge).toBe('lease-prompt-too-large');
     const before = src.slice(at('if (lease) {'), at('peekLease('));
     expect(before).toMatch(

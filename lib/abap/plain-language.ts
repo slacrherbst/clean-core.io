@@ -4145,8 +4145,11 @@ function nameOfCall(node: SkeletonNode, ctx: PlainContext): string | null {
   }
   const program = /^PERFORM\s+[\w/]+\s*\(\s*([\w/]+)\s*\)|^PERFORM\s+[\w/]+\s+IN\s+PROGRAM\s+([\w/]+)/i.exec(text);
   const other = program?.[1] ?? program?.[2];
+  // A namespace says that a name is registered, not that it is SAP's: a partner's or the company's own looks the same.
+  if (other?.includes('/')) return 'Run a routine of another program';
   if (other) return /^(?:SAPM?[ZY]|[ZY]|SAPL[ZY])/i.test(other) ? 'Run a routine of another company program' : 'Run a routine of a standard SAP program';
-  return /^(?:CL_|\/)/i.test(node.label) ? 'Run a routine of a standard SAP class' : null;
+  if (node.label.startsWith('/')) return 'Run a routine of a class outside this program';
+  return /^CL_/i.test(node.label) ? 'Run a routine of a standard SAP class' : null;
 }
 
 /** Names of a part of the program that say nothing about what it does. */

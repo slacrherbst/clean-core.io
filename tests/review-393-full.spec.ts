@@ -18,9 +18,9 @@ test('from 3.9.5 the schema decides whose table it is, also for a name SAP knows
 test('a character field against quoted values is no range of numbers', () => {
   const said = (type: string, engineVersion = '3.9.5', [low, high] = ["'2'", "'10'"]) =>
     branchesCaughtBefore(`REPORT z.\nDATA gv_days TYPE ${type}.\nSTART-OF-SELECTION.\n  IF gv_days >= ${low}.\n    WRITE / 'a'.\n  ELSEIF gv_days = ${high}.\n    WRITE / 'b'.\n  ENDIF.`, { engineVersion }).map((x) => x.kind);
-  for (const type of ['c LENGTH 2', 'string', 'char2']) expect(said(type), type).toEqual([]);
+  for (const type of ['c LENGTH 2', 'string', 'char2', 'n LENGTH 2']) expect(said(type), type).toEqual([]);
   // Numbers stay numbers, also where the source quotes them; so does an unquoted value.
-  for (const type of ['i', 'p LENGTH 5 DECIMALS 2', 'n LENGTH 2']) expect(said(type), type).toEqual(['step-caught-before']);
+  for (const type of ['i', 'p LENGTH 5 DECIMALS 2']) expect(said(type), type).toEqual(['step-caught-before']);
   expect(said('c LENGTH 2', '3.9.5', ['2', '10'])).toEqual(['step-caught-before']);
   expect(said('c LENGTH 2', '3.9.4')).toEqual(['step-caught-before']);
 });
@@ -36,4 +36,5 @@ test('Delivery is not ready over a signed run that cannot be read', () => {
 test('the acceptance run against a server takes no configuration from outside', () => {
   const run = (mode: string) => spawnSync(process.execPath, ['scripts/release/acceptance.mjs', '--mode', mode, '--base-url', 'http://localhost:1', '--config', 'other.config.ts'], { encoding: 'utf8' });
   for (const mode of ['rendered', 'all']) expect(run(mode).stdout + run(mode).stderr, mode).toContain('--config is for --mode source only');
+  expect(run('all').stdout).not.toContain('source guards');
 });

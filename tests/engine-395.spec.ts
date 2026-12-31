@@ -10,6 +10,7 @@ import { abapCheck } from '../lib/transformation/abap-check';
 import { worksOutOnly } from '../lib/transformation/abap-engine-cases';
 import { prepareEngineLed, type EngineLedPrepared } from '../lib/transformation/engine-led';
 import { missingPoints } from '../lib/transformation/fill-coverage';
+import { lastRowNote, lastRowsOfLists } from '../lib/transformation/last-row';
 import { readEngineFacts } from '../lib/transformation/unit-plan';
 
 /**
@@ -55,6 +56,14 @@ ENDFORM.`);
     expect(now).not.toMatch(/works council|archive/i);
     expect(now.split('\n').pop()).toBe('Start the report “Next”');
   });
+});
+
+test('a class or a program in a namespace is not called SAP’s', () => {
+  const said = labelsAt(report('  PERFORM run.', 'FORM run.\n  /acme/cl_helper=>x1( ).\n  cl_helper=>x1( ).\n  PERFORM go IN PROGRAM /acme/prog.\n  PERFORM go IN PROGRAM saplcoko.\nENDFORM.'), NEW).join('\n');
+  expect(said).toContain('Run a routine of a class outside this program');
+  expect(said).toContain('Run a routine of a standard SAP class');
+  expect(said).toContain('Run a routine of another program');
+  expect(said).toContain('Run a routine of a standard SAP program');
 });
 
 test.describe('rules', () => {
@@ -222,10 +231,19 @@ test.describe('the last row of a folded list', () => {
     expect(note(prepared(TAIL, OLD))).toEqual([]);
     expect(note(now)).toHaveLength(1);
     expect(note(now)[0]).toContain('gs_item = gt_item[ lines( gt_item ) ]');
+    // A hashed table has no index.
+    expect(note(prepared(TAIL.replace('STANDARD TABLE OF vbak WITH DEFAULT KEY', 'HASHED TABLE OF vbak WITH UNIQUE KEY vbeln'), NEW))[0]).toContain('LOOP AT gt_item INTO gs_item. ENDLOOP.');
+    // What the loop leaves out stays as it is written there.
+    for (const only of ["WHERE vbeln = '1'", 'FROM 2 TO 5']) {
+      const facts = readEngineFacts(TAIL.replace('LOOP AT gt_item INTO gs_item.', `LOOP AT gt_item INTO gs_item ${only}.`));
+      const rows = lastRowsOfLists({ statements: facts.statements, blocks: facts.blocks, isGlobal: (n) => n.startsWith('g'), isLocal: () => false });
+      expect(rows.map((r) => lastRowNote(r, true)).join(), only).toContain(`LOOP AT gt_item INTO gs_item ${only}. ENDLOOP.`);
+    }
     const points = now.scaffold.rap!.regions[unit.id].points!.filter((p) => p.what.startsWith('the last row'));
     expect(points).toHaveLength(1);
     expect(missingPoints('gv_last = gs_item-vbeln.', points)).toHaveLength(1);
     expect(missingPoints('IF gt_item IS NOT INITIAL.\n  gs_item = gt_item[ lines( gt_item ) ].\nENDIF.\ngv_last = gs_item-vbeln.', points)).toEqual([]);
+    expect(missingPoints('LOOP AT gt_item INTO gs_item.\nENDLOOP.\ngv_last = gs_item-vbeln.', points)).toEqual([]);
   });
 
   test('is not asked for where the row is filled again before it is read, or never read', () => {

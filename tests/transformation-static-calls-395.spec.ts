@@ -66,10 +66,12 @@ test('the package with such a body has the class it names', () => {
 });
 
 test('what a method hands back is taken with CHANGING, as the package declares it', () => {
-  const s = { U05: 'METHODS analyse IMPORTING is_site TYPE ty_site CHANGING et_views TYPE tt_views et_loads TYPE tt_loads.', U06: 'METHODS other EXPORTING ev_a TYPE i.' };
+  const s = { U05: 'METHODS analyse IMPORTING is_site TYPE ty_site CHANGING et_views TYPE tt_views et_loads TYPE tt_loads.', U06: 'METHODS other EXPORTING ev_a TYPE i.', U07: 'METHODS both EXPORTING ev_a TYPE i CHANGING cv_b TYPE i.' };
   const to = (b: string) => changingCalls(b, s);
   expect(to('analyse( EXPORTING is_site = is_site IMPORTING et_views = lt_before et_loads = lt_loads ).')).toBe('analyse( EXPORTING is_site = is_site CHANGING et_views = lt_before et_loads = lt_loads ).');
   expect(to('me->analyse( EXPORTING is_site = f( a = 1 ) IMPORTING et_views = lt_a CHANGING et_loads = lt_b ).').replace(/\s+/g, ' ')).toBe('me->analyse( EXPORTING is_site = f( a = 1 ) CHANGING et_views = lt_a et_loads = lt_b ).');
+  expect(to('both( IMPORTING cv_b = lv_b ).')).toBe('both( CHANGING cv_b = lv_b ).');
+  expect(to('both( IMPORTING ev_a = lv_a cv_b = lv_b ).')).toBe('both( IMPORTING ev_a = lv_a cv_b = lv_b ).');
   // An inline declaration, a parameter the method does not have, a method with EXPORTING, another object, a text.
   for (const same of ['analyse( IMPORTING et_views = DATA(lt_x) ).', 'analyse( IMPORTING et_none = lt_x ).', 'other( IMPORTING ev_a = lv_a ).', 'lo_x->analyse( IMPORTING et_views = lt_x ).', "lv = 'analyse( IMPORTING et_views = lt_x )'."]) expect(to(same), same).toBe(same);
 });
@@ -110,6 +112,9 @@ test('a parameter two calls hand different types takes both; one type stays that
   expect(intfOf(TWO_SITES)).toMatch(/parameter_1 TYPE any\b/i);
   expect(intfOf(TWO_SITES)).toMatch(/file_name TYPE string/i);
   expect(intfOf(TWO_SITES.replace('iv_base TYPE string', 'iv_base LIKE p_file'))).not.toMatch(/parameter_1 TYPE string/i);
+  const TABLES = `REPORT z_two_tables.\nTYPES: BEGIN OF ty_a, a TYPE string, END OF ty_a, BEGIN OF ty_b, b TYPE i, END OF ty_b.\nDATA: gt_a TYPE STANDARD TABLE OF ty_a WITH DEFAULT KEY, gt_b TYPE STANDARD TABLE OF ty_b WITH DEFAULT KEY.\nSTART-OF-SELECTION.\n  PERFORM a.\n  PERFORM b.\nFORM a.\n  CALL FUNCTION 'Z_SEND' TABLES t_data = gt_a.\n  IF sy-subrc <> 0.\n    MESSAGE 'A' TYPE 'E'.\n  ENDIF.\nENDFORM.\nFORM b.\n  CALL FUNCTION 'Z_SEND' TABLES t_data = gt_b.\n  IF sy-subrc <> 0.\n    MESSAGE 'B' TYPE 'E'.\n  ENDIF.\nENDFORM.\n`;
+  expect(intfOf(TABLES)).toMatch(/t_data TYPE STANDARD TABLE\b(?! OF)/i);
+  expect(intfOf(TABLES.replace('= gt_b', '= gt_a'))).not.toMatch(/t_data TYPE STANDARD TABLE\b(?! OF)/i);
 });
 
 test('a body may name a type of the package’s own access interface, and no other interface', () => {

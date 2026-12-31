@@ -377,7 +377,7 @@ export function changingCalls(body: string, signatures: Readonly<Record<string, 
   for (const s of Object.values(signatures)) {
     const name = /^\s*METHODS\s+([\w/]+)/i.exec(s)?.[1].toLowerCase();
     const part = /\bCHANGING\b([\s\S]*?)(?=\bRETURNING\b|\bRAISING\b|\.\s*$|$)/i.exec(s)?.[1];
-    if (name && part && !/\bEXPORTING\b/i.test(s)) changing.set(name, new Set([...part.matchAll(/(?:VALUE\(\s*)?([\w/]+)\s*\)?\s+(?:TYPE|LIKE)\b/gi)].map((m) => m[1].toLowerCase())));
+    if (name && part) changing.set(name, new Set([...part.matchAll(/(?:VALUE\(\s*)?([\w/]+)\s*\)?\s+(?:TYPE|LIKE)\b/gi)].map((m) => m[1].toLowerCase())));
   }
   if (changing.size === 0) return body;
   const code = maskNonCode(body);
