@@ -6,7 +6,8 @@
  * another row. The number is kept right behind the LOOP, and the change uses it.
  *
  * **A value nobody reads.** The same variable assigned twice in a row, where the second assignment does not read the
- * first: the first line is dropped. Only where its right side can do nothing but give a value.
+ * first: the first line is dropped. Only where its right side can do nothing but give a value, and the second one is a
+ * text with a letter in it: the variable is then a text, and no value fails on its way into it.
  *
  * Pure and deterministic.
  */
@@ -37,7 +38,7 @@ export function keptRowNumber(body: string): string {
     if (change && inner && same(change[1], inner.table) && inner.moved && !inner.readRow) inner.uses.push(st);
     if (inner) {
       if (MOVES.test(st.text)) inner.moved = true;
-      if (st.keyword === 'READ' || /\bsy-tabix\s*=(?!=)/i.test(st.text)) inner.readRow = true;
+      if (/^READ\s+TABLE\b/i.test(st.text) || /\bsy-tabix\s*=(?!=)/i.test(st.text)) inner.readRow = true;
     }
     if (st.keyword === 'LOOP') loops.push({ table: LOOP_AT.exec(st.text)?.[1] ?? '', at: st, moved: false, readRow: false, uses: [] });
   }
@@ -64,6 +65,9 @@ const ASSIGN = /^([a-z_][\w/]*(?:-[\w/]+)*)\s*=\s*(.+)$/i;
 /** Method calls that only give a value of the system. */
 const GIVES = /\b(?:cl_abap_context_info=>\w+|lines|strlen|xstrlen|condense|to_upper|to_lower|abs|round)\(/gi;
 
+/** A literal or a string template with a letter in its own text, outside the braces. */
+const isWords = (value: string) => /^(?:'[^']*'|`[^`]*`|\|[^|]*\|)$/.test(value.trim()) && /[a-z]/i.test(value.replace(/\{[^}]*\}/g, ' '));
+
 /** The body without an assignment the next statement overwrites unread. */
 export function withoutOverwritten(body: string): string {
   const statements = readStatements(body);
@@ -72,7 +76,7 @@ export function withoutOverwritten(body: string): string {
   for (let i = 0; i + 1 < statements.length; i++) {
     const [a, b] = [statements[i], statements[i + 1]];
     const [first, second] = [ASSIGN.exec(a.text), ASSIGN.exec(b.text)];
-    if (!first || !second || a.fromChain || b.fromChain || !same(first[1], second[1])) continue;
+    if (!first || !second || a.fromChain || b.fromChain || !same(first[1], second[1]) || !isWords(second[2])) continue;
     // Read in the second one, also inside a string template, or a call that may do more than give a value.
     if (new RegExp(`(?<![\\w/])${first[1].replace(/[/-]/g, '\\$&')}(?![\\w/])`, 'i').test(second[2])) continue;
     if (/[\w/]\(|\[/.test(first[2].replace(GIVES, ' ')) || /=>|->/.test(first[2].replace(GIVES, ' '))) continue;

@@ -13,6 +13,11 @@ test('behind a call the change uses the row number kept at the start of the loop
   expect(out).toContain('MODIFY gt_items FROM gs_item INDEX lv_row.');
 });
 
+test('reading a file looks no row up: the kept number is still used', () => {
+  const out = keptRowNumber(loop('  move_on( gs_item ).\n  READ DATASET gv_file INTO gv_line.\n  DELETE gt_items INDEX sy-tabix.'));
+  expect(out).toContain('DELETE gt_items INDEX lv_row.');
+});
+
 test('nothing in between, a row looked up, another table, or the engine’s own condition: the body stays', () => {
   for (const body of [
     loop(CHANGE),
@@ -43,6 +48,9 @@ test('an assignment that is read, or whose right side may do more, stays', () =>
     "gv_a = mo_access->next_number( ).\ngv_a = 'y'.",
     "gv_a = |'{ next_number( ) }'|.\ngv_a = 'y'.",
     "gv_a = next_number( ).\ngv_a = 'y'.",
+    "gv_n = 'abc'.\ngv_n = 5.",
+    "gv_n = 'abc'.\ngv_n = '5'.",
+    "gv_n = 'abc'.\ngv_n = |{ gv_total }|.",
     "gv_a = 'x'.\nwrite_log( gv_a ).\ngv_a = 'y'.",
     "gs_a-b = 'x'.\ngs_a-c = 'y'.",
   ]) expect(withoutOverwritten(body)).toBe(body);
