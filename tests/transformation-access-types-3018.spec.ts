@@ -171,3 +171,29 @@ test('no shipped starter example and no fixture shape has a cycle between interf
   }
   expect(withAccess).toBeGreaterThan(3);
 });
+
+test('a parameter typed by a field of a customer table: the interface declares the row it names', () => {
+  const s = scaffoldOf([
+    'REPORT zwb_shape.',
+    'DATA gs_cfg TYPE zwb_cfg.',
+    'PARAMETERS p_source TYPE zwb_cfg-source_id OBLIGATORY.',
+    'START-OF-SELECTION.',
+    '  PERFORM load.',
+    'FORM load.',
+    '  SELECT SINGLE * FROM zwb_cfg INTO gs_cfg WHERE source_id = p_source.',
+    '  IF sy-subrc <> 0.',
+    "    MESSAGE 'No configuration' TYPE 'E'.",
+    '  ENDIF.',
+    "  IF gs_cfg-out_file = ''.",
+    "    MESSAGE 'No file name' TYPE 'E'.",
+    '  ENDIF.',
+    'ENDFORM.',
+    '',
+  ].join('\n'));
+  const intf = s.files.find((f) => f.path.endsWith('_access.intf.abap'))!;
+  expect(intf.content).toMatch(/iv_source_id TYPE zif_\w+=>zwb_cfg-source_id/i);
+  expect(intf.content).toMatch(/TYPES BEGIN OF zwb_cfg/i);
+  const r = abapCheck(s.files);
+  expect(r.ran && r.findings.map((f) => f.message).filter((m) => /zwb_cfg/i.test(m))).toEqual([]);
+  expect(cyclesOf(s.files)).toEqual([]);
+});

@@ -857,7 +857,8 @@ export function buildRapScaffold(plan: UnitPlan, facts: EngineFacts, options: Ra
   // ---- the access layer: a method per SAP object, a call's parameters typed from its call sites
   const typeRef = (phrase: string) => {
     const named = simpleTypeName(phrase);
-    return named && contract.typeNames.has(named.toLowerCase()) ? `TYPE ${logic}=>${named}` : phrase;
+    // A field of a structure the class declares counts too: `TYPE zmm_wb_c-source_id`.
+    return named && contract.typeNames.has(named.split('-')[0].toLowerCase()) ? `TYPE ${logic}=>${named}` : phrase;
   };
   /** The phrase of a component of a structure-typed declaration (`TYPE ty_rcv`, `TYPE LINE OF ty_rcv_tab`). */
   const componentPhrase = (phrase: string, component: string): string | null => {
@@ -1286,9 +1287,17 @@ export function buildRapScaffold(plan: UnitPlan, facts: EngineFacts, options: Ra
   const macroLines = (u: Unit): string[] => {
     const at = new Map<number, string[]>();
     for (const st of effects.live) if (st.index >= facts.statements.length && u.abap.some((a) => st.lineStart >= a.lineStart && st.lineStart <= a.lineEnd)) at.set(st.lineStart, [...(at.get(st.lineStart) ?? []), `${st.text.replace(/\s+/g, ' ')}.`]);
-    const said = [...at].slice(0, 60);
-    const cut = said.filter(([, code]) => code.join(' ').length > 2000).map(([line]) => `L${line}`).concat([...at].slice(60).map(([line]) => `L${line}`));
-    return at.size === 0 ? [] : ['" What the macro calls in these lines stand for - write it in place:', ...said.map(([line, code]) => `"   L${line} ${code.join(' ').slice(0, 2000)}`), ...(cut.length ? [`"   Not written out in full here, read the macro itself: ${cut.slice(0, 40).join(', ')}`] : [])];
+    // Together at most 8,000 characters: a prompt may not grow past what one call carries. The rest is named.
+    const said: Array<[number, string[]]> = [];
+    const cut: string[] = [];
+    let size = 0;
+    for (const [line, code] of at) {
+      const length = code.join(' ').length;
+      if (size + length > 8000) cut.push(`L${line}`);
+      else said.push([line, code]);
+      size += size + length > 8000 ? 0 : length;
+    }
+    return at.size === 0 ? [] : ['" What the macro calls in these lines stand for - write it in place:', ...said.map(([line, code]) => `"   L${line} ${code.join(' ')}`), ...(cut.length ? [`"   Not written out in full here, read the macro itself: ${cut.join(', ')}`] : [])];
   };
   // Scaffold version 29: what a body has to carry besides the checklist (`fill-coverage.ts`).
   const droppedRanges = plan.rules.filter((r) => r.decision === 'drop').flatMap((r) => r.ranges);
