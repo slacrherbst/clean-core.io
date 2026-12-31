@@ -338,6 +338,14 @@ test.describe('no tool carries an "On this page" bar', () => {
       await page.waitForFunction(pageSettled, 750, { polling: 150, timeout: 60_000 });
       await expect(page.locator('[data-page-anchors]'), `${stage} carries an anchor bar`).toHaveCount(0);
       await expect(page.locator('[data-stage-head-pin]').first(), `${stage} has no pinned head`).toBeAttached();
+      // This project's documentation is a blueprint from before 3.0.5: its page opens on that, with what can be done about
+      // it. The opening card over a description is held by tests/documentation-v2-rendered.spec.ts.
+      const old = stage === 'documentation';
+      const opening = page.locator(old ? '[data-documentation-description]' : '[data-u3-opening]').first();
+      await expect(opening, `${stage} has no opening`).toBeVisible({ timeout: 60_000 });
+      await expect(page.locator('h1[data-stage-title]'), `${stage}: the title`).toHaveText(/\S/);
+      if (!old) await expect(opening.locator('h1[data-stage-title]'), `${stage}: the card carries the title`).toBeVisible();
+      await expect(old ? opening.getByRole('button', { name: 'Download it as it was' }) : opening.locator('.u3-btn:visible').first(), `${stage}: the opening leads nowhere`).toBeVisible();
     }
   });
 });

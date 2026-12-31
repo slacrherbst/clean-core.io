@@ -270,14 +270,15 @@ test.describe('a fresh account lands on the first view', () => {
         failures.push(`${name}: ${JSON.stringify({ overlaps: report.overlaps, clipped: report.clipped, focusOut: report.focusOut, overflowX: report.overflowX })}`);
       }
       if (width > 600) {
-        // The pair: two cards side by side, starting and ending together (equal weight), wherever they stand beside each other.
+        // The pair: two cards side by side from 900 px on, starting and ending together (equal weight); below, one under the other.
         const [a, b] = await page.evaluate(() =>
           [...document.querySelectorAll('[data-home-way]')].map((c) => {
             const r = c.getBoundingClientRect();
             return { top: r.top, bottom: r.bottom, left: r.left };
           }),
         );
-        if (a.left !== b.left) {
+        expect(a.left < b.left, `${name}: the two ways stand side by side`).toBe(width >= 900);
+        if (width >= 900) {
           expect(Math.abs(a.top - b.top), `${name}: the two ways do not start together`).toBeLessThanOrEqual(1);
           expect(Math.abs(a.bottom - b.bottom), `${name}: the two ways do not end together`).toBeLessThanOrEqual(1);
         }

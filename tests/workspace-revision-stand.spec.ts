@@ -357,6 +357,7 @@ test.describe('the workspace on the screen', () => {
     // Decide, before there is a run: nothing can be written there, so it names Analyze and raises no notice.
     await page.goto(`/project/${PROJECT_ID}/redesign`, { waitUntil: 'domcontentloaded' });
     await expect(page.locator('[data-decide-state="no-run"]')).toBeVisible({ timeout: 90000 });
+    await expect(badge, 'no revision is named where nothing rests on one').toHaveCount(0);
     await expect(page.locator('[data-workspace-revision-banner]')).toHaveCount(0);
   });
 

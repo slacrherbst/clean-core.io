@@ -253,11 +253,17 @@ test.describe('the stage, answer first (ADR-128)', () => {
     await expect(page.locator('[data-cost-field="standard-oneoff-high-dev"]')).toHaveValue('2');
     const high = page.locator('[data-cost-field="rebuild-oneoff-high-dev"]');
     await expect(high).toHaveValue('3.3');
+    // Whose each figure is: none is marked as the reader's before one is typed.
+    const own = () => page.locator('[data-cost-option] input[data-own]').evaluateAll((els) => els.map((e) => e.getAttribute('data-cost-field')));
+    expect(await own()).toEqual([]);
     // Yearly care belongs to the old program only.
     await expect(page.locator('[data-cost-field$="-baseline-dev"]')).toHaveCount(1);
 
     await fillEconomics(page, '[data-cost-field="rebuild-oneoff-high-dev"]', '4');
     await expect(high).toHaveValue('4');
+    // The effort of this way is the reader's now; the days of every other way and the yearly care stay proposals.
+    await expect(high).toHaveAttribute('data-own', '');
+    for (const field of await own()) expect(field).toMatch(/^rebuild-/);
     await expect(page.locator('[data-economics-page]')).toHaveAttribute('data-economics-typical', 'some');
     await expect(care).toHaveValue(String(baseline.perYear.devDays));
     // Emptied, it goes back to the proposal, never to nothing.
