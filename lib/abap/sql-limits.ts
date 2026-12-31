@@ -86,7 +86,7 @@ function casesOf(parsed: ParsedSource, known: Known, s: Statement, units: readon
         out.push({ statement: s.index, origin: 'expression', text: `${operand[0].text} = ${fixed.text}`, tests: [{ subject: operand[0].text, operator: '=', values: [fixed], at: operand[0].text.length + 3 }], arm: place });
         continue;
       }
-      const tests = limitsIn(known, s, condition, parsed.source);
+      const tests = limitsIn(known, s, condition, parsed.source, true);
       if (tests.length) out.push({ statement: s.index, origin: 'expression', text: textOf(condition, parsed.source), tests, arm: place });
     }
   });
@@ -94,7 +94,7 @@ function casesOf(parsed: ParsedSource, known: Known, s: Statement, units: readon
 }
 
 /** The comparisons with a fixed value in a condition; both sides may be written first. */
-function limitsIn(known: Known, s: Statement, condition: readonly Unit[], source: string): DecidingTest[] {
+function limitsIn(known: Known, s: Statement, condition: readonly Unit[], source: string, inCase = false): DecidingTest[] {
   const out: DecidingTest[] = [];
   let from = 0;
   let between = false;
@@ -125,7 +125,8 @@ function limitsIn(known: Known, s: Statement, condition: readonly Unit[], source
     const second = right.length === 1 ? fixedValue(known, right[0], s.index) : null;
     const value = second ?? first;
     const subject = second ? subjectOf(left) : subjectOf(right);
-    if (!subject || !value || (first && second)) continue;
+    // In a HAVING without `@` a lone name behind the value may be a variable of the program; an aggregate never is.
+    if (!subject || !value || (first && second) || (first && !inCase && right.length === 1)) continue;
     const place = (second ? right : left)[0];
     const op = second ? spelled : MIRRORED[spelled];
     out.push({ subject, operator: negated ? OPPOSITE[op] : op, values: [value], at: textOf([condition[0], { ...place, end: place.token.offset }], source).length });

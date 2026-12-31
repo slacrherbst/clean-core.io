@@ -31,6 +31,8 @@ test('the fixed value may stand first', () => {
   expect(limits('SELECT kunnr FROM bsid INTO TABLE lt_x GROUP BY kunnr HAVING 10000 < SUM( dmbtr ) AND NOT 3 GE COUNT( * ).')).toEqual([
     { at: 'where', text: '10000 < SUM( dmbtr ) AND NOT 3 GE COUNT( * )', tests: ['dmbtr > 10000', 'COUNT( * ) > 3'] },
   ]);
+  // A name alone behind the value may be a variable of the program.
+  expect(limits('SELECT kunnr FROM bsid INTO TABLE lt_x GROUP BY kunnr HAVING 10000 < lv_limit.')).toEqual([]);
   expect(limits("SELECT CASE WHEN 20000 <= klimk THEN 'A' WHEN 1 = 1 THEN 'B' END AS class FROM knkk INTO TABLE @lt_x.")).toEqual([
     { at: 'expression', text: '20000 <= klimk', gives: "class = 'A'", tests: ['klimk >= 20000'] },
   ]);
