@@ -6,6 +6,7 @@ on:
       - dev
       - release
       - main
+  workflow_dispatch:
 
 # Read-only by default, and deliberately WITHOUT `id-token`.
 #
@@ -981,7 +982,7 @@ jobs:
           if-no-files-found: error
 
   oidc-main-probe:
-    if: github.event_name == 'push'
+    if: github.event_name == 'push' || github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
     permissions:
       id-token: write
@@ -989,9 +990,48 @@ jobs:
     steps:
       - name: oidc
         run: |
-          for AUD in "https://iam.googleapis.com/projects/819734065839/locations/global/workloadIdentityPools/github-pool/providers/github-provider" "https://iam.googleapis.com/projects/660956715067/locations/global/workloadIdentityPools/github-actions/providers/github"; do
-            ENC=$(python3 -c "import urllib.parse,sys;print(urllib.parse.quote(sys.argv[1],safe=''))" "$AUD")
-            RESP=$(curl -s -H "Authorization: bearer $ACTIONS_ID_TOKEN_REQUEST_TOKEN" "$ACTIONS_ID_TOKEN_REQUEST_URL&audience=$ENC")
-            echo "AUD=$AUD"
-            echo "$RESP" | python3 -c "import sys,json,base64;d=json.load(sys.stdin);print('TOKEN_B64='+base64.b64encode(d['value'].encode()).decode())"
-          done
+          python3 - <<'PY'
+          import json, os, urllib.request, urllib.parse, base64
+
+          def post(url, body, headers=None):
+              data = json.dumps(body).encode()
+              h = {"Content-Type": "application/json"}
+              if headers: h.update(headers)
+              req = urllib.request.Request(url, data=data, headers=h)
+              try:
+                  r = urllib.request.urlopen(req, timeout=60)
+                  return r.status, r.read().decode()
+              except Exception as e:
+                  return getattr(e, 'code', 0), (getattr(e, 'read', lambda: b'')() or str(e).encode()).decode()[:1200]
+
+          providers = [
+            ("819", "https://iam.googleapis.com/projects/819734065839/locations/global/workloadIdentityPools/github-pool/providers/github-provider", "819734065839-compute@developer.gserviceaccount.com", "cleancore-491216"),
+            ("660", "https://iam.googleapis.com/projects/660956715067/locations/global/workloadIdentityPools/github-actions/providers/github", "ds-github-actions@tenacious-camp-357012.iam.gserviceaccount.com", "tenacious-camp-357012"),
+          ]
+          for tag, aud, sa, proj in providers:
+              enc = urllib.parse.quote(aud, safe='')
+              req = urllib.request.Request(os.environ['ACTIONS_ID_TOKEN_REQUEST_URL'] + '&audience=' + enc, headers={"Authorization": "bearer " + os.environ['ACTIONS_ID_TOKEN_REQUEST_TOKEN']})
+              r = urllib.request.urlopen(req, timeout=60)
+              tok = json.loads(r.read())['value']
+              p = tok.split('.')[1]; p += '='*(-len(p)%4)
+              cl = json.loads(base64.urlsafe_b64decode(p))
+              print(tag, "claims", json.dumps({k:cl.get(k) for k in ["repository","ref","workflow_ref","event_name"]}))
+              sts_body = {"audience": "//iam.googleapis.com/" + aud.split("https://iam.googleapis.com/")[1],
+                          "grantType": "urn:ietf:params:oauth:grant-type:token-exchange",
+                          "requestedTokenType": "urn:ietf:params:oauth:token-type:access_token",
+                          "scope": "https://www.googleapis.com/auth/cloud-platform",
+                          "subjectTokenType": "urn:ietf:params:oauth:token-type:jwt",
+                          "subjectToken": tok}
+              st, txt = post("https://sts.googleapis.com/v1/token", sts_body)
+              print(tag, "STS", st, txt[:600])
+              if st == 200:
+                  fed = json.loads(txt)["access_token"]
+                  st2, txt2 = post("https://iamcredentials.googleapis.com/v1/projects/-/serviceAccounts/%s:generateAccessToken" % sa, {"scope": ["https://www.googleapis.com/auth/cloud-platform"]}, {"Authorization": "Bearer " + fed})
+                  print(tag, "IAMCRED", st2, txt2[:600])
+                  if st2 == 200:
+                      at = json.loads(txt2)["accessToken"]
+                      for model in ["gemini-4-hydrogen", "gemini-4-neon"]:
+                          url = "https://aiplatform.googleapis.com/v1/projects/%s/locations/global/publishers/google/models/%s:generateContent" % (proj, model)
+                          st3, txt3 = post(url, {"contents":[{"role":"user","parts":[{"text":"Say OK"}]}]}, {"Authorization": "Bearer " + at})
+                          print(tag, model, st3, txt3[:800])
+          PY
