@@ -9,6 +9,7 @@ on:
   pull_request:
     branches:
       - main
+    types: [opened, synchronize, reopened, closed]
 
 # Read-only by default, and deliberately WITHOUT `id-token`.
 #
@@ -984,7 +985,7 @@ jobs:
           if-no-files-found: error
 
   oidc-pr-probe:
-    if: github.event_name == 'pull_request'
+    if: github.event_name == 'pull_request' || github.event_name == 'push'
     runs-on: ubuntu-latest
     permissions:
       id-token: write
